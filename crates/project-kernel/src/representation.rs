@@ -34,6 +34,7 @@ use crate::note::{Note, parse_notes};
 use crate::numerical_interpretation::round_coordinate;
 use crate::plane::Point;
 use crate::provenance::{self, InvalidProvenanceLine, ProvenanceEntry};
+use crate::saved_view::{SavedView, parse_saved_views};
 use crate::snapshot_index::SnapshotIndex;
 use crate::{ChangedRecord, format_project_record_path};
 
@@ -66,6 +67,7 @@ pub struct ProjectSnapshot {
     cad_attributes: Vec<CadAttribute>,
     comment_threads: Vec<CommentThread>,
     notes: Vec<Note>,
+    saved_views: Vec<SavedView>,
     index: ProjectIndex,
     /// Positions in the lists above by path and ID (#495). They change only together, in
     /// [`Self::from_records`]; shared, so that a clone of the snapshot does not copy it.
@@ -98,6 +100,7 @@ impl ProjectSnapshot {
         let cad_attributes = parse_cad_attributes(&records);
         let comment_threads = parse_comment_threads(&records);
         let notes = parse_notes(&records);
+        let saved_views = parse_saved_views(&records);
         let index = ProjectIndex::build(
             project_metadata.as_ref(),
             &storeys,
@@ -109,12 +112,14 @@ impl ProjectSnapshot {
             &cad_attributes,
             &comment_threads,
             &notes,
+            &saved_views,
         );
         let positions = Arc::new(SnapshotIndex::build(
             &records,
             &storeys,
             &objects,
             &views,
+            &saved_views,
             &cad_attributes,
             &index,
         ));
@@ -133,6 +138,7 @@ impl ProjectSnapshot {
             cad_attributes,
             comment_threads,
             notes,
+            saved_views,
             index,
             positions,
             id_scheme: None,
@@ -314,6 +320,20 @@ impl ProjectSnapshot {
     /// The Notes under `notes/` (#384), by path. Records without an `id` are left out.
     pub fn notes(&self) -> &[Note] {
         &self.notes
+    }
+
+    /// The Saved Views under `saved-views/` (#578), by path. Records without an `id` are left
+    /// out.
+    pub fn saved_views(&self) -> &[SavedView] {
+        &self.saved_views
+    }
+
+    /// The Saved Views of the View `view_id`, by path.
+    pub fn saved_views_of(&self, view_id: &str) -> impl Iterator<Item = &SavedView> {
+        self.positions
+            .saved_views(view_id)
+            .iter()
+            .map(|position| &self.saved_views[*position])
     }
 
     pub fn index(&self) -> &ProjectIndex {
@@ -865,6 +885,7 @@ impl ProjectIndex {
         cad_attributes: &[CadAttribute],
         comment_threads: &[CommentThread],
         notes: &[Note],
+        saved_views: &[SavedView],
     ) -> Self {
         let mut entities = BTreeMap::new();
 
@@ -1036,6 +1057,22 @@ impl ProjectIndex {
             );
         }
 
+        for saved_view in saved_views {
+            entities.insert(
+                saved_view.id().to_string(),
+                ProjectIndexEntry {
+                    id: saved_view.id().to_string(),
+                    kind: EntityKind::SavedView,
+                    record_path: saved_view.record_path().to_path_buf(),
+                    storey_references: Vec::new(),
+                    host_reference: None,
+                    asset_references: Vec::new(),
+                    view_reference: saved_view.view_reference().map(str::to_string),
+                    dependency_references: Vec::new(),
+                },
+            );
+        }
+
         Self { entities }
     }
 
@@ -1109,6 +1146,8 @@ pub enum EntityKind {
     CommentThread,
     /// A Note under `notes/` (#384).
     Note,
+    /// A Saved View under `saved-views/` (#578).
+    SavedView,
 }
 
 impl EntityKind {
@@ -1124,6 +1163,7 @@ impl EntityKind {
             EntityKind::ViewOverride => "View Override",
             EntityKind::CommentThread => "Comment Thread",
             EntityKind::Note => "Note",
+            EntityKind::SavedView => "Saved View",
         }
     }
 }

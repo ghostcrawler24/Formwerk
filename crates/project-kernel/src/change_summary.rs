@@ -11,6 +11,7 @@
 //! - a CAD Attribute is named by its entry ([`ChangeEntry::attribute_name`]); of a Pen Set
 //!   every changed, new or deleted pen is an entry of its own, `<Pen Set id>/pen-<number>`,
 //!   not the Pen Set with its 255 pens as one parameter;
+//! - a Saved View is named by its record ([`ChangeEntry::record_name`]);
 //! - a deleted subblock whose host is deleted too stands in the entry of its topmost deleted
 //!   host, but only in [`summarize_project_change`];
 //! - index lookup winner rules are inherited unchanged from representation, including duplicate
@@ -154,6 +155,10 @@ pub(crate) fn change_summary(
             _ => after.cad_attribute(&entity_id),
         };
         let attribute_name = attribute.map(|attribute| attribute.name().to_string());
+        let record_name = match operation {
+            ChangeOperation::Deleted => record_name(before, entry),
+            _ => record_name(after, entry),
+        };
         let mut pen_entries = Vec::new();
         let mut parameter_changes = parameter_changes;
         if operation == ChangeOperation::Updated
@@ -198,6 +203,7 @@ pub(crate) fn change_summary(
                 parameter_changes: changes,
                 deleted_subblocks: Vec::new(),
                 attribute_name: attribute_name.clone(),
+                record_name: None,
                 pen: Some(number),
                 record_paths: record_paths.clone(),
             });
@@ -218,6 +224,7 @@ pub(crate) fn change_summary(
             parameter_changes,
             deleted_subblocks: Vec::new(),
             attribute_name,
+            record_name,
             pen: None,
             record_paths,
         });
@@ -265,6 +272,7 @@ pub struct ChangeEntry {
     parameter_changes: Vec<ParameterChange>,
     deleted_subblocks: Vec<String>,
     attribute_name: Option<String>,
+    record_name: Option<String>,
     pen: Option<u32>,
     record_paths: ChangeRecordPaths,
 }
@@ -321,6 +329,12 @@ impl ChangeEntry {
     /// entities, empty if the entry has no name.
     pub fn attribute_name(&self) -> Option<&str> {
         self.attribute_name.as_deref()
+    }
+
+    /// `name` of a Saved View, e.g. `Umbau 1:50` (#578), empty if its record has none; `None`
+    /// for other entities.
+    pub fn record_name(&self) -> Option<&str> {
+        self.record_name.as_deref()
     }
 
     /// The number of the pen, if this entry is one pen of a Pen Set (its name is that of
@@ -452,6 +466,15 @@ fn entity_json<'s>(snapshot: &'s ProjectSnapshot, entry: &ProjectIndexEntry) -> 
         EntityKind::CadAttribute(_) => snapshot.cad_attribute(entry.id()).map(CadAttribute::json),
         _ => snapshot.record(entry.record_path())?.json(),
     }
+}
+
+/// The `name` in the record of a Saved View; `None` for other entities.
+fn record_name(snapshot: &ProjectSnapshot, entry: &ProjectIndexEntry) -> Option<String> {
+    if entry.kind() != EntityKind::SavedView {
+        return None;
+    }
+    let name = string_field(entity_json(snapshot, entry)?, "name");
+    Some(name.unwrap_or("").to_string())
 }
 
 /// The pens of a Pen Set entry by number.

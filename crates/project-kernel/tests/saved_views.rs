@@ -1,0 +1,575 @@
+//! The Saved Views (#578) at Seam A: `saved-views/saved-view-001.json` with a name, `viewRef`,
+//! a scale, a region, references to combinations and `display.style`. Validation reports what
+//! does not fit, the Generated View Geometry takes its style from them, they go with their
+//! Storey, and the merge takes them per field.
+
+use std::collections::BTreeMap;
+use std::path::PathBuf;
+
+use project_kernel::{
+    CadAttributeKind, ChangeOperation, ChangeStatus, EntityKind, MergeInfo, MergePart,
+    MergeSession, ParameterState, ProjectChange, ProjectSnapshot, StoreyEntry, ValidationSeverity,
+    ViewRegion, apply_change, create_project, derive_project_outputs, load_project,
+    summarize_project_change, validate_project, write_merge_outcome,
+};
+use serde_json::{Value, json};
+
+#[path = "../../../tests/support/project_fixture.rs"]
+mod project_fixture;
+use project_fixture::ProjectFixture;
+
+const SAVED_VIEW: &str = "saved-views/saved-view-001.json";
+
+#[test]
+fn a_saved_view_is_loaded_with_its_scale_region_combinations_and_style() {
+    let project = load_fixture("valid-saved-views");
+
+    assert_eq!(diagnostics(&project), NONE);
+    let [first, second] = project.saved_views() else {
+        panic!("two Saved Views expected, got {:?}", project.saved_views());
+    };
+    assert_eq!(
+        (first.id(), first.name(), first.view_reference()),
+        ("saved-view-001", "Umbau 1:50", Some("view-001"))
+    );
+    assert_eq!(first.scale(), 50.0);
+    assert_eq!(
+        first.region(),
+        Some(ViewRegion {
+            center: [2.0, 0.5],
+            width: 6.0
+        })
+    );
+    let combination = first.combination(&project, CadAttributeKind::LayerCombination);
+    assert_eq!(combination.map(|entry| entry.name()), Some("Umbau"));
+    assert_eq!(first.combination_reference(CadAttributeKind::PenSet), None);
+    assert_eq!(first.display_style(), Some("wireframe"));
+
+    assert_eq!((second.name(), second.scale()), ("Übersicht", 200.0));
+    assert_eq!((second.region(), second.display_style()), (None, None));
+    assert_eq!(
+        project
+            .saved_views_of("view-001")
+            .map(|saved_view| saved_view.id())
+            .collect::<Vec<_>>(),
+        ["saved-view-001", "saved-view-002"]
+    );
+    let entry = project.index().entity("saved-view-001").unwrap();
+    assert_eq!(entry.kind(), EntityKind::SavedView);
+    assert_eq!(entry.view_reference(), Some("view-001"));
+}
+
+#[test]
+fn another_id_than_the_file_an_unknown_view_and_a_scale_of_zero_are_errors() {
+    assert_eq!(
+        diagnostics(&load_fixture("invalid-saved-views")),
+        [
+            "error saved-views/saved-view-001.json: \
+             Saved View id saved-view-009 must match its stable record filename",
+            "error saved-views/saved-view-002.json: \
+             Saved View saved-view-002 references missing View view-009",
+            "error saved-views/saved-view-003.json: \
+             Saved View saved-view-003 scale must be a number above 0, e.g. 50 for 1:50",
+        ]
+    );
+}
+
+#[test]
+fn a_missing_combination_is_a_warning_and_the_standard_counts() {
+    let project = load_fixture("saved-view-missing-combinations");
+
+    assert_eq!(
+        diagnostics(&project),
+        [
+            "warning saved-views/saved-view-001.json: Saved View saved-view-001 \
+             references missing Pen Set pen-set-009; the standard counts",
+            "warning saved-views/saved-view-001.json: Saved View saved-view-001 \
+             references missing Layer Combination layer-combination-009; the standard counts",
+        ]
+    );
+    assert!(validate_project(&project).is_success());
+    let saved_view = &project.saved_views()[0];
+    assert_eq!(
+        saved_view.combination_reference(CadAttributeKind::PenSet),
+        Some("pen-set-009")
+    );
+    assert!(
+        saved_view
+            .combination(&project, CadAttributeKind::PenSet)
+            .is_none()
+    );
+}
+
+#[test]
+fn every_other_field_that_cannot_be_read_is_an_error() {
+    for (field, value, message) in [
+        ("name", json!(" "), "must have a name"),
+        (
+            "scale",
+            json!(-50),
+            "scale must be a number above 0, e.g. 50 for 1:50",
+        ),
+        (
+            "scale",
+            json!("1:50"),
+            "scale must be a number above 0, e.g. 50 for 1:50",
+        ),
+        ("viewRef", json!(null), "must name its View in viewRef"),
+        // A Storey is no View.
+        (
+            "viewRef",
+            json!("storey-ground"),
+            "references missing View storey-ground",
+        ),
+        (
+            "region",
+            json!({"center": [1.0, 2.0], "width": 0}),
+            "region must have a center [x, y] and a width above 0",
+        ),
+        (
+            "region",
+            json!({"center": [1.0], "width": 3}),
+            "region must have a center [x, y] and a width above 0",
+        ),
+        (
+            "penSetRef",
+            json!(3),
+            "penSetRef must be the ID of a Pen Set",
+        ),
+        (
+            "display",
+            json!({"style": "shaded"}),
+            "display.style must be hiddenLine or wireframe",
+        ),
+    ] {
+        let fixture = new_project();
+        write_saved_view(&fixture, "saved-view-001", "Umbau", field, value);
+
+        assert_eq!(
+            diagnostics(&load(&fixture)),
+            [format!(
+                "error {SAVED_VIEW}: Saved View saved-view-001 {message}"
+            )]
+        );
+    }
+}
+
+#[test]
+fn an_id_used_twice_and_one_of_another_kind_are_errors() {
+    let fixture = new_project();
+    fixture.write(
+        "saved-views/view-001.json",
+        r#"{"id":"view-001","recordSchemaVersion":1,"type":"savedView","name":"X","viewRef":"view-001","scale":50}"#,
+    );
+
+    let messages = diagnostics(&load(&fixture));
+
+    for expected in [
+        "Saved View id view-001 must begin with saved-view-",
+        "Project Entity ID view-001 is already used by views/view-001/view.json",
+    ] {
+        assert!(
+            messages
+                .iter()
+                .any(|message| message.replace('\\', "/").ends_with(expected)),
+            "{expected:?} missing in {messages:#?}"
+        );
+    }
+}
+
+#[test]
+fn the_generated_view_geometry_has_the_style_of_each_saved_view() {
+    let geometry = |project: &ProjectSnapshot| {
+        derive_project_outputs(project)
+            .generated_view_geometry()
+            .iter()
+            .map(|geometry| {
+                (
+                    geometry.entity_id().to_string(),
+                    geometry.view_id().to_string(),
+                    geometry.display_style().to_string(),
+                    geometry.object_references().to_vec(),
+                )
+            })
+            .collect::<Vec<_>>()
+    };
+    let row = |entity: &str, view: &str, style: &str, objects: &[&str]| {
+        (
+            entity.to_string(),
+            view.to_string(),
+            style.to_string(),
+            objects.iter().map(|id| id.to_string()).collect::<Vec<_>>(),
+        )
+    };
+
+    assert_eq!(
+        geometry(&load_fixture("valid-saved-views")),
+        [
+            row("saved-view-001", "view-001", "wireframe", &["wall-001"]),
+            row("saved-view-002", "view-001", "hiddenLine", &["wall-001"]),
+        ]
+    );
+
+    let fixture = new_project();
+    assert_eq!(
+        geometry(&load(&fixture)),
+        [row("view-001", "view-001", "hiddenLine", &[])],
+        "a View without a Saved View"
+    );
+
+    // The format from before says the style in the View, until a Saved View says another.
+    fixture.write(
+        "views/view-old/view.json",
+        r#"{"id":"view-old","recordSchemaVersion":1,"type":"view","viewType":"plan","display":{"style":"wireframe"}}"#,
+    );
+    assert_eq!(
+        geometry(&load(&fixture))[1],
+        row("view-old", "view-old", "wireframe", &[])
+    );
+    write_saved_view(
+        &fixture,
+        "saved-view-001",
+        "Alt",
+        "viewRef",
+        json!("view-old"),
+    );
+    assert_eq!(
+        geometry(&load(&fixture))[1],
+        row("saved-view-001", "view-old", "wireframe", &[])
+    );
+    let mut record = saved_view_json("saved-view-001", "Alt", 50);
+    record["viewRef"] = json!("view-old");
+    record["display"] = json!({"style": "hiddenLine"});
+    fixture.write(SAVED_VIEW, record.to_string());
+    assert_eq!(
+        geometry(&load(&fixture))[1],
+        row("saved-view-001", "view-old", "hiddenLine", &[])
+    );
+}
+
+#[test]
+fn a_changed_saved_view_changes_only_the_cache_key_of_its_own_geometry() {
+    let fixture = new_project();
+    write_saved_view(&fixture, "saved-view-001", "A", "scale", json!(50));
+    write_saved_view(&fixture, "saved-view-002", "B", "scale", json!(100));
+    let keys = |fixture: &ProjectFixture| {
+        derive_project_outputs(&load(fixture))
+            .generated_view_geometry()
+            .iter()
+            .map(|geometry| geometry.metadata().cache_key().to_string())
+            .collect::<Vec<_>>()
+    };
+    let before = keys(&fixture);
+
+    write_saved_view(
+        &fixture,
+        "saved-view-001",
+        "A",
+        "display",
+        json!({"style": "wireframe"}),
+    );
+    let after = keys(&fixture);
+
+    assert_eq!((before.len(), after.len()), (2, 2));
+    assert_ne!(before[0], after[0]);
+    assert_eq!(before[1], after[1]);
+}
+
+#[test]
+fn a_deleted_storey_takes_the_saved_views_of_its_view_along_and_undo_brings_them_back() {
+    let fixture = new_project();
+    let upper = StoreyEntry {
+        id: None,
+        name: "Obergeschoss".to_string(),
+        elevation: 3.0,
+        height: 3.0,
+    };
+    let added = ProjectChange::ChangeStoreys(vec![ground(), upper]);
+    apply_change(fixture.path(), &added).unwrap();
+    write_saved_view(&fixture, "saved-view-001", "Unten", "scale", json!(50));
+    write_saved_view(
+        &fixture,
+        "saved-view-002",
+        "Oben",
+        "viewRef",
+        json!("view-002"),
+    );
+    let before = files(&fixture);
+
+    let outcome = apply_change(
+        fixture.path(),
+        &ProjectChange::ChangeStoreys(vec![ground()]),
+    )
+    .unwrap();
+
+    assert_eq!(outcome.status(), ChangeStatus::Accepted);
+    let project = load(&fixture);
+    assert_eq!(names(&project), ["Unten"]);
+    assert_eq!(diagnostics(&project), NONE);
+    assert_eq!(
+        json_of(&fixture, "id-counters.json")["counters"]["saved-view"],
+        json!(2),
+        "its ID never comes back"
+    );
+    assert!(
+        outcome
+            .entries()
+            .iter()
+            .any(|entry| entry.entity_id() == "saved-view-002"
+                && entry.operation() == ChangeOperation::Deleted)
+    );
+
+    apply_change(fixture.path(), outcome.undo().unwrap()).unwrap();
+    assert_eq!(files(&fixture), before);
+}
+
+#[test]
+fn the_change_summary_names_the_saved_view_and_its_changed_field() {
+    let fixture = new_project();
+    let without = load(&fixture);
+    write_saved_view(&fixture, "saved-view-001", "Umbau 1:50", "scale", json!(50));
+    let before = load(&fixture);
+    write_saved_view(&fixture, "saved-view-001", "Umbau 1:50", "scale", json!(20));
+    let after = load(&fixture);
+
+    let updated = summarize_project_change(&before, &after);
+    let [entry] = updated.entries() else {
+        panic!("one entry expected, got {:?}", updated.entries());
+    };
+    assert_eq!(entry.entity_kind(), EntityKind::SavedView);
+    assert_eq!(entry.record_name(), Some("Umbau 1:50"));
+    assert_eq!(
+        entry.summary(),
+        "Updated Saved View saved-view-001 in View view-001"
+    );
+    let [scale] = entry.parameter_changes() else {
+        panic!("one parameter expected");
+    };
+    assert_eq!(
+        (scale.path(), scale.before(), scale.after()),
+        (
+            "scale",
+            &ParameterState::Set(json!(50)),
+            &ParameterState::Set(json!(20))
+        )
+    );
+
+    let deleted = summarize_project_change(&after, &without);
+    assert_eq!(deleted.entries()[0].record_name(), Some("Umbau 1:50"));
+}
+
+#[test]
+fn a_new_saved_view_on_each_branch_and_different_fields_of_one_merge_without_a_contradiction() {
+    let base = new_project();
+    write_saved_view(&base, "saved-view-001", "Umbau 1:50", "scale", json!(50));
+    let (main, branch) = (copy_of(&base), copy_of(&base));
+    write_saved_view(&main, "saved-view-001", "Umbau 1:20", "scale", json!(50));
+    write_saved_view(&main, "saved-view-002", "Main", "scale", json!(100));
+    write_saved_view(&branch, "saved-view-001", "Umbau 1:50", "scale", json!(20));
+    write_saved_view(
+        &branch,
+        "saved-view~DV-02smkj",
+        "Variante",
+        "scale",
+        json!(200),
+    );
+
+    let mut session = start(&base, &main, &branch);
+    assert_eq!(
+        session.part("saved-view-001"),
+        Some(MergePart::SavedView {
+            name: "Umbau 1:20".to_string()
+        })
+    );
+    session.keep_all();
+    session.take_all_without_conflict();
+    let state = session.state();
+    let result = state.result().expect("no contradiction is open");
+    assert!(result.report().is_success());
+    let outcome = session
+        .finish_into_main("2026-12-29T10:00:00Z", "a1a1", &BTreeMap::new())
+        .unwrap();
+    write_merge_outcome(main.path(), &outcome).unwrap();
+
+    let merged = load(&main);
+    assert_eq!(diagnostics(&merged), NONE);
+    assert_eq!(names(&merged), ["Umbau 1:20", "Main", "Variante"]);
+    assert_eq!(merged.saved_views()[0].scale(), 20.0);
+    let arrived = json_of(&main, "saved-views/saved-view-003.json");
+    assert_eq!(
+        (&arrived["id"], &arrived["branchId"]),
+        (&json!("saved-view-003"), &json!("saved-view~DV-02smkj"))
+    );
+}
+
+#[test]
+fn the_same_field_changed_on_both_branches_is_a_contradiction() {
+    let base = new_project();
+    write_saved_view(&base, "saved-view-001", "Umbau", "scale", json!(50));
+    let (main, branch) = (copy_of(&base), copy_of(&base));
+    write_saved_view(&main, "saved-view-001", "Umbau", "scale", json!(20));
+    write_saved_view(&branch, "saved-view-001", "Umbau", "scale", json!(100));
+
+    let mut session = start(&base, &main, &branch);
+    session.keep_all();
+    session.take_all_without_conflict();
+
+    let state = session.state();
+    assert!(state.result().is_none(), "the contradiction is open");
+    let conflicts = state.step2()[0]
+        .conflicts()
+        .iter()
+        .map(|conflict| conflict.path())
+        .collect::<Vec<_>>();
+    assert_eq!(conflicts, ["scale"]);
+}
+
+#[test]
+fn a_storey_deleted_in_one_branch_shows_the_saved_view_the_other_added() {
+    let base = new_project();
+    let upper = StoreyEntry {
+        id: None,
+        name: "Obergeschoss".to_string(),
+        elevation: 3.0,
+        height: 3.0,
+    };
+    apply_change(
+        base.path(),
+        &ProjectChange::ChangeStoreys(vec![ground(), upper]),
+    )
+    .unwrap();
+    let (main, branch) = (copy_of(&base), copy_of(&base));
+    apply_change(main.path(), &ProjectChange::ChangeStoreys(vec![ground()])).unwrap();
+    write_saved_view(
+        &branch,
+        "saved-view-001",
+        "Oben",
+        "viewRef",
+        json!("view-002"),
+    );
+
+    let mut session = start(&base, &main, &branch);
+    session.keep_all();
+    session.take_all_without_conflict();
+
+    let state = session.state();
+    let result = state.result().expect("no contradiction is open");
+    let messages = result
+        .report()
+        .diagnostics_of(ValidationSeverity::Error)
+        .map(|error| error.message().to_string())
+        .collect::<Vec<_>>();
+    assert_eq!(
+        messages,
+        ["Saved View saved-view-001 references missing View view-002"]
+    );
+}
+
+const NONE: [&str; 0] = [];
+
+fn new_project() -> ProjectFixture {
+    let fixture = ProjectFixture::empty_folder("Musterhaus");
+    create_project(fixture.path()).unwrap();
+    fixture
+}
+
+fn ground() -> StoreyEntry {
+    StoreyEntry {
+        id: Some("storey-ground".to_string()),
+        name: "Erdgeschoss".to_string(),
+        elevation: 0.0,
+        height: 3.0,
+    }
+}
+
+fn saved_view_json(id: &str, name: &str, scale: u32) -> Value {
+    json!({
+        "id": id,
+        "recordSchemaVersion": 1,
+        "type": "savedView",
+        "name": name,
+        "viewRef": "view-001",
+        "scale": scale,
+    })
+}
+
+/// Writes the Saved View `id` of `view-001` in 1:50 with `value` in `field`.
+fn write_saved_view(fixture: &ProjectFixture, id: &str, name: &str, field: &str, value: Value) {
+    let mut record = saved_view_json(id, name, 50);
+    record[field] = value;
+    fixture.write(&format!("saved-views/{id}.json"), record.to_string());
+}
+
+fn load(fixture: &ProjectFixture) -> ProjectSnapshot {
+    load_project(fixture.path()).unwrap()
+}
+
+fn load_fixture(name: &str) -> ProjectSnapshot {
+    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../../fixtures")
+        .join(name);
+    load_project(path).unwrap()
+}
+
+fn names(project: &ProjectSnapshot) -> Vec<&str> {
+    project
+        .saved_views()
+        .iter()
+        .map(|saved_view| saved_view.name())
+        .collect()
+}
+
+/// Severity, path and message of every diagnostic.
+fn diagnostics(project: &ProjectSnapshot) -> Vec<String> {
+    validate_project(project)
+        .diagnostics()
+        .iter()
+        .map(|diagnostic| {
+            let severity = match diagnostic.severity() {
+                ValidationSeverity::Error => "error",
+                ValidationSeverity::Warning => "warning",
+            };
+            let path = diagnostic.path().map_or(String::new(), |path| {
+                path.to_string_lossy().replace('\\', "/")
+            });
+            format!("{severity} {path}: {}", diagnostic.message())
+        })
+        .collect()
+}
+
+/// Every file but `id-counters.json`, whose counters Rückgängig keeps (ADR 0005).
+fn files(fixture: &ProjectFixture) -> Vec<(String, String)> {
+    fixture
+        .files()
+        .into_iter()
+        .filter(|(path, _)| path != "id-counters.json")
+        .collect()
+}
+
+fn json_of(fixture: &ProjectFixture, path: &str) -> Value {
+    serde_json::from_str(&std::fs::read_to_string(fixture.path().join(path)).unwrap()).unwrap()
+}
+
+fn copy_of(fixture: &ProjectFixture) -> ProjectFixture {
+    let copy = ProjectFixture::empty_folder("Musterhaus");
+    for (path, text) in fixture.files() {
+        copy.write(&path, text);
+    }
+    copy
+}
+
+fn start(base: &ProjectFixture, main: &ProjectFixture, branch: &ProjectFixture) -> MergeSession {
+    MergeSession::start(
+        load(base),
+        load(main),
+        load(branch),
+        MergeInfo {
+            target: "main".to_string(),
+            source: "variante".to_string(),
+            base_commit: "b".repeat(40),
+            target_commit: "t".repeat(40),
+            source_commit: "s".repeat(40),
+        },
+    )
+    .unwrap()
+}

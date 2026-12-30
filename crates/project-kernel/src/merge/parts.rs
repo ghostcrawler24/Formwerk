@@ -66,6 +66,8 @@ pub enum MergePart {
     /// A Project Record without host by its ID, e.g. a Comment Thread (#395), with the kind
     /// of its entity.
     RecordWithoutHost { kind: EntityKind },
+    /// A Saved View (#578), a Project Record without host with its name.
+    SavedView { name: String },
     /// A file merged as a whole, by its path.
     File,
 }
@@ -187,10 +189,17 @@ impl Parts {
     /// What the part `id` is, from the target, else the incoming branch, else the common
     /// state.
     pub(super) fn part(&self, id: &str) -> Option<MergePart> {
+        let states = [&self.target, &self.incoming, &self.base];
         if let Some(kind) = self.records_without_host.get(id) {
-            return Some(MergePart::RecordWithoutHost { kind: *kind });
+            let record = states.into_iter().find_map(|parts| parts.get(id));
+            return Some(match (kind, record) {
+                (EntityKind::SavedView, Some(record)) => MergePart::SavedView {
+                    name: string_field(&record.json, "name").unwrap_or("").to_string(),
+                },
+                _ => MergePart::RecordWithoutHost { kind: *kind },
+            });
         }
-        [&self.target, &self.incoming, &self.base]
+        states
             .into_iter()
             .find_map(|parts| Some(part_of(id, parts.get(id)?, parts)))
     }
@@ -559,7 +568,8 @@ fn cad_kind(path: &Path) -> Option<CadAttributeKind> {
         .find(|kind| path == Path::new(kind.record_path()))
 }
 
-/// Whether at `path` lies a Project Record without host: a Comment Thread, a Note or a View.
+/// Whether at `path` lies a Project Record without host: a Comment Thread, a Note, a Saved View
+/// or a View.
 fn is_record_without_host(path: &Path) -> bool {
     RECORD_FOLDERS.iter().any(|folder| folder.holds(path)) || is_view_record_path(path)
 }

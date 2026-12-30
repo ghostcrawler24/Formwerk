@@ -34,7 +34,7 @@ projekt/                                = Git-Repository
 │       ├── view.json                   View: `viewType`, `name`, `storeyRef` (#577) Gebaut
 │       ├── annotations/*.json          Bemaßungen, Texte, 2D-Freiformen …           Beschlossen
 │       └── overrides/*.json            View Overrides, nur Darstellung              Beschlossen
-├── saved-views/<id>.json               Ausschnitt, Maßstab, Darstellung (M24)       Beschlossen
+├── saved-views/saved-view-001.json     Ausschnitt, Maßstab, Darstellung (#578)      Gebaut
 ├── layouts/
 │   └── layout-001/
 │       ├── layout.json                 Format, Plankopf, platzierte Saved Views     Beschlossen
@@ -113,7 +113,8 @@ Wo die einzelnen Teile beschrieben sind:
 | `objects/` | [Zeichenwerkzeuge](../zeichenwerkzeuge/zeichenwerkzeuge-README.md), [Aufbau einer Bauteil-Datei](bauteil-datei.md), [Freier Node-Workflow](../node-flow/node-flow-README.md#freier-node-workflow) |
 | `assets/` | [Objekt (`genericObject`)](../zeichenwerkzeuge/objekt.md) |
 | `views/` | [2D-Annotationen und Views](../zeichenwerkzeuge/2d-annotationen.md) |
-| `saved-views/`, `layouts/`, `plansets/` | [Views, Layouts und Plansets](../plaene/plaene-README.md) |
+| `saved-views/` | [Saved Views](../plaene/plaene-README.md#saved-views), Abschnitt [saved-views/](#saved-views) |
+| `layouts/`, `plansets/` | [Views, Layouts und Plansets](../plaene/plaene-README.md) |
 | `cad/` | [CAD-Attribute](../zeichenwerkzeuge/cad-attribute.md) |
 | `routines/` | [Routinen](../routinen/routinen-README.md) |
 | `groups/`, `modules/` | [Gruppen und Module](text-basiertes-speichern-README.md#gruppen-und-module) |
@@ -127,7 +128,7 @@ Wo die einzelnen Teile beschrieben sind:
 
 **IDs** (beschlossen am 23.11.2026, [ADR 0019](../../docs/adr/0019-id-system-branch-id-und-main-id.md)): Jede Project Entity, ob Bauteil, CAD-Attribut, Geschoss, Kommentar, Notiz, View oder Annotation, hat eine Main-ID (`wall-001`, `view-001`, `layout-001`) oder, solange es sie nur in einem Branch außer `main` gibt, eine Branch-ID (`wall~DV-7f3k9q`). Beim ersten Ankommen in `main` wechselt die Branch-ID einmal auf die Main-ID, mit dem Ordner und allen Verweisen (siehe [Wie IDs vergeben werden](bauteil-datei.md#wie-ids-vergeben-werden)).
 
-**Views und Darstellung** (beschlossen am 23.11.2026): Views werden mit M24 Project Records mit Main- oder Branch-ID (`view-001`), Layouts mit M14 (`layout-001`). Die Darstellung (Ausschnitt, Maßstab, Layer-Kombination, Stiftset, Override-Regeln) steht nicht in `view.json`, sondern in der Saved View; die View behält Typ, Geschoss bzw. Schnittlinie und ihre Annotationen. View Overrides und Override-Regeln ändern nur die Darstellung, nie das Bauteil. Saved Views kommen mit M24; M14 setzt sie auf Layouts.
+**Views und Darstellung** (beschlossen am 23.11.2026): Views werden mit M24 Project Records mit Main- oder Branch-ID (`view-001`), Layouts mit M14 (`layout-001`). Die Darstellung (Ausschnitt, Maßstab, Layer-Kombination, Stiftset, Override-Regeln) steht nicht in `view.json`, sondern in der Saved View; die View behält Typ, Geschoss bzw. Schnittlinie und ihre Annotationen. View Overrides und Override-Regeln ändern nur die Darstellung, nie das Bauteil. Saved Views sind seit #578 Project Records (Abschnitt [saved-views/](#saved-views)); M14 setzt sie auf Layouts.
 
 > **Unterschied zur Ursprungsidee:** Ursprünglich war das Modell geschossweise geordnet (`model/eg/blocks/<uuid>/block.json`, dazu 2D unter `model/eg/draft/`) und arbeitete mit UUIDs. Heute liegen alle Bauteile flach unter `objects/<id>/`, 2D gehört zu den Views, und IDs sind lesbar (`wall-001`).
 
@@ -197,6 +198,37 @@ Eine **Notiz** (M8, [#384](https://github.com/ghostcrawler24/Formwerk/issues/384
 - `created`: Zeit des Anlegens (RFC 3339 in UTC); *Notiz ändern* lässt sie stehen.
 
 Die Prüfung verlangt `recordSchemaVersion` 1, `type` `note`, eine `id` mit dem Präfix `note-`, die gleich dem Dateinamen ist und nicht schon vergeben, und `title`, `text`, `author` und `created` als Text. Der Merge nimmt eine Notiz pro Feld wie einen Comment Thread.
+
+## saved-views/
+
+Eine **Saved View** (M24, [#578](https://github.com/ghostcrawler24/Formwerk/issues/578)) ist ein Project Record ohne Host: eine Datei pro Saved View, `saved-views/<id>.json`, mit Präfix und Zähler `saved-view` in `id-counters.json` (`saved-view-001`, eine gelöschte Nummer kommt nie wieder). Eine View hat beliebig viele. Der Kernel lädt, prüft und schreibt sie wie jeden Record; sie erscheint in den Working Changes und im Merge mit ihrem Namen („Saved View Umbau 1:50“). Wird das Geschoss gelöscht, gehen die Saved Views seiner View in derselben Änderung mit.
+
+```json
+{
+  "id": "saved-view-001",
+  "recordSchemaVersion": 1,
+  "type": "savedView",
+  "name": "Umbau 1:50",
+  "viewRef": "view-001",
+  "scale": 50,
+  "region": {
+    "center": [4.0, 3.0],
+    "width": 12.0
+  },
+  "penSetRef": "pen-set-004",
+  "layerCombinationRef": "layer-combination-001",
+  "display": {
+    "style": "hiddenLine"
+  }
+}
+```
+
+- `name`, `viewRef`, `scale`: Pflicht. `viewRef` ist die View, die sie zeigt, `scale` der Nenner des Maßstabs (50 für 1:50), größer als 0.
+- `region` (optional): der Ausschnitt, Mittelpunkt `[x, y]` und Breite in Metern; fehlt er, die ganze View.
+- `penSetRef`, `layerCombinationRef` (optional): die Kombinationen unter `cad/`; fehlen sie, gilt der Standard. Ein Verweis auf eine Kombination, die es nicht (mehr) gibt, ist nur eine **Warnung**: Es gilt der Standard, die Datei bleibt, wie sie ist.
+- `display.style` (optional): `hiddenLine` (Standard) oder `wireframe`. Die Generated View Geometry entsteht je Saved View mit diesem Stil; eine View ohne Saved View gilt als `hiddenLine`. Ein `display` in einer View im alten Format wird noch gelesen, solange die Saved View keinen eigenen Stil hat.
+
+Die Prüfung verlangt `recordSchemaVersion` 1, `type` `savedView`, eine `id` mit dem Präfix `saved-view-`, die gleich dem Dateinamen ist und nicht schon vergeben, eine View, die es gibt, und lesbare Werte in den Feldern oben. Der Merge nimmt eine Saved View pro Feld wie eine Notiz; `region.center` und `region.width` sind zwei Felder.
 
 ## Nicht im Projektordner: Gespräche der KI
 

@@ -115,6 +115,8 @@ pub enum ChangedEntityKind {
     CommentThread,
     /// A Note under `notes/` (#384).
     Note,
+    /// A Saved View under `saved-views/` (#578).
+    SavedView,
 }
 
 /// One changed parameter: its path below the record, joined with `.` (e.g.
@@ -385,6 +387,10 @@ impl From<&project_kernel::ChangeEntry> for WorkingChange {
                 ChangedEntityKind::Note,
                 record_without_host_label(EntityKind::Note).to_string(),
             ),
+            EntityKind::SavedView => (
+                ChangedEntityKind::SavedView,
+                saved_view_name(entry.record_name().unwrap_or_default()),
+            ),
         };
         let validation = match entry.validation_status() {
             ValidationStatus::Invalid => ChangeValidation::Error,
@@ -438,6 +444,14 @@ pub(crate) fn record_without_host_label(kind: EntityKind) -> &'static str {
         EntityKind::Note => "Notiz",
         other => other.label(),
     }
+}
+
+/// What the UI calls the Saved View `name`: „Saved View Umbau 1:50“, without a name only
+/// „Saved View“.
+pub(crate) fn saved_view_name(name: &str) -> String {
+    format!("{} {name}", EntityKind::SavedView.label())
+        .trim_end()
+        .to_string()
 }
 
 /// What the UI calls a CAD Attribute of `kind`, e.g. „Layer“, „Stiftset“.

@@ -1,7 +1,7 @@
 //! Where in the lists of a [`ProjectSnapshot`](crate::ProjectSnapshot) a record, a Storey, a
-//! 3D Object, a floor plan View or a CAD Attribute stands (#495), so that a lookup by path or
-//! ID does not walk through them. The lists keep the order of the project; the index holds
-//! positions in them.
+//! 3D Object, a floor plan View, a Saved View or a CAD Attribute stands (#495), so that a
+//! lookup by path or ID does not walk through them. The lists keep the order of the project;
+//! the index holds positions in them.
 //!
 //! An ID may stand at several positions, which is a Validation Error but no reason not to
 //! load: the index keeps them all, in the order of the list, so the first and the last stay
@@ -22,6 +22,7 @@ use crate::plane::Point;
 use crate::representation::{
     CadAttribute, Object3d, ProjectIndex, ProjectRecord, Storey, View, string_field,
 };
+use crate::saved_view::SavedView;
 
 /// How far outside the bounds of its outline a slab still counts as near (metres): more than
 /// the tolerance of the plan math, within which a point is on the outline, and than the
@@ -37,6 +38,8 @@ pub(crate) struct SnapshotIndex {
     hosted_objects: Positions<String>,
     /// The floor plan Views by the ID in their `storeyRef` (#577).
     floor_plan_views: Positions<String>,
+    /// The Saved Views by the ID in their `viewRef` (#578).
+    saved_views: Positions<String>,
     /// The slabs by the ID in their `references.baseStorey`, in the order of the project.
     slabs: HashMap<String, Vec<SlabInPlan>>,
     cad_attributes: Positions<String>,
@@ -51,6 +54,7 @@ impl SnapshotIndex {
         storeys: &[Storey],
         objects: &[Object3d],
         views: &[View],
+        saved_views: &[SavedView],
         cad_attributes: &[CadAttribute],
         project_index: &ProjectIndex,
     ) -> Self {
@@ -93,6 +97,11 @@ impl SnapshotIndex {
                     .filter(|_| is_floor_plan(view))
                     .map(str::to_string)
             })),
+            saved_views: Positions::of(
+                saved_views
+                    .iter()
+                    .map(|saved_view| saved_view.view_reference().map(str::to_string)),
+            ),
             slabs,
             cad_attributes: Positions::of(
                 cad_attributes
@@ -123,6 +132,11 @@ impl SnapshotIndex {
     /// The positions of the floor plan Views of the Storey `storey_id`.
     pub(crate) fn floor_plan_views(&self, storey_id: &str) -> &[usize] {
         self.floor_plan_views.at(storey_id)
+    }
+
+    /// The positions of the Saved Views of the View `view_id`.
+    pub(crate) fn saved_views(&self, view_id: &str) -> &[usize] {
+        self.saved_views.at(view_id)
     }
 
     /// The positions of the slabs with the Base Storey `storey_id` that may hold `point` in

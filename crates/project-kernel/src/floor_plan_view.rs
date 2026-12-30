@@ -1,7 +1,7 @@
 //! The floor plan View of a Storey (#577): every Storey has exactly one, the record
 //! `views/<view-id>/view.json` with `viewType` `floorPlan`, a `name` and `storeyRef`. Its
 //! Annotation Objects and View Overrides lie in `annotations/` and `overrides/` beside it.
-//! How the View is shown is no part of it.
+//! How the View is shown is no part of it, but of its Saved Views (`saved_view.rs`).
 //!
 //! A new project and „Geschosse ändern“ write the View together with its Storey, so both come
 //! and go in one Undo Step. Projects from before have no such Views, or Views in the old format
@@ -87,7 +87,8 @@ pub(crate) fn renamed_floor_plan_view(
 }
 
 /// The records of the floor plan View of the deleted Storey `storey_id` as deleted: the View
-/// with its Annotation Objects and View Overrides, whose IDs `ids` keeps from coming back.
+/// with its Annotation Objects, View Overrides and Saved Views, whose IDs `ids` keeps from
+/// coming back.
 pub(crate) fn deleted_floor_plan_view(
     snapshot: &ProjectSnapshot,
     ids: &mut IdAssignment,
@@ -97,13 +98,17 @@ pub(crate) fn deleted_floor_plan_view(
         .floor_plan_views(storey_id)
         .filter_map(|view| view.record_path().parent())
         .collect();
+    let saved_views: Vec<&Path> = snapshot
+        .floor_plan_views(storey_id)
+        .flat_map(|view| snapshot.saved_views_of(view.id()))
+        .map(|saved_view| saved_view.record_path())
+        .collect();
     snapshot
         .records()
         .iter()
         .filter(|record| {
-            folders
-                .iter()
-                .any(|folder| record.relative_path().starts_with(folder))
+            let path = record.relative_path();
+            saved_views.contains(&path) || folders.iter().any(|folder| path.starts_with(folder))
         })
         .map(|record| {
             if let Some(id) = record.json().and_then(|json| string_field(json, "id")) {
