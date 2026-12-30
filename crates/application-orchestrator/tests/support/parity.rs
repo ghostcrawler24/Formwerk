@@ -304,7 +304,25 @@ fn play(
             .map_err(ErrorMessage::from);
     }
     // The values of components answer with those of the group „Oberflächen“, as the standard
-    // values of other fields differ between the core and the mock.
+    // values of other fields differ between the core and the mock. Those of promoted details alone
+    // answer as they are (#647).
+    if method == "objectParameters"
+        && arg::<Vec<String>>(args, 0)
+            .iter()
+            .all(|id| id.starts_with("part-"))
+    {
+        return orchestrator
+            .object_parameters(&arg::<Vec<String>>(args, 0))
+            .map(|values| serde_json::to_value(values).expect("values are JSON"))
+            .map_err(ErrorMessage::from);
+    }
+    // The details of a window or door (#647) answer as they are.
+    if method == "openingDetails" {
+        return orchestrator
+            .opening_details(&arg::<String>(args, 0))
+            .map(|details| serde_json::to_value(details).expect("details are JSON"))
+            .map_err(ErrorMessage::from);
+    }
     if method == "objectParameters" {
         return orchestrator
             .object_parameters(&arg::<Vec<String>>(args, 0))
@@ -339,7 +357,7 @@ fn play(
             .map(|changes| serde_json::to_value(changes).expect("Working Changes are JSON"))
             .map_err(ErrorMessage::from);
     }
-    // The Bauteil-Liste (#642) answers with where the Freiformen are: the mock lists only what
+    // The Bauteil-Liste (#642) answers with where the Freiformen and promoted details are: the mock lists only what
     // its folder gives.
     if method == "componentList" {
         return orchestrator
@@ -348,7 +366,7 @@ fn play(
                 entries.sort_by(|one, other| one.id.cmp(&other.id));
                 entries
                     .into_iter()
-                    .filter(|entry| entry.object_type == "freeform")
+                    .filter(|entry| ["freeform", "part"].contains(&entry.object_type.as_str()))
                     .map(|entry| {
                         json!({ "id": entry.id, "hostId": entry.host_id, "storeyId": entry.storey_id })
                     })
@@ -535,6 +553,8 @@ fn play(
         "multiplyOpening" => orchestrator.multiply_opening(&arg(args, 0)),
         "rehostOpening" => orchestrator.rehost_opening(&arg(args, 0)),
         "flipOpenings" => orchestrator.flip_openings(&arg(args, 0)),
+        "promotePart" => orchestrator.promote_part(&arg(args, 0)),
+        "demotePart" => orchestrator.demote_part(&arg::<String>(args, 0)),
         "moveIntoBlock" => orchestrator.move_into_block(&arg(args, 0)),
         "curveWall" => orchestrator.curve_wall(&arg(args, 0)),
         "transformObjects" => orchestrator.transform_objects(&arg(args, 0)),
@@ -912,6 +932,17 @@ fn scene_view(scene: &Value) -> Value {
         .is_some_and(|openings| !openings.is_empty())
     {
         view["openings"] = each(&scene["openings"], slab_view);
+    }
+    // The promoted details only where there are some, by the opening whose mesh has them (#647).
+    let parts: Vec<Value> = scene["meshes"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|mesh| mesh["parts"].is_array())
+        .map(|mesh| json!({ "entityId": mesh["entityId"], "parts": mesh["parts"] }))
+        .collect();
+    if !parts.is_empty() {
+        view["parts"] = json!(parts);
     }
     view
 }

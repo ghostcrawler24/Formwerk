@@ -176,8 +176,8 @@ test("moving a window along its wall snaps to the edge of the neighbour", async 
   click(plan, 4);
   expect(
     within(screen.getByRole("toolbar", { name: "Pet Palette" })).getAllByRole("button"),
-    // „Als Typ speichern“ is the sixth (#345).
-  ).toHaveLength(6);
+    // „Als Typ speichern“ is the sixth (#345), „Detail fördern“ the seventh (#647).
+  ).toHaveLength(7);
   fireEvent.pointerMove(plan, { ...clientPoint(plan, { x: 2.04, y: 0.4 }, CENTRE), pointerId: 1 });
   await waitFor(() => expect(markerText(plan)).toBe("An Kante von window-001"));
   click(plan, 2.04, 0.4);

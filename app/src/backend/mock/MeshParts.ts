@@ -8,17 +8,8 @@
 import type { ParameterValue, SceneMesh, SceneMeshPart } from "../BackendClient";
 import type { MockMesh } from "./Meshes";
 import type { MockProjectState } from "./MockProject";
+import { detailNamed } from "./PartDetails";
 import { undrawnAmong } from "./Undrawn";
-
-/** The groups of the mesh each detail has, by its name, like `opening_details` of the kernel. */
-const DETAIL_GROUPS: Readonly<Record<string, readonly string[]>> = {
-  frame: ["frame", "mullion", "transom", "sash"],
-  glazing: ["glass"],
-  "sill-interior": ["sill-interior"],
-  "sill-exterior": ["sill-exterior"],
-  "door-frame": ["door-frame"],
-  leaf: ["leaf", "leaf-glass"],
-};
 
 /**
  * The box `mesh` of a window with the values `values` in the groups the core names: its top and its
@@ -68,7 +59,7 @@ export function withParts(state: MockProjectState, mesh: MockMesh): MockMesh {
       return [];
     }
     details.add(detail);
-    const own = DETAIL_GROUPS[detail] ?? [];
+    const own = detailNamed(detail)?.meshGroups ?? [];
     const groups = [...new Set(mesh.groups.map(({ name }) => name))].filter((name) =>
       own.includes(name),
     );

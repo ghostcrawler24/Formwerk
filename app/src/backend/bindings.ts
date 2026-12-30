@@ -2314,6 +2314,50 @@ async moveIntoBlock(change: MoveIntoBlock) : Promise<Result<ChangeResult, ErrorM
 }
 },
 /**
+ * The details the window or door `entityId` has, e.g. no sill that is off, each with the ID
+ * of its `part` if it is promoted; those without one `promote_part` takes. An error with the
+ * kernel's text for any other ID.
+ */
+async openingDetails(entityId: string) : Promise<Result<OpeningDetailEntry[], ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("opening_details", { entityId }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * „Detail fördern“: the detail `promotion.part` of the window or door `promotion.entityId`
+ * gets an ID and a file of its own, as a `part` that sits in it. Accepted, it is one Undo
+ * Step, and the Change Entries name the new `part`. With the opening on a locked Layer it is
+ * `blocked`, nothing is written, and `message` reads „Das Detail wurde nicht gefördert: …“.
+ * Another ID, a detail the opening does not have and one promoted already are an error with
+ * the kernel's text.
+ */
+async promotePart(promotion: PartPromotion) : Promise<Result<ChangeResult, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("promote_part", { promotion }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * „Detail zurücknehmen“ of the `part` `entityId`: its values go back into its window or door,
+ * and its file goes. Accepted, it is one Undo Step. With the opening on a locked Layer it is
+ * `blocked`, nothing is written, and `message` reads „Das Detail wurde nicht zurückgenommen:
+ * …“. An ID that is no `part` and one other components sit in are an error with the kernel's
+ * text.
+ */
+async demotePart(entityId: string) : Promise<Result<ChangeResult, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("demote_part", { entityId }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
  * The version of Formwerk, e.g. „0.1.0“: that of the app's crate, the only place that names
  * it.
  */
@@ -4541,6 +4585,26 @@ copies: number }
  */
 export type OpeningAnchor = "left" | "center" | "right"
 /**
+ * A detail a window or door has, e.g. its frame.
+ */
+export type OpeningDetailEntry = { 
+/**
+ * Its name for [`PartPromotion::part`], e.g. `sill-interior`.
+ */
+name: string; 
+/**
+ * What the UI calls it, e.g. „Fensterbank innen“.
+ */
+label: string; 
+/**
+ * The names of its groups in the mesh of the opening, e.g. `frame` and `sash`.
+ */
+meshGroups: string[]; 
+/**
+ * The ID of its `part` if it is promoted, else `null`.
+ */
+partId: string | null }
+/**
  * The windows and doors to flip, as the UI sends them.
  */
 export type OpeningFlip = { 
@@ -4870,6 +4934,19 @@ export type ParameterState = { state: "missing" } | { state: "set"; value: JsonV
  * column.
  */
 export type ParameterValue = number | string | boolean | ParameterSetting[][]
+/**
+ * The detail of a window or door to promote.
+ */
+export type PartPromotion = { 
+/**
+ * ID of the window or door.
+ */
+entityId: string; 
+/**
+ * The name of the detail: of a window `frame`, `glazing`, `sill-interior` or
+ * `sill-exterior`, of a door `door-frame` or `leaf`.
+ */
+part: string }
 /**
  * An action that reports its progress, as the UI knows it.
  */

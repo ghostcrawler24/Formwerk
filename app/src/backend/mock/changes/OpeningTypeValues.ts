@@ -24,6 +24,7 @@ import {
   withoutTypeValues,
   TYPE_REF,
 } from "../OpeningTypes";
+import { findPart, isValueOf, lostPart, partHasNoType, partStays } from "../PartDetails";
 import { MOCK_DOOR_PARAMETERS, MOCK_DOOR_PRESETS } from "../Doors";
 import { MOCK_WINDOW_PARAMETERS, MOCK_WINDOW_PRESETS, type MockWindowParameters } from "../Openings";
 import { sceneReveal } from "../Reveal";
@@ -47,6 +48,13 @@ const TYPE_KINDS = {
  * the type or is overridden, like the kernel's `parameter_origins`; an empty map without a type.
  */
 export function valueOrigins(state: MockProjectState, entityId: string): Map<string, ValueOrigin> {
+  // Those of a promoted detail are those of its opening, as far as they are its values (#647).
+  const part = findPart(state, entityId);
+  if (part !== null) {
+    return new Map(
+      [...valueOrigins(state, part.hostId)].filter(([key]) => isValueOf(part.detail, key)),
+    );
+  }
   const found = findOpening(state, entityId);
   const own = state.parameters.get(entityId) ?? {};
   if (found === null || typeEntry(state.attributes, found.opening.kind, own[TYPE_REF]) === null) {
@@ -145,6 +153,23 @@ function withRenewedReveals(state: MockProjectState, entityIds: ReadonlySet<stri
   return { ...state, project: { ...state.project, scenes } };
 }
 
+/**
+ * `change` of the value `key` of the opening `entityId` means: of a promoted detail its opening,
+ * if the value is one of the detail, else the kernel's error (#647).
+ */
+function ofOpening(
+  { entityId, key }: OpeningTypeValue,
+  change: (value: OpeningTypeValue) => MockChange,
+): MockChange {
+  return (state, numbers) => {
+    const part = findPart(state, entityId);
+    if (part !== null && !isValueOf(part.detail, key)) {
+      return invalid(`invalid change: ${key} is no value of the detail ${part.detail.name}`);
+    }
+    return change({ entityId: part?.hostId ?? entityId, key })(state, numbers);
+  };
+}
+
 /** `attributes` with `entry` in place of the entry of its ID. */
 function withEntry(
   attributes: MockAttributes,
@@ -161,8 +186,8 @@ function withEntry(
  * „Auf Typ zurücksetzen“ (#345) like the kernel: the value `key` leaves the record of the window
  * or door; nothing changes if it does not override it. A window on a locked Layer blocks it.
  */
-export function resetToType({ entityId, key }: OpeningTypeValue): MockChange {
-  return (state) => {
+export function resetToType(value: OpeningTypeValue): MockChange {
+  return ofOpening(value, ({ entityId, key }) => (state) => {
     const found = typedValue(state, entityId, key);
     if ("error" in found) {
       return invalid(found.error);
@@ -171,16 +196,25 @@ export function resetToType({ entityId, key }: OpeningTypeValue): MockChange {
     if (!(key in own)) {
       return noChange();
     }
-    const errors = lockErrors(state, [[opening, openingParameters(state, entityId)?.layerRef]]);
-    if (errors.length > 0) {
-      return blockedBy(errors);
-    }
     const parameters = new Map(state.parameters).set(
       entityId,
       withoutValue(own, key, entry.values[key]),
     );
+    // A sill the type has off is not lost while it is promoted (#647).
+    const lost = lostPart(
+      state,
+      entityId,
+      openingParameters({ ...state, parameters }, entityId) ?? {},
+    );
+    if (lost !== undefined) {
+      return invalid(partStays(lost));
+    }
+    const errors = lockErrors(state, [[opening, openingParameters(state, entityId)?.layerRef]]);
+    if (errors.length > 0) {
+      return blockedBy(errors);
+    }
     return changedTo(withRenewedReveals({ ...state, parameters }, new Set([entityId])));
-  };
+  });
 }
 
 /**
@@ -189,8 +223,8 @@ export function resetToType({ entityId, key }: OpeningTypeValue): MockChange {
  * it; nothing changes if it does not override it. A value whose condition does not hold in the
  * type is the kernel's error, a window on a locked Layer blocks it.
  */
-export function takeIntoType({ entityId, key }: OpeningTypeValue): MockChange {
-  return (state) => {
+export function takeIntoType(value: OpeningTypeValue): MockChange {
+  return ofOpening(value, ({ entityId, key }) => (state) => {
     const found = typedValue(state, entityId, key);
     if ("error" in found) {
       return invalid(found.error);
@@ -233,7 +267,7 @@ export function takeIntoType({ entityId, key }: OpeningTypeValue): MockChange {
         ofTheType,
       ),
     );
-  };
+  });
 }
 
 /**
@@ -243,6 +277,10 @@ export function takeIntoType({ entityId, key }: OpeningTypeValue): MockChange {
  */
 export function saveAsType({ entityId, name }: OpeningTypeSave): MockChange {
   return (state, numbers) => {
+    const part = findPart(state, entityId);
+    if (part !== null) {
+      return invalid(partHasNoType(part));
+    }
     const found = findOpening(state, entityId);
     const values = openingParameters(state, entityId);
     if (found === null || values === null) {

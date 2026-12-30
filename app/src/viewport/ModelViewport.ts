@@ -208,6 +208,14 @@ export interface ModelCamera {
   readonly elevation: number;
 }
 
+/** What a click in the 3D view hits. */
+export interface ModelHit {
+  /** The component, as {@link ModelViewportOptions.onPick} names it. */
+  readonly entityId: string;
+  /** The group of its mesh there, e.g. `frame` of a window; `null` for a mesh without groups. */
+  readonly meshGroup: string | null;
+}
+
 export interface ModelViewportOptions {
   /** As {@link ViewportOptions.renderer}: `"none"` draws nothing, e.g. in jsdom. */
   readonly renderer?: "webgl" | "none";
@@ -224,6 +232,14 @@ export interface ModelViewportOptions {
    * (#646).
    */
   readonly onPick?: (entityId: string | null, modifiers: { readonly shift: boolean }) => void;
+  /**
+   * A right click at the point `at` of the window: what it hits, `null` beside every component.
+   * The browser's own menu does not open.
+   */
+  readonly onContextPick?: (
+    hit: ModelHit | null,
+    at: { readonly x: number; readonly y: number },
+  ) => void;
   /** A double click on the component `entityId`, e.g. to open its settings. */
   readonly onOpen?: (entityId: string) => void;
   /**
@@ -984,6 +1000,14 @@ export class ModelViewport {
       options,
     );
     host.addEventListener(
+      "contextmenu",
+      (event) => {
+        event.preventDefault();
+        this.#options.onContextPick?.(this.#hit(event), { x: event.clientX, y: event.clientY });
+      },
+      options,
+    );
+    host.addEventListener(
       "dblclick",
       (event) => {
         const entityId = event.button === 0 ? this.#pick(event) : null;
@@ -1042,6 +1066,11 @@ export class ModelViewport {
 
   /** The ID of the component under the pointer of `event`, the nearest; `null`: none. */
   #pick(event: MouseEvent): string | null {
+    return this.#hit(event)?.entityId ?? null;
+  }
+
+  /** The same with the group of the mesh there. */
+  #hit(event: MouseEvent): ModelHit | null {
     if (this.#width === 0 || this.#height === 0) {
       return null;
     }
@@ -1058,7 +1087,10 @@ export class ModelViewport {
     }
     const faceIndex = hit?.faceIndex ?? -1;
     const group = fill.built.groups.filter((candidate) => hasFace(candidate, faceIndex));
-    return ownersOf(fill, group)[0] ?? fill.entityId;
+    return {
+      entityId: ownersOf(fill, group)[0] ?? fill.entityId,
+      meshGroup: group[0]?.name ?? null,
+    };
   }
 
   #resize(): void {

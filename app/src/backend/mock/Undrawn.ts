@@ -17,6 +17,8 @@ export type MockListedComponent = ComponentEntry & {
   readonly layerRef?: string;
   /** Of a promoted detail (`part`) the name of the detail, e.g. `frame` (#646). */
   readonly detail?: string;
+  /** The Renovation Status of a promoted detail, that of its opening (#647). */
+  readonly renovationStatus?: string;
 };
 
 /** The kinds the scenes of the mock have; the others stand only in its Bauteil-Liste. */
@@ -128,8 +130,9 @@ export function listedComponents(
 /**
  * The IDs of the components of `state` of a kind no scene draws that every one of `criteria`
  * hits on the Storey `storey` (`null`: on all); like in the core, none on the Layers
- * `unselectable`. The list says their type, name, Layer, host, detail and, by their topmost Block,
- * Storey and Block; the mock knows no more of them.
+ * `unselectable` and none whose Renovation Status is `hidden`. The list says their type, name,
+ * Layer, host, detail and, by their topmost Block, Storey and Block; the mock knows no more of
+ * them.
  */
 export function undrawnHits(
   criteria: readonly Criterion[],
@@ -137,8 +140,10 @@ export function undrawnHits(
   storey: string | null,
   aliases: Parameters<typeof idProperties>[1],
   unselectable: ReadonlySet<string>,
+  hidden: (renovationStatus: string) => boolean,
 ): string[] {
   return undrawnAmong(state.components)
+    .filter((entry) => !hidden(entry.renovationStatus ?? "new"))
     .map((entry) => ({ entry, block: blockOf(state, entry.id) }))
     .filter(({ block }) => storey === null || block.storeyId === storey)
     .filter(({ entry }) => entry.layerRef === undefined || !unselectable.has(entry.layerRef))
@@ -149,7 +154,7 @@ export function undrawnHits(
         layer: entry.layerRef ?? null,
         storey: block.storeyId,
         name: entry.name ?? null,
-        renovationStatus: "new",
+        renovationStatus: entry.renovationStatus ?? "new",
         host: entry.hostId ?? null,
         block: block.id,
         part: entry.detail ?? null,

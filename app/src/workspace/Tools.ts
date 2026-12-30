@@ -23,7 +23,7 @@ import { refused, type ChangeHandler } from "./Changes";
 import type { ContextMenuItem } from "./ContextMenu";
 import { useClipboardActions } from "./Clipboard";
 import { useCommentDialog } from "./CommentDialog";
-import { useNestableComponents, useUndrawnIds } from "./ComponentListSource";
+import { useDetailComponents, useNestableComponents, useUndrawnIds } from "./ComponentListSource";
 import { useOpenIssueDialog } from "./IssueDialog";
 import { useContextPick } from "./ContextPick";
 import { drawingAid, snapRadiusAt, snapsToPoints } from "./DrawingAid";
@@ -281,6 +281,7 @@ export function useTools({
   // What the project has on the Storey without a drawing, e.g. a Freiform (#554).
   const undrawn = useUndrawnIds(storeyId);
   const nestable = useNestableComponents();
+  const details = useDetailComponents();
   // While on, the clicks name the host of „In Block aufnehmen“ (#642) and reach no tool.
   const hostPick = useHostPick();
   const selection = useSelection(scene, selectionMethod, undrawn);
@@ -329,6 +330,7 @@ export function useTools({
     slabs: scene.slabs ?? undefined,
     openings: scene.openings ?? undefined,
     nestable,
+    details,
     aids: tracked,
     handleChange: finished,
     handleCommand: handleChange,

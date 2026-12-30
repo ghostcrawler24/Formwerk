@@ -93,6 +93,7 @@ export type {
 
 export type { AiAccess, ComponentEntry } from "./bindings";
 export type { MoveIntoBlock } from "./bindings";
+export type { OpeningDetailEntry, PartPromotion } from "./bindings";
 export type { RenovationFilter } from "./bindings";
 export type { BranchUpstream, HistoryCommit, ModelBranch, SwitchChoice } from "./bindings";
 export type { MovedId, ProjectRemote, PullOutcome, RemotePage } from "./bindings";

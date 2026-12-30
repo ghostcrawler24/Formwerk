@@ -1,6 +1,6 @@
 # Gefördertes Detail (`part`)
 
-**Rolle:** Subblock (in Fenster oder Tür) · **Priorität:** 1 · **Stand:** Beschlossen am 29.12.2026 ([ADR 0022](../../docs/adr/0022-verschachtelung-und-promotion.md)), im Kernel gebaut mit M7 ([#643](https://github.com/ghostcrawler24/Formwerk/issues/643), [#644](https://github.com/ghostcrawler24/Formwerk/issues/644), [#645](https://github.com/ghostcrawler24/Formwerk/issues/645)), für die KI mit [#650](https://github.com/ghostcrawler24/Formwerk/issues/650); Infobox und Befehle folgen mit den weiteren Tickets von M7
+**Rolle:** Subblock (in Fenster oder Tür) · **Priorität:** 1 · **Stand:** Beschlossen am 29.12.2026 ([ADR 0022](../../docs/adr/0022-verschachtelung-und-promotion.md)), im Kernel gebaut mit M7 ([#643](https://github.com/ghostcrawler24/Formwerk/issues/643), [#644](https://github.com/ghostcrawler24/Formwerk/issues/644), [#645](https://github.com/ghostcrawler24/Formwerk/issues/645)), für die KI mit [#650](https://github.com/ghostcrawler24/Formwerk/issues/650), in der App bedienbar mit [#647](https://github.com/ghostcrawler24/Formwerk/issues/647); die Infobox folgt mit den weiteren Tickets von M7
 
 Ein **gefördertes Detail** ist ein Detail von [Fenster oder Tür](fenster-tuer.md) mit eigener ID und Datei: *Detail fördern* macht z. B. den Rahmen von `window-001` zu `part-001`. Danach kann es selbst Host sein. Es ist kein Zeichenwerkzeug; angelegt wird es nur durch das Fördern.
 
@@ -24,6 +24,15 @@ Ein **gefördertes Detail** ist ein Detail von [Fenster oder Tür](fenster-tuer.
 - **Merge** ([#645](https://github.com/ghostcrawler24/Formwerk/issues/645)): Die Werte eines Details vergleicht der Merge an einer Stelle, gleich ob sie auf einer Seite noch im Fenster stehen; ändern beide dieselbe Breite, fragt er nach dieser Breite. Fördern beide Seiten dasselbe Detail, bleibt ein `part`, und die Subblocks des anderen hängen um. Nahm eine Seite es zurück und änderte oder füllte die andere es, entscheidet der Nutzer. Pull und *Aus Branch übernehmen* halten es ebenso.
 - **Zurücknehmen** geht nur ohne eigene Subblocks. Wurde nichts geändert, ist die Datei des Fensters danach Zeichen für Zeichen wie vorher; die ID bleibt stillgelegt.
 - **Validation Errors:** zwei `part` desselben Details (`duplicatePart`), das Feld noch im Fenster (`detailInHost`), ein unbekanntes Detail, ein Host der falschen Art, ein Host ohne das Detail und Felder, die der Host bestimmt.
+
+## Bedienung
+
+Gebaut mit [#647](https://github.com/ghostcrawler24/Formwerk/issues/647), Code: `app/src/workspace/DetailActions.tsx`.
+
+- **Detail fördern** steht bei einem gewählten Fenster oder einer Tür in der Topbar (Grundriss und 3D), in der Pet Palette am Körper und im Kontextmenü des Grundrisses. Ein Dialog nennt die Details, die das Bauteil hat und die nicht gefördert sind. Danach ist das neue Detail ausgewählt.
+- **Direkt am Detail:** Ein Rechtsklick in 3D nennt die Details einzeln (*Rahmen fördern*), das getroffene zuerst. Ein Rechtsklick auf die Zeile in *Bauteile* nennt sie ebenso.
+- **Mehrere Öffnungen:** Die Aktion ist gesperrt und sagt warum. Jede Öffnung hat eigene Details; was für mehrere gilt, gehört in ihren Typ.
+- **Detail zurücknehmen** steht bei einem gewählten Detail an denselben Stellen, danach ist sein Fenster ausgewählt. Sitzt noch etwas darin, ist die Aktion gesperrt und nennt es. Mehrere Details nimmt *Löschen* zurück, der Hinweis nennt sie.
 
 ## KI
 

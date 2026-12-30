@@ -14,13 +14,19 @@ export type DrawnKind = "wall" | "slab" | SceneOpening["kind"];
  */
 export type UndrawnKind = "freeform" | "genericObject";
 
+/**
+ * The Component Kind of a promoted detail of a window or door (`part`, #647): no tool draws it
+ * either, but it always sits in its opening.
+ */
+export type DetailKind = "part";
+
 /** Whether `kind`, the `objectType` of a component, is one no tool draws. */
 export function isUndrawnKind(kind: string): kind is UndrawnKind {
   return kind === "freeform" || kind === "genericObject";
 }
 
 /** Whether `kind` is an opening of a wall, whose Edit Actions are its own (#337). */
-export function isOpeningKind(kind: DrawnKind | UndrawnKind): kind is SceneOpening["kind"] {
+export function isOpeningKind(kind: DrawnKind | UndrawnKind | DetailKind): kind is SceneOpening["kind"] {
   return kind === "window" || kind === "door";
 }
 

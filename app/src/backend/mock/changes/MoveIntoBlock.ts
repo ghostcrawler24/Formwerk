@@ -8,6 +8,7 @@ import {
   type MockProjectState,
 } from "../MockProject";
 import { findOpening, openingParameters } from "../OpeningSettings";
+import { findPart } from "../PartDetails";
 import { slabParameters } from "../SlabParameters";
 import {
   blockOf,
@@ -136,6 +137,11 @@ function findHost(state: MockProjectState, id: string): Host | undefined {
   if (opening !== undefined) {
     const name = opening.kind === "door" ? "Die Tür" : "Das Fenster";
     return { name, layerRef: openingParameters(state, id)?.layerRef };
+  }
+  const part = findPart(state, id);
+  if (part !== null) {
+    // A promoted detail (#647) is on the Layer of its opening.
+    return { name: "Das Detail", layerRef: openingParameters(state, part.hostId)?.layerRef };
   }
   const entry = undrawnAmong(state.components).find((listed) => listed.id === id);
   return entry === undefined

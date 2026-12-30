@@ -21,6 +21,7 @@ use project_kernel::{
 use serde::{Deserialize, Serialize};
 
 use crate::history::Direction;
+use crate::opening_parts::taken_back_notice;
 use crate::projects::kernel_error;
 use crate::state_on_disk::StateOnDisk;
 use crate::{
@@ -296,12 +297,19 @@ impl Orchestrator {
     /// Kernel, then makes the state after it the open one. Accepted, it is the Undo Step
     /// „Löschen“; blocked, the message is „Die Bauteile wurden nicht gelöscht: …“. No ID, an unknown
     /// one or one that is no 3D Object is an error with the kernel's text, and nothing is written.
+    /// A promoted detail whose window or door stays is taken back instead, which
+    /// [`ChangeResult::notice`] says (#647).
     pub fn delete_objects(
         &mut self,
         entity_ids: &[String],
     ) -> Result<ChangeResult, OrchestratorError> {
+        let notice = taken_back_notice(&self.current_project()?.snapshot, entity_ids);
         let change = ProjectChange::DeleteObjects(entity_ids.to_vec());
-        self.apply(&change)
+        let mut result = self.apply(&change)?;
+        if result.status == ChangeStatus::Accepted {
+            result.add_notice(notice);
+        }
+        Ok(result)
     }
 
     /// „Schnittpunkt“ (the change `JoinCorners`): lengthens or shortens the two walls

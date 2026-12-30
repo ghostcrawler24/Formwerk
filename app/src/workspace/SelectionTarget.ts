@@ -21,6 +21,8 @@ export interface SelectionTarget {
    * (see {@link Selection.select}).
    */
   readonly select: (entityIds: readonly string[], how: SelectionUpdate) => void;
+  /** Selects what a change has just created (see {@link Selection.selectNew}). */
+  readonly selectNew?: (entityIds: readonly string[]) => void;
   /**
    * Those of `entityIds` the view keeps a search to, before counting and selecting them: in a
    * floor plan those that touch its Markierungsbereich, in 3D those it shows; all without one.
@@ -159,6 +161,7 @@ export function useSelectionTarget(
         storeyId,
         ids,
         select: (ids, how) => latest.current.selection.select(ids, how),
+        selectNew: (ids) => latest.current.selection.selectNew(ids),
         within: (ids) => latest.current.within(ids),
         reveal: canReveal ? (ids) => latest.current.reveal?.(ids) : undefined,
         show: (ids) => targets.show(ids),

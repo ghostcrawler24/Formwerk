@@ -2,10 +2,11 @@
  * The Working Changes of the mock (#357), like `Orchestrator::working_changes`: the Change
  * Summary of the kernel from the state of the last Model Commit to the state now. The mock has
  * no Project Records, so it compares record-like values it derives from its states (see
- * {@link mockRecords}): a wall with `references.connections`, `placement.axis` and
+ * {@link mockRecords}): a wall with its `references`, `placement.axis` and
  * `parameters.height`/`thickness` as the kernel writes them, an opening with the kernel's paths as near as the scene allows, a Storey
  * with `id`, `name` and `elevation`, a CAD Attribute entry with its values, a component that stands
- * only in the Bauteil-Liste with its role, host and Storey (#642). Other components (slabs)
+ * only in the Bauteil-Liste with its role, host and Storey (#642), the values of a window or door
+ * with those of its details where the core stores them, in it or in a `part` (#647). Other components (slabs)
  * compare as a whole, like a record that is no JSON: updated without parameters.
  */
 
@@ -15,19 +16,36 @@ import type {
   ChangeOperation,
   ChangeValidation,
   ParameterChange,
+  ParameterDefinition,
   ParameterKind,
   ParameterState,
   ProjectState,
+  SceneOpening,
   WallConnections,
   WorkingChange,
   WorkingChanges,
 } from "../BackendClient";
 import type { JsonValue } from "../bindings";
+import { roundCoordinate } from "../../plan/WallPlan";
 import { mockAttributeParameters, mockRecordPath } from "./Attributes";
 import { commentRecord, commentRecordPath, commentThreads } from "./Comments";
 import { idForm } from "./Ids";
 import { noteRecord, noteRecordPath, notes } from "./Notes";
+import { MOCK_DOOR_PARAMETERS } from "./Doors";
 import { mockEntities, type MockProjectState } from "./MockProject";
+import { MOCK_WINDOW_PARAMETERS } from "./Openings";
+import { comparedValues } from "./OpeningSettings";
+import { TYPE_REF } from "./OpeningTypes";
+import {
+  findPart,
+  isValueOf,
+  MOCK_OPENING_DETAILS,
+  partParameters,
+  partsOf,
+  recordedDetail,
+  type MockOpeningDetail,
+} from "./PartDetails";
+import { MOCK_RENOVATION_STATUS } from "./RenovationStatus";
 import { undrawnAmong, type MockListedComponent } from "./Undrawn";
 import { MOCK_WALL_PARAMETERS } from "./WallParameters";
 
@@ -52,14 +70,34 @@ export interface MockRecord {
  * entry's fields.
  */
 export function namedParameter<T extends { readonly path: string }>(record: MockRecord, item: T): T {
+  const list = record.entityKind === "object3d" ? OPENING_LISTS[record.name]?.() : undefined;
   const field =
     record.entityKind === "object3d" && record.name === "Wand"
       ? (MOCK_WALL_PARAMETERS.find(({ key }) => `parameters.${key}` === item.path) ??
         WALL_RECORD_FIELDS[item.path])
       : record.attributeKind === undefined
-        ? UNDRAWN_RECORD_FIELDS[item.path]
+        ? (list?.find(({ key }) => openingRecordPath(key) === item.path) ??
+          UNDRAWN_RECORD_FIELDS[item.path])
         : mockAttributeParameters(record.attributeKind).find(({ key }) => key === item.path);
   return field === undefined ? item : { ...item, label: field.label, kind: field.kind };
+}
+
+/** The parameter lists of the components whose record has values of details, by its name (#647). */
+const OPENING_LISTS: Readonly<Record<string, (() => readonly ParameterDefinition[]) | undefined>> = {
+  Fenster: () => MOCK_WINDOW_PARAMETERS,
+  Tür: () => MOCK_DOOR_PARAMETERS,
+  Detail: () => partParameters(),
+};
+
+/** The path of the parameter `key` in the record of a window, a door or a promoted detail. */
+export function openingRecordPath(key: string): string {
+  return key === TYPE_REF
+    ? "references.typeRef"
+    : RECORD_FIELDS.includes(key)
+      ? key
+      : key === "width" || key === "height"
+        ? `parameters.opening.${key}`
+        : `parameters.${key}`;
 }
 
 /**
@@ -168,9 +206,13 @@ export function mockRecords(state: MockProjectState): Map<string, MockRecord> {
       });
     if (wall !== undefined) {
       const given = state.parameters.get(entityId);
+      const baseStorey = project.scenes.find((scene) => scene.walls.includes(wall))!.storeyId;
+      const floor = project.storeys.find((storey) => storey.id === baseStorey)?.elevation ?? 0;
+      // The axis lies on the floor of the Base Storey plus the offset of the wall.
+      const z = roundCoordinate(floor + Number(given?.baseOffset ?? 0));
       object("Wand", null, {
-        references: wallConnections(wall.connections),
-        placement: { axis: wall.axis.map(([x, y]) => [x, y, 0]) },
+        references: { baseStorey, ...wallConnections(wall.connections) },
+        placement: { axis: wall.axis.map(([x, y]) => [x, y, z]) },
         // With an Assembly the thickness is that of its layers, not one of the wall.
         parameters: {
           height: wall.height,
@@ -188,7 +230,11 @@ export function mockRecords(state: MockProjectState): Map<string, MockRecord> {
             height: opening.top - opening.bottom,
           },
           sillHeight: opening.bottom,
+          ...detailsRecord(state, opening),
+          ...ownRecord(state, entityId, (key) => !RECORD_FIELDS.includes(key)),
         },
+        ...ownRecord(state, entityId, (key) => RECORD_FIELDS.includes(key)),
+        ...typeReference(state, entityId),
       });
     } else {
       // The scene has at most the mesh of a component no tool draws, whose ID names the kind; its
@@ -202,7 +248,9 @@ export function mockRecords(state: MockProjectState): Map<string, MockRecord> {
       object(
         slab ? "Decke" : named,
         listed?.hostId ?? null,
-        listed === undefined || drawn ? null : undrawnRecord(listed),
+        listed === undefined || drawn
+          ? null
+          : (promotedRecord(state, entityId) ?? undrawnRecord(listed)),
       );
     }
   }
@@ -252,12 +300,90 @@ export function mockRecords(state: MockProjectState): Map<string, MockRecord> {
   return records;
 }
 
+/** The values of the details of `opening` it has itself, by the field of each (#647). */
+function detailsRecord(state: MockProjectState, opening: SceneOpening): { [key: string]: JsonValue } {
+  const { entityId, kind } = opening;
+  const own = comparedValues(state, entityId);
+  const promoted = partsOf(state, entityId).map(({ detail }) => detail);
+  return Object.fromEntries(
+    MOCK_OPENING_DETAILS.filter((detail) => detail.host === kind && !promoted.includes(detail)).flatMap(
+      (detail) => {
+        const values = recordedDetail(detail, own);
+        return values === undefined ? [] : [[detail.field, values as JsonValue]];
+      },
+    ),
+  );
+}
+
+/** The fields of an opening beside its `parameters`. */
+const RECORD_FIELDS: readonly string[] = ["description", "layerRef", MOCK_RENOVATION_STATUS];
+
 /**
- * The `references` of a wall with `connections` as the kernel writes them (`connection.rs`): per
+ * The own values of the opening `id` that are none of a detail, of its place or its type and
+ * whose key is `wanted`, by the key, which is the rest of the path: `division.fields`.
+ */
+function ownRecord(
+  state: MockProjectState,
+  id: string,
+  wanted: (key: string) => boolean,
+): { [key: string]: JsonValue } {
+  const ofDetail = (key: string) =>
+    MOCK_OPENING_DETAILS.some((detail) => detail.field === key || isValueOf(detail, key));
+  return Object.fromEntries(
+    Object.entries(comparedValues(state, id)).flatMap(([key, value]) =>
+      value === null || ["width", "height", TYPE_REF].includes(key) || ofDetail(key) || !wanted(key)
+        ? []
+        : [[key, value as JsonValue]],
+    ),
+  );
+}
+
+/** The `references` of the opening `id` if it has a type. */
+function typeReference(state: MockProjectState, id: string): { references?: JsonValue } {
+  const typeRef = state.parameters.get(id)?.[TYPE_REF];
+  return typeof typeRef === "string" ? { references: { typeRef } } : {};
+}
+
+/** The record of the promoted detail `id` (#647); `null` for any other component. */
+function promotedRecord(state: MockProjectState, id: string): JsonValue | null {
+  const part = findPart(state, id);
+  if (part === null) {
+    return null;
+  }
+  const { hostId, detail } = part;
+  const values = recordedDetail(detail, comparedValues(state, hostId)) ?? {};
+  const description = state.parameters.get(id)?.description;
+  return partRecord(
+    hostId,
+    detail,
+    values as { [key: string]: JsonValue },
+    typeof description === "string" ? description : undefined,
+  );
+}
+
+/** The record of a promoted detail with `values`, like `part_record` of the kernel (#647). */
+export function partRecord(
+  hostRef: string,
+  { name, label, field }: MockOpeningDetail,
+  values: { [key: string]: JsonValue },
+  description?: string,
+): { [key: string]: JsonValue } {
+  return {
+    role: "subblock",
+    name: label,
+    ...(description === undefined ? {} : { description }),
+    references: { hostRef },
+    placement: { coordinateFrame: "host" },
+    parameters: { part: name, [field]: values },
+  };
+}
+
+/**
+ * The connections in the `references` of a wall with `connections` as the kernel writes them (`connection.rs`): per
  * end the wall ends it is connected to, then the walls on whose body it lies (`end: "body"`),
  * then the ends on its own body; without `connections` when there are none.
  */
-function wallConnections(connections: WallConnections): JsonValue {
+function wallConnections(connections: WallConnections): { [key: string]: JsonValue } {
   const entry = (wallRef: string, end: string) => ({ wallRef, end });
   const stored: Record<string, JsonValue> = {};
   for (const [end, onBody] of [
@@ -284,6 +410,7 @@ function wallConnections(connections: WallConnections): JsonValue {
  */
 const WALL_RECORD_FIELDS: Readonly<Record<string, { label: string; kind: ParameterKind }>> = {
   "placement.axis": { label: "Achse", kind: "axis" },
+  "references.baseStorey": { label: "Bezugsgeschoss", kind: "storey" },
   "references.connections": { label: "Anschlüsse", kind: "connections" },
   "references.connections.start": { label: "Anschluss Anfang", kind: "connection" },
   "references.connections.end": { label: "Anschluss Ende", kind: "connection" },

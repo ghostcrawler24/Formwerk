@@ -486,4 +486,18 @@ const SYMBOLS: Readonly<Record<ActionIcon, ReactNode>> = {
   "release-from-block": (
     <path d="M10 5.5H2.5v10h10V8M4.8 13.2h4M7.5 10.5l8-8M11.8 2.5h3.7v3.7" strokeLinejoin="round" />
   ),
+  // A window with an arrow out of its corner (Detail fördern, #647).
+  "promote-detail": (
+    <path
+      d="M2.5 6.5h9v9h-9zM7 6.5v9M2.5 11h9M11.5 6.5l4-4M12 2.5h3.5V6"
+      strokeLinejoin="round"
+    />
+  ),
+  // The same with the arrow into it (Detail zurücknehmen, #647).
+  "demote-detail": (
+    <path
+      d="M2.5 6.5h9v9h-9zM7 6.5v9M2.5 11h9M15.5 2.5l-4 4M11.5 3v3.5H15"
+      strokeLinejoin="round"
+    />
+  ),
 };

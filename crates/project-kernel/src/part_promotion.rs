@@ -6,7 +6,8 @@
 use std::collections::BTreeSet;
 
 use crate::component::opening::details::{
-    detail_named, part_with, parts_of, promoted_from, split_off, taken_back,
+    OpeningDetail, detail_named, opening_details, part_with, parts_of, promoted_from, split_off,
+    taken_back,
 };
 use crate::component::types::resolved;
 use crate::component_kind::ComponentKind;
@@ -23,6 +24,36 @@ pub struct PartPromotion {
     pub entity_id: String,
     /// The name of the detail (see [`crate::opening_details`]), e.g. `frame`.
     pub part: String,
+}
+
+/// The details the window or door `entity_id` of `snapshot` has, e.g. no sill that is off, in the
+/// order of [`opening_details`], each with the ID of its `part` if it is promoted: those without
+/// one „Detail fördern“ can promote.
+///
+/// An ID that is no window or door is a [`ProjectKernelError::InvalidChange`].
+pub fn details_of_opening<'s>(
+    snapshot: &'s ProjectSnapshot,
+    entity_id: &str,
+) -> Result<Vec<(&'static OpeningDetail, Option<&'s str>)>, ProjectKernelError> {
+    let Some((object, json)) = snapshot
+        .first_object(entity_id)
+        .filter(|object| object.kind().is_opening())
+        .zip(object_json(snapshot, entity_id))
+    else {
+        return Err(ProjectKernelError::invalid_change(format!(
+            "{entity_id} is no window or door of the project"
+        )));
+    };
+    let json = resolved(snapshot, json);
+    let parts = parts_of(snapshot, entity_id);
+    Ok(opening_details()
+        .iter()
+        .filter(|detail| detail.host() == object.kind() && detail.is_in(&json))
+        .map(|detail| {
+            let part = parts.iter().find(|(known, _)| *known == detail);
+            (detail, part.map(|(_, part)| part.id()))
+        })
+        .collect())
 }
 
 /// The ID of the new `part` and the records of the promotion `promotion`: that of the `part` in
