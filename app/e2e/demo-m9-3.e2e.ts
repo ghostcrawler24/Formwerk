@@ -760,7 +760,15 @@ async function answerAllAndFinish(): Promise<void> {
   if (await keepAll.isEnabled()) {
     await keepAll.click();
   }
-  await expectMerge(async () => !(await keepAll.isExisting()) || !(await keepAll.isEnabled()), "step 1 stays open");
+  // The list may go on to step 2 between two questions to the button, and the second would wait
+  // for a button that does not come back; so the window answers both in one go.
+  const stepOneOpen = () =>
+    browser().execute(() =>
+      Array.from(document.querySelectorAll<HTMLButtonElement>("aside.shell-left .merge-panel button")).some(
+        (button) => button.textContent?.trim() === "Alle behalten" && !button.disabled,
+      ),
+    );
+  await expectMerge(async () => !(await stepOneOpen()), "step 1 stays open");
   await steps.$("button*=Schritt 2").click();
   const takeAll = mergeList().$("button=Alle ohne Widerspruch übernehmen");
   await expectMerge(() => takeAll.isEnabled(), "step 2 cannot be answered");
