@@ -8,6 +8,8 @@ import { viewportScene } from "../src/viewport/Viewport";
 interface Attribute {
   readonly array: ArrayLike<number>;
   readonly itemSize: number;
+  /** Counts how often it was to be loaded anew. */
+  readonly version: number;
   readonly updateRanges: { start: number; count: number }[];
   clearUpdateRanges(): void;
 }
@@ -54,8 +56,12 @@ function groupOf(host: Element): Node {
 
 /** The mesh with the name `name` that draws a buffer of the storey. */
 export function planMesh(host: Element, name: string): LineMesh {
-  return groupOf(host).children.find((child) => (child as Node).name === name) as LineMesh;
+  return planMeshes(host).find((mesh) => mesh.name === name)!;
 }
+
+/** All meshes that draw the buffers of the storey, those that draw nothing now too. */
+export const planMeshes = (host: Element): LineMesh[] =>
+  groupOf(host).children as readonly unknown[] as LineMesh[];
 
 /** The mesh of all lines, or the one that draws the highlighted ones again. */
 export const lineMesh = (host: Element, name: "lines" | "highlightedLines" = "lines"): LineMesh =>

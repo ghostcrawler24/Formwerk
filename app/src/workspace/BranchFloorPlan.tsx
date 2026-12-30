@@ -247,6 +247,7 @@ export function BranchFloorPlan({
           label={branchViewTitle(storey, branch)}
           scene={scene}
           geometryOf={(meshKey) => meshStore.geometry(meshKey)}
+          planGeometryOf={(geometryKey) => meshStore.planGeometry(geometryKey)}
           overlays={overlays}
           preview={tools.preview}
           highlighted={tools.highlighted}

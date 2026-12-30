@@ -19,6 +19,8 @@ import {
   withVariante,
 } from "./branchSupport";
 import { baseChoice, compareSwitch, openThreeD } from "./compareSupport";
+import { drawnFaces } from "./planAreas";
+import { clientPoint } from "./planSupport";
 import { findToolButton } from "./shellButtons";
 
 /*
@@ -203,6 +205,38 @@ test("the floor plan on another branch asks for the triangles the project does n
   expect(viewportContent(plan)?.objectIds).toEqual([]);
   answer();
   await waitFor(() => expect(viewportContent(plan)?.objectIds).toEqual(["wall-001", "wall-002"]));
+});
+
+test("the floor plan and that of another branch draw the triangles of the backend (#663)", async () => {
+  const backend = twoWallsBackend();
+  const real = backend.meshes.bind(backend);
+  // 100 m beside where the scene has the components: what the plan cannot have cut itself.
+  vi.spyOn(backend, "meshes").mockImplementation(async (keys) => {
+    const found = await real(keys);
+    const plans = [...found.plans].map(([key, plan]) => {
+      const [x, y] = plan.anchor;
+      return [key, { ...plan, anchor: [x + 100, y] as const }] as const;
+    });
+    return { ...found, plans: new Map(plans) };
+  });
+  await withVariante(backend, "Verschoben", async () => {
+    expect((await backend.moveObjects(["wall-001"], [0, -1])).status).toBe("ok");
+  });
+  await branchMenu("variante", "View auf Branch öffnen");
+  const branch = await screen.findByRole("img", { name: "Grundriss Erdgeschoss · variante" });
+  const plan = screen.getByRole("img", { name: "Grundriss Erdgeschoss" });
+
+  for (const [view, y] of [
+    [plan, 0],
+    [branch, -1],
+  ] as const) {
+    await waitFor(() => expect(viewportContent(view)?.objectIds).toHaveLength(2));
+    fireEvent.click(view, clientPoint(view, { x: 1, y }, viewportContent(view)!.centre));
+    await waitFor(() => expect(viewportContent(view)?.highlightedIds).toEqual(["wall-001"]));
+    const drawn = drawnFaces(view, "highlightedAreas");
+    expect(drawn.length).toBeGreaterThan(0);
+    expect(Math.min(...drawn.flatMap(({ corners }) => corners.map(([x]) => x)))).toBeCloseTo(100, 3);
+  }
 });
 
 /** The open set of an order that creates wall-004, moves wall-002 and deletes wall-003. */

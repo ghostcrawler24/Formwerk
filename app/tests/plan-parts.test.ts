@@ -5,21 +5,24 @@ import { mockSceneWall, mockWallMesh } from "../src/backend/MockBackendClient";
 import {
   Viewport,
   viewportContent,
+  viewportDrawCount,
   type ModelGeometry,
   type ViewportComparison,
   type ViewportLineWeight,
   type ViewportOptions,
+  type ViewportPlanTriangles,
   type ViewportScene,
 } from "../src/viewport";
 import { viewportScene } from "../src/viewport/Viewport";
-import { drawnTriangles } from "./planAreas";
-import { drawnPieces } from "./planLines";
+import { backendTriangles, drawnFaces, drawnTriangles, type DrawnFace } from "./planAreas";
+import { drawnPieces, planMeshes } from "./planLines";
 import { clientPoint } from "./planSupport";
 
 /*
  * Der Grundriss zeichnet nur geänderte Bauteile neu (#625, Seam C): Ein Bauteil mit demselben Plan
- * Key behält seine Teile und seine Bereiche in den Puffern der Linien (#660) und der Vollflächen und
- * Schraffuren (#661). Das Bild ist immer das eines Viewports, der die Szene zum ersten Mal zeichnet,
+ * Key behält seine Bereiche in den Puffern der Linien (#660), der Vollflächen und Schraffuren (#661),
+ * der Hintergründe und der Flächen, die ein Klick trifft (#663). Das Bild ist immer das eines
+ * Viewports, der die Szene zum ersten Mal zeichnet,
  * samt der Reihenfolge, in der WebGL zeichnet.
  */
 
@@ -67,6 +70,9 @@ afterEach(() => {
 /** The geometry of the meshes of the scenes of the test, by Mesh Key. */
 const geometries = new Map<string, ModelGeometry>();
 
+/** The triangles of the plan of the walls of the test, by Plan-Geometrie-Schlüssel. */
+const planTriangles = new Map<string, ViewportPlanTriangles>();
+
 /** A viewport of 800 × 600 px (see `planSupport`) at 50 px per metre. */
 function openViewport(options: Omit<ViewportOptions, "renderer" | "geometryOf"> = {}) {
   const host = document.createElement("div");
@@ -75,13 +81,14 @@ function openViewport(options: Omit<ViewportOptions, "renderer" | "geometryOf"> 
     ...options,
     renderer: "none",
     geometryOf: (meshKey) => geometries.get(meshKey),
+    planGeometryOf: (geometryKey) => planTriangles.get(geometryKey),
   });
   const own = { viewport, host };
   opened.push(own);
   return own;
 }
 
-/** The parts of the plan in `host` by component but for what lies in buffers, those not drawn too. */
+/** The parts drawn from display meshes in `host` by component; a floor plan lies in buffers. */
 function partsOf(host: Element): { entityId: string; part: Drawn }[] {
   const { objectIds } = viewportContent(host)!;
   const objects = (viewportScene(host) as unknown as Drawn).children.find(
@@ -95,24 +102,33 @@ function partsOf(host: Element): { entityId: string; part: Drawn }[] {
   );
 }
 
-const geometriesOf = (host: Element) => new Set(partsOf(host).map(({ part }) => part.geometry!));
-const materialsOf = (host: Element) => new Set(partsOf(host).map(({ part }) => part.material!));
+/** What was built, written and painted in the buffer of each role since `reset` of the counter. */
+const writesOf = (host: Element) => {
+  const { background, fill, pick, line } = viewportDrawCount(host)!.read().roles;
+  return Object.fromEntries(
+    Object.entries({ background, fill, pick, line }).map(([role, tally]) => [
+      role,
+      [tally!.built, tally!.written, tally!.painted],
+    ]),
+  );
+};
+/** For {@link writesOf}: `written` ranges in every role, nothing built or painted. */
+const onlyWritten = (written: number) => ({
+  background: [0, written, 0],
+  fill: [0, written, 0],
+  pick: [0, written, 0],
+  line: [0, written, 0],
+});
 
 /** Whether `one` and `other` are the very same things in the same order. */
 const sameThings = (one: readonly unknown[], other: readonly unknown[]) =>
   one.length === other.length && one.every((thing, index) => thing === other[index]);
 
-/** The geometries of the component `entityId`, in the order of its parts. */
-const geometriesIn = (host: Element, entityId: string) =>
-  partsOf(host)
-    .filter((entry) => entry.entityId === entityId)
-    .map(({ part }) => part.geometry!);
-
 /**
- * The picture of the backgrounds and clicked areas in `host`: what WebGL draws of them, in its order. All parts are
- * transparent and lie in one plane, so three.js sorts them by `renderOrder`, then by `id`.
+ * The picture of the display meshes in `host`: what WebGL draws of them, in its order, by
+ * `renderOrder`, then by `id`.
  */
-function fillsOf(host: Element) {
+function meshesOf(host: Element) {
   return partsOf(host)
     .filter(({ part }) => part.visible)
     .sort(({ part: a }, { part: b }) => a.renderOrder - b.renderOrder || a.id - b.id)
@@ -167,9 +183,18 @@ function shiftedHatches(host: Element, other: Element): string[] {
   });
 }
 
-/** The picture of the whole plan in `host`: its parts and what its buffers draw. */
+/** The faces of one colour, their corners to a hundredth of a millimetre. */
+const facesOf = (host: Element, mesh: "backgrounds" | "highlightedAreas") =>
+  drawnFaces(host, mesh).map(({ corners, ...look }) => ({
+    ...look,
+    corners: corners.flat().map((value) => Math.round(value * 1e5) + 0),
+  }));
+
+/** The picture of the whole plan in `host`: what its buffers draw, or its display meshes. */
 const pictureOf = (host: Element) => ({
-  fills: fillsOf(host),
+  meshes: meshesOf(host),
+  backgrounds: facesOf(host, "backgrounds"),
+  tinted: facesOf(host, "highlightedAreas"),
   areas: areasOf(host),
   lines: linesOf(host, "lines"),
   highlighted: linesOf(host, "highlightedLines"),
@@ -196,6 +221,8 @@ interface TestWall {
   readonly dashed: boolean;
   /** Without one it has no Plan Key. */
   readonly keyed: boolean;
+  /** Whether the backend gives its triangles; without, the viewport cuts them itself. */
+  readonly triangulated: boolean;
 }
 
 const wall = (entityId: string, more: Partial<TestWall> = {}): TestWall => ({
@@ -207,6 +234,7 @@ const wall = (entityId: string, more: Partial<TestWall> = {}): TestWall => ({
   pen: 1,
   dashed: true,
   keyed: true,
+  triangulated: true,
   ...more,
 });
 
@@ -331,11 +359,12 @@ function sceneOf(
               .map(({ entityId }) => entityId)
               .filter((entityId) => statusOf(entityId) === status),
           })),
-    planKeys: walls.flatMap(({ entityId, keyed }, index) =>
+    planKeys: walls.flatMap(({ entityId, keyed, triangulated }, index) =>
       keyed
         ? [
             {
               entityId,
+              geometryKey: triangulated ? geometryKeyOf(drawn[index]) : null,
               planKey: JSON.stringify([
                 entityId,
                 drawn[index],
@@ -346,6 +375,20 @@ function sceneOf(
         : [],
     ),
   });
+}
+
+/** The Plan-Geometrie-Schlüssel of what is `drawn` of a wall, whose triangles it keeps. */
+function geometryKeyOf(
+  drawn: Pick<Required<ViewportScene>, "outlines"> & {
+    readonly cutPolygons: NonNullable<ViewportScene["cutPolygons"]>;
+  },
+): string {
+  const [fills, outlines] = [drawn.cutPolygons, drawn.outlines].map((pieces) =>
+    pieces.map(({ points }) => points),
+  );
+  const geometryKey = JSON.stringify([fills, outlines]);
+  planTriangles.set(geometryKey, backendTriangles(fills, outlines));
+  return geometryKey;
 }
 
 /** `count` walls one above the other, wall-1 at y = 0. */
@@ -367,32 +410,26 @@ const comparisonOf = (
   baseOutlines: [],
 });
 
-test("after a change only the changed component is built, the others keep their geometry", () => {
+test("after a change only the changed component is written, the others keep their ranges", () => {
   const { viewport, host } = openViewport();
   const before = walls(3);
   viewport.setScene(sceneOf(before));
-  const kept = ["wall-1", "wall-3"].flatMap((id) => geometriesIn(host, id));
-  const old = geometriesIn(host, "wall-2");
-  const freed = vi.fn();
-  old.forEach((geometry) => geometry.addEventListener("dispose", freed));
+  viewportDrawCount(host)!.reset();
 
   viewport.setScene(sceneOf(changed(before, "wall-2", { x: 1 })));
 
-  expect(sameThings(["wall-1", "wall-3"].flatMap((id) => geometriesIn(host, id)), kept)).toBe(true);
-  expect(geometriesIn(host, "wall-2").some((geometry) => old.includes(geometry))).toBe(false);
-  expect(freed).toHaveBeenCalledTimes(old.length);
+  expect(writesOf(host)).toEqual(onlyWritten(1));
 });
 
-test("a component without a Plan Key is built with every scene", () => {
+test("a component without a Plan Key is written with every scene", () => {
   const { viewport, host } = openViewport();
   const list = changed(walls(2), "wall-2", { keyed: false });
   viewport.setScene(sceneOf(list));
-  const [keyed, unkeyed] = ["wall-1", "wall-2"].map((id) => geometriesIn(host, id));
+  viewportDrawCount(host)!.reset();
 
   viewport.setScene(sceneOf(list));
 
-  expect(sameThings(geometriesIn(host, "wall-1"), keyed)).toBe(true);
-  expect(geometriesIn(host, "wall-2").some((geometry) => unkeyed.includes(geometry))).toBe(false);
+  expect(writesOf(host)).toEqual(onlyWritten(1));
 });
 
 test("a changed or moved component stays in its place in the order WebGL draws, also after one kept", () => {
@@ -400,7 +437,10 @@ test("a changed or moved component stays in its place in the order WebGL draws, 
   const [one, two, three] = walls(3);
   viewport.setScene(sceneOf([one, two, three]));
 
-  const order = () => [...new Set(fillsOf(host).map(({ entityId }) => entityId))];
+  // wall-1 lies at y = 0, the others each 1 m higher.
+  const wallAt = ({ corners }: DrawnFace) =>
+    `wall-${Math.round(Math.min(...corners.map(([, y]) => y)) + 0.2) + 1}`;
+  const order = () => [...new Set(drawnFaces(host, "backgrounds").map(wallAt))];
   viewport.setScene(sceneOf([{ ...one, x: 1 }, two, three]));
   expect(order()).toEqual(["wall-1", "wall-2", "wall-3"]);
 
@@ -412,7 +452,7 @@ test("a changed or moved component stays in its place in the order WebGL draws, 
 test("highlighting, marks and the Compare Mode build no geometry of the plan", () => {
   const { viewport, host } = openViewport();
   viewport.setScene(sceneOf(walls(3)));
-  const before = [...geometriesOf(host)];
+  viewportDrawCount(host)!.reset();
 
   viewport.setHighlighted(new Set(["wall-2"]));
   viewport.setMarks({
@@ -424,19 +464,23 @@ test("highlighting, marks and the Compare Mode build no geometry of the plan", (
   viewport.setComparison(comparisonOf([{ entityId: "wall-1", change: "added" }]));
   viewport.setComparison(null);
 
-  const after = [...geometriesOf(host)];
-  expect(sameThings(after, before)).toBe(true);
+  // Twice another colour for the fills and the lines of three walls.
+  expect(writesOf(host)).toEqual({
+    background: [0, 0, 0],
+    fill: [0, 0, 6],
+    pick: [0, 0, 0],
+    line: [0, 0, 6],
+  });
 });
 
-test("another status in the colours of „Umbau“ builds only its component", () => {
+test("another status in the colours of „Umbau“ writes only its component", () => {
   const { viewport, host } = openViewport();
   viewport.setScene(sceneOf(walls(3), {}));
-  const before = ["wall-1", "wall-3"].flatMap((id) => geometriesIn(host, id));
+  viewportDrawCount(host)!.reset();
 
   viewport.setScene(sceneOf(walls(3), { "wall-2": "demolish" }));
 
-  const after = ["wall-1", "wall-3"].flatMap((id) => geometriesIn(host, id));
-  expect(sameThings(after, before)).toBe(true);
+  expect(writesOf(host)).toEqual(onlyWritten(1));
   const colours = viewportContent(host)!.plan!.lines.map(({ color }) => color);
   expect(colours).toEqual(["#ff0000", "#ff0000", "#ffcc00", "#ffcc00", "#ff0000", "#ff0000"]);
 });
@@ -447,7 +491,8 @@ test("zooming builds nothing, also where the width of a line changes", () => {
   viewport.setView({ centre: { x: 0, y: 0 }, pixelsPerMetre: 1000 });
   // At 1:100 the pens of 0.13 and 0.5 mm are 0.013 and 0.05 m: 1 px at 77 and 20 px per metre.
   viewport.setScene(sceneOf([wall("wall-1", { pen: 2, dashed: false })]));
-  const [parts, picture] = [geometriesIn(host, "wall-1"), pictureOf(host)];
+  const picture = pictureOf(host);
+  viewportDrawCount(host)!.reset();
   const widths = () => viewportContent(host)!.plan!.lines.map(({ width }) => width);
   expect(widths()).toEqual([0.05, 0.013]);
 
@@ -455,16 +500,35 @@ test("zooming builds nothing, also where the width of a line changes", () => {
   vi.advanceTimersByTime(200);
 
   expect(widths()).toEqual([0.05, 0.02]);
-  expect(sameThings(geometriesIn(host, "wall-1"), parts)).toBe(true);
+  expect(writesOf(host)).toEqual(onlyWritten(0));
   expect(pictureOf(host)).toEqual(picture);
 });
 
 test("over many states neither geometries nor materials pile up", () => {
   const { viewport, host } = openViewport();
-  const alive = new Set<Disposable>();
-  const known = new Set<Disposable>();
+  const alive = new Set<unknown>();
+  const known = new Set<unknown>();
+  /** What draws the plan and, in the preview, its moved outlines. */
+  const drawn = (): Disposable[] => {
+    const moved: Drawn[] = [];
+    const collect = (part: Drawn) => {
+      if (part.geometry !== undefined) {
+        moved.push(part);
+      }
+      part.children.forEach(collect);
+    };
+    collect(
+      (viewportScene(host) as unknown as Drawn).children.find(({ name }) => name === "preview")!,
+    );
+    return [
+      ...planMeshes(host).flatMap(
+        ({ geometry, material }) => [geometry, material] as unknown as Disposable[],
+      ),
+      ...moved.map(({ geometry }) => geometry!),
+    ];
+  };
   const watch = () => {
-    for (const thing of [...geometriesOf(host), ...materialsOf(host)]) {
+    for (const thing of drawn()) {
       if (!known.has(thing)) {
         known.add(thing);
         alive.add(thing);
@@ -472,6 +536,9 @@ test("over many states neither geometries nor materials pile up", () => {
       }
     }
   };
+  viewport.setPreview([
+    { kind: "outlines", entityIds: ["wall-1", "wall-2"], offset: { x: 1, y: 0 } },
+  ]);
   const counts: number[] = [];
   for (let state = 0; state < 30; state += 1) {
     viewport.setScene(sceneOf(changed(walls(4), "wall-2", { x: state })));
@@ -491,13 +558,12 @@ test("over many states neither geometries nor materials pile up", () => {
     watch();
     counts.push(alive.size);
   }
-  expect(new Set(counts.slice(1)).size).toBe(1);
-  // What is alive is what is drawn; the material of the clicked areas is the viewport's own.
-  expect(alive.size).toBe(geometriesOf(host).size + materialsOf(host).size);
+  expect(new Set(counts).size).toBe(1);
+  // What is alive is what is drawn.
+  expect(alive.size).toBe(new Set(drawn()).size);
 
-  const own = opened.splice(0)[0];
-  close(own);
-  expect([...alive].filter((thing) => "attributes" in thing)).toEqual([]);
+  close(opened.splice(0)[0]);
+  expect(alive.size).toBe(0);
 });
 
 test("the underlay keeps the lines of the components whose Plan Key stays", () => {
@@ -577,6 +643,7 @@ test.each([1, 2, 3, 4, 5, 6])(
         pen: pick([1, 2, 7]),
         dashed: random() < 0.5,
         keyed: random() < 0.8,
+        triangulated: random() < 0.8,
       });
 
     const picksOf = (picked: unknown[]) => ({

@@ -307,6 +307,37 @@ export interface ViewportPlanKey {
   /** ID of the component (a Project Entity ID). */
   readonly entityId: string;
   readonly planKey: string;
+  /**
+   * The Plan-Geometrie-Schlüssel (#662), under which {@link ViewportOptions.planGeometryOf} gives
+   * the triangles of its cut areas and outlines; without one the viewport cuts them itself.
+   */
+  readonly geometryKey?: string | null;
+}
+
+/** Where the corners and triangles of a polygon lie in {@link ViewportPlanTriangles}. */
+export interface ViewportPlanPolygon {
+  /** Its first corner; the others follow in the order of its points. */
+  readonly firstVertex: number;
+  readonly vertexCount: number;
+  /** Position of its first index, and how many it has, three per triangle. */
+  readonly start: number;
+  readonly count: number;
+}
+
+/**
+ * The triangles of a component in the floor plan (#662), as the mesh store of the UI holds them
+ * under its Plan-Geometrie-Schlüssel. A `PlanGeometry` of `BackendClient` is one.
+ */
+export interface ViewportPlanTriangles {
+  /** Where the corners count from, in project coordinates. */
+  readonly anchor: readonly [x: number, y: number];
+  /** The corners as consecutive x, y, from the anchor on. */
+  readonly positions: Float32Array;
+  readonly indices: Uint32Array;
+  /** Of all its {@link ViewportScene.cutPolygons}, in their order. */
+  readonly fills: readonly ViewportPlanPolygon[];
+  /** Of all its {@link ViewportScene.outlines}, in their order. */
+  readonly outlines: readonly ViewportPlanPolygon[];
 }
 
 /** A Renovation Status with its colour and the components that have it (#327). */
@@ -621,6 +652,12 @@ export interface ViewportOptions {
    * {@link ModelViewportOptions.geometryOf}.
    */
   readonly geometryOf: (meshKey: string) => ModelGeometry | undefined;
+  /**
+   * The triangles of the floor plan of a component under its Plan-Geometrie-Schlüssel
+   * ({@link ViewportPlanKey.geometryKey}). Without it, or where it gives none, the viewport cuts
+   * them itself.
+   */
+  readonly planGeometryOf?: (geometryKey: string) => ViewportPlanTriangles | undefined;
   /**
    * A click with the primary button: the ID of the component whose body it hits (the first
    * body among the hotspots), `null` beside every component, the click as `onPointer` got it

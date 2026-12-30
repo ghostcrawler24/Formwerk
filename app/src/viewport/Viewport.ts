@@ -73,6 +73,7 @@ import {
   isScreenBound,
   overScene,
   type PreviewContext,
+  type PreviewOutline,
 } from "./PreviewDrawers";
 import {
   comparisonColouring,
@@ -152,8 +153,8 @@ export function viewportContent(element: Element): ViewportContent | undefined {
  * The three.js scene of the viewport in `element` (or `element` itself); `undefined` if there
  * is no viewport in it. For tests of what WebGL draws over what, which `viewportContent`
  * cannot tell: the preview lies in the group named `"preview"`, the reference lines in
- * `"referenceLines"`, a component in the group named by its ID, the lines, solid fills and
- * hatches of all of them in the floor plan in `"planBuffers"`.
+ * `"referenceLines"`, the floor plan of all components in `"planBuffers"`, a mesh per role; a
+ * component drawn from its display mesh in the group named by its ID.
  */
 export function viewportScene(element: Element): Scene | undefined {
   for (const [host, viewport] of live) {
@@ -197,7 +198,7 @@ export class Viewport {
   #unshown: SentCommand[] = [];
   readonly #scene = new Scene();
   readonly #camera = new OrthographicCamera();
-  /** One group per component, named by its ID. */
+  /** Of a scene that shows its meshes: one group per component, named by its ID. */
   readonly #objects = new Group();
   /** The bodies of all components, which a click or a drag can hit, in the order drawn. */
   #bodies: HitBody[] = [];
@@ -361,6 +362,8 @@ export class Viewport {
       depthTest: false,
       depthWrite: false,
       side: DoubleSide,
+      // Otherwise three.js draws a transparent, two-sided material twice.
+      forceSinglePass: true,
     });
     this.#dashedPreviewMaterial = new LineDashedMaterial({
       color: colour("--accent", "#0a84ff"),
@@ -373,7 +376,7 @@ export class Viewport {
       opacity: 0.45,
       depthTest: false,
     });
-    this.#plan = new PlanShapes(this.#objects, {
+    this.#plan = new PlanShapes(options.planGeometryOf, {
       highlightFill: colour("--accent-dim", "#8ab8f0").getStyle(),
       highlightLine: colour("--accent", "#0a84ff").getStyle(),
       penFallback: `#${colour("--text", "#1d1d1f").getHexString()}`,
@@ -546,7 +549,7 @@ export class Viewport {
         if (kept.has(outline.entityId)) {
           continue;
         }
-        const line = new LineSegments(hairlineOf(outline.points), this.#underlayLineMaterial);
+        const line = new LineSegments(hairlineOf([outline.points]), this.#underlayLineMaterial);
         line.renderOrder = UNDERLAY_ORDER;
         object.add(line);
       }
@@ -599,7 +602,7 @@ export class Viewport {
       if (overlay.outlines !== undefined) {
         for (const outline of overlay.outlines) {
           const line = new LineSegments(
-            hairlineOf(outline.points),
+            hairlineOf([outline.points]),
             material,
           );
           line.renderOrder = OVERLAY_ORDER;
@@ -781,7 +784,7 @@ export class Viewport {
    */
   showAll(): void {
     // The bodies of the components, without the width of the pens in the plan.
-    const box = bodiesBox(this.#objects.children);
+    const box = this.#plan.shown ? this.#plan.boxOf() : boxAround(this.#objects.children);
     this.#showAllPending = false;
     if (box.isEmpty()) {
       return;
@@ -817,11 +820,11 @@ export class Viewport {
    */
   reveal(entityIds: readonly string[], places: readonly ProjectPoint[] = []): void {
     const wanted = new Set(entityIds);
-    const box = bodiesBox(
+    const box = boxAround(
       [...this.#objects.children, ...this.#proposed.group.children].filter((object) =>
         wanted.has(object.name),
       ),
-    );
+    ).union(this.#plan.boxOf(wanted));
     for (const { x, y } of places) {
       box.expandByPoint(new Vector3(x, y, 0));
     }
@@ -866,7 +869,7 @@ export class Viewport {
     return {
       pixelsPerMetre: this.#pixelsPerMetre,
       centre: this.#centre,
-      objectIds: this.#objects.children.map((object) => object.name),
+      objectIds: this.#shownIds(),
       underlayIds: this.#underlay.children.map((object) => object.name),
       overlays: this.#overlays.children.map((group) => ({
         id: group.name,
@@ -875,12 +878,10 @@ export class Viewport {
       })),
       preview: this.#preview.map((shape) =>
         shape.kind === "outlines"
-          ? { ...shape, entityIds: this.#shownOf(shape.entityIds).map((object) => object.name) }
+          ? { ...shape, entityIds: this.#shownOf(shape.entityIds) }
           : shape,
       ),
-      highlightedIds: this.#objects.children
-        .map((object) => object.name)
-        .filter((id) => this.#highlighted.has(id)),
+      highlightedIds: this.#shownIds().filter((id) => this.#highlighted.has(id)),
       keptPoints: this.#keptPoints,
       proposed: this.#proposed.content(),
       marks: this.#marks.content(),
@@ -1277,13 +1278,13 @@ export class Viewport {
 
   /** The slabs of the scene that are shown; one without shows nothing to hit. */
   #shownSlabs(): ViewportSlab[] {
-    const shown = new Set(this.#objects.children.map((object) => object.name));
+    const shown = new Set(this.#shownIds());
     return this.#slabs.filter((slab) => shown.has(slab.entityId));
   }
 
   /** The stairs of the scene that are shown; one without shows nothing to hit. */
   #shownStairs(): HitStair[] {
-    const shown = new Set(this.#objects.children.map((object) => object.name));
+    const shown = new Set(this.#shownIds());
     return this.#stairs.filter((stair) => shown.has(stair.entityId));
   }
 
@@ -1299,7 +1300,7 @@ export class Viewport {
 
   /** The walls of the scene that have a display mesh; one without shows nothing to hit. */
   #shownWalls(): ViewportWall[] {
-    const shown = new Set(this.#objects.children.map((object) => object.name));
+    const shown = new Set(this.#shownIds());
     return this.#walls.filter((wall) => shown.has(wall.entityId));
   }
 
@@ -1312,11 +1313,12 @@ export class Viewport {
     containedEntityIds: string[];
   } {
     const { entityIds, containedEntityIds } = hitInRectangle(this.#bodies, corners);
-    // The bodies come in the order drawn, the components in that of their objects: in the
-    // floor plan those with cut polygons before the others.
-    const inScene = (ids: readonly string[]) =>
-      this.#objects.children.map((object) => object.name).filter((id) => ids.includes(id));
-    return { entityIds: inScene(entityIds), containedEntityIds: inScene(containedEntityIds) };
+    // The bodies come in the order drawn, the components in that of the scene: in the floor plan
+    // those with cut polygons before the others.
+    return {
+      entityIds: this.#shownOf(entityIds),
+      containedEntityIds: this.#shownOf(containedEntityIds),
+    };
   }
 
   #resize(): void {
@@ -1587,7 +1589,7 @@ export class Viewport {
       width: this.#width,
       height: this.#height,
       centre: this.#centre,
-      shownOf: (ids) => this.#shownOf(ids),
+      outlinesOf: (ids) => this.#outlinesOf(new Set(ids)),
       addLabel: (className, text, point, left, top, tooltip) =>
         this.#addLabel(className, text, point, left, top, tooltip),
     };
@@ -1709,9 +1711,28 @@ export class Viewport {
     this.#referenceShapes.clear();
   }
 
-  /** The objects of the shown components among `ids`, in the order of the scene. */
-  #shownOf(ids: readonly string[]): Object3D[] {
-    return this.#objects.children.filter((object) => ids.includes(object.name));
+  /** The IDs of the components it shows, in the order of the scene. */
+  #shownIds(): string[] {
+    return this.#plan.shown
+      ? this.#plan.entityIds
+      : this.#objects.children.map((object) => object.name);
+  }
+
+  /** Those of the components `ids` it shows, in the order of the scene. */
+  #shownOf(ids: readonly string[]): string[] {
+    const wanted = new Set(ids);
+    return this.#shownIds().filter((id) => wanted.has(id));
+  }
+
+  /** The outlines of the components `ids`, of a scene that shows its meshes their model edges. */
+  #outlinesOf(ids: ReadonlySet<string>): PreviewOutline[] {
+    return this.#plan.shown
+      ? this.#plan.outlinesOf(ids)
+      : this.#objects.children
+          .filter((object) => ids.has(object.name))
+          .flatMap((object) => object.children)
+          .filter((part) => part instanceof LineSegments)
+          .map(({ geometry }) => ({ geometry, at: [0, 0] }));
   }
 
   /** Removes the preview; the geometry of moved outlines belongs to the scene. */
@@ -1799,15 +1820,11 @@ function clampScale(pixelsPerMetre: number): number {
   return Math.min(MAX_PIXELS_PER_METRE, Math.max(MIN_PIXELS_PER_METRE, pixelsPerMetre));
 }
 
-/** The box around the bodies of the components `objects`, without the pens of the plan. */
-function bodiesBox(objects: readonly Object3D[]): Box3 {
+/** The box around the parts of the components `objects`. */
+function boxAround(objects: readonly Object3D[]): Box3 {
   const box = new Box3();
   for (const object of objects) {
-    for (const part of object.children) {
-      if ((part.userData.role ?? "pick") === "pick") {
-        box.expandByObject(part);
-      }
-    }
+    object.children.forEach((part) => box.expandByObject(part));
   }
   return box;
 }

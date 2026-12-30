@@ -18,6 +18,7 @@ import type {
   ViewportPointerStyle,
   ViewportPointerTool,
   ViewportOverlay,
+  ViewportPlanTriangles,
   ViewportReveal,
   ViewportScene,
 } from "./ViewportTypes";
@@ -29,6 +30,8 @@ export interface ViewportViewProps {
   scene: ViewportScene;
   /** See {@link ViewportOptions.geometryOf}. */
   geometryOf: (meshKey: string) => ModelGeometry | undefined;
+  /** See {@link ViewportOptions.planGeometryOf}. */
+  planGeometryOf: (geometryKey: string) => ViewportPlanTriangles | undefined;
   /**
    * Shown pale under the scene, e.g. the scene of the Storey below, which nothing can hit
    * (see {@link Viewport.setUnderlay}); without it, none.
@@ -136,6 +139,7 @@ export function ViewportView({
   label,
   scene,
   geometryOf,
+  planGeometryOf,
   underlay = null,
   overlays = NO_OVERLAYS,
   preview = NO_PREVIEW,
@@ -170,6 +174,7 @@ export function ViewportView({
   // The latest handlers, so that new functions on every render reach the same viewport.
   const handlers = useRef({
     geometryOf,
+    planGeometryOf,
     onPick,
     onDoublePick,
     onContextPick,
@@ -183,6 +188,7 @@ export function ViewportView({
   useLayoutEffect(() => {
     handlers.current = {
       geometryOf,
+      planGeometryOf,
       onPick,
       onDoublePick,
       onContextPick,
@@ -202,6 +208,7 @@ export function ViewportView({
     }
     const created = new Viewport(element, {
       geometryOf: (meshKey) => handlers.current.geometryOf(meshKey),
+      planGeometryOf: (geometryKey) => handlers.current.planGeometryOf(geometryKey),
       onPick: (entityId, pointer, hotspots, entityIds) =>
         handlers.current.onPick?.(entityId, pointer, hotspots, entityIds),
       onDoublePick: (entityId) => handlers.current.onDoublePick?.(entityId),
