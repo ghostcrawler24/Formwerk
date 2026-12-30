@@ -1815,6 +1815,24 @@ Die Strecke, an der die Zielzeiten aus den [Abnahmekriterien](#10-abnahmekriteri
 - **Je Verschiebung** außerdem: Backend gesamt, JSON/IPC/Parsen, `setScene` des Grundrisses, die Folgeaufrufe mit Zahl und Zeit sowie die Bytes der Antworten von Zustand und `meshes()` (diese, sobald es den Command gibt).
 - **Angaben:** Mittel und Spanne über alle Verschiebungen aller Läufe.
 
+**Vor M27**, Release-Build:
+
+| | `Test-8` | 1000 | 2500 | 5000 |
+| --- | --- | --- | --- | --- |
+| **Senden bis gezeichnet** | **1,9 s** (1,5–2,3 s) | **1,2 s** (1,0–1,5 s) | **2,5 s** (2,2–3,9 s) | **4,0 s** (3,9–4,4 s) |
+| Zielzeit | < 100 ms | < 100 ms | – | < 200 ms |
+| Backend gesamt | 1,3 s (1,0–1,5 s) | 673 ms (572–861 ms) | 1,3 s (1,1–2,7 s) | 2,1 s (2,0–2,3 s) |
+| JSON, IPC und Parsen | 230 ms (194–287 ms) | 156 ms (141–202 ms) | 384 ms (343–451 ms) | 756 ms (693–893 ms) |
+| `setScene` Grundriss | 41 ms (31–59 ms) | 35 ms (27–54 ms) | 107 ms (92–153 ms) | 201 ms (183–268 ms) |
+| Folgeaufrufe im Backend danach | 33×, 555 ms (435–688 ms) | 33×, 258 ms (227–317 ms) | 33×, 396 ms (353–458 ms) | 33×, 524 ms (470–681 ms) |
+| Größe der Antwort (Zustand) | 12,6 MB | 9,4 MB | 23,6 MB | 47,5 MB |
+| Verschiebungen | 30 (`wall-008`) | 30 (`wall-005`) | 20 (`wall-005`) | 20 (`wall-005`) |
+
+- **Stand der App:** Commit `599dc01b`, das ist `main` nach M26 mit dieser Strecke. `meshes()` gab es noch nicht, die Körper steckten in der Antwort.
+- **Messung:** 30.12.2026, 23:02 bis 23:41, auf demselben Rechner wie die Tabellen unten; `Test-8` und 1000 je 3 Läufe, 2500 und 5000 je 2. Bei der Kontrolle vor und nach jedem Block und einmal je Minute lief kein anderer Bau- oder Testlauf.
+- **Abstand zum Ziel:** `Test-8` das 19-Fache, 1000 Elemente das 12-Fache, 5000 Elemente das 20-Fache.
+- **Der größte Posten** ist überall das Backend mit gut der Hälfte bis zwei Dritteln der Zeit. Bei `Test-8` rechnet darin auch OpenCascade Körper neu (beim Anlegen einer Wand 0,5 s).
+
 ### `setScene` des Grundrisses nach einer geänderten Wand
 
 Vor und nach [#625](https://github.com/ghostcrawler24/Formwerk/issues/625), 5000 Wände, jede mit drei Schnittflächen (eine schraffiert), einem Umriss und drei Linien (eine gestrichelt); Median je Lauf:
