@@ -3,6 +3,7 @@ import { useState, type FormEvent } from "react";
 import { useBackend } from "../backend/BackendContext";
 import { useDialogFor, useLayoutContract } from "../layout/contract";
 import type { ChangeHandler } from "./Changes";
+import { useDialogChange } from "./DialogChange";
 import { LockableButton } from "./LockableButton";
 import type { OwnSettingsTarget } from "./OwnSettingsDialog";
 import { OWN_KINDS, ownRuleNames } from "./SavedViews";
@@ -50,10 +51,7 @@ function SaveAsCombinationDialog({
       ? (ownRuleNames(savedView.shown) ?? [])
       : [savedView.name || savedView.id],
   );
-  // Why the core did not save it, until the next try.
-  const [refusal, setRefusal] = useState<string | null>(null);
-  // While the core writes it.
-  const [busy, setBusy] = useState(false);
+  const { busy, refusal, send } = useDialogChange(SAVE_AS_COMBINATION_DIALOG, handleChange);
   const canSave = names.length > 0 && names.every((name) => name.trim() !== "") && !busy;
 
   async function save(event: FormEvent) {
@@ -61,24 +59,8 @@ function SaveAsCombinationDialog({
     if (!canSave) {
       return;
     }
-    setBusy(true);
-    setRefusal(null);
-    try {
-      const trimmed = names.map((name) => name.trim());
-      const result = await backend.saveAsCombination(savedView.id, kind, trimmed);
-      if (result.status === "error") {
-        setRefusal(result.error.message);
-        return;
-      }
-      if (result.data.status === "blocked") {
-        setRefusal(result.data.message);
-        return;
-      }
-      contract.closeDialog(SAVE_AS_COMBINATION_DIALOG);
-      handleChange(result);
-    } finally {
-      setBusy(false);
-    }
+    const trimmed = names.map((name) => name.trim());
+    await send(() => backend.saveAsCombination(savedView.id, kind, trimmed));
   }
 
   return (

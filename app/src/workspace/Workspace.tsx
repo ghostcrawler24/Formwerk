@@ -1076,6 +1076,11 @@ function workspaceRegistrations({
     const setCombination =
       (kind: "penSet" | "renovationFilter" | "modelViewOptions") => (id: string) =>
         void set(combinationSetting(project, kind, savedView?.saved ?? null, id));
+    const scene =
+      savedView === undefined
+        ? sceneOf(project, storey.id)
+        : viewSceneOf(project, savedView, storey.id);
+    const penSets = project.penSets ?? [];
     return (
       <ShownView id={viewId} kind="floor-plan" storeyId={storey.id} branch={null} onShown={viewShown}>
         <FloorPlanTab>
@@ -1084,11 +1089,7 @@ function workspaceRegistrations({
             storey={storey}
             savedViewId={savedView?.id ?? null}
             storeys={project.storeys}
-            scene={
-              savedView === undefined
-                ? sceneOf(project, storey.id)
-                : viewSceneOf(project, savedView, storey.id)
-            }
+            scene={scene}
             sceneBelow={sceneBelow(project, storey, savedView)}
             cancelInputSignal={cancelInputSignal}
             aids={inputAids}
@@ -1098,20 +1099,23 @@ function workspaceRegistrations({
             lineWeight={lineWeights.get(storey.id) ?? "pen"}
             onLineWeightChange={(lineWeight) => setLineWeight(storey.id, lineWeight)}
             selectionTargets={selectionTargets}
-            penSets={project.penSets ?? []}
-            onPenSetChange={setCombination("penSet")}
-            renovationFilters={project.renovationFilters ?? NO_RENOVATION_FILTERS}
-            renovationFilter={shownCombination(project, "renovationFilter", shown)}
-            onRenovationFilterChange={setCombination("renovationFilter")}
-            modelViewOptions={project.modelViewOptions ?? NO_MODEL_VIEW_OPTIONS}
-            modelViewOptionsId={shownCombination(project, "modelViewOptions", shown)}
-            onModelViewOptionsChange={setCombination("modelViewOptions")}
-            displayStyle={shownStyle(shown)}
-            onDisplayStyleChange={(value) => void set({ setting: "style", value })}
-            overrideRules={project.overrideRules ?? NO_OVERRIDE_RULES}
-            activeOverrideRules={shown.overrideRules ?? NO_RULE_IDS}
-            own={shown.own ?? NO_OWN_SETTINGS}
-            onOverrideRulesChange={(ids) => set({ setting: "overrideRules", ids: [...ids] })}
+            display={{
+              penSets,
+              penSet: scene.penSetId ?? penSets[0]?.id ?? "",
+              onPenSetChange: setCombination("penSet"),
+              renovationFilters: project.renovationFilters ?? NO_RENOVATION_FILTERS,
+              renovationFilter: shownCombination(project, "renovationFilter", shown),
+              onRenovationFilterChange: setCombination("renovationFilter"),
+              modelViewOptions: project.modelViewOptions ?? NO_MODEL_VIEW_OPTIONS,
+              modelViewOptionsId: shownCombination(project, "modelViewOptions", shown),
+              onModelViewOptionsChange: setCombination("modelViewOptions"),
+              displayStyle: shownStyle(shown),
+              onDisplayStyleChange: (value) => void set({ setting: "style", value }),
+              overrideRules: project.overrideRules ?? NO_OVERRIDE_RULES,
+              activeOverrideRules: shown.overrideRules ?? NO_RULE_IDS,
+              onOverrideRulesChange: (ids) => set({ setting: "overrideRules", ids: [...ids] }),
+              own: shown.own ?? NO_OWN_SETTINGS,
+            }}
             paperScale={paperScaleOf(project, paperScales, viewId)}
             onPaperScaleChange={(paperScale) => setPaperScale(viewId, paperScale)}
             region={savedView?.shown.region}

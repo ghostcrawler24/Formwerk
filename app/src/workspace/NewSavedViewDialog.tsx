@@ -4,6 +4,7 @@ import { useBackend } from "../backend/BackendContext";
 import type { ProjectStorey, ViewRegion } from "../backend/BackendClient";
 import { useDialogFor, useLayoutContract } from "../layout/contract";
 import { createdIds, type ChangeHandler } from "./Changes";
+import { useDialogChange } from "./DialogChange";
 import { floorPlanTitle } from "./FloorPlan";
 import { LockableButton } from "./LockableButton";
 import { paperScaleOptions, paperScaleText } from "./PaperScales";
@@ -70,10 +71,7 @@ function NewSavedViewDialog({
   // `null` until it is typed.
   const [typedName, setTypedName] = useState<string | null>(null);
   const name = typedName ?? `${storey.name} ${paperScaleText(scale)}`;
-  // Why the core made no Saved View, until the next try.
-  const [refusal, setRefusal] = useState<string | null>(null);
-  // While the core writes it.
-  const [busy, setBusy] = useState(false);
+  const { busy, refusal, send } = useDialogChange(NEW_SAVED_VIEW_DIALOG, handleChange);
   const canCreate = name.trim() !== "" && !busy;
 
   async function create(event: FormEvent) {
@@ -81,29 +79,17 @@ function NewSavedViewDialog({
     if (!canCreate) {
       return;
     }
-    setBusy(true);
-    setRefusal(null);
-    try {
-      const result = await backend.createSavedView({
+    const created = await send(() =>
+      backend.createSavedView({
         viewId,
         name: name.trim(),
         scale,
         region: region(),
         ...settings,
-      });
-      if (result.status === "error") {
-        setRefusal(result.error.message);
-        return;
-      }
-      if (result.data.status === "blocked") {
-        setRefusal(result.data.message);
-        return;
-      }
-      contract.closeDialog(NEW_SAVED_VIEW_DIALOG);
-      handleChange(result);
-      createdIds(result).forEach(onCreated);
-    } finally {
-      setBusy(false);
+      }),
+    );
+    if (created !== null) {
+      createdIds(created).forEach(onCreated);
     }
   }
 

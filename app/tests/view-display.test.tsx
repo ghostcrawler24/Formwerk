@@ -33,7 +33,7 @@ test("the bar holds one button, which folds out every choice of the view", async
     "Stiftset",
     "Umbau-Filter",
     "Modellansichtsoptionen",
-    "Darstellungsstil",
+    "Stil",
   ]);
   expect(display.getByRole("group", { name: "Override-Regeln" })).toBeInTheDocument();
 });
@@ -79,4 +79,18 @@ test("while a long action runs, the choices are greyed out with the reason", asy
 
   await act(async () => answer());
   await waitFor(() => expect(choiceAtPlan("Umbau-Filter")).toBeEnabled());
+});
+
+test("open, it has the focus, and Tab out of it closes it", async () => {
+  await openMusterhaus();
+  const display = openViewDisplay();
+  expect(within(display).getByRole("combobox", { name: "Stiftset" })).toHaveFocus();
+
+  // Within it, also on its button, it stays open.
+  act(() => viewDisplayButton().focus());
+  expect(display).toBeInTheDocument();
+
+  act(() => screen.getByRole("button", { name: "Alles zeigen" }).focus());
+  expect(display).not.toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Alles zeigen" })).toHaveFocus();
 });

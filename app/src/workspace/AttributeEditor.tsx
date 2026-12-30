@@ -15,6 +15,7 @@ import { useAction, useDialogFor, useLayoutContract, useOpenDialog } from "../la
 import { roundCoordinate } from "../plan/WallPlan";
 import { changeHandler } from "./Changes";
 import { DeleteConfirm } from "./DeleteConfirm";
+import { EntryList } from "./EntryList";
 import {
   MaterialPriorityView,
   MaterialViewSwitch,
@@ -346,15 +347,9 @@ export function AttributeEditor({
             value={search}
             onChange={(event) => setSearch(event.target.value)}
           />
-          <ul className="attribute-list" role="listbox" aria-label="Einträge">
-            {shown.map((draft) => (
-              <li
-                key={draft.key}
-                role="option"
-                aria-selected={draft.key === selected}
-                className="attribute-item"
-                onClick={() => setSelected(draft.key)}
-              >
+          <EntryList label="Einträge" entries={shown} selected={selected} onSelect={setSelected}>
+            {(draft) => (
+              <>
                 <span className="attribute-name">{nameOf(draft)}</span>
                 {draft.usages > 0 ? (
                   <span
@@ -364,9 +359,9 @@ export function AttributeEditor({
                     {draft.usages}
                   </span>
                 ) : null}
-              </li>
-            ))}
-          </ul>
+              </>
+            )}
+          </EntryList>
           <div className="attribute-buttons">
             <NewEntryButton
               list={list}

@@ -175,7 +175,7 @@ test("the Navigator sets every setting of the Saved View, „Zurücksetzen“ ta
   await setAll();
   // The choices at the plan show the same.
   expect(choiceAtPlan("Umbau-Filter")).toHaveDisplayValue("Neu und Bestand");
-  expect(choiceAtPlan("Darstellungsstil")).toHaveDisplayValue("Nur Linien");
+  expect(choiceAtPlan("Stil")).toHaveDisplayValue("Nur Linien");
   expect(listed(openViewDisplay())).toEqual(["✓ Blau", "✓ Rot"]);
   expect(viewDisplayButton()).toHaveAccessibleName("Darstellung (4)");
 
@@ -240,9 +240,9 @@ test("the choices at the floor plan of a Storey hold for the session, and „Sav
   const name = "Grundriss Erdgeschoss";
   choose(choiceAtPlan("Umbau-Filter"), "renovation-filter-002");
   await waitFor(() => expect(shown(name)).toEqual(["wall-001"]));
-  choose(choiceAtPlan("Darstellungsstil"), "wireframe");
+  choose(choiceAtPlan("Stil"), "wireframe");
   await waitFor(() =>
-    expect(choiceAtPlan("Darstellungsstil")).toHaveDisplayValue("Nur Linien"),
+    expect(choiceAtPlan("Stil")).toHaveDisplayValue("Nur Linien"),
   );
   fireEvent.click(within(openViewDisplay()).getByRole("checkbox", { name: "Blau" }));
   await waitFor(() => expect(colours(name)).toEqual(["#0000ff"]));

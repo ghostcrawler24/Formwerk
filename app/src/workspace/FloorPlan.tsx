@@ -11,13 +11,7 @@ import {
 
 import type {
   CompareScene,
-  DisplayStyle,
   ModelBranch,
-  OwnSettings,
-  ProjectPenSet,
-  ProjectModelViewOptions,
-  ProjectOverrideRule,
-  ProjectRenovationFilter,
   ProjectState,
   ProjectStorey,
   StoreyScene,
@@ -55,11 +49,9 @@ import { useShownRegion, viewportRegion, type ShownRegion } from "./ShownRegion"
 import { floorPlanViewId, StoreySwitcher } from "./StoreySwitcher";
 import { useTools } from "./Tools";
 import { useOpenViewAppearance } from "./ViewAppearanceDialog";
-import { ViewDisplay } from "./ViewDisplay";
+import { ViewDisplay, type ViewDisplayProps } from "./ViewDisplay";
 import { ViewHead } from "./ViewHead";
 import "./FloorPlan.css";
-
-const NO_OWN: readonly OwnSettings[] = [];
 
 /** Title of the floor plan of `storey`, e.g. „Grundriss Erdgeschoss“. */
 export function floorPlanTitle(storey: ProjectStorey): string {
@@ -85,13 +77,8 @@ export function floorPlanTitle(storey: ProjectStorey): string {
  * lines in `lineWeight`; the switch „Dünne Linien“ beside „Alles zeigen“ hands the other one
  * to `onLineWeightChange`. The line weight belongs to the tab, not to the project, so the caller
  * keeps it while the tab is not shown and nothing goes to the backend. Beside it the button
- * „Darstellung“ folds out what the view is drawn with (see {@link ViewDisplay}): the Pen Set of
- * `penSets` that `scene` is drawn with, `renovationFilter`, `modelViewOptions`, `displayStyle`
- * and `overrideRules`; another goes to `onPenSetChange` (#185, #583), `onRenovationFilterChange`
- * (#326), `onModelViewOptionsChange` (#588), `onDisplayStyleChange` (#593) or
- * `onOverrideRulesChange` (#590). All of them are those of the
- * view shown, a Saved View or the floor plan of the Storey (#593); what a Saved View has `own` values
- * of shows as „Eigene Einstellungen“ (#594). Its tools hand the
+ * „Darstellung“ folds out `display`, what the view shown is drawn with, a Saved View or the floor
+ * plan of the Storey (see {@link ViewDisplay}, #593). Its tools hand the
  * input aids `aids` (Eingabehilfen, e.g. the switch „Fang“, which the caller holds for every
  * tab) on unchanged to the drawing aid; it draws the construction grid of their working
  * environment while it is visible. The Eingabefeld
@@ -139,20 +126,7 @@ export function FloorPlan({
   lineWeight,
   onLineWeightChange,
   selectionTargets,
-  penSets,
-  onPenSetChange,
-  renovationFilters,
-  renovationFilter,
-  onRenovationFilterChange,
-  modelViewOptions,
-  modelViewOptionsId,
-  onModelViewOptionsChange,
-  displayStyle,
-  onDisplayStyleChange,
-  overrideRules,
-  activeOverrideRules,
-  own = NO_OWN,
-  onOverrideRulesChange,
+  display,
   paperScale,
   onPaperScaleChange,
   region = null,
@@ -183,30 +157,8 @@ export function FloorPlan({
   lineWeight: ViewportLineWeight;
   onLineWeightChange: (lineWeight: ViewportLineWeight) => void;
   selectionTargets: SelectionTargets;
-  /** The Pen Sets of the project, to choose the one the plan is drawn with (#185). */
-  penSets: readonly ProjectPenSet[];
-  /** Takes the Pen Set chosen for the plan; the scene drawn with it comes back as `scene`. */
-  onPenSetChange: (penSetId: string) => void;
-  /** The Umbau-Filters of the project and the one of the view, which hides components (#326). */
-  renovationFilters: readonly ProjectRenovationFilter[];
-  renovationFilter: string;
-  /** Takes the Umbau-Filter chosen; the scene without the hidden components comes back. */
-  onRenovationFilterChange: (filterId: string) => void;
-  /** The Modellansichtsoptionen of the project and those of the view (#588). */
-  modelViewOptions: readonly ProjectModelViewOptions[];
-  modelViewOptionsId: string;
-  /** Takes the options chosen; the plan drawn with them comes back. */
-  onModelViewOptionsChange: (optionsId: string) => void;
-  /** The style the plan is drawn in (#593). */
-  displayStyle: DisplayStyle;
-  onDisplayStyleChange: (style: DisplayStyle) => void;
-  /** The Override-Regeln of the project and the IDs of those that draw, in their order (#590). */
-  overrideRules: readonly ProjectOverrideRule[];
-  activeOverrideRules: readonly string[];
-  /** The own values of its Saved View instead of an entry or the rules (#594); left out, none. */
-  own?: readonly OwnSettings[];
-  /** Takes the rules that draw from now on; the plan drawn with them comes back. */
-  onOverrideRulesChange: (ruleIds: readonly string[]) => Promise<void>;
+  /** What the plan is drawn with, and who takes another; the scene drawn with it comes back. */
+  display: ViewDisplayProps;
   /** The paper scale of the tab, 1:`paperScale`, which the caller keeps while it is open (#193). */
   paperScale: number;
   onPaperScaleChange: (paperScale: number) => void;
@@ -443,23 +395,7 @@ export function FloorPlan({
             thin={lineWeight === "thin"}
             onToggle={() => onLineWeightChange(lineWeight === "thin" ? "pen" : "thin")}
           />
-          <ViewDisplay
-            penSets={penSets}
-            penSet={scene.penSetId ?? penSets[0]?.id ?? ""}
-            onPenSetChange={onPenSetChange}
-            renovationFilters={renovationFilters}
-            renovationFilter={renovationFilter}
-            onRenovationFilterChange={onRenovationFilterChange}
-            modelViewOptions={modelViewOptions}
-            modelViewOptionsId={modelViewOptionsId}
-            onModelViewOptionsChange={onModelViewOptionsChange}
-            displayStyle={displayStyle}
-            onDisplayStyleChange={onDisplayStyleChange}
-            overrideRules={overrideRules}
-            activeOverrideRules={activeOverrideRules}
-            onOverrideRulesChange={onOverrideRulesChange}
-            own={own}
-          />
+          <ViewDisplay {...display} />
           {marquee !== null && (
             <button type="button" className="btn" onClick={() => setMarquee(null)}>
               Markierungsbereich entfernen

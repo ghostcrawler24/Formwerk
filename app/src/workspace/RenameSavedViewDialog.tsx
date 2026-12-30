@@ -4,6 +4,7 @@ import { useBackend } from "../backend/BackendContext";
 import type { ProjectSavedView } from "../backend/BackendClient";
 import { useDialogFor, useLayoutContract } from "../layout/contract";
 import type { ChangeHandler } from "./Changes";
+import { useDialogChange } from "./DialogChange";
 import { LockableButton } from "./LockableButton";
 
 /** The id of the dialog „Saved View umbenennen“ (#582) with the layout contract. */
@@ -44,10 +45,7 @@ function RenameSavedViewDialog({
   const backend = useBackend();
   const contract = useLayoutContract();
   const [name, setName] = useState(savedView.name);
-  // Why the core did not rename it, until the next try.
-  const [refusal, setRefusal] = useState<string | null>(null);
-  // While the core writes it.
-  const [busy, setBusy] = useState(false);
+  const { busy, refusal, send } = useDialogChange(RENAME_SAVED_VIEW_DIALOG, handleChange);
   const canRename = name.trim() !== "" && name.trim() !== savedView.name && !busy;
 
   async function rename(event: FormEvent) {
@@ -55,23 +53,7 @@ function RenameSavedViewDialog({
     if (!canRename) {
       return;
     }
-    setBusy(true);
-    setRefusal(null);
-    try {
-      const result = await backend.renameSavedView(savedView.id, name.trim());
-      if (result.status === "error") {
-        setRefusal(result.error.message);
-        return;
-      }
-      if (result.data.status === "blocked") {
-        setRefusal(result.data.message);
-        return;
-      }
-      contract.closeDialog(RENAME_SAVED_VIEW_DIALOG);
-      handleChange(result);
-    } finally {
-      setBusy(false);
-    }
+    await send(() => backend.renameSavedView(savedView.id, name.trim()));
   }
 
   return (

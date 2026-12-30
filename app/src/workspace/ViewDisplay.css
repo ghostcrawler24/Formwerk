@@ -29,6 +29,7 @@
   border: 1px solid var(--line);
   border-radius: var(--radius-l);
   box-shadow: 0 6px 20px var(--shadow);
+  outline: none;
 }
 
 .view-display-field,

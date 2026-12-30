@@ -197,3 +197,29 @@ test("what is typed stays when the project changes meanwhile", async () => {
   expect(within(dialog).getByRole("option", { name: /Tragwand/ })).toBeInTheDocument();
   expect(name()).toHaveValue("Neuer Layer");
 });
+
+test("the arrow keys, Pos1 and Ende choose an entry of the list", async () => {
+  const dialog = await openLayerEditor(musterhausBackend());
+  // Two more; the last one is chosen.
+  fireEvent.click(within(dialog).getByRole("button", { name: "Neu" }));
+  fireEvent.click(within(dialog).getByRole("button", { name: "Neu" }));
+  const list = within(dialog).getByRole("listbox", { name: "Einträge" });
+  expect(list).toHaveAttribute("tabindex", "0");
+  const options = () => within(list).getAllByRole("option");
+  const chosen = () => options().findIndex((o) => o.getAttribute("aria-selected") === "true");
+  const last = options().length - 1;
+  expect(last).toBeGreaterThan(1);
+
+  fireEvent.keyDown(list, { key: "Home" });
+  expect(chosen()).toBe(0);
+  fireEvent.keyDown(list, { key: "ArrowUp" });
+  expect(chosen()).toBe(0);
+  fireEvent.keyDown(list, { key: "ArrowDown" });
+  expect(chosen()).toBe(1);
+  expect(list).toHaveAttribute("aria-activedescendant", options()[1].id);
+  fireEvent.keyDown(list, { key: "End" });
+  fireEvent.keyDown(list, { key: "ArrowDown" });
+  expect(chosen()).toBe(last);
+  fireEvent.keyDown(list, { key: "ArrowUp" });
+  expect(chosen()).toBe(last - 1);
+});

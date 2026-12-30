@@ -11,6 +11,7 @@ import type {
 } from "../backend/BackendClient";
 import { useBackend } from "../backend/BackendContext";
 import { useDialogFor, useLayoutContract } from "../layout/contract";
+import { EntryList } from "./EntryList";
 import { LockableButton } from "./LockableButton";
 import { changedSettings, initialForm, type ParameterForm } from "./ParameterForm";
 import { ParameterList } from "./ParameterList";
@@ -195,19 +196,14 @@ function OwnSettingsDialog({
       ) : (
         <div className="attribute-editor">
           <div className="attribute-entries">
-            <ul className="attribute-list" role="listbox" aria-label="Eigene Regeln">
-              {drafts.map((draft) => (
-                <li
-                  key={draft.key}
-                  role="option"
-                  aria-selected={draft.key === selected}
-                  className="attribute-item"
-                  onClick={() => setSelected(draft.key)}
-                >
-                  <span className="attribute-name">{draft.form.name}</span>
-                </li>
-              ))}
-            </ul>
+            <EntryList
+              label="Eigene Regeln"
+              entries={drafts}
+              selected={selected}
+              onSelect={setSelected}
+            >
+              {(draft) => <span className="attribute-name">{draft.form.name}</span>}
+            </EntryList>
             <p className="dialog-note">Bei Widerspruch gewinnt die untere Regel.</p>
             <div className="attribute-buttons">
               <button

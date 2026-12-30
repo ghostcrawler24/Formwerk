@@ -116,8 +116,7 @@ export function SavedViewFields({
         onChoose={(id) => onSet(combinationSetting(project, "renovationFilter", saved, id))}
       />
       <Choice
-        label="Optionen"
-        title="Modellansichtsoptionen"
+        label="Modellansichtsoptionen"
         own={ownSettingsOf(shown, "modelViewOptions") !== undefined}
         buttons={ownButtons("modelViewOptions")}
         value={shownCombination(project, "modelViewOptions", shown)}
@@ -272,7 +271,6 @@ function namesOf(
  */
 function Choice<Value extends string>({
   label,
-  title,
   value,
   options,
   own = false,
@@ -280,7 +278,6 @@ function Choice<Value extends string>({
   onChoose,
 }: {
   label: string;
-  title?: string;
   value: Value;
   options: readonly { readonly value: Value; readonly label: string }[];
   own?: boolean;
@@ -295,8 +292,7 @@ function Choice<Value extends string>({
         className="field-input"
         value={own ? OWN : value}
         disabled={locked !== null}
-        aria-label={title}
-        title={locked ?? title}
+        title={locked ?? undefined}
         onChange={(event) => onChoose(event.target.value as Value)}
       >
         {own ? <option value={OWN}>{OWN_SETTINGS}</option> : null}

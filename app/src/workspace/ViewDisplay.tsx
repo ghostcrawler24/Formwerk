@@ -1,4 +1,4 @@
-import { useCallback, useId, useRef, useState, type KeyboardEvent } from "react";
+import { useCallback, useEffect, useId, useRef, useState, type FocusEvent, type KeyboardEvent } from "react";
 
 import type {
   DisplayStyle,
@@ -41,20 +41,38 @@ export interface ViewDisplayProps {
 
 /**
  * The button „Darstellung“ at the floor plan (#598): it folds out, below it, what the view is drawn
- * with: „Stiftset“, „Umbau-Filter“, „Modellansichtsoptionen“, „Darstellungsstil“ and the
+ * with: „Stiftset“, „Umbau-Filter“, „Modellansichtsoptionen“, „Stil“ and the
  * Override-Regeln, those of a Saved View or, for the session, of the floor plan of a Storey (#593).
  * A change draws the plan at once. The number behind its name counts what is not the standard, the
- * tooltip names all of it, so that a filter that hides components does not go unnoticed. Escape and
- * a click elsewhere close it.
+ * tooltip names all of it, so that a filter that hides components does not go unnoticed. Open, it
+ * has the focus; Escape, a click elsewhere and Tab out of it close it.
  */
 export function ViewDisplay(props: ViewDisplayProps) {
   const { overrideRules, activeOverrideRules, own } = props;
   const [open, setOpen] = useState(false);
   const element = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
+  const popup = useRef<HTMLDivElement>(null);
   const popupId = useId();
   const close = useCallback(() => setOpen(false), []);
   useDismiss(open, element, close, { escape: false });
+
+  // The focus goes to the first choice, or while all are greyed out to what holds them.
+  useEffect(() => {
+    if (open) {
+      const first = popup.current?.querySelector<HTMLElement>(
+        "select:enabled, input:enabled, button:enabled",
+      );
+      (first ?? popup.current)?.focus();
+    }
+  }, [open]);
+
+  const onBlur = (event: FocusEvent) => {
+    // Without a target the focus did not go on, e.g. the window lost it.
+    if (event.relatedTarget !== null && !element.current?.contains(event.relatedTarget)) {
+      close();
+    }
+  };
 
   const onKeyDown = (event: KeyboardEvent) => {
     if (open && event.key === "Escape") {
@@ -87,9 +105,9 @@ export function ViewDisplay(props: ViewDisplayProps) {
       onChoose: props.onModelViewOptionsChange,
     },
     {
-      label: "Darstellungsstil",
+      label: "Stil",
       own: false,
-      title: "Darstellungsstil: mit Flächen und Schraffuren oder nur mit Linien",
+      title: "Stil: mit Flächen und Schraffuren oder nur mit Linien",
       entries: DISPLAY_STYLES.map(({ value, label }) => ({ id: value, name: label })),
       chosen: props.displayStyle,
       onChoose: (id: string) => props.onDisplayStyleChange(id as DisplayStyle),
@@ -111,7 +129,7 @@ export function ViewDisplay(props: ViewDisplayProps) {
   ];
 
   return (
-    <div className="view-display" ref={element} onKeyDown={onKeyDown}>
+    <div className="view-display" ref={element} onBlur={onBlur} onKeyDown={onKeyDown}>
       <button
         ref={button}
         type="button"
@@ -129,7 +147,9 @@ export function ViewDisplay(props: ViewDisplayProps) {
       </button>
       {open ? (
         <div
+          ref={popup}
           id={popupId}
+          tabIndex={-1}
           className="view-display-popup popup"
           role="dialog"
           aria-label="Darstellung"

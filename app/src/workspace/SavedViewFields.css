@@ -8,7 +8,7 @@
 
 .saved-view-field {
   display: grid;
-  grid-template-columns: 72px minmax(0, 1fr);
+  grid-template-columns: 150px minmax(0, 1fr);
   gap: 8px;
   align-items: center;
 }
@@ -76,7 +76,7 @@
 
 /* Im schmalen Navigator steht der Name über seiner Auswahl und die Knöpfe hinter dem Namen, damit auch
    ein langer Eintrag wie „Neu und Bestand · Graustufen“ lesbar bleibt (#598). */
-@container (max-width: 279px) {
+@container (max-width: 379px) {
   .saved-view-field {
     grid-template-columns: minmax(0, 1fr);
     gap: 4px;
