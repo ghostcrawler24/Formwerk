@@ -243,7 +243,7 @@ pub enum PullOutcome {
     /// Main ID out meanwhile (#463, ADR 0019), for the notice of the App; empty when none
     /// did.
     Merging {
-        merge: MergeState,
+        merge: Box<MergeState>,
         moved: Vec<MovedId>,
     },
 }
@@ -360,13 +360,13 @@ impl Orchestrator {
             });
         }
         let head = vc.head_commit(folder).map_err(version_control_error)?;
-        let merge = self.start_merge(
+        let merge = Box::new(self.start_merge(
             folder,
             &upstream.name,
             Some(upstream_commit),
             branch.to_string(),
             head,
-        )?;
+        )?);
         let moved = self
             .merge
             .as_ref()
