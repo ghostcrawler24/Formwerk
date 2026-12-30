@@ -77,6 +77,8 @@ const MEASURED: Readonly<Record<string, string>> = {
   NEW_SAVED_VIEW_DIALOG: "Saved View anlegen",
   RENAME_SAVED_VIEW_DIALOG: "Saved View umbenennen",
   VIEW_APPEARANCE_DIALOG: "Darstellung in dieser View",
+  OWN_SETTINGS_DIALOG: "Eigene Einstellungen",
+  SAVE_AS_COMBINATION_DIALOG: "Als Kombination speichern",
 };
 
 /**
@@ -273,6 +275,21 @@ test("no dialog and no popup scrolls sideways: the dialogs of the menus and butt
     await navigator.$(".context-menu").waitForDisplayed();
     await expectFits("aside.shell-left .navigator .context-menu", "context menu of a Saved View");
     await navigator.$(".context-menu").$("button=Umbenennen…").click();
+    seen.push(await expectOpenDialogFits());
+    await closeOpenDialog();
+  });
+
+  await step("the own settings of the Saved View (#594): „bearbeiten…“ and „Als Kombination speichern…“ fit", async () => {
+    // The Saved View made above is selected: its settings stand in the Navigator.
+    const navigator = browser().$("aside.shell-left .navigator");
+    await navigator.$('button[aria-label="Stiftset: Eigene Einstellungen"]').click();
+    const edit = navigator.$('button[aria-label="Stiftset: Eigene Einstellungen bearbeiten…"]');
+    await edit.waitForDisplayed();
+    await expectFits("aside.shell-left .navigator", "Navigator with own settings");
+    await edit.click();
+    seen.push(await expectOpenDialogFits());
+    await closeOpenDialog();
+    await navigator.$('button[aria-label="Stiftset: Als Kombination speichern…"]').click();
     seen.push(await expectOpenDialogFits());
     await closeOpenDialog();
   });
