@@ -159,6 +159,7 @@ test("the demo of M6: a straight, an L and a U stair with break line and numbers
     }
     await chooseTool("Treppe");
     await expectHint(/^Über „Erdgeschoss“ gibt es kein Geschoss, zu dem eine Treppe führen kann\./);
+    await savePicture("0-hinweis-ohne-obergeschoss");
     await chooseTool("Auswahl");
   });
 
@@ -420,6 +421,29 @@ test("the demo of M6: a straight, an L and a U stair with break line and numbers
       expect((await stairPlan(back.id)).dots, back.id).toBe(1);
     }
     await expectHistory({ undo: "Treppe anlegen", redo: null });
+  });
+
+  await step("a Geschosshöhe of 3.30 m for the Erdgeschoss takes every stair up to the raised Obergeschoss, one „Rückgängig“ takes it back", async () => {
+    const files = [L_STAIR, WINDER, SPIRAL].map(({ id }) => stairText(id));
+    await chooseFromMenu(browser(), "Projekt", "Geschosse");
+    const dialog = browser().$("dialog[open]");
+    await dialog.waitForDisplayed();
+    // The highest storey comes first.
+    await typeOver(dialog.$('tbody tr:nth-child(2) input[aria-label="Geschosshöhe"]'), "3.30");
+    await dialog.$("button=OK").click();
+    await dialog.waitForExist({ reverse: true });
+    await expectHistory({ undo: "Geschosse ändern", redo: null });
+    await browser().$("button.shell-tab=3D · main").click();
+    await browser().$('[role="img"][aria-label="3D"]').waitForDisplayed();
+    for (const stair of [L_STAIR, WINDER, SPIRAL]) {
+      await expect.poll(async () => (await stairBody(stair.id)).top, { timeout: WAIT_TIMEOUT_MS }).toBeCloseTo(3.3, 3);
+    }
+    await savePicture("7b-geschoss-hoeher");
+    await openPlan(GROUND);
+    await browser().keys([Key.Ctrl, "z"]);
+    await expectHistory({ undo: "Treppe anlegen", redo: "Geschosse ändern" });
+    expect([L_STAIR, WINDER, SPIRAL].map(({ id }) => stairText(id))).toEqual(files);
+    expect((await stairBody(L_STAIR.id)).top).toBeCloseTo(3, 3);
   });
 
   await step("no errors, no warnings; „Model Commit“ records the five stairs and the slab", async () => {
