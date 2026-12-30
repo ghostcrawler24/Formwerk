@@ -236,7 +236,7 @@ pub enum PullOutcome {
     UpToDate { branches: Vec<ModelBranch> },
     /// The branch had no commit of its own: it moved forward to its Upstream, and the project
     /// was loaded again from there as after a switch of branch.
-    FastForwarded { project: ProjectState },
+    FastForwarded { project: Box<ProjectState> },
     /// Both the branch and its Upstream have commits of their own: the merge of the Upstream
     /// into the branch runs, as one started from the branches. On `main`, `moved` lists the
     /// own new objects that moved up to the next free number because the Upstream gave their
@@ -356,7 +356,7 @@ impl Orchestrator {
                 .map_err(version_control_error)?;
             self.leave_ai_state(Lapse::BranchSwitched);
             return Ok(PullOutcome::FastForwarded {
-                project: self.reload_after_checkout(Some(ProgressAction::Pull))?,
+                project: Box::new(self.reload_after_checkout(Some(ProgressAction::Pull))?),
             });
         }
         let head = vc.head_commit(folder).map_err(version_control_error)?;
