@@ -14,6 +14,6 @@
     "detectedAtCommit": "commit-before-wall-change"
   },
   "parameters": {
-    "lineWeight": "heavy"
+    "pen": 7
   }
 }

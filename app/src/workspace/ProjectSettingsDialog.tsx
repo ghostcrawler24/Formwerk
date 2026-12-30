@@ -6,7 +6,7 @@ import { useAction, useDialog, useLayoutContract } from "../layout/contract";
 import { changeHandler } from "./Changes";
 import { changedSettings, initialForm, type ParameterForm } from "./ParameterForm";
 import { ParameterList } from "./ParameterList";
-import { useUnits } from "./Units";
+import { HeldUnits, useUnits } from "./Units";
 
 /** The id of the dialog „Projekt-Einstellungen“ with the layout contract, and of its action. */
 export const PROJECT_SETTINGS_DIALOG = "project-settings";
@@ -21,7 +21,11 @@ export function useProjectSettingsAction(onChanged: (state: ProjectState) => voi
   useDialog({
     id: PROJECT_SETTINGS_DIALOG,
     title: "Projekt-Einstellungen",
-    component: <ProjectSettingsDialog onChanged={onChanged} />,
+    component: (
+      <HeldUnits>
+        <ProjectSettingsDialog onChanged={onChanged} />
+      </HeldUnits>
+    ),
   });
   useAction({
     id: PROJECT_SETTINGS_DIALOG,

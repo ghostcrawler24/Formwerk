@@ -2,9 +2,10 @@
 //! Project Kernel's typed opening parameters: on the Storey of their wall, under their own
 //! cache key, and the data of the opening the tools work with. Their hole is no body of
 //! theirs but cut out of the layers of the wall (`wall.rs`, through
-//! `WallParameters::openings`), so it stays where the opening itself is hidden. In the floor
-//! plan an opening is the area of its hole across the wall (#332), which a click hits and the
-//! selection highlights. A window has its own body since #333 (`geometry::WindowBody`): one
+//! `WallParameters::openings`), so it stays where the opening itself is hidden; only the floor
+//! plan closes it where its Umbau-Filter hides the opening (#587). In the floor plan an opening
+//! is the area of its hole across the wall (#332), which a click hits and the selection
+//! highlights. A window has its own body since #333 (`geometry::WindowBody`): one
 //! mesh with its ID, its groups `frame`, `glass`, `sill-interior` and `sill-exterior` (and of a
 //! divided window, #341, `mullion`, `transom` and `sash` with the Surface of the frame) each with
 //! the Surface of its Building Material, and the lines of its parts in the floor plan. A door
@@ -13,15 +14,19 @@
 //! or of the leaf all of glass) and `handle`, and in the floor plan its cut frame and its
 //! symbol, each opened leaf and its swing arc. A corner window (#440) is one component with
 //! the body of both legs, an area in the floor plan for each and its corner in
-//! `SceneOpening::corner`; the partner wall cuts the second leg out of itself.
+//! `SceneOpening::corner`; the partner wall cuts the second leg out of itself. A floor plan with
+//! simplified windows or doors (#589) shows other lines of them, by the geometry, but the same
+//! areas and data of the opening, so that selecting and snapping stay as they are.
 
 use std::sync::Arc;
 
 use geometry::{
-    DoorBody, GeometryEngine, PlanLine, PlanLineKind, WallBody, WallOpening, WindowBody,
+    DoorBody, GeometryEngine, OpeningInWall, PlanLine, PlanLineKind, WallBody, WallOpening,
+    WindowBody,
 };
 use project_kernel::{
-    DerivedModel, OpeningParameters, OpeningReveal, OpeningShape, WallParameters,
+    ComponentKind, DerivedModel, OpeningParameters, OpeningReveal, OpeningShape, PlanDisplay,
+    WallParameters,
 };
 
 use super::plan::PlanAttributes;
@@ -44,13 +49,20 @@ pub(super) fn opening_sources(derived: &Arc<DerivedModel>) -> Vec<Box<dyn Compon
             // The area of each leg of a corner window in its wall (#440).
             let leg = opening.corner().and_then(|corner| {
                 let leg = corner.leg()?;
-                Some(plan_outline(leg, derived.wall(leg.host_id())?))
+                Some((leg, derived.wall(leg.host_id())?))
             });
+            let outlines = std::iter::once((opening, wall))
+                .chain(leg)
+                .map(|(opening, wall)| plan_outline(opening, wall))
+                .filter(|outline| !outline.is_empty())
+                .collect();
+            let cut_off = |wall| WallBody::from(wall).plan_faces_cut_off(true);
             Some(Box::new(OpeningSource {
-                outlines: std::iter::once(plan_outline(opening, wall))
-                    .chain(leg)
-                    .filter(|outline| !outline.is_empty())
-                    .collect(),
+                outlines,
+                core_cut_off: [
+                    cut_off(wall),
+                    leg.map_or([None; 2], |(_, wall)| cut_off(wall)),
+                ],
                 pen: wall.cut_contour_pen(),
                 base_storey: wall.base_storey().to_string(),
                 index,
@@ -72,18 +84,77 @@ fn plan_outline(opening: &OpeningParameters, wall: &WallParameters) -> Vec<[f64;
 
 /// A window or door of the scene, the one at `index` of the openings of `derived`, on the Base
 /// Storey `base_storey` of its wall, with the areas `outlines` of its hole in the floor plan
-/// (one, or one per leg of a corner window), drawn with the pen `pen` of the wall's contour.
+/// (one, or one per leg of a corner window), across the whole wall whatever the floor plan
+/// shows of it (#589), drawn with the pen `pen` of the wall's contour. `core_cut_off` is where
+/// the lines of its sills and its pocket end with the core only (#588), in its wall and in the
+/// one of the second leg.
 struct OpeningSource {
     index: usize,
     derived: Arc<DerivedModel>,
     base_storey: String,
     outlines: Vec<Vec<[f64; 2]>>,
+    core_cut_off: [[Option<f64>; 2]; 2],
     pen: u32,
 }
 
 impl OpeningSource {
     fn opening(&self) -> &OpeningParameters {
         &self.derived.openings()[self.index]
+    }
+
+    /// The lines of its parts in the floor plan with the cut plane at `cut_z`, by `attributes`
+    /// with all their parts or simplified (#589); what belongs to the wall, the outline of the
+    /// opening, sills and pocket, at its core only or whole (#588).
+    fn plan_lines(&self, cut_z: f64, attributes: &PlanAttributes) -> Vec<PlanLine> {
+        let opening = self.opening();
+        let core_only = attributes.core_only();
+        let kind = match opening.kind() {
+            project_kernel::OpeningKind::Window => ComponentKind::Window,
+            project_kernel::OpeningKind::Door => ComponentKind::Door,
+        };
+        match attributes.plan_display(&kind) {
+            PlanDisplay::Detailed => {
+                let [cut_off, leg_cut_off] = if core_only {
+                    self.core_cut_off
+                } else {
+                    [[None; 2]; 2]
+                };
+                if opening.window().is_some() {
+                    WindowBody::from(opening).plan_lines_between(cut_z, cut_off, leg_cut_off)
+                } else if opening.door().is_some() {
+                    DoorBody::from(opening).plan_lines_between(cut_z, cut_off)
+                } else {
+                    Vec::new()
+                }
+            }
+            PlanDisplay::Simplified => {
+                let in_wall = |opening: &OpeningParameters| {
+                    let wall = self.derived.wall(opening.host_id())?;
+                    Some((WallOpening::from(opening), WallBody::from(wall)))
+                };
+                let Some((hole, wall)) = in_wall(opening) else {
+                    return Vec::new();
+                };
+                let placed = OpeningInWall {
+                    opening: &hole,
+                    wall: &wall,
+                };
+                if opening.window().is_some() {
+                    let leg = opening
+                        .corner()
+                        .and_then(|corner| corner.leg())
+                        .and_then(in_wall);
+                    let leg = leg
+                        .as_ref()
+                        .map(|(opening, wall)| OpeningInWall { opening, wall });
+                    WindowBody::from(opening).simplified_plan_lines(placed, leg, cut_z, core_only)
+                } else if opening.door().is_some() {
+                    DoorBody::from(opening).simplified_plan_lines(placed, cut_z, core_only)
+                } else {
+                    Vec::new()
+                }
+            }
+        }
     }
 }
 
@@ -127,22 +198,18 @@ impl ComponentSource for OpeningSource {
     /// a window in the pen of the wall's contour (#333): what the cut plane cuts as contour,
     /// what lies below it as view lines; of a door (#335) likewise its frame, then its symbol,
     /// each opened leaf and its swing arc, as symbol lines in the pen of its swing symbol
-    /// (#336), without one in the same pen.
-    fn plan_pieces(&self, cut_z: f64, _attributes: &PlanAttributes) -> PlanPieces {
-        let plan_lines: Vec<PlanLine> = if self.opening().window().is_some() {
-            WindowBody::from(self.opening()).plan_lines(cut_z)
-        } else if self.opening().door().is_some() {
-            DoorBody::from(self.opening()).plan_lines(cut_z)
-        } else {
-            Vec::new()
-        };
+    /// (#336), without one in the same pen. Simplified (#589) their lines are those of
+    /// [`Self::plan_lines`]. The area is the same whatever the Modellansichtsoptionen, so that
+    /// a click hits all that is drawn.
+    fn plan_pieces(&self, cut_z: f64, attributes: &PlanAttributes) -> PlanPieces {
         // The symbol of a door in its own pen (#336), else in that of the wall's contour.
         let symbol_pen = self
             .opening()
             .door()
             .and_then(|door| door.swing_symbol().pen())
             .unwrap_or(self.pen);
-        let lines = plan_lines
+        let lines = self
+            .plan_lines(cut_z, attributes)
             .into_iter()
             .map(|line| SceneLine {
                 entity_id: self.opening().entity_id().to_string(),

@@ -1,0 +1,5272 @@
+{
+  "about": "Die Treppe in den Views (M24): eine auf Abbruch und eine neue, mit „Alle · Graustufen“ (Abbruch gestrichelt bis zur Bruchlinie), ohne Abbruch, mit „Übersicht“ ohne Handlauf und Stufennummern, als „Nur Linien“, mit Stift, Farbe und Linientyp als View Override, dann ausgeblendet; die gelöschte Treppe nimmt ihn mit.",
+  "folder": "treppe-in-views",
+  "start": {
+    "status": "ok",
+    "data": {
+      "name": "treppe-in-views",
+      "units": {
+        "length": "m",
+        "lengthDecimals": 2,
+        "area": "m2",
+        "areaDecimals": 2,
+        "volume": "m3",
+        "volumeDecimals": 2,
+        "angle": "deg",
+        "angleDecimals": 1
+      },
+      "storeys": [
+        {
+          "id": "storey-ground",
+          "name": "Erdgeschoss",
+          "elevation": 0.0,
+          "height": 3.0
+        }
+      ],
+      "views": [
+        {
+          "id": "view-001",
+          "viewType": "floorPlan",
+          "name": "Erdgeschoss",
+          "storeyId": "storey-ground"
+        }
+      ],
+      "diagnostics": [],
+      "geometryHints": [],
+      "undo": null,
+      "undoSteps": [],
+      "redo": null,
+      "scenes": [
+        {
+          "storeyId": "storey-ground",
+          "walls": [],
+          "outlines": []
+        }
+      ]
+    }
+  },
+  "steps": [
+    {
+      "call": "changeStoreys",
+      "args": [
+        [
+          {
+            "id": "storey-ground",
+            "name": "Erdgeschoss",
+            "elevation": 0.0,
+            "height": 2.8
+          },
+          {
+            "id": null,
+            "name": "Obergeschoss",
+            "elevation": 2.8,
+            "height": 2.8
+          },
+          {
+            "id": null,
+            "name": "Dachgeschoss",
+            "elevation": 5.6,
+            "height": 2.8
+          }
+        ]
+      ],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "status": "accepted",
+          "report": [],
+          "message": null,
+          "entries": [
+            {
+              "entityId": "storey-ground",
+              "operation": "updated",
+              "recordPath": "storeys.json"
+            },
+            {
+              "entityId": "storey-001",
+              "operation": "created",
+              "recordPath": "storeys.json"
+            },
+            {
+              "entityId": "storey-002",
+              "operation": "created",
+              "recordPath": "storeys.json"
+            },
+            {
+              "entityId": "view-002",
+              "operation": "created",
+              "recordPath": "views/view-002/view.json"
+            },
+            {
+              "entityId": "view-003",
+              "operation": "created",
+              "recordPath": "views/view-003/view.json"
+            }
+          ],
+          "state": {
+            "name": "treppe-in-views",
+            "units": {
+              "length": "m",
+              "lengthDecimals": 2,
+              "area": "m2",
+              "areaDecimals": 2,
+              "volume": "m3",
+              "volumeDecimals": 2,
+              "angle": "deg",
+              "angleDecimals": 1
+            },
+            "storeys": [
+              {
+                "id": "storey-ground",
+                "name": "Erdgeschoss",
+                "elevation": 0.0,
+                "height": 2.8
+              },
+              {
+                "id": "storey-001",
+                "name": "Obergeschoss",
+                "elevation": 2.8,
+                "height": 2.8
+              },
+              {
+                "id": "storey-002",
+                "name": "Dachgeschoss",
+                "elevation": 5.6,
+                "height": 2.8
+              }
+            ],
+            "views": [
+              {
+                "id": "view-001",
+                "viewType": "floorPlan",
+                "name": "Erdgeschoss",
+                "storeyId": "storey-ground"
+              },
+              {
+                "id": "view-002",
+                "viewType": "floorPlan",
+                "name": "Obergeschoss",
+                "storeyId": "storey-001"
+              },
+              {
+                "id": "view-003",
+                "viewType": "floorPlan",
+                "name": "Dachgeschoss",
+                "storeyId": "storey-002"
+              }
+            ],
+            "diagnostics": [],
+            "geometryHints": [],
+            "undo": "Geschosse ändern",
+            "undoSteps": [
+              "Geschosse ändern"
+            ],
+            "redo": null,
+            "scenes": [
+              {
+                "storeyId": "storey-ground",
+                "walls": [],
+                "outlines": []
+              },
+              {
+                "storeyId": "storey-001",
+                "walls": [],
+                "outlines": []
+              },
+              {
+                "storeyId": "storey-002",
+                "walls": [],
+                "outlines": []
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "call": "createStair",
+      "args": [
+        {
+          "baseStorey": "storey-ground",
+          "topStorey": "storey-001",
+          "walkingLine": [
+            [
+              1.0,
+              2.0
+            ],
+            [
+              5.2,
+              2.0
+            ]
+          ],
+          "parameters": [
+            {
+              "key": "renovationStatus",
+              "value": "demolish"
+            },
+            {
+              "key": "handrail.enabled",
+              "value": true
+            },
+            {
+              "key": "plan.numbers",
+              "value": true
+            }
+          ]
+        }
+      ],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "status": "accepted",
+          "report": [],
+          "message": null,
+          "entries": [
+            {
+              "entityId": "stair-001",
+              "operation": "created",
+              "recordPath": "objects/stair-001/object.json"
+            }
+          ],
+          "state": {
+            "name": "treppe-in-views",
+            "units": {
+              "length": "m",
+              "lengthDecimals": 2,
+              "area": "m2",
+              "areaDecimals": 2,
+              "volume": "m3",
+              "volumeDecimals": 2,
+              "angle": "deg",
+              "angleDecimals": 1
+            },
+            "storeys": [
+              {
+                "id": "storey-ground",
+                "name": "Erdgeschoss",
+                "elevation": 0.0,
+                "height": 2.8
+              },
+              {
+                "id": "storey-001",
+                "name": "Obergeschoss",
+                "elevation": 2.8,
+                "height": 2.8
+              },
+              {
+                "id": "storey-002",
+                "name": "Dachgeschoss",
+                "elevation": 5.6,
+                "height": 2.8
+              }
+            ],
+            "views": [
+              {
+                "id": "view-001",
+                "viewType": "floorPlan",
+                "name": "Erdgeschoss",
+                "storeyId": "storey-ground"
+              },
+              {
+                "id": "view-002",
+                "viewType": "floorPlan",
+                "name": "Obergeschoss",
+                "storeyId": "storey-001"
+              },
+              {
+                "id": "view-003",
+                "viewType": "floorPlan",
+                "name": "Dachgeschoss",
+                "storeyId": "storey-002"
+              }
+            ],
+            "diagnostics": [],
+            "geometryHints": [],
+            "undo": "Treppe anlegen",
+            "undoSteps": [
+              "Treppe anlegen",
+              "Geschosse ändern"
+            ],
+            "redo": null,
+            "scenes": [
+              {
+                "storeyId": "storey-ground",
+                "walls": [],
+                "outlines": [
+                  {
+                    "entityId": "stair-001",
+                    "points": [
+                      [
+                        1.0,
+                        1.5
+                      ],
+                      [
+                        5.2,
+                        1.5
+                      ],
+                      [
+                        5.2,
+                        2.5
+                      ],
+                      [
+                        1.0,
+                        2.5
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  }
+                ],
+                "stairs": [
+                  {
+                    "entityId": "stair-001",
+                    "walkingLine": [
+                      [
+                        1.0,
+                        2.0
+                      ],
+                      [
+                        5.2,
+                        2.0
+                      ]
+                    ],
+                    "shape": {
+                      "form": "landing",
+                      "spiral": null,
+                      "walkingLineSide": "center",
+                      "width": 1.0,
+                      "base": 0.0,
+                      "top": 2.8,
+                      "landingLength": null,
+                      "rise": {
+                        "kind": "targetRiser",
+                        "length": 0.175
+                      },
+                      "riserCount": null,
+                      "going": null
+                    }
+                  }
+                ]
+              },
+              {
+                "storeyId": "storey-001",
+                "walls": [],
+                "outlines": []
+              },
+              {
+                "storeyId": "storey-002",
+                "walls": [],
+                "outlines": []
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "call": "createStair",
+      "args": [
+        {
+          "baseStorey": "storey-ground",
+          "topStorey": "storey-001",
+          "walkingLine": [
+            [
+              1.0,
+              5.0
+            ],
+            [
+              5.2,
+              5.0
+            ]
+          ],
+          "parameters": [
+            {
+              "key": "renovationStatus",
+              "value": "new"
+            },
+            {
+              "key": "handrail.enabled",
+              "value": true
+            },
+            {
+              "key": "plan.numbers",
+              "value": true
+            }
+          ]
+        }
+      ],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "status": "accepted",
+          "report": [],
+          "message": null,
+          "entries": [
+            {
+              "entityId": "stair-002",
+              "operation": "created",
+              "recordPath": "objects/stair-002/object.json"
+            }
+          ],
+          "state": {
+            "name": "treppe-in-views",
+            "units": {
+              "length": "m",
+              "lengthDecimals": 2,
+              "area": "m2",
+              "areaDecimals": 2,
+              "volume": "m3",
+              "volumeDecimals": 2,
+              "angle": "deg",
+              "angleDecimals": 1
+            },
+            "storeys": [
+              {
+                "id": "storey-ground",
+                "name": "Erdgeschoss",
+                "elevation": 0.0,
+                "height": 2.8
+              },
+              {
+                "id": "storey-001",
+                "name": "Obergeschoss",
+                "elevation": 2.8,
+                "height": 2.8
+              },
+              {
+                "id": "storey-002",
+                "name": "Dachgeschoss",
+                "elevation": 5.6,
+                "height": 2.8
+              }
+            ],
+            "views": [
+              {
+                "id": "view-001",
+                "viewType": "floorPlan",
+                "name": "Erdgeschoss",
+                "storeyId": "storey-ground"
+              },
+              {
+                "id": "view-002",
+                "viewType": "floorPlan",
+                "name": "Obergeschoss",
+                "storeyId": "storey-001"
+              },
+              {
+                "id": "view-003",
+                "viewType": "floorPlan",
+                "name": "Dachgeschoss",
+                "storeyId": "storey-002"
+              }
+            ],
+            "diagnostics": [],
+            "geometryHints": [],
+            "undo": "Treppe anlegen",
+            "undoSteps": [
+              "Treppe anlegen",
+              "Treppe anlegen",
+              "Geschosse ändern"
+            ],
+            "redo": null,
+            "scenes": [
+              {
+                "storeyId": "storey-ground",
+                "walls": [],
+                "outlines": [
+                  {
+                    "entityId": "stair-001",
+                    "points": [
+                      [
+                        1.0,
+                        1.5
+                      ],
+                      [
+                        5.2,
+                        1.5
+                      ],
+                      [
+                        5.2,
+                        2.5
+                      ],
+                      [
+                        1.0,
+                        2.5
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  },
+                  {
+                    "entityId": "stair-002",
+                    "points": [
+                      [
+                        1.0,
+                        4.5
+                      ],
+                      [
+                        5.2,
+                        4.5
+                      ],
+                      [
+                        5.2,
+                        5.5
+                      ],
+                      [
+                        1.0,
+                        5.5
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  }
+                ],
+                "stairs": [
+                  {
+                    "entityId": "stair-001",
+                    "walkingLine": [
+                      [
+                        1.0,
+                        2.0
+                      ],
+                      [
+                        5.2,
+                        2.0
+                      ]
+                    ],
+                    "shape": {
+                      "form": "landing",
+                      "spiral": null,
+                      "walkingLineSide": "center",
+                      "width": 1.0,
+                      "base": 0.0,
+                      "top": 2.8,
+                      "landingLength": null,
+                      "rise": {
+                        "kind": "targetRiser",
+                        "length": 0.175
+                      },
+                      "riserCount": null,
+                      "going": null
+                    }
+                  },
+                  {
+                    "entityId": "stair-002",
+                    "walkingLine": [
+                      [
+                        1.0,
+                        5.0
+                      ],
+                      [
+                        5.2,
+                        5.0
+                      ]
+                    ],
+                    "shape": {
+                      "form": "landing",
+                      "spiral": null,
+                      "walkingLineSide": "center",
+                      "width": 1.0,
+                      "base": 0.0,
+                      "top": 2.8,
+                      "landingLength": null,
+                      "rise": {
+                        "kind": "targetRiser",
+                        "length": 0.175
+                      },
+                      "riserCount": null,
+                      "going": null
+                    }
+                  }
+                ]
+              },
+              {
+                "storeyId": "storey-001",
+                "walls": [],
+                "outlines": []
+              },
+              {
+                "storeyId": "storey-002",
+                "walls": [],
+                "outlines": []
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "call": "changeSavedView",
+      "args": [
+        "view-001",
+        [
+          {
+            "setting": "combination",
+            "kind": "renovationFilter",
+            "id": "renovation-filter-004"
+          }
+        ]
+      ],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "name": "treppe-in-views",
+          "units": {
+            "length": "m",
+            "lengthDecimals": 2,
+            "area": "m2",
+            "areaDecimals": 2,
+            "volume": "m3",
+            "volumeDecimals": 2,
+            "angle": "deg",
+            "angleDecimals": 1
+          },
+          "storeys": [
+            {
+              "id": "storey-ground",
+              "name": "Erdgeschoss",
+              "elevation": 0.0,
+              "height": 2.8
+            },
+            {
+              "id": "storey-001",
+              "name": "Obergeschoss",
+              "elevation": 2.8,
+              "height": 2.8
+            },
+            {
+              "id": "storey-002",
+              "name": "Dachgeschoss",
+              "elevation": 5.6,
+              "height": 2.8
+            }
+          ],
+          "views": [
+            {
+              "id": "view-001",
+              "viewType": "floorPlan",
+              "name": "Erdgeschoss",
+              "storeyId": "storey-ground",
+              "shown": {
+                "scale": 100.0,
+                "combinations": [
+                  {
+                    "kind": "renovationFilter",
+                    "id": "renovation-filter-004"
+                  }
+                ]
+              }
+            },
+            {
+              "id": "view-002",
+              "viewType": "floorPlan",
+              "name": "Obergeschoss",
+              "storeyId": "storey-001"
+            },
+            {
+              "id": "view-003",
+              "viewType": "floorPlan",
+              "name": "Dachgeschoss",
+              "storeyId": "storey-002"
+            }
+          ],
+          "diagnostics": [],
+          "geometryHints": [],
+          "undo": "Treppe anlegen",
+          "undoSteps": [
+            "Treppe anlegen",
+            "Treppe anlegen",
+            "Geschosse ändern"
+          ],
+          "redo": null,
+          "scenes": [
+            {
+              "storeyId": "storey-ground",
+              "walls": [],
+              "outlines": [
+                {
+                  "entityId": "stair-001",
+                  "points": [
+                    [
+                      1.0,
+                      1.5
+                    ],
+                    [
+                      5.2,
+                      1.5
+                    ],
+                    [
+                      5.2,
+                      2.5
+                    ],
+                    [
+                      1.0,
+                      2.5
+                    ]
+                  ],
+                  "pen": 1,
+                  "kind": "cut"
+                },
+                {
+                  "entityId": "stair-002",
+                  "points": [
+                    [
+                      1.0,
+                      4.5
+                    ],
+                    [
+                      5.2,
+                      4.5
+                    ],
+                    [
+                      5.2,
+                      5.5
+                    ],
+                    [
+                      1.0,
+                      5.5
+                    ]
+                  ],
+                  "pen": 1,
+                  "kind": "cut"
+                }
+              ],
+              "stairs": [
+                {
+                  "entityId": "stair-001",
+                  "walkingLine": [
+                    [
+                      1.0,
+                      2.0
+                    ],
+                    [
+                      5.2,
+                      2.0
+                    ]
+                  ],
+                  "shape": {
+                    "form": "landing",
+                    "spiral": null,
+                    "walkingLineSide": "center",
+                    "width": 1.0,
+                    "base": 0.0,
+                    "top": 2.8,
+                    "landingLength": null,
+                    "rise": {
+                      "kind": "targetRiser",
+                      "length": 0.175
+                    },
+                    "riserCount": null,
+                    "going": null
+                  }
+                },
+                {
+                  "entityId": "stair-002",
+                  "walkingLine": [
+                    [
+                      1.0,
+                      5.0
+                    ],
+                    [
+                      5.2,
+                      5.0
+                    ]
+                  ],
+                  "shape": {
+                    "form": "landing",
+                    "spiral": null,
+                    "walkingLineSide": "center",
+                    "width": 1.0,
+                    "base": 0.0,
+                    "top": 2.8,
+                    "landingLength": null,
+                    "rise": {
+                      "kind": "targetRiser",
+                      "length": 0.175
+                    },
+                    "riserCount": null,
+                    "going": null
+                  }
+                }
+              ],
+              "appearances": [
+                {
+                  "entityId": "stair-001",
+                  "color": "#999999"
+                },
+                {
+                  "entityId": "stair-002",
+                  "color": "#000000"
+                }
+              ],
+              "lineTypes": [
+                "line-type-002",
+                "builtin:hidden",
+                "line-type-001"
+              ],
+              "stairLines": [
+                {
+                  "entityId": "stair-001",
+                  "lines": [
+                    {
+                      "kind": "view",
+                      "pen": 1,
+                      "lineType": "line-type-002"
+                    },
+                    {
+                      "kind": "view",
+                      "pen": 1,
+                      "lineType": "line-type-002"
+                    },
+                    {
+                      "kind": "view",
+                      "pen": 1,
+                      "lineType": "line-type-002"
+                    },
+                    {
+                      "kind": "view",
+                      "pen": 1,
+                      "lineType": "line-type-002"
+                    },
+                    {
+                      "kind": "view",
+                      "pen": 1,
+                      "lineType": "line-type-002"
+                    },
+                    {
+                      "kind": "view",
+                      "pen": 1,
+                      "lineType": "line-type-002"
+                    },
+                    {
+                      "kind": "view",
+                      "pen": 1,
+                      "lineType": "line-type-002"
+                    },
+                    {
+                      "kind": "view",
+                      "pen": 1,
+                      "lineType": "line-type-002"
+                    },
+                    {
+                      "kind": "view",
+                      "pen": 1,
+                      "lineType": "line-type-002"
+                    },
+                    {
+                      "kind": "view",
+                      "pen": 1,
+                      "lineType": "line-type-002"
+                    },
+                    {
+                      "kind": "view",
+                      "pen": 1,
+                      "lineType": "line-type-002"
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": "builtin:hidden"
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": "builtin:hidden"
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": "builtin:hidden"
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": "builtin:hidden"
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": "builtin:hidden"
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": "builtin:hidden"
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": "builtin:hidden"
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": "builtin:hidden"
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": "builtin:hidden"
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": "builtin:hidden"
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": "builtin:hidden"
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": "builtin:hidden"
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": "builtin:hidden"
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": "builtin:hidden"
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": "builtin:hidden"
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": "builtin:hidden"
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": "builtin:hidden"
+                    },
+                    {
+                      "kind": "contour",
+                      "pen": 1,
+                      "lineType": null
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": null
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": null
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": null
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": null
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": null
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": null
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": null
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": null
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": null
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": null
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": null
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": null
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": null
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": null
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": null
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": null
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": null
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": null
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": null
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": null
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": null
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": null
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": null
+                    }
+                  ]
+                },
+                {
+                  "entityId": "stair-002",
+                  "lines": [
+                    {
+                      "kind": "view",
+                      "pen": 1,
+                      "lineType": "line-type-001"
+                    },
+                    {
+                      "kind": "view",
+                      "pen": 1,
+                      "lineType": "line-type-001"
+                    },
+                    {
+                      "kind": "view",
+                      "pen": 1,
+                      "lineType": "line-type-001"
+                    },
+                    {
+                      "kind": "view",
+                      "pen": 1,
+                      "lineType": "line-type-001"
+                    },
+                    {
+                      "kind": "view",
+                      "pen": 1,
+                      "lineType": "line-type-001"
+                    },
+                    {
+                      "kind": "view",
+                      "pen": 1,
+                      "lineType": "line-type-001"
+                    },
+                    {
+                      "kind": "view",
+                      "pen": 1,
+                      "lineType": "line-type-001"
+                    },
+                    {
+                      "kind": "view",
+                      "pen": 1,
+                      "lineType": "line-type-001"
+                    },
+                    {
+                      "kind": "view",
+                      "pen": 1,
+                      "lineType": "line-type-001"
+                    },
+                    {
+                      "kind": "view",
+                      "pen": 1,
+                      "lineType": "line-type-001"
+                    },
+                    {
+                      "kind": "view",
+                      "pen": 1,
+                      "lineType": "line-type-001"
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": "builtin:hidden"
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": "builtin:hidden"
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": "builtin:hidden"
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": "builtin:hidden"
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": "builtin:hidden"
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": "builtin:hidden"
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": "builtin:hidden"
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": "builtin:hidden"
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": "builtin:hidden"
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": "builtin:hidden"
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": "builtin:hidden"
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": "builtin:hidden"
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": "builtin:hidden"
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": "builtin:hidden"
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": "builtin:hidden"
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": "builtin:hidden"
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": "builtin:hidden"
+                    },
+                    {
+                      "kind": "contour",
+                      "pen": 1,
+                      "lineType": null
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": null
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": null
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": null
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": null
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": null
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": null
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": null
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": null
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": null
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": null
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": null
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": null
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": null
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": null
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": null
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": null
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": null
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": null
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": null
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": null
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": null
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": null
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": null
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "storeyId": "storey-001",
+              "walls": [],
+              "outlines": [],
+              "appearances": [],
+              "lineTypes": []
+            },
+            {
+              "storeyId": "storey-002",
+              "walls": [],
+              "outlines": [],
+              "appearances": [],
+              "lineTypes": []
+            }
+          ]
+        }
+      }
+    },
+    {
+      "call": "changeSavedView",
+      "args": [
+        "view-001",
+        [
+          {
+            "setting": "combination",
+            "kind": "renovationFilter",
+            "id": "renovation-filter-002"
+          }
+        ]
+      ],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "name": "treppe-in-views",
+          "units": {
+            "length": "m",
+            "lengthDecimals": 2,
+            "area": "m2",
+            "areaDecimals": 2,
+            "volume": "m3",
+            "volumeDecimals": 2,
+            "angle": "deg",
+            "angleDecimals": 1
+          },
+          "storeys": [
+            {
+              "id": "storey-ground",
+              "name": "Erdgeschoss",
+              "elevation": 0.0,
+              "height": 2.8
+            },
+            {
+              "id": "storey-001",
+              "name": "Obergeschoss",
+              "elevation": 2.8,
+              "height": 2.8
+            },
+            {
+              "id": "storey-002",
+              "name": "Dachgeschoss",
+              "elevation": 5.6,
+              "height": 2.8
+            }
+          ],
+          "views": [
+            {
+              "id": "view-001",
+              "viewType": "floorPlan",
+              "name": "Erdgeschoss",
+              "storeyId": "storey-ground",
+              "shown": {
+                "scale": 100.0,
+                "combinations": [
+                  {
+                    "kind": "renovationFilter",
+                    "id": "renovation-filter-002"
+                  }
+                ]
+              }
+            },
+            {
+              "id": "view-002",
+              "viewType": "floorPlan",
+              "name": "Obergeschoss",
+              "storeyId": "storey-001"
+            },
+            {
+              "id": "view-003",
+              "viewType": "floorPlan",
+              "name": "Dachgeschoss",
+              "storeyId": "storey-002"
+            }
+          ],
+          "diagnostics": [],
+          "geometryHints": [],
+          "undo": "Treppe anlegen",
+          "undoSteps": [
+            "Treppe anlegen",
+            "Treppe anlegen",
+            "Geschosse ändern"
+          ],
+          "redo": null,
+          "scenes": [
+            {
+              "storeyId": "storey-ground",
+              "walls": [],
+              "outlines": [
+                {
+                  "entityId": "stair-002",
+                  "points": [
+                    [
+                      1.0,
+                      4.5
+                    ],
+                    [
+                      5.2,
+                      4.5
+                    ],
+                    [
+                      5.2,
+                      5.5
+                    ],
+                    [
+                      1.0,
+                      5.5
+                    ]
+                  ],
+                  "pen": 1,
+                  "kind": "cut"
+                }
+              ],
+              "stairs": [
+                {
+                  "entityId": "stair-002",
+                  "walkingLine": [
+                    [
+                      1.0,
+                      5.0
+                    ],
+                    [
+                      5.2,
+                      5.0
+                    ]
+                  ],
+                  "shape": {
+                    "form": "landing",
+                    "spiral": null,
+                    "walkingLineSide": "center",
+                    "width": 1.0,
+                    "base": 0.0,
+                    "top": 2.8,
+                    "landingLength": null,
+                    "rise": {
+                      "kind": "targetRiser",
+                      "length": 0.175
+                    },
+                    "riserCount": null,
+                    "going": null
+                  }
+                }
+              ],
+              "appearances": [
+                {
+                  "entityId": "stair-002",
+                  "color": "#ff0000"
+                }
+              ],
+              "lineTypes": [
+                "line-type-001",
+                "builtin:hidden"
+              ],
+              "stairLines": [
+                {
+                  "entityId": "stair-002",
+                  "lines": [
+                    {
+                      "kind": "view",
+                      "pen": 1,
+                      "lineType": "line-type-001"
+                    },
+                    {
+                      "kind": "view",
+                      "pen": 1,
+                      "lineType": "line-type-001"
+                    },
+                    {
+                      "kind": "view",
+                      "pen": 1,
+                      "lineType": "line-type-001"
+                    },
+                    {
+                      "kind": "view",
+                      "pen": 1,
+                      "lineType": "line-type-001"
+                    },
+                    {
+                      "kind": "view",
+                      "pen": 1,
+                      "lineType": "line-type-001"
+                    },
+                    {
+                      "kind": "view",
+                      "pen": 1,
+                      "lineType": "line-type-001"
+                    },
+                    {
+                      "kind": "view",
+                      "pen": 1,
+                      "lineType": "line-type-001"
+                    },
+                    {
+                      "kind": "view",
+                      "pen": 1,
+                      "lineType": "line-type-001"
+                    },
+                    {
+                      "kind": "view",
+                      "pen": 1,
+                      "lineType": "line-type-001"
+                    },
+                    {
+                      "kind": "view",
+                      "pen": 1,
+                      "lineType": "line-type-001"
+                    },
+                    {
+                      "kind": "view",
+                      "pen": 1,
+                      "lineType": "line-type-001"
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": "builtin:hidden"
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": "builtin:hidden"
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": "builtin:hidden"
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": "builtin:hidden"
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": "builtin:hidden"
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": "builtin:hidden"
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": "builtin:hidden"
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": "builtin:hidden"
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": "builtin:hidden"
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": "builtin:hidden"
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": "builtin:hidden"
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": "builtin:hidden"
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": "builtin:hidden"
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": "builtin:hidden"
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": "builtin:hidden"
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": "builtin:hidden"
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": "builtin:hidden"
+                    },
+                    {
+                      "kind": "contour",
+                      "pen": 1,
+                      "lineType": null
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": null
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": null
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": null
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": null
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": null
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": null
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": null
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": null
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": null
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": null
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": null
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": null
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": null
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": null
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": null
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": null
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": null
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": null
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": null
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": null
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": null
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": null
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": null
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "storeyId": "storey-001",
+              "walls": [],
+              "outlines": [],
+              "appearances": [],
+              "lineTypes": []
+            },
+            {
+              "storeyId": "storey-002",
+              "walls": [],
+              "outlines": [],
+              "appearances": [],
+              "lineTypes": []
+            }
+          ]
+        }
+      }
+    },
+    {
+      "call": "changeSavedView",
+      "args": [
+        "view-001",
+        [
+          {
+            "setting": "combination",
+            "kind": "renovationFilter",
+            "id": "renovation-filter-001"
+          }
+        ]
+      ],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "name": "treppe-in-views",
+          "units": {
+            "length": "m",
+            "lengthDecimals": 2,
+            "area": "m2",
+            "areaDecimals": 2,
+            "volume": "m3",
+            "volumeDecimals": 2,
+            "angle": "deg",
+            "angleDecimals": 1
+          },
+          "storeys": [
+            {
+              "id": "storey-ground",
+              "name": "Erdgeschoss",
+              "elevation": 0.0,
+              "height": 2.8
+            },
+            {
+              "id": "storey-001",
+              "name": "Obergeschoss",
+              "elevation": 2.8,
+              "height": 2.8
+            },
+            {
+              "id": "storey-002",
+              "name": "Dachgeschoss",
+              "elevation": 5.6,
+              "height": 2.8
+            }
+          ],
+          "views": [
+            {
+              "id": "view-001",
+              "viewType": "floorPlan",
+              "name": "Erdgeschoss",
+              "storeyId": "storey-ground",
+              "shown": {
+                "scale": 100.0,
+                "combinations": [
+                  {
+                    "kind": "renovationFilter",
+                    "id": "renovation-filter-001"
+                  }
+                ]
+              }
+            },
+            {
+              "id": "view-002",
+              "viewType": "floorPlan",
+              "name": "Obergeschoss",
+              "storeyId": "storey-001"
+            },
+            {
+              "id": "view-003",
+              "viewType": "floorPlan",
+              "name": "Dachgeschoss",
+              "storeyId": "storey-002"
+            }
+          ],
+          "diagnostics": [],
+          "geometryHints": [],
+          "undo": "Treppe anlegen",
+          "undoSteps": [
+            "Treppe anlegen",
+            "Treppe anlegen",
+            "Geschosse ändern"
+          ],
+          "redo": null,
+          "scenes": [
+            {
+              "storeyId": "storey-ground",
+              "walls": [],
+              "outlines": [
+                {
+                  "entityId": "stair-001",
+                  "points": [
+                    [
+                      1.0,
+                      1.5
+                    ],
+                    [
+                      5.2,
+                      1.5
+                    ],
+                    [
+                      5.2,
+                      2.5
+                    ],
+                    [
+                      1.0,
+                      2.5
+                    ]
+                  ],
+                  "pen": 1,
+                  "kind": "cut"
+                },
+                {
+                  "entityId": "stair-002",
+                  "points": [
+                    [
+                      1.0,
+                      4.5
+                    ],
+                    [
+                      5.2,
+                      4.5
+                    ],
+                    [
+                      5.2,
+                      5.5
+                    ],
+                    [
+                      1.0,
+                      5.5
+                    ]
+                  ],
+                  "pen": 1,
+                  "kind": "cut"
+                }
+              ],
+              "stairs": [
+                {
+                  "entityId": "stair-001",
+                  "walkingLine": [
+                    [
+                      1.0,
+                      2.0
+                    ],
+                    [
+                      5.2,
+                      2.0
+                    ]
+                  ],
+                  "shape": {
+                    "form": "landing",
+                    "spiral": null,
+                    "walkingLineSide": "center",
+                    "width": 1.0,
+                    "base": 0.0,
+                    "top": 2.8,
+                    "landingLength": null,
+                    "rise": {
+                      "kind": "targetRiser",
+                      "length": 0.175
+                    },
+                    "riserCount": null,
+                    "going": null
+                  }
+                },
+                {
+                  "entityId": "stair-002",
+                  "walkingLine": [
+                    [
+                      1.0,
+                      5.0
+                    ],
+                    [
+                      5.2,
+                      5.0
+                    ]
+                  ],
+                  "shape": {
+                    "form": "landing",
+                    "spiral": null,
+                    "walkingLineSide": "center",
+                    "width": 1.0,
+                    "base": 0.0,
+                    "top": 2.8,
+                    "landingLength": null,
+                    "rise": {
+                      "kind": "targetRiser",
+                      "length": 0.175
+                    },
+                    "riserCount": null,
+                    "going": null
+                  }
+                }
+              ],
+              "appearances": [],
+              "lineTypes": [
+                "line-type-001",
+                "builtin:hidden"
+              ],
+              "stairLines": [
+                {
+                  "entityId": "stair-001",
+                  "lines": [
+                    {
+                      "kind": "view",
+                      "pen": 1,
+                      "lineType": "line-type-001"
+                    },
+                    {
+                      "kind": "view",
+                      "pen": 1,
+                      "lineType": "line-type-001"
+                    },
+                    {
+                      "kind": "view",
+                      "pen": 1,
+                      "lineType": "line-type-001"
+                    },
+                    {
+                      "kind": "view",
+                      "pen": 1,
+                      "lineType": "line-type-001"
+                    },
+                    {
+                      "kind": "view",
+                      "pen": 1,
+                      "lineType": "line-type-001"
+                    },
+                    {
+                      "kind": "view",
+                      "pen": 1,
+                      "lineType": "line-type-001"
+                    },
+                    {
+                      "kind": "view",
+                      "pen": 1,
+                      "lineType": "line-type-001"
+                    },
+                    {
+                      "kind": "view",
+                      "pen": 1,
+                      "lineType": "line-type-001"
+                    },
+                    {
+                      "kind": "view",
+                      "pen": 1,
+                      "lineType": "line-type-001"
+                    },
+                    {
+                      "kind": "view",
+                      "pen": 1,
+                      "lineType": "line-type-001"
+                    },
+                    {
+                      "kind": "view",
+                      "pen": 1,
+                      "lineType": "line-type-001"
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": "builtin:hidden"
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": "builtin:hidden"
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": "builtin:hidden"
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": "builtin:hidden"
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": "builtin:hidden"
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": "builtin:hidden"
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": "builtin:hidden"
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": "builtin:hidden"
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": "builtin:hidden"
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": "builtin:hidden"
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": "builtin:hidden"
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": "builtin:hidden"
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": "builtin:hidden"
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": "builtin:hidden"
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": "builtin:hidden"
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": "builtin:hidden"
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": "builtin:hidden"
+                    },
+                    {
+                      "kind": "contour",
+                      "pen": 1,
+                      "lineType": null
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": null
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": null
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": null
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": null
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": null
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": null
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": null
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": null
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": null
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": null
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": null
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": null
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": null
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": null
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": null
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": null
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": null
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": null
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": null
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": null
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": null
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": null
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": null
+                    }
+                  ]
+                },
+                {
+                  "entityId": "stair-002",
+                  "lines": [
+                    {
+                      "kind": "view",
+                      "pen": 1,
+                      "lineType": "line-type-001"
+                    },
+                    {
+                      "kind": "view",
+                      "pen": 1,
+                      "lineType": "line-type-001"
+                    },
+                    {
+                      "kind": "view",
+                      "pen": 1,
+                      "lineType": "line-type-001"
+                    },
+                    {
+                      "kind": "view",
+                      "pen": 1,
+                      "lineType": "line-type-001"
+                    },
+                    {
+                      "kind": "view",
+                      "pen": 1,
+                      "lineType": "line-type-001"
+                    },
+                    {
+                      "kind": "view",
+                      "pen": 1,
+                      "lineType": "line-type-001"
+                    },
+                    {
+                      "kind": "view",
+                      "pen": 1,
+                      "lineType": "line-type-001"
+                    },
+                    {
+                      "kind": "view",
+                      "pen": 1,
+                      "lineType": "line-type-001"
+                    },
+                    {
+                      "kind": "view",
+                      "pen": 1,
+                      "lineType": "line-type-001"
+                    },
+                    {
+                      "kind": "view",
+                      "pen": 1,
+                      "lineType": "line-type-001"
+                    },
+                    {
+                      "kind": "view",
+                      "pen": 1,
+                      "lineType": "line-type-001"
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": "builtin:hidden"
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": "builtin:hidden"
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": "builtin:hidden"
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": "builtin:hidden"
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": "builtin:hidden"
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": "builtin:hidden"
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": "builtin:hidden"
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": "builtin:hidden"
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": "builtin:hidden"
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": "builtin:hidden"
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": "builtin:hidden"
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": "builtin:hidden"
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": "builtin:hidden"
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": "builtin:hidden"
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": "builtin:hidden"
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": "builtin:hidden"
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": "builtin:hidden"
+                    },
+                    {
+                      "kind": "contour",
+                      "pen": 1,
+                      "lineType": null
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": null
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": null
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": null
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": null
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": null
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": null
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": null
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": null
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": null
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": null
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": null
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": null
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": null
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": null
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": null
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": null
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": null
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": null
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": null
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": null
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": null
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": null
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": null
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "storeyId": "storey-001",
+              "walls": [],
+              "outlines": [],
+              "appearances": [],
+              "lineTypes": []
+            },
+            {
+              "storeyId": "storey-002",
+              "walls": [],
+              "outlines": [],
+              "appearances": [],
+              "lineTypes": []
+            }
+          ]
+        }
+      }
+    },
+    {
+      "call": "changeSavedView",
+      "args": [
+        "view-001",
+        [
+          {
+            "setting": "combination",
+            "kind": "modelViewOptions",
+            "id": "model-view-options-002"
+          }
+        ]
+      ],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "name": "treppe-in-views",
+          "units": {
+            "length": "m",
+            "lengthDecimals": 2,
+            "area": "m2",
+            "areaDecimals": 2,
+            "volume": "m3",
+            "volumeDecimals": 2,
+            "angle": "deg",
+            "angleDecimals": 1
+          },
+          "storeys": [
+            {
+              "id": "storey-ground",
+              "name": "Erdgeschoss",
+              "elevation": 0.0,
+              "height": 2.8
+            },
+            {
+              "id": "storey-001",
+              "name": "Obergeschoss",
+              "elevation": 2.8,
+              "height": 2.8
+            },
+            {
+              "id": "storey-002",
+              "name": "Dachgeschoss",
+              "elevation": 5.6,
+              "height": 2.8
+            }
+          ],
+          "views": [
+            {
+              "id": "view-001",
+              "viewType": "floorPlan",
+              "name": "Erdgeschoss",
+              "storeyId": "storey-ground",
+              "shown": {
+                "scale": 100.0,
+                "combinations": [
+                  {
+                    "kind": "renovationFilter",
+                    "id": "renovation-filter-001"
+                  },
+                  {
+                    "kind": "modelViewOptions",
+                    "id": "model-view-options-002"
+                  }
+                ]
+              }
+            },
+            {
+              "id": "view-002",
+              "viewType": "floorPlan",
+              "name": "Obergeschoss",
+              "storeyId": "storey-001"
+            },
+            {
+              "id": "view-003",
+              "viewType": "floorPlan",
+              "name": "Dachgeschoss",
+              "storeyId": "storey-002"
+            }
+          ],
+          "diagnostics": [],
+          "geometryHints": [],
+          "undo": "Treppe anlegen",
+          "undoSteps": [
+            "Treppe anlegen",
+            "Treppe anlegen",
+            "Geschosse ändern"
+          ],
+          "redo": null,
+          "scenes": [
+            {
+              "storeyId": "storey-ground",
+              "walls": [],
+              "outlines": [
+                {
+                  "entityId": "stair-001",
+                  "points": [
+                    [
+                      1.0,
+                      1.5
+                    ],
+                    [
+                      5.2,
+                      1.5
+                    ],
+                    [
+                      5.2,
+                      2.5
+                    ],
+                    [
+                      1.0,
+                      2.5
+                    ]
+                  ],
+                  "pen": 1,
+                  "kind": "cut"
+                },
+                {
+                  "entityId": "stair-002",
+                  "points": [
+                    [
+                      1.0,
+                      4.5
+                    ],
+                    [
+                      5.2,
+                      4.5
+                    ],
+                    [
+                      5.2,
+                      5.5
+                    ],
+                    [
+                      1.0,
+                      5.5
+                    ]
+                  ],
+                  "pen": 1,
+                  "kind": "cut"
+                }
+              ],
+              "stairs": [
+                {
+                  "entityId": "stair-001",
+                  "walkingLine": [
+                    [
+                      1.0,
+                      2.0
+                    ],
+                    [
+                      5.2,
+                      2.0
+                    ]
+                  ],
+                  "shape": {
+                    "form": "landing",
+                    "spiral": null,
+                    "walkingLineSide": "center",
+                    "width": 1.0,
+                    "base": 0.0,
+                    "top": 2.8,
+                    "landingLength": null,
+                    "rise": {
+                      "kind": "targetRiser",
+                      "length": 0.175
+                    },
+                    "riserCount": null,
+                    "going": null
+                  }
+                },
+                {
+                  "entityId": "stair-002",
+                  "walkingLine": [
+                    [
+                      1.0,
+                      5.0
+                    ],
+                    [
+                      5.2,
+                      5.0
+                    ]
+                  ],
+                  "shape": {
+                    "form": "landing",
+                    "spiral": null,
+                    "walkingLineSide": "center",
+                    "width": 1.0,
+                    "base": 0.0,
+                    "top": 2.8,
+                    "landingLength": null,
+                    "rise": {
+                      "kind": "targetRiser",
+                      "length": 0.175
+                    },
+                    "riserCount": null,
+                    "going": null
+                  }
+                }
+              ],
+              "appearances": [],
+              "lineTypes": [
+                "line-type-001",
+                "builtin:hidden"
+              ],
+              "stairLines": [
+                {
+                  "entityId": "stair-001",
+                  "lines": [
+                    {
+                      "kind": "view",
+                      "pen": 1,
+                      "lineType": "line-type-001"
+                    },
+                    {
+                      "kind": "view",
+                      "pen": 1,
+                      "lineType": "line-type-001"
+                    },
+                    {
+                      "kind": "view",
+                      "pen": 1,
+                      "lineType": "line-type-001"
+                    },
+                    {
+                      "kind": "view",
+                      "pen": 1,
+                      "lineType": "line-type-001"
+                    },
+                    {
+                      "kind": "view",
+                      "pen": 1,
+                      "lineType": "line-type-001"
+                    },
+                    {
+                      "kind": "view",
+                      "pen": 1,
+                      "lineType": "line-type-001"
+                    },
+                    {
+                      "kind": "view",
+                      "pen": 1,
+                      "lineType": "line-type-001"
+                    },
+                    {
+                      "kind": "view",
+                      "pen": 1,
+                      "lineType": "line-type-001"
+                    },
+                    {
+                      "kind": "view",
+                      "pen": 1,
+                      "lineType": "line-type-001"
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": "builtin:hidden"
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": "builtin:hidden"
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": "builtin:hidden"
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": "builtin:hidden"
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": "builtin:hidden"
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": "builtin:hidden"
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": "builtin:hidden"
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": "builtin:hidden"
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": "builtin:hidden"
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": "builtin:hidden"
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": "builtin:hidden"
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": "builtin:hidden"
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": "builtin:hidden"
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": "builtin:hidden"
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": "builtin:hidden"
+                    },
+                    {
+                      "kind": "contour",
+                      "pen": 1,
+                      "lineType": null
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": null
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": null
+                    }
+                  ]
+                },
+                {
+                  "entityId": "stair-002",
+                  "lines": [
+                    {
+                      "kind": "view",
+                      "pen": 1,
+                      "lineType": "line-type-001"
+                    },
+                    {
+                      "kind": "view",
+                      "pen": 1,
+                      "lineType": "line-type-001"
+                    },
+                    {
+                      "kind": "view",
+                      "pen": 1,
+                      "lineType": "line-type-001"
+                    },
+                    {
+                      "kind": "view",
+                      "pen": 1,
+                      "lineType": "line-type-001"
+                    },
+                    {
+                      "kind": "view",
+                      "pen": 1,
+                      "lineType": "line-type-001"
+                    },
+                    {
+                      "kind": "view",
+                      "pen": 1,
+                      "lineType": "line-type-001"
+                    },
+                    {
+                      "kind": "view",
+                      "pen": 1,
+                      "lineType": "line-type-001"
+                    },
+                    {
+                      "kind": "view",
+                      "pen": 1,
+                      "lineType": "line-type-001"
+                    },
+                    {
+                      "kind": "view",
+                      "pen": 1,
+                      "lineType": "line-type-001"
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": "builtin:hidden"
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": "builtin:hidden"
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": "builtin:hidden"
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": "builtin:hidden"
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": "builtin:hidden"
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": "builtin:hidden"
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": "builtin:hidden"
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": "builtin:hidden"
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": "builtin:hidden"
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": "builtin:hidden"
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": "builtin:hidden"
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": "builtin:hidden"
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": "builtin:hidden"
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": "builtin:hidden"
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": "builtin:hidden"
+                    },
+                    {
+                      "kind": "contour",
+                      "pen": 1,
+                      "lineType": null
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": null
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": null
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "storeyId": "storey-001",
+              "walls": [],
+              "outlines": [],
+              "appearances": [],
+              "lineTypes": []
+            },
+            {
+              "storeyId": "storey-002",
+              "walls": [],
+              "outlines": [],
+              "appearances": [],
+              "lineTypes": []
+            }
+          ]
+        }
+      }
+    },
+    {
+      "call": "changeSavedView",
+      "args": [
+        "view-001",
+        [
+          {
+            "setting": "style",
+            "value": "wireframe"
+          }
+        ]
+      ],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "name": "treppe-in-views",
+          "units": {
+            "length": "m",
+            "lengthDecimals": 2,
+            "area": "m2",
+            "areaDecimals": 2,
+            "volume": "m3",
+            "volumeDecimals": 2,
+            "angle": "deg",
+            "angleDecimals": 1
+          },
+          "storeys": [
+            {
+              "id": "storey-ground",
+              "name": "Erdgeschoss",
+              "elevation": 0.0,
+              "height": 2.8
+            },
+            {
+              "id": "storey-001",
+              "name": "Obergeschoss",
+              "elevation": 2.8,
+              "height": 2.8
+            },
+            {
+              "id": "storey-002",
+              "name": "Dachgeschoss",
+              "elevation": 5.6,
+              "height": 2.8
+            }
+          ],
+          "views": [
+            {
+              "id": "view-001",
+              "viewType": "floorPlan",
+              "name": "Erdgeschoss",
+              "storeyId": "storey-ground",
+              "shown": {
+                "scale": 100.0,
+                "combinations": [
+                  {
+                    "kind": "renovationFilter",
+                    "id": "renovation-filter-001"
+                  },
+                  {
+                    "kind": "modelViewOptions",
+                    "id": "model-view-options-002"
+                  }
+                ],
+                "displayStyle": "wireframe"
+              }
+            },
+            {
+              "id": "view-002",
+              "viewType": "floorPlan",
+              "name": "Obergeschoss",
+              "storeyId": "storey-001"
+            },
+            {
+              "id": "view-003",
+              "viewType": "floorPlan",
+              "name": "Dachgeschoss",
+              "storeyId": "storey-002"
+            }
+          ],
+          "diagnostics": [],
+          "geometryHints": [],
+          "undo": "Treppe anlegen",
+          "undoSteps": [
+            "Treppe anlegen",
+            "Treppe anlegen",
+            "Geschosse ändern"
+          ],
+          "redo": null,
+          "scenes": [
+            {
+              "storeyId": "storey-ground",
+              "walls": [],
+              "outlines": [
+                {
+                  "entityId": "stair-001",
+                  "points": [
+                    [
+                      1.0,
+                      1.5
+                    ],
+                    [
+                      5.2,
+                      1.5
+                    ],
+                    [
+                      5.2,
+                      2.5
+                    ],
+                    [
+                      1.0,
+                      2.5
+                    ]
+                  ],
+                  "pen": 1,
+                  "kind": "cut"
+                },
+                {
+                  "entityId": "stair-002",
+                  "points": [
+                    [
+                      1.0,
+                      4.5
+                    ],
+                    [
+                      5.2,
+                      4.5
+                    ],
+                    [
+                      5.2,
+                      5.5
+                    ],
+                    [
+                      1.0,
+                      5.5
+                    ]
+                  ],
+                  "pen": 1,
+                  "kind": "cut"
+                }
+              ],
+              "stairs": [
+                {
+                  "entityId": "stair-001",
+                  "walkingLine": [
+                    [
+                      1.0,
+                      2.0
+                    ],
+                    [
+                      5.2,
+                      2.0
+                    ]
+                  ],
+                  "shape": {
+                    "form": "landing",
+                    "spiral": null,
+                    "walkingLineSide": "center",
+                    "width": 1.0,
+                    "base": 0.0,
+                    "top": 2.8,
+                    "landingLength": null,
+                    "rise": {
+                      "kind": "targetRiser",
+                      "length": 0.175
+                    },
+                    "riserCount": null,
+                    "going": null
+                  }
+                },
+                {
+                  "entityId": "stair-002",
+                  "walkingLine": [
+                    [
+                      1.0,
+                      5.0
+                    ],
+                    [
+                      5.2,
+                      5.0
+                    ]
+                  ],
+                  "shape": {
+                    "form": "landing",
+                    "spiral": null,
+                    "walkingLineSide": "center",
+                    "width": 1.0,
+                    "base": 0.0,
+                    "top": 2.8,
+                    "landingLength": null,
+                    "rise": {
+                      "kind": "targetRiser",
+                      "length": 0.175
+                    },
+                    "riserCount": null,
+                    "going": null
+                  }
+                }
+              ],
+              "appearances": [],
+              "lineTypes": [
+                "line-type-001",
+                "builtin:hidden"
+              ],
+              "stairLines": [
+                {
+                  "entityId": "stair-001",
+                  "lines": [
+                    {
+                      "kind": "view",
+                      "pen": 1,
+                      "lineType": "line-type-001"
+                    },
+                    {
+                      "kind": "view",
+                      "pen": 1,
+                      "lineType": "line-type-001"
+                    },
+                    {
+                      "kind": "view",
+                      "pen": 1,
+                      "lineType": "line-type-001"
+                    },
+                    {
+                      "kind": "view",
+                      "pen": 1,
+                      "lineType": "line-type-001"
+                    },
+                    {
+                      "kind": "view",
+                      "pen": 1,
+                      "lineType": "line-type-001"
+                    },
+                    {
+                      "kind": "view",
+                      "pen": 1,
+                      "lineType": "line-type-001"
+                    },
+                    {
+                      "kind": "view",
+                      "pen": 1,
+                      "lineType": "line-type-001"
+                    },
+                    {
+                      "kind": "view",
+                      "pen": 1,
+                      "lineType": "line-type-001"
+                    },
+                    {
+                      "kind": "view",
+                      "pen": 1,
+                      "lineType": "line-type-001"
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": "builtin:hidden"
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": "builtin:hidden"
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": "builtin:hidden"
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": "builtin:hidden"
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": "builtin:hidden"
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": "builtin:hidden"
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": "builtin:hidden"
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": "builtin:hidden"
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": "builtin:hidden"
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": "builtin:hidden"
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": "builtin:hidden"
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": "builtin:hidden"
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": "builtin:hidden"
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": "builtin:hidden"
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": "builtin:hidden"
+                    },
+                    {
+                      "kind": "contour",
+                      "pen": 1,
+                      "lineType": null
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": null
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": null
+                    }
+                  ]
+                },
+                {
+                  "entityId": "stair-002",
+                  "lines": [
+                    {
+                      "kind": "view",
+                      "pen": 1,
+                      "lineType": "line-type-001"
+                    },
+                    {
+                      "kind": "view",
+                      "pen": 1,
+                      "lineType": "line-type-001"
+                    },
+                    {
+                      "kind": "view",
+                      "pen": 1,
+                      "lineType": "line-type-001"
+                    },
+                    {
+                      "kind": "view",
+                      "pen": 1,
+                      "lineType": "line-type-001"
+                    },
+                    {
+                      "kind": "view",
+                      "pen": 1,
+                      "lineType": "line-type-001"
+                    },
+                    {
+                      "kind": "view",
+                      "pen": 1,
+                      "lineType": "line-type-001"
+                    },
+                    {
+                      "kind": "view",
+                      "pen": 1,
+                      "lineType": "line-type-001"
+                    },
+                    {
+                      "kind": "view",
+                      "pen": 1,
+                      "lineType": "line-type-001"
+                    },
+                    {
+                      "kind": "view",
+                      "pen": 1,
+                      "lineType": "line-type-001"
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": "builtin:hidden"
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": "builtin:hidden"
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": "builtin:hidden"
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": "builtin:hidden"
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": "builtin:hidden"
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": "builtin:hidden"
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": "builtin:hidden"
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": "builtin:hidden"
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": "builtin:hidden"
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": "builtin:hidden"
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": "builtin:hidden"
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": "builtin:hidden"
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": "builtin:hidden"
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": "builtin:hidden"
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": "builtin:hidden"
+                    },
+                    {
+                      "kind": "contour",
+                      "pen": 1,
+                      "lineType": null
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": null
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": null
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "storeyId": "storey-001",
+              "walls": [],
+              "outlines": [],
+              "appearances": [],
+              "lineTypes": []
+            },
+            {
+              "storeyId": "storey-002",
+              "walls": [],
+              "outlines": [],
+              "appearances": [],
+              "lineTypes": []
+            }
+          ]
+        }
+      }
+    },
+    {
+      "call": "setViewOverride",
+      "args": [
+        "view-001",
+        [
+          "stair-001"
+        ],
+        [
+          {
+            "key": "pen",
+            "value": 2
+          },
+          {
+            "key": "color",
+            "value": "#ff0000"
+          },
+          {
+            "key": "lineTypeRef",
+            "value": "line-type-002"
+          }
+        ]
+      ],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "status": "accepted",
+          "report": [],
+          "message": null,
+          "entries": [
+            {
+              "entityId": "override-001",
+              "operation": "created",
+              "recordPath": "views/view-001/overrides/override-001.json"
+            }
+          ],
+          "state": {
+            "name": "treppe-in-views",
+            "units": {
+              "length": "m",
+              "lengthDecimals": 2,
+              "area": "m2",
+              "areaDecimals": 2,
+              "volume": "m3",
+              "volumeDecimals": 2,
+              "angle": "deg",
+              "angleDecimals": 1
+            },
+            "storeys": [
+              {
+                "id": "storey-ground",
+                "name": "Erdgeschoss",
+                "elevation": 0.0,
+                "height": 2.8
+              },
+              {
+                "id": "storey-001",
+                "name": "Obergeschoss",
+                "elevation": 2.8,
+                "height": 2.8
+              },
+              {
+                "id": "storey-002",
+                "name": "Dachgeschoss",
+                "elevation": 5.6,
+                "height": 2.8
+              }
+            ],
+            "views": [
+              {
+                "id": "view-001",
+                "viewType": "floorPlan",
+                "name": "Erdgeschoss",
+                "storeyId": "storey-ground",
+                "shown": {
+                  "scale": 100.0,
+                  "combinations": [
+                    {
+                      "kind": "renovationFilter",
+                      "id": "renovation-filter-001"
+                    },
+                    {
+                      "kind": "modelViewOptions",
+                      "id": "model-view-options-002"
+                    }
+                  ],
+                  "displayStyle": "wireframe"
+                }
+              },
+              {
+                "id": "view-002",
+                "viewType": "floorPlan",
+                "name": "Obergeschoss",
+                "storeyId": "storey-001"
+              },
+              {
+                "id": "view-003",
+                "viewType": "floorPlan",
+                "name": "Dachgeschoss",
+                "storeyId": "storey-002"
+              }
+            ],
+            "diagnostics": [],
+            "geometryHints": [],
+            "undo": "Darstellung in View ändern",
+            "undoSteps": [
+              "Darstellung in View ändern",
+              "Treppe anlegen",
+              "Treppe anlegen",
+              "Geschosse ändern"
+            ],
+            "redo": null,
+            "scenes": [
+              {
+                "storeyId": "storey-ground",
+                "walls": [],
+                "outlines": [
+                  {
+                    "entityId": "stair-001",
+                    "points": [
+                      [
+                        1.0,
+                        1.5
+                      ],
+                      [
+                        5.2,
+                        1.5
+                      ],
+                      [
+                        5.2,
+                        2.5
+                      ],
+                      [
+                        1.0,
+                        2.5
+                      ]
+                    ],
+                    "pen": 2,
+                    "kind": "cut"
+                  },
+                  {
+                    "entityId": "stair-002",
+                    "points": [
+                      [
+                        1.0,
+                        4.5
+                      ],
+                      [
+                        5.2,
+                        4.5
+                      ],
+                      [
+                        5.2,
+                        5.5
+                      ],
+                      [
+                        1.0,
+                        5.5
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  }
+                ],
+                "stairs": [
+                  {
+                    "entityId": "stair-001",
+                    "walkingLine": [
+                      [
+                        1.0,
+                        2.0
+                      ],
+                      [
+                        5.2,
+                        2.0
+                      ]
+                    ],
+                    "shape": {
+                      "form": "landing",
+                      "spiral": null,
+                      "walkingLineSide": "center",
+                      "width": 1.0,
+                      "base": 0.0,
+                      "top": 2.8,
+                      "landingLength": null,
+                      "rise": {
+                        "kind": "targetRiser",
+                        "length": 0.175
+                      },
+                      "riserCount": null,
+                      "going": null
+                    }
+                  },
+                  {
+                    "entityId": "stair-002",
+                    "walkingLine": [
+                      [
+                        1.0,
+                        5.0
+                      ],
+                      [
+                        5.2,
+                        5.0
+                      ]
+                    ],
+                    "shape": {
+                      "form": "landing",
+                      "spiral": null,
+                      "walkingLineSide": "center",
+                      "width": 1.0,
+                      "base": 0.0,
+                      "top": 2.8,
+                      "landingLength": null,
+                      "rise": {
+                        "kind": "targetRiser",
+                        "length": 0.175
+                      },
+                      "riserCount": null,
+                      "going": null
+                    }
+                  }
+                ]
+              },
+              {
+                "storeyId": "storey-001",
+                "walls": [],
+                "outlines": []
+              },
+              {
+                "storeyId": "storey-002",
+                "walls": [],
+                "outlines": []
+              }
+            ],
+            "viewOverrides": [
+              {
+                "id": "override-001",
+                "viewId": "view-001",
+                "entityId": "stair-001",
+                "values": [
+                  {
+                    "key": "pen",
+                    "value": 2.0
+                  },
+                  {
+                    "key": "color",
+                    "value": "#ff0000"
+                  },
+                  {
+                    "key": "lineTypeRef",
+                    "value": "line-type-002"
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "call": "changeSavedView",
+      "args": [
+        "view-001",
+        [
+          {
+            "setting": "combination",
+            "kind": "renovationFilter",
+            "id": "renovation-filter-004"
+          }
+        ]
+      ],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "name": "treppe-in-views",
+          "units": {
+            "length": "m",
+            "lengthDecimals": 2,
+            "area": "m2",
+            "areaDecimals": 2,
+            "volume": "m3",
+            "volumeDecimals": 2,
+            "angle": "deg",
+            "angleDecimals": 1
+          },
+          "storeys": [
+            {
+              "id": "storey-ground",
+              "name": "Erdgeschoss",
+              "elevation": 0.0,
+              "height": 2.8
+            },
+            {
+              "id": "storey-001",
+              "name": "Obergeschoss",
+              "elevation": 2.8,
+              "height": 2.8
+            },
+            {
+              "id": "storey-002",
+              "name": "Dachgeschoss",
+              "elevation": 5.6,
+              "height": 2.8
+            }
+          ],
+          "views": [
+            {
+              "id": "view-001",
+              "viewType": "floorPlan",
+              "name": "Erdgeschoss",
+              "storeyId": "storey-ground",
+              "shown": {
+                "scale": 100.0,
+                "combinations": [
+                  {
+                    "kind": "renovationFilter",
+                    "id": "renovation-filter-004"
+                  },
+                  {
+                    "kind": "modelViewOptions",
+                    "id": "model-view-options-002"
+                  }
+                ],
+                "displayStyle": "wireframe"
+              }
+            },
+            {
+              "id": "view-002",
+              "viewType": "floorPlan",
+              "name": "Obergeschoss",
+              "storeyId": "storey-001"
+            },
+            {
+              "id": "view-003",
+              "viewType": "floorPlan",
+              "name": "Dachgeschoss",
+              "storeyId": "storey-002"
+            }
+          ],
+          "diagnostics": [],
+          "geometryHints": [],
+          "undo": "Darstellung in View ändern",
+          "undoSteps": [
+            "Darstellung in View ändern",
+            "Treppe anlegen",
+            "Treppe anlegen",
+            "Geschosse ändern"
+          ],
+          "redo": null,
+          "scenes": [
+            {
+              "storeyId": "storey-ground",
+              "walls": [],
+              "outlines": [
+                {
+                  "entityId": "stair-001",
+                  "points": [
+                    [
+                      1.0,
+                      1.5
+                    ],
+                    [
+                      5.2,
+                      1.5
+                    ],
+                    [
+                      5.2,
+                      2.5
+                    ],
+                    [
+                      1.0,
+                      2.5
+                    ]
+                  ],
+                  "pen": 2,
+                  "kind": "cut"
+                },
+                {
+                  "entityId": "stair-002",
+                  "points": [
+                    [
+                      1.0,
+                      4.5
+                    ],
+                    [
+                      5.2,
+                      4.5
+                    ],
+                    [
+                      5.2,
+                      5.5
+                    ],
+                    [
+                      1.0,
+                      5.5
+                    ]
+                  ],
+                  "pen": 1,
+                  "kind": "cut"
+                }
+              ],
+              "stairs": [
+                {
+                  "entityId": "stair-001",
+                  "walkingLine": [
+                    [
+                      1.0,
+                      2.0
+                    ],
+                    [
+                      5.2,
+                      2.0
+                    ]
+                  ],
+                  "shape": {
+                    "form": "landing",
+                    "spiral": null,
+                    "walkingLineSide": "center",
+                    "width": 1.0,
+                    "base": 0.0,
+                    "top": 2.8,
+                    "landingLength": null,
+                    "rise": {
+                      "kind": "targetRiser",
+                      "length": 0.175
+                    },
+                    "riserCount": null,
+                    "going": null
+                  }
+                },
+                {
+                  "entityId": "stair-002",
+                  "walkingLine": [
+                    [
+                      1.0,
+                      5.0
+                    ],
+                    [
+                      5.2,
+                      5.0
+                    ]
+                  ],
+                  "shape": {
+                    "form": "landing",
+                    "spiral": null,
+                    "walkingLineSide": "center",
+                    "width": 1.0,
+                    "base": 0.0,
+                    "top": 2.8,
+                    "landingLength": null,
+                    "rise": {
+                      "kind": "targetRiser",
+                      "length": 0.175
+                    },
+                    "riserCount": null,
+                    "going": null
+                  }
+                }
+              ],
+              "appearances": [
+                {
+                  "entityId": "stair-001",
+                  "color": "#ff0000"
+                },
+                {
+                  "entityId": "stair-002",
+                  "color": "#000000"
+                }
+              ],
+              "lineTypes": [
+                "line-type-002",
+                "builtin:hidden",
+                "line-type-001"
+              ],
+              "stairLines": [
+                {
+                  "entityId": "stair-001",
+                  "lines": [
+                    {
+                      "kind": "view",
+                      "pen": 2,
+                      "lineType": "line-type-002"
+                    },
+                    {
+                      "kind": "view",
+                      "pen": 2,
+                      "lineType": "line-type-002"
+                    },
+                    {
+                      "kind": "view",
+                      "pen": 2,
+                      "lineType": "line-type-002"
+                    },
+                    {
+                      "kind": "view",
+                      "pen": 2,
+                      "lineType": "line-type-002"
+                    },
+                    {
+                      "kind": "view",
+                      "pen": 2,
+                      "lineType": "line-type-002"
+                    },
+                    {
+                      "kind": "view",
+                      "pen": 2,
+                      "lineType": "line-type-002"
+                    },
+                    {
+                      "kind": "view",
+                      "pen": 2,
+                      "lineType": "line-type-002"
+                    },
+                    {
+                      "kind": "view",
+                      "pen": 2,
+                      "lineType": "line-type-002"
+                    },
+                    {
+                      "kind": "view",
+                      "pen": 2,
+                      "lineType": "line-type-002"
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 2,
+                      "lineType": "builtin:hidden"
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 2,
+                      "lineType": "builtin:hidden"
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 2,
+                      "lineType": "builtin:hidden"
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 2,
+                      "lineType": "builtin:hidden"
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 2,
+                      "lineType": "builtin:hidden"
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 2,
+                      "lineType": "builtin:hidden"
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 2,
+                      "lineType": "builtin:hidden"
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 2,
+                      "lineType": "builtin:hidden"
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 2,
+                      "lineType": "builtin:hidden"
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 2,
+                      "lineType": "builtin:hidden"
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 2,
+                      "lineType": "builtin:hidden"
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 2,
+                      "lineType": "builtin:hidden"
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 2,
+                      "lineType": "builtin:hidden"
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 2,
+                      "lineType": "builtin:hidden"
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 2,
+                      "lineType": "builtin:hidden"
+                    },
+                    {
+                      "kind": "contour",
+                      "pen": 2,
+                      "lineType": null
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 2,
+                      "lineType": null
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 2,
+                      "lineType": null
+                    }
+                  ]
+                },
+                {
+                  "entityId": "stair-002",
+                  "lines": [
+                    {
+                      "kind": "view",
+                      "pen": 1,
+                      "lineType": "line-type-001"
+                    },
+                    {
+                      "kind": "view",
+                      "pen": 1,
+                      "lineType": "line-type-001"
+                    },
+                    {
+                      "kind": "view",
+                      "pen": 1,
+                      "lineType": "line-type-001"
+                    },
+                    {
+                      "kind": "view",
+                      "pen": 1,
+                      "lineType": "line-type-001"
+                    },
+                    {
+                      "kind": "view",
+                      "pen": 1,
+                      "lineType": "line-type-001"
+                    },
+                    {
+                      "kind": "view",
+                      "pen": 1,
+                      "lineType": "line-type-001"
+                    },
+                    {
+                      "kind": "view",
+                      "pen": 1,
+                      "lineType": "line-type-001"
+                    },
+                    {
+                      "kind": "view",
+                      "pen": 1,
+                      "lineType": "line-type-001"
+                    },
+                    {
+                      "kind": "view",
+                      "pen": 1,
+                      "lineType": "line-type-001"
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": "builtin:hidden"
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": "builtin:hidden"
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": "builtin:hidden"
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": "builtin:hidden"
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": "builtin:hidden"
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": "builtin:hidden"
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": "builtin:hidden"
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": "builtin:hidden"
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": "builtin:hidden"
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": "builtin:hidden"
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": "builtin:hidden"
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": "builtin:hidden"
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": "builtin:hidden"
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": "builtin:hidden"
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": "builtin:hidden"
+                    },
+                    {
+                      "kind": "contour",
+                      "pen": 1,
+                      "lineType": null
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": null
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": null
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "storeyId": "storey-001",
+              "walls": [],
+              "outlines": [],
+              "appearances": [],
+              "lineTypes": []
+            },
+            {
+              "storeyId": "storey-002",
+              "walls": [],
+              "outlines": [],
+              "appearances": [],
+              "lineTypes": []
+            }
+          ],
+          "viewOverrides": [
+            {
+              "id": "override-001",
+              "viewId": "view-001",
+              "entityId": "stair-001",
+              "values": [
+                {
+                  "key": "pen",
+                  "value": 2.0
+                },
+                {
+                  "key": "color",
+                  "value": "#ff0000"
+                },
+                {
+                  "key": "lineTypeRef",
+                  "value": "line-type-002"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "call": "setViewOverride",
+      "args": [
+        "view-001",
+        [
+          "stair-001"
+        ],
+        [
+          {
+            "key": "visibility",
+            "value": "hidden"
+          }
+        ]
+      ],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "status": "accepted",
+          "report": [],
+          "message": null,
+          "entries": [
+            {
+              "entityId": "override-001",
+              "operation": "updated",
+              "recordPath": "views/view-001/overrides/override-001.json"
+            }
+          ],
+          "state": {
+            "name": "treppe-in-views",
+            "units": {
+              "length": "m",
+              "lengthDecimals": 2,
+              "area": "m2",
+              "areaDecimals": 2,
+              "volume": "m3",
+              "volumeDecimals": 2,
+              "angle": "deg",
+              "angleDecimals": 1
+            },
+            "storeys": [
+              {
+                "id": "storey-ground",
+                "name": "Erdgeschoss",
+                "elevation": 0.0,
+                "height": 2.8
+              },
+              {
+                "id": "storey-001",
+                "name": "Obergeschoss",
+                "elevation": 2.8,
+                "height": 2.8
+              },
+              {
+                "id": "storey-002",
+                "name": "Dachgeschoss",
+                "elevation": 5.6,
+                "height": 2.8
+              }
+            ],
+            "views": [
+              {
+                "id": "view-001",
+                "viewType": "floorPlan",
+                "name": "Erdgeschoss",
+                "storeyId": "storey-ground",
+                "shown": {
+                  "scale": 100.0,
+                  "combinations": [
+                    {
+                      "kind": "renovationFilter",
+                      "id": "renovation-filter-004"
+                    },
+                    {
+                      "kind": "modelViewOptions",
+                      "id": "model-view-options-002"
+                    }
+                  ],
+                  "displayStyle": "wireframe"
+                }
+              },
+              {
+                "id": "view-002",
+                "viewType": "floorPlan",
+                "name": "Obergeschoss",
+                "storeyId": "storey-001"
+              },
+              {
+                "id": "view-003",
+                "viewType": "floorPlan",
+                "name": "Dachgeschoss",
+                "storeyId": "storey-002"
+              }
+            ],
+            "diagnostics": [],
+            "geometryHints": [],
+            "undo": "Darstellung in View ändern",
+            "undoSteps": [
+              "Darstellung in View ändern",
+              "Darstellung in View ändern",
+              "Treppe anlegen",
+              "Treppe anlegen",
+              "Geschosse ändern"
+            ],
+            "redo": null,
+            "scenes": [
+              {
+                "storeyId": "storey-ground",
+                "walls": [],
+                "outlines": [
+                  {
+                    "entityId": "stair-002",
+                    "points": [
+                      [
+                        1.0,
+                        4.5
+                      ],
+                      [
+                        5.2,
+                        4.5
+                      ],
+                      [
+                        5.2,
+                        5.5
+                      ],
+                      [
+                        1.0,
+                        5.5
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  }
+                ],
+                "stairs": [
+                  {
+                    "entityId": "stair-002",
+                    "walkingLine": [
+                      [
+                        1.0,
+                        5.0
+                      ],
+                      [
+                        5.2,
+                        5.0
+                      ]
+                    ],
+                    "shape": {
+                      "form": "landing",
+                      "spiral": null,
+                      "walkingLineSide": "center",
+                      "width": 1.0,
+                      "base": 0.0,
+                      "top": 2.8,
+                      "landingLength": null,
+                      "rise": {
+                        "kind": "targetRiser",
+                        "length": 0.175
+                      },
+                      "riserCount": null,
+                      "going": null
+                    }
+                  }
+                ]
+              },
+              {
+                "storeyId": "storey-001",
+                "walls": [],
+                "outlines": []
+              },
+              {
+                "storeyId": "storey-002",
+                "walls": [],
+                "outlines": []
+              }
+            ],
+            "viewOverrides": [
+              {
+                "id": "override-001",
+                "viewId": "view-001",
+                "entityId": "stair-001",
+                "values": [
+                  {
+                    "key": "visibility",
+                    "value": "hidden"
+                  },
+                  {
+                    "key": "pen",
+                    "value": 2.0
+                  },
+                  {
+                    "key": "color",
+                    "value": "#ff0000"
+                  },
+                  {
+                    "key": "lineTypeRef",
+                    "value": "line-type-002"
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "call": "changeSavedView",
+      "args": [
+        "view-001",
+        [
+          {
+            "setting": "combination",
+            "kind": "renovationFilter",
+            "id": "renovation-filter-001"
+          }
+        ]
+      ],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "name": "treppe-in-views",
+          "units": {
+            "length": "m",
+            "lengthDecimals": 2,
+            "area": "m2",
+            "areaDecimals": 2,
+            "volume": "m3",
+            "volumeDecimals": 2,
+            "angle": "deg",
+            "angleDecimals": 1
+          },
+          "storeys": [
+            {
+              "id": "storey-ground",
+              "name": "Erdgeschoss",
+              "elevation": 0.0,
+              "height": 2.8
+            },
+            {
+              "id": "storey-001",
+              "name": "Obergeschoss",
+              "elevation": 2.8,
+              "height": 2.8
+            },
+            {
+              "id": "storey-002",
+              "name": "Dachgeschoss",
+              "elevation": 5.6,
+              "height": 2.8
+            }
+          ],
+          "views": [
+            {
+              "id": "view-001",
+              "viewType": "floorPlan",
+              "name": "Erdgeschoss",
+              "storeyId": "storey-ground",
+              "shown": {
+                "scale": 100.0,
+                "combinations": [
+                  {
+                    "kind": "renovationFilter",
+                    "id": "renovation-filter-001"
+                  },
+                  {
+                    "kind": "modelViewOptions",
+                    "id": "model-view-options-002"
+                  }
+                ],
+                "displayStyle": "wireframe"
+              }
+            },
+            {
+              "id": "view-002",
+              "viewType": "floorPlan",
+              "name": "Obergeschoss",
+              "storeyId": "storey-001"
+            },
+            {
+              "id": "view-003",
+              "viewType": "floorPlan",
+              "name": "Dachgeschoss",
+              "storeyId": "storey-002"
+            }
+          ],
+          "diagnostics": [],
+          "geometryHints": [],
+          "undo": "Darstellung in View ändern",
+          "undoSteps": [
+            "Darstellung in View ändern",
+            "Darstellung in View ändern",
+            "Treppe anlegen",
+            "Treppe anlegen",
+            "Geschosse ändern"
+          ],
+          "redo": null,
+          "scenes": [
+            {
+              "storeyId": "storey-ground",
+              "walls": [],
+              "outlines": [
+                {
+                  "entityId": "stair-002",
+                  "points": [
+                    [
+                      1.0,
+                      4.5
+                    ],
+                    [
+                      5.2,
+                      4.5
+                    ],
+                    [
+                      5.2,
+                      5.5
+                    ],
+                    [
+                      1.0,
+                      5.5
+                    ]
+                  ],
+                  "pen": 1,
+                  "kind": "cut"
+                }
+              ],
+              "stairs": [
+                {
+                  "entityId": "stair-002",
+                  "walkingLine": [
+                    [
+                      1.0,
+                      5.0
+                    ],
+                    [
+                      5.2,
+                      5.0
+                    ]
+                  ],
+                  "shape": {
+                    "form": "landing",
+                    "spiral": null,
+                    "walkingLineSide": "center",
+                    "width": 1.0,
+                    "base": 0.0,
+                    "top": 2.8,
+                    "landingLength": null,
+                    "rise": {
+                      "kind": "targetRiser",
+                      "length": 0.175
+                    },
+                    "riserCount": null,
+                    "going": null
+                  }
+                }
+              ],
+              "appearances": [],
+              "lineTypes": [
+                "line-type-001",
+                "builtin:hidden"
+              ],
+              "stairLines": [
+                {
+                  "entityId": "stair-002",
+                  "lines": [
+                    {
+                      "kind": "view",
+                      "pen": 1,
+                      "lineType": "line-type-001"
+                    },
+                    {
+                      "kind": "view",
+                      "pen": 1,
+                      "lineType": "line-type-001"
+                    },
+                    {
+                      "kind": "view",
+                      "pen": 1,
+                      "lineType": "line-type-001"
+                    },
+                    {
+                      "kind": "view",
+                      "pen": 1,
+                      "lineType": "line-type-001"
+                    },
+                    {
+                      "kind": "view",
+                      "pen": 1,
+                      "lineType": "line-type-001"
+                    },
+                    {
+                      "kind": "view",
+                      "pen": 1,
+                      "lineType": "line-type-001"
+                    },
+                    {
+                      "kind": "view",
+                      "pen": 1,
+                      "lineType": "line-type-001"
+                    },
+                    {
+                      "kind": "view",
+                      "pen": 1,
+                      "lineType": "line-type-001"
+                    },
+                    {
+                      "kind": "view",
+                      "pen": 1,
+                      "lineType": "line-type-001"
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": "builtin:hidden"
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": "builtin:hidden"
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": "builtin:hidden"
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": "builtin:hidden"
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": "builtin:hidden"
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": "builtin:hidden"
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": "builtin:hidden"
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": "builtin:hidden"
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": "builtin:hidden"
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": "builtin:hidden"
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": "builtin:hidden"
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": "builtin:hidden"
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": "builtin:hidden"
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": "builtin:hidden"
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": "builtin:hidden"
+                    },
+                    {
+                      "kind": "contour",
+                      "pen": 1,
+                      "lineType": null
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": null
+                    },
+                    {
+                      "kind": "symbol",
+                      "pen": 1,
+                      "lineType": null
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "storeyId": "storey-001",
+              "walls": [],
+              "outlines": [],
+              "appearances": [],
+              "lineTypes": []
+            },
+            {
+              "storeyId": "storey-002",
+              "walls": [],
+              "outlines": [],
+              "appearances": [],
+              "lineTypes": []
+            }
+          ],
+          "viewOverrides": [
+            {
+              "id": "override-001",
+              "viewId": "view-001",
+              "entityId": "stair-001",
+              "values": [
+                {
+                  "key": "visibility",
+                  "value": "hidden"
+                },
+                {
+                  "key": "pen",
+                  "value": 2.0
+                },
+                {
+                  "key": "color",
+                  "value": "#ff0000"
+                },
+                {
+                  "key": "lineTypeRef",
+                  "value": "line-type-002"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "call": "deleteObjects",
+      "args": [
+        [
+          "stair-001"
+        ]
+      ],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "status": "accepted",
+          "report": [],
+          "message": null,
+          "entries": [
+            {
+              "entityId": "stair-001",
+              "operation": "deleted",
+              "recordPath": "objects/stair-001/object.json"
+            },
+            {
+              "entityId": "override-001",
+              "operation": "deleted",
+              "recordPath": "views/view-001/overrides/override-001.json"
+            }
+          ],
+          "state": {
+            "name": "treppe-in-views",
+            "units": {
+              "length": "m",
+              "lengthDecimals": 2,
+              "area": "m2",
+              "areaDecimals": 2,
+              "volume": "m3",
+              "volumeDecimals": 2,
+              "angle": "deg",
+              "angleDecimals": 1
+            },
+            "storeys": [
+              {
+                "id": "storey-ground",
+                "name": "Erdgeschoss",
+                "elevation": 0.0,
+                "height": 2.8
+              },
+              {
+                "id": "storey-001",
+                "name": "Obergeschoss",
+                "elevation": 2.8,
+                "height": 2.8
+              },
+              {
+                "id": "storey-002",
+                "name": "Dachgeschoss",
+                "elevation": 5.6,
+                "height": 2.8
+              }
+            ],
+            "views": [
+              {
+                "id": "view-001",
+                "viewType": "floorPlan",
+                "name": "Erdgeschoss",
+                "storeyId": "storey-ground",
+                "shown": {
+                  "scale": 100.0,
+                  "combinations": [
+                    {
+                      "kind": "renovationFilter",
+                      "id": "renovation-filter-001"
+                    },
+                    {
+                      "kind": "modelViewOptions",
+                      "id": "model-view-options-002"
+                    }
+                  ],
+                  "displayStyle": "wireframe"
+                }
+              },
+              {
+                "id": "view-002",
+                "viewType": "floorPlan",
+                "name": "Obergeschoss",
+                "storeyId": "storey-001"
+              },
+              {
+                "id": "view-003",
+                "viewType": "floorPlan",
+                "name": "Dachgeschoss",
+                "storeyId": "storey-002"
+              }
+            ],
+            "diagnostics": [],
+            "geometryHints": [],
+            "undo": "Löschen",
+            "undoSteps": [
+              "Löschen",
+              "Darstellung in View ändern",
+              "Darstellung in View ändern",
+              "Treppe anlegen",
+              "Treppe anlegen",
+              "Geschosse ändern"
+            ],
+            "redo": null,
+            "scenes": [
+              {
+                "storeyId": "storey-ground",
+                "walls": [],
+                "outlines": [
+                  {
+                    "entityId": "stair-002",
+                    "points": [
+                      [
+                        1.0,
+                        4.5
+                      ],
+                      [
+                        5.2,
+                        4.5
+                      ],
+                      [
+                        5.2,
+                        5.5
+                      ],
+                      [
+                        1.0,
+                        5.5
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  }
+                ],
+                "stairs": [
+                  {
+                    "entityId": "stair-002",
+                    "walkingLine": [
+                      [
+                        1.0,
+                        5.0
+                      ],
+                      [
+                        5.2,
+                        5.0
+                      ]
+                    ],
+                    "shape": {
+                      "form": "landing",
+                      "spiral": null,
+                      "walkingLineSide": "center",
+                      "width": 1.0,
+                      "base": 0.0,
+                      "top": 2.8,
+                      "landingLength": null,
+                      "rise": {
+                        "kind": "targetRiser",
+                        "length": 0.175
+                      },
+                      "riserCount": null,
+                      "going": null
+                    }
+                  }
+                ]
+              },
+              {
+                "storeyId": "storey-001",
+                "walls": [],
+                "outlines": []
+              },
+              {
+                "storeyId": "storey-002",
+                "walls": [],
+                "outlines": []
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "call": "undo",
+      "args": [],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "status": "accepted",
+          "report": [],
+          "message": null,
+          "entries": [
+            {
+              "entityId": "stair-001",
+              "operation": "created",
+              "recordPath": "objects/stair-001/object.json"
+            },
+            {
+              "entityId": "override-001",
+              "operation": "created",
+              "recordPath": "views/view-001/overrides/override-001.json"
+            }
+          ],
+          "state": {
+            "name": "treppe-in-views",
+            "units": {
+              "length": "m",
+              "lengthDecimals": 2,
+              "area": "m2",
+              "areaDecimals": 2,
+              "volume": "m3",
+              "volumeDecimals": 2,
+              "angle": "deg",
+              "angleDecimals": 1
+            },
+            "storeys": [
+              {
+                "id": "storey-ground",
+                "name": "Erdgeschoss",
+                "elevation": 0.0,
+                "height": 2.8
+              },
+              {
+                "id": "storey-001",
+                "name": "Obergeschoss",
+                "elevation": 2.8,
+                "height": 2.8
+              },
+              {
+                "id": "storey-002",
+                "name": "Dachgeschoss",
+                "elevation": 5.6,
+                "height": 2.8
+              }
+            ],
+            "views": [
+              {
+                "id": "view-001",
+                "viewType": "floorPlan",
+                "name": "Erdgeschoss",
+                "storeyId": "storey-ground",
+                "shown": {
+                  "scale": 100.0,
+                  "combinations": [
+                    {
+                      "kind": "renovationFilter",
+                      "id": "renovation-filter-001"
+                    },
+                    {
+                      "kind": "modelViewOptions",
+                      "id": "model-view-options-002"
+                    }
+                  ],
+                  "displayStyle": "wireframe"
+                }
+              },
+              {
+                "id": "view-002",
+                "viewType": "floorPlan",
+                "name": "Obergeschoss",
+                "storeyId": "storey-001"
+              },
+              {
+                "id": "view-003",
+                "viewType": "floorPlan",
+                "name": "Dachgeschoss",
+                "storeyId": "storey-002"
+              }
+            ],
+            "diagnostics": [],
+            "geometryHints": [],
+            "undo": "Darstellung in View ändern",
+            "undoSteps": [
+              "Darstellung in View ändern",
+              "Darstellung in View ändern",
+              "Treppe anlegen",
+              "Treppe anlegen",
+              "Geschosse ändern"
+            ],
+            "redo": "Löschen",
+            "scenes": [
+              {
+                "storeyId": "storey-ground",
+                "walls": [],
+                "outlines": [
+                  {
+                    "entityId": "stair-002",
+                    "points": [
+                      [
+                        1.0,
+                        4.5
+                      ],
+                      [
+                        5.2,
+                        4.5
+                      ],
+                      [
+                        5.2,
+                        5.5
+                      ],
+                      [
+                        1.0,
+                        5.5
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  }
+                ],
+                "stairs": [
+                  {
+                    "entityId": "stair-002",
+                    "walkingLine": [
+                      [
+                        1.0,
+                        5.0
+                      ],
+                      [
+                        5.2,
+                        5.0
+                      ]
+                    ],
+                    "shape": {
+                      "form": "landing",
+                      "spiral": null,
+                      "walkingLineSide": "center",
+                      "width": 1.0,
+                      "base": 0.0,
+                      "top": 2.8,
+                      "landingLength": null,
+                      "rise": {
+                        "kind": "targetRiser",
+                        "length": 0.175
+                      },
+                      "riserCount": null,
+                      "going": null
+                    }
+                  }
+                ]
+              },
+              {
+                "storeyId": "storey-001",
+                "walls": [],
+                "outlines": []
+              },
+              {
+                "storeyId": "storey-002",
+                "walls": [],
+                "outlines": []
+              }
+            ],
+            "viewOverrides": [
+              {
+                "id": "override-001",
+                "viewId": "view-001",
+                "entityId": "stair-001",
+                "values": [
+                  {
+                    "key": "visibility",
+                    "value": "hidden"
+                  },
+                  {
+                    "key": "pen",
+                    "value": 2.0
+                  },
+                  {
+                    "key": "color",
+                    "value": "#ff0000"
+                  },
+                  {
+                    "key": "lineTypeRef",
+                    "value": "line-type-002"
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      }
+    }
+  ]
+}

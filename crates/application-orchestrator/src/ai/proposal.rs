@@ -13,7 +13,9 @@ use serde_json::Value;
 
 use super::change_set::{EntryProposal, Proposal};
 use super::registry::RegisteredAiTool;
+use super::saved_views::{ProposedSavedView, ProposedSavedViewEdit, floor_plan_view_refusal};
 use super::schema::json_schema;
+use super::view_overrides::{ProposedViewOverride, ProposedViewOverrideReset};
 use crate::{
     CadAttributeEdit, CornerMove, MultiplyOpening, NewDoor, NewSlab, NewSlabCutout, NewStair,
     NewWall, NewWindow, ObjectTransform, OpeningFlip, OpeningMove, OpeningRehost, OpeningTypeSave,
@@ -266,6 +268,41 @@ pub enum ProposedChange {
     /// the wrong kind or outside its bounds, or deleting a type changes a window or door
     /// that is locked.
     ChangeOpeningTypes { edits: Vec<CadAttributeEdit> },
+    /// „Saved View anlegen“: a new Saved View `name` of the View `viewId` (the overview names the
+    /// Views, one per Storey) at the scale 1:`scale`. `settings` gives it a Pen Set, a
+    /// Layer-Kombination, an Umbau-Filter or Modellansichtsoptionen (setting combination, by the
+    /// ID of the entry in the catalogues), Override-Regeln, a region, a style or own values that
+    /// only it has (setting own: the values that change, by the keys of describe_type for the
+    /// kind; the others come from what it is shown with); what is left out has the standard. It
+    /// shows the model and changes no component. Blocked when the View or an entry is unknown,
+    /// the name is blank, the scale is not greater than zero or a value is of the wrong kind.
+    CreateSavedView(ProposedSavedView),
+    /// „Saved View ändern“: the Saved View `savedViewId` gets the values of `settings`, as with
+    /// createSavedView, and keeps every other; its scale is the setting scale, `null` as the `id`
+    /// of a combination is the standard again. What is set is saved at once. Blocked when the
+    /// Saved View or an entry is unknown, a value is of the wrong kind or it has all of them
+    /// already.
+    ChangeSavedView(ProposedSavedViewEdit),
+    /// „Grundriss-View anlegen“: the floor plan View of the Storey `storeyId`, named after it. A
+    /// new Storey gets its View with changeStoreys, so this is only for a Storey the overview
+    /// names no View of. Blocked when the Storey is unknown or has its View already.
+    #[serde(rename_all = "camelCase")]
+    CreateFloorPlanView { storey_id: String },
+    /// „Darstellung in View ändern“: draws the components `entityIds` differently in the View
+    /// `viewId` and all its Saved Views, in no other View: each gets a View Override with
+    /// `settings`, or its own one changes. Only the drawing: visibility, pen, color, fill and
+    /// lineTypeRef. A geometry only in one View does not exist; change the component itself, which
+    /// every View shows. For all components of a kind take an Override-Regel in a Saved View
+    /// instead. Blocked when the View, a component or the Line Type is unknown, a component is on
+    /// another Storey than the View shows, a field is another one or its value of the wrong kind,
+    /// or a component is locked for the AI or on a locked Layer.
+    SetViewOverride(ProposedViewOverride),
+    /// „Darstellung in View zurücksetzen“: removes the View Overrides of the components
+    /// `entityIds` in the View `viewId` (the overview names them there), which are then drawn as
+    /// in every other View. To remove only one field, use setViewOverride with `null` as its value.
+    /// Blocked when the View or an ID is unknown, none of the components has a View Override there,
+    /// or a component is locked for the AI or on a locked Layer.
+    ResetViewOverrides(ProposedViewOverrideReset),
     /// „Treppe anlegen“: a new stair from `baseStorey` up to the higher Storey `topStorey` along
     /// `walkingLine`, its points [x, y] from the Antritt at the bottom to the Austritt at the top;
     /// every corner of it is a landing. The kernel computes the risers from the height between
@@ -362,6 +399,19 @@ impl ProposedChange {
         }
     }
 
+    /// Why the project `snapshot` cannot have it, in German and with the entries there are, for
+    /// what is refused before the kernel checks it; `None` leaves it to the kernel.
+    pub(crate) fn refusal(&self, snapshot: &ProjectSnapshot) -> Option<String> {
+        match self {
+            Self::CreateSavedView(saved_view) => saved_view.refusal(snapshot),
+            Self::ChangeSavedView(edit) => edit.refusal(snapshot),
+            Self::CreateFloorPlanView { storey_id } => floor_plan_view_refusal(snapshot, storey_id),
+            Self::SetViewOverride(setting) => setting.refusal(snapshot),
+            Self::ResetViewOverrides(reset) => reset.refusal(snapshot),
+            _ => None,
+        }
+    }
+
     /// The change of the Project Kernel for it on the project `snapshot`. The parameters of
     /// a new wall fall back like those of „Wand anlegen“ where `snapshot` lacks a reference.
     /// Its name for the user is the title of the kernel's description of that change
@@ -443,6 +493,13 @@ impl ProposedChange {
             Self::ChangeOpeningTypes { edits } => {
                 ProjectChange::ChangeOpeningTypes(edits.iter().map(Into::into).collect())
             }
+            Self::CreateSavedView(saved_view) => saved_view.for_kernel(snapshot),
+            Self::ChangeSavedView(edit) => edit.for_kernel(snapshot),
+            Self::CreateFloorPlanView { storey_id } => {
+                ProjectChange::CreateFloorPlanView(storey_id.clone())
+            }
+            Self::SetViewOverride(setting) => setting.for_kernel(),
+            Self::ResetViewOverrides(reset) => reset.for_kernel(),
             Self::CreateStair(stair) => ProjectChange::CreateStair(stair.for_kernel(snapshot).0),
             Self::EditWalkingLine(edit) => ProjectChange::EditWalkingLine(edit.for_kernel()),
         }

@@ -21,14 +21,15 @@ pub(crate) struct Places {
 }
 
 /// What `read_project_file` may read: the project and Storey files, the notes for the AI
-/// (`AGENTS.md`, #288) and the objects, the CAD files and the schema.
+/// (`AGENTS.md`, #288) and the objects, the CAD files, the Views with their View Overrides, the
+/// Saved Views (#595) and the schema.
 pub(crate) const READ_PLACES: Places = Places {
     files: &["project.json", "storeys.json", GUIDE_FILE],
-    folders: &["objects", "cad", SCHEMA_FOLDER],
+    folders: &["objects", "cad", "views", "saved-views", SCHEMA_FOLDER],
 };
 
-/// What an AI Patch (#513) may change: the same places without `AGENTS.md` and
-/// `schema/`.
+/// What an AI Patch (#513) may change: the same places without `AGENTS.md`, `schema/` and the
+/// Views, their View Overrides and Saved Views, which have commands of their own.
 pub(crate) const PATCH_PLACES: Places = Places {
     files: &["project.json", "storeys.json"],
     folders: &["objects", "cad"],

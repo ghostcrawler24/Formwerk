@@ -1,4 +1,5 @@
 import {
+  useCallback,
   useEffect,
   useId,
   useLayoutEffect,
@@ -18,6 +19,7 @@ import { Infobox } from "./Infobox";
 import { ModalDialog } from "./ModalDialog";
 import { LayoutContractProvider, type ShellNavigation } from "./LayoutContractProvider";
 import { PanelSwitches, PanelVisibilityProvider, usePanelVisibility } from "./PanelSwitches";
+import { TabStrip } from "./TabStrip";
 import { TitleBar } from "./TitleBar";
 import { Separator } from "./Separator";
 import { useStoredSize } from "./storedSize";
@@ -29,6 +31,12 @@ import "./Shell.css";
 const LEFT_WIDTH = { initial: 240, min: 180, max: 480 };
 const RIGHT_WIDTH = { initial: 300, min: 220, max: 560 };
 const CENTER_MIN_WIDTH = 320;
+
+/** The tab shown and the key of its component. */
+interface ActiveTab {
+  readonly id: string | null;
+  readonly key: number;
+}
 
 /**
  * The shell of M4L (Minimal-Shell), which replaces the fixed shell of M1: fulfils the
@@ -45,7 +53,7 @@ const CENTER_MIN_WIDTH = 320;
  * one to its right active, without one the one to its left; without open tabs the middle
  * says „Keine View geöffnet.“ with the closed tabs listed below it. A registration that
  * comes is open; one that goes is forgotten, closed or not. A tab with an `accent` shows a mark
- * of that colour before its title (#385).
+ * of that colour before its title (#385). More tabs than fit scroll in their row (`TabStrip`).
  *
  * In the title bar (#235) a toggle for each side (like VS Code) hides and shows the left and
  * the right panel, and a switch for every panel hides and shows that one (`PanelSwitches`,
@@ -90,7 +98,15 @@ export function Shell({
 }) {
   const byId = useMemo(() => registrationsById(registrations), [registrations]);
   const [openDialogId, setOpenDialogId] = useState<string | null>(null);
-  const [activeTabId, setActiveTabId] = useState<string | null>(null);
+  // The tab shown, with the key of its component: the same as long as only its id changes.
+  const [{ id: activeTabId, key: activeKey }, setActive] = useState<ActiveTab>({ id: null, key: 0 });
+  const setActiveTabId = useCallback(
+    (id: string | null) =>
+      setActive((active) => (active.id === id ? active : { id, key: active.key + 1 })),
+    [],
+  );
+  // Which ids gave way to which (`Registration.formerIds`), as of the last render.
+  const [knownFormerIds, setKnownFormerIds] = useState<ReadonlySet<string>>(() => new Set());
   // The ids of the tabs closed with their ×, as long as they are registered.
   const [closedTabIds, setClosedTabIds] = useState<ReadonlySet<string>>(() => new Set());
   const panels = usePanelVisibility(byId);
@@ -146,19 +162,42 @@ export function Shell({
         hidePanel(id);
       },
     };
-  }, [dialogs, showPanel, hidePanel]);
+  }, [dialogs, showPanel, hidePanel, setActiveTabId]);
 
   const at = (place: Place) => registrations.filter((registration) => registration.place === place);
   const centre = at("center");
+  // A tab that got another id stays open, active or closed (`Registration.formerIds`), once: the
+  // old id may be that of another tab.
+  const formerIds = new Map(
+    centre.flatMap(({ id, formerIds = [] }) =>
+      formerIds
+        .filter((former) => former !== id)
+        .map((former) => [JSON.stringify([former, id]), [former, id] as const] as const),
+    ),
+  );
+  const added = [...formerIds].filter(([key]) => !knownFormerIds.has(key));
+  if (added.length > 0 || formerIds.size !== knownFormerIds.size) {
+    setKnownFormerIds(new Set(formerIds.keys()));
+  }
+  const newIds = new Map(
+    added
+      .map(([, ids]) => ids)
+      .filter(([former]) => former === activeTabId || closedTabIds.has(former)),
+  );
+  const renamed = newIds.size > 0;
+  if (renamed) {
+    setActive((active) => ({ ...active, id: newIds.get(active.id ?? "") ?? active.id }));
+    setClosedTabIds((closed) => new Set([...closed].map((id) => newIds.get(id) ?? id)));
+  }
   // A closed tab whose registration is gone is forgotten: registered again, it is open.
   const stillClosed = new Set([...closedTabIds].filter((id) => byId.get(id)?.place === "center"));
-  if (stillClosed.size !== closedTabIds.size) {
+  if (!renamed && stillClosed.size !== closedTabIds.size) {
     setClosedTabIds(stillClosed);
   }
   const tabs = centre.filter((tab) => !closedTabIds.has(tab.id));
   const activeTab = tabs.find((tab) => tab.id === activeTabId) ?? tabs[0];
   // Remembers the tab shown, so that a new first tab does not take its place.
-  if (activeTab !== undefined && activeTab.id !== activeTabId) {
+  if (!renamed && activeTab !== undefined && activeTab.id !== activeTabId) {
     setActiveTabId(activeTab.id);
   }
   const closeTab = (id: string) => {
@@ -238,6 +277,7 @@ export function Shell({
               <Tabs
                 tabs={tabs}
                 active={activeTab}
+                activeKey={activeKey}
                 onSelect={setActiveTabId}
                 onClose={closeTab}
                 closed={centre.filter((tab) => closedTabIds.has(tab.id))}
@@ -460,6 +500,7 @@ function PanelSection({
 function Tabs({
   tabs,
   active,
+  activeKey,
   onSelect,
   onClose,
   closed,
@@ -467,6 +508,8 @@ function Tabs({
 }: {
   tabs: readonly Registration[];
   active: Registration | undefined;
+  /** The key of the component of `active`. */
+  activeKey: number;
   onSelect: (id: string) => void;
   onClose: (id: string) => void;
   closed: readonly Registration[];
@@ -487,47 +530,18 @@ function Tabs({
   return (
     <>
       <div className="shell-tabbar">
-        <div className="shell-tabs" role="tablist">
-          {tabs.map((tab) => (
-            <div
-              key={tab.id}
-              className={tab === active ? "shell-tab-item shell-tab-item--active" : "shell-tab-item"}
-              role="presentation"
-            >
-              <button
-                type="button"
-                id={tabId(tab)}
-                className="shell-tab"
-                role="tab"
-                aria-selected={tab === active}
-                aria-controls={tab === active ? panelId : undefined}
-                onClick={() => onSelect(tab.id)}
-              >
-                {tab.accent === undefined ? null : (
-                  <span
-                    className="shell-tab-accent"
-                    aria-hidden="true"
-                    style={{ "--tab-accent": tab.accent } as CSSProperties}
-                  />
-                )}
-                {tab.title}
-              </button>
-              <button
-                type="button"
-                className="shell-tab-close"
-                aria-label={`${tab.title} schließen`}
-                title={`${tab.title} schließen`}
-                onClick={() => onClose(tab.id)}
-              >
-                ×
-              </button>
-            </div>
-          ))}
-        </div>
+        <TabStrip
+          tabs={tabs}
+          active={active}
+          tabId={tabId}
+          panelId={panelId}
+          onSelect={onSelect}
+          onClose={onClose}
+        />
         <ClosedViews closed={closed} onOpen={onReopen} />
       </div>
       <div
-        key={active.id}
+        key={activeKey}
         id={panelId}
         className="shell-tabpanel"
         role="tabpanel"

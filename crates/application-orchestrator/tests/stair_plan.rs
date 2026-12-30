@@ -421,7 +421,7 @@ fn working_changes_and_compare_mode_show_a_changed_stair_as_one_component() {
         .collect();
     assert_eq!(changed, [("stair-001", ChangeOperation::Updated)]);
     let compared = orchestrator
-        .compare_scene("storey-ground", &CompareBase::LastCommit, None)
+        .compare_scene("storey-ground", &CompareBase::LastCommit, None, None)
         .unwrap();
     assert_eq!(
         compared.marks,

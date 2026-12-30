@@ -1,0 +1,11 @@
+{
+  "change": {
+    "type": "changeSavedView",
+    "savedViewId": "saved-view-001",
+    "settings": [
+      { "setting": "scale", "value": 50 },
+      { "setting": "combination", "kind": "penSet", "id": "pen-set-002" },
+      { "setting": "combination", "kind": "modelViewOptions", "id": "model-view-options-002" }
+    ]
+  }
+}

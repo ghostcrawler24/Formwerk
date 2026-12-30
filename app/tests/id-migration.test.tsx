@@ -2,14 +2,16 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import { afterEach, expect, test, vi } from "vitest";
 
 import { App } from "../src/App";
+import type { ProjectState } from "../src/backend/BackendClient";
 import { MockBackendClient, mockProject, mockStoreyScene } from "../src/backend/MockBackendClient";
 import { expectCurrentBranch, gitPanel } from "./branchSupport";
+import { baseChoice, compareSwitch, headOf, violetSwitch } from "./compareSupport";
 import { findToolButton } from "./shellButtons";
 
 // Migration beim Öffnen (#465): Ist der aktuelle Branch noch im alten ID-System und hat Working
 // Changes, stellt das Öffnen ihn nicht um, sondern fragt wie vor einem Branch-Wechsel: Erst
 // committen…, Verwerfen und umstellen, Abbrechen. Die Frage nennt nur „das neue Format“, denn sie
-// gilt auch für eine Freiform aus der Zeit vor M5.3 (#553). Bei Abbrechen bleibt er im alten
+// gilt auch für eine Freiform aus der Zeit vor M5.3 (#553) und fehlende Views (#579). Bei Abbrechen bleibt er im alten
 // Format; nach Verwerfen steht der Commit „ID-System umgestellt“ im Verlauf.
 
 const FOLDER = "C:\\Projekte\\Musterhaus";
@@ -21,13 +23,14 @@ afterEach(() => {
 });
 
 /** Musterhaus, offen auf dem Branch `variante` aus der Zeit vor dem ID-System, mit Working Changes. */
-function oldBranchBackend(): MockBackendClient {
+function oldBranchBackend(change: (project: ProjectState) => void = () => {}): MockBackendClient {
   const project = mockProject(FOLDER, "Musterhaus");
   project.scenes = [
     mockStoreyScene("storey-ground", [
       { entityId: "wall-001", start: { x: 0, y: 0 }, end: { x: 4, y: 0 } },
     ]),
   ];
+  change(project);
   return new MockBackendClient({
     recentProjects: [{ folder: FOLDER, name: "Musterhaus", lastOpened: "2026-10-18T09:30:00Z" }],
     folders: { [FOLDER]: { project, idMigrationPending: "variante" } },
@@ -86,4 +89,106 @@ test("Verwerfen und umstellen stellt den Branch um, mit dem Commit „ID-System 
   const state = await backend.projectState();
   expect(state.status === "ok" && state.data.idMigrationPending).toBeUndefined();
   expect(await codeOf(backend, "variante")).toBe("VA");
+});
+
+/** Lässt `backend` beim Umstellen jedem Geschoss seine View geben, wie der Kern (#579). */
+function givesViews(backend: MockBackendClient): void {
+  const original = backend.migrateCurrentBranch.bind(backend);
+  vi.spyOn(backend, "migrateCurrentBranch").mockImplementation(async (choice) => {
+    const result = await original(choice);
+    if (result.status !== "ok") {
+      return result;
+    }
+    const views = result.data.storeys.map((storey, index) => ({
+      id: `view-00${index + 1}`,
+      viewType: "floorPlan" as const,
+      name: storey.name,
+      storeyId: storey.id,
+    }));
+    return { status: "ok", data: { ...result.data, views } };
+  });
+}
+
+/** Antwortet auf die Frage mit „Verwerfen und umstellen“. */
+async function discard(dialog: HTMLElement): Promise<void> {
+  fireEvent.click(within(dialog).getByRole("button", { name: "Verwerfen und umstellen" }));
+  fireEvent.click(within(dialog).getByRole("button", { name: "Verwerfen" }));
+  await waitFor(() => expect(dialog).not.toBeInTheDocument());
+}
+
+test("eine View auf einem Branch bleibt offen, wenn ihr Geschoss beim Umstellen seine View bekommt (#579)", async () => {
+  const backend = oldBranchBackend();
+  await backend.openProject(FOLDER);
+  // Before the migration the ID of the Storey stands for its View.
+  await backend.rememberViewBranch("storey-ground", "main");
+  await backend.closeProject();
+  const forget = vi.spyOn(backend, "forgetViewBranch");
+  givesViews(backend);
+  const dialog = await openMusterhaus(backend);
+  const tab = { name: "Grundriss Erdgeschoss · main" };
+  await screen.findByRole("tab", tab);
+
+  await discard(dialog);
+
+  expect(screen.getAllByRole("tab", tab)).toHaveLength(1);
+  fireEvent.click(screen.getByRole("button", { name: "Grundriss Erdgeschoss · main schließen" }));
+  expect(screen.queryByRole("tab", tab)).toBeNull();
+  expect(forget).toHaveBeenCalledExactlyOnceWith("view-001", "main");
+});
+
+test("der offene Grundriss bleibt offen und aktiv, mit seinem Papiermaßstab (#579)", async () => {
+  const backend = oldBranchBackend((project) => {
+    project.storeys.push({
+      id: "storey-upper",
+      name: "Obergeschoss",
+      elevation: 3,
+      height: 3,
+    });
+    project.scenes.push(mockStoreyScene("storey-upper", []));
+  });
+  givesViews(backend);
+  const dialog = await openMusterhaus(backend);
+  fireEvent.click(await screen.findByRole("tab", { name: "Grundriss Obergeschoss · variante" }));
+  const plan = await screen.findByRole("img", { name: "Grundriss Obergeschoss" });
+  const scale = screen.getByRole("combobox", { name: "Maßstab" });
+  fireEvent.change(scale, { target: { value: "50" } });
+  expect(scale).toHaveValue("50");
+
+  await discard(dialog);
+
+  const centre = within(screen.getByRole("main"));
+  expect(centre.getByRole("tab", { selected: true })).toHaveTextContent(
+    "Grundriss Obergeschoss · variante",
+  );
+  // The same drawing, not a new one: section and zoom stay too.
+  expect(screen.getByRole("img", { name: "Grundriss Obergeschoss" })).toBe(plan);
+  expect(screen.getByRole("combobox", { name: "Maßstab" })).toHaveValue("50");
+});
+
+test("Vergleich und Überlagerung bleiben am Grundriss, wenn sein Geschoss beim Umstellen seine View bekommt (#579)", async () => {
+  const backend = oldBranchBackend();
+  givesViews(backend);
+  const dialog = await openMusterhaus(backend);
+  const plan = await screen.findByRole("img", { name: "Grundriss Erdgeschoss" });
+  const overlaid = () =>
+    within(screen.getByRole("group", { name: "Überlagern" })).getByRole("checkbox", {
+      name: "main",
+    });
+  fireEvent.click(compareSwitch(plan));
+  const base = await baseChoice(plan);
+  const main = within(base).getByRole<HTMLOptionElement>("option", { name: /main/ });
+  fireEvent.change(base, { target: { value: main.value } });
+  const violet = await violetSwitch(plan);
+  const was = violet.getAttribute("aria-pressed");
+  fireEvent.click(violet);
+  fireEvent.click(overlaid());
+  expect(overlaid()).toBeChecked();
+
+  await discard(dialog);
+
+  expect(headOf(plan)).toBeInTheDocument();
+  expect(compareSwitch(plan)).toHaveAttribute("aria-pressed", "true");
+  expect(await baseChoice(plan)).toHaveValue(main.value);
+  expect(await violetSwitch(plan)).not.toHaveAttribute("aria-pressed", was);
+  expect(overlaid()).toBeChecked();
 });

@@ -110,7 +110,7 @@ test("a view fixed on the current branch shows its Working Changes, and its new 
   await expectCurrentBranch("main");
   fireEvent.click(tab(VIEW));
   const looked = await screen.findByRole("img", { name: VIEW });
-  await waitFor(() => expect(scene).toHaveBeenCalledWith("variante", "storey-ground"));
+  await waitFor(() => expect(scene).toHaveBeenCalledWith("variante", "storey-ground", null));
   expect(screen.getByRole("note")).toHaveTextContent("Nur lesbar: variante");
   await waitFor(() => expect(viewportContent(looked)?.objectIds).toEqual([]));
 });

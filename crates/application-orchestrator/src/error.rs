@@ -31,6 +31,9 @@ pub enum OrchestratorError {
         storey_id: String,
         branch: Option<String>,
     },
+    /// The floor plan of the Saved View `id` is missing: the project has no such View or no
+    /// Storey of it (#583).
+    ViewMissing { id: String },
     /// The Project Kernel could not read or write the project folder.
     ProjectKernel { message: String },
     /// Version control failed. A project created before stays on disk, but is not open; a
@@ -122,6 +125,10 @@ impl fmt::Display for OrchestratorError {
             } => write!(
                 formatter,
                 "Auf dem Branch „{branch}“ gibt es keinen Storey „{storey_id}“."
+            ),
+            Self::ViewMissing { id } => write!(
+                formatter,
+                "Den Grundriss der Saved View „{id}“ gibt es nicht."
             ),
             Self::ProjectKernel { message }
             | Self::VersionControl { message }

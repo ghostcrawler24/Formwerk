@@ -1,0 +1,19 @@
+{
+  "id": "saved-view-001",
+  "recordSchemaVersion": 1,
+  "type": "savedView",
+  "name": "Umbau 1:50",
+  "viewRef": "view-001",
+  "scale": 50,
+  "region": {
+    "center": [
+      2.0,
+      0.5
+    ],
+    "width": 6.0
+  },
+  "layerCombinationRef": "layer-combination-001",
+  "display": {
+    "style": "wireframe"
+  }
+}

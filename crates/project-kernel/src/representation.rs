@@ -25,6 +25,7 @@ use std::sync::Arc;
 
 use serde_json::Value;
 
+use crate::appearance::Appearance;
 use crate::cad_attributes::CadAttributeKind;
 use crate::comment_thread::{CommentThread, parse_comment_threads};
 use crate::component::component_module;
@@ -34,6 +35,7 @@ use crate::note::{Note, parse_notes};
 use crate::numerical_interpretation::round_coordinate;
 use crate::plane::Point;
 use crate::provenance::{self, InvalidProvenanceLine, ProvenanceEntry};
+use crate::saved_view::{SavedView, parse_saved_views};
 use crate::snapshot_index::SnapshotIndex;
 use crate::{ChangedRecord, format_project_record_path};
 
@@ -66,6 +68,7 @@ pub struct ProjectSnapshot {
     cad_attributes: Vec<CadAttribute>,
     comment_threads: Vec<CommentThread>,
     notes: Vec<Note>,
+    saved_views: Vec<SavedView>,
     index: ProjectIndex,
     /// Positions in the lists above by path and ID (#495). They change only together, in
     /// [`Self::from_records`]; shared, so that a clone of the snapshot does not copy it.
@@ -98,6 +101,7 @@ impl ProjectSnapshot {
         let cad_attributes = parse_cad_attributes(&records);
         let comment_threads = parse_comment_threads(&records);
         let notes = parse_notes(&records);
+        let saved_views = parse_saved_views(&records);
         let index = ProjectIndex::build(
             project_metadata.as_ref(),
             &storeys,
@@ -109,11 +113,15 @@ impl ProjectSnapshot {
             &cad_attributes,
             &comment_threads,
             &notes,
+            &saved_views,
         );
         let positions = Arc::new(SnapshotIndex::build(
             &records,
             &storeys,
             &objects,
+            &views,
+            &view_overrides,
+            &saved_views,
             &cad_attributes,
             &index,
         ));
@@ -132,6 +140,7 @@ impl ProjectSnapshot {
             cad_attributes,
             comment_threads,
             notes,
+            saved_views,
             index,
             positions,
             id_scheme: None,
@@ -293,6 +302,14 @@ impl ProjectSnapshot {
         &self.view_overrides
     }
 
+    /// The View Overrides of the View `view_id`, by path.
+    pub fn view_overrides_of(&self, view_id: &str) -> impl Iterator<Item = &ViewOverride> {
+        self.positions
+            .view_overrides(view_id)
+            .iter()
+            .map(|position| &self.view_overrides[*position])
+    }
+
     pub fn provenance_logs(&self) -> &[ProvenanceLog] {
         &self.provenance_logs
     }
@@ -313,6 +330,20 @@ impl ProjectSnapshot {
     /// The Notes under `notes/` (#384), by path. Records without an `id` are left out.
     pub fn notes(&self) -> &[Note] {
         &self.notes
+    }
+
+    /// The Saved Views under `saved-views/` (#578), by path. Records without an `id` are left
+    /// out.
+    pub fn saved_views(&self) -> &[SavedView] {
+        &self.saved_views
+    }
+
+    /// The Saved Views of the View `view_id`, by path.
+    pub fn saved_views_of(&self, view_id: &str) -> impl Iterator<Item = &SavedView> {
+        self.positions
+            .saved_views(view_id)
+            .iter()
+            .map(|position| &self.saved_views[*position])
     }
 
     pub fn index(&self) -> &ProjectIndex {
@@ -355,6 +386,21 @@ impl ProjectSnapshot {
     pub fn first_storey(&self, id: &str) -> Option<&Storey> {
         let position = self.positions.storeys(id).first()?;
         Some(&self.storeys[*position])
+    }
+
+    /// The floor plan View of the Storey `storey_id` (#577), the first by path if several name
+    /// it, which is a Validation Error; `None` for a Storey without one, as in a project from
+    /// before.
+    pub fn floor_plan_view(&self, storey_id: &str) -> Option<&View> {
+        self.floor_plan_views(storey_id).next()
+    }
+
+    /// Every floor plan View that names the Storey `storey_id`, by path.
+    pub(crate) fn floor_plan_views(&self, storey_id: &str) -> impl Iterator<Item = &View> {
+        self.positions
+            .floor_plan_views(storey_id)
+            .iter()
+            .map(|position| &self.views[*position])
     }
 
     /// Resolves the first matching CAD Attribute projection of any kind, preserving
@@ -654,6 +700,7 @@ pub struct View {
     view_type: String,
     name: Option<String>,
     record_path: PathBuf,
+    storey_reference: Option<String>,
     dependency_references: Vec<String>,
 }
 
@@ -672,6 +719,12 @@ impl View {
 
     pub fn record_path(&self) -> &Path {
         &self.record_path
+    }
+
+    /// The Storey a floor plan View shows, its `storeyRef` (#577); `None` for a View without
+    /// one, such as one in the old format.
+    pub fn storey_reference(&self) -> Option<&str> {
+        self.storey_reference.as_deref()
     }
 
     pub fn dependency_references(&self) -> &[String] {
@@ -717,6 +770,7 @@ pub struct ViewOverride {
     record_path: PathBuf,
     view_reference: Option<String>,
     related_object_reference: Option<String>,
+    appearance: Appearance,
 }
 
 impl ViewOverride {
@@ -726,6 +780,21 @@ impl ViewOverride {
 
     pub fn override_type(&self) -> &str {
         &self.override_type
+    }
+
+    /// The ID of the View it lies under, that of the folder `views/<view-id>/`; empty for a
+    /// folder name that is no text.
+    pub fn view_id(&self) -> &str {
+        self.record_path
+            .components()
+            .nth(1)
+            .and_then(|folder| folder.as_os_str().to_str())
+            .unwrap_or_default()
+    }
+
+    /// How it draws its component (#591), its `parameters`.
+    pub fn appearance(&self) -> &Appearance {
+        &self.appearance
     }
 
     pub fn record_path(&self) -> &Path {
@@ -783,6 +852,17 @@ pub struct CadAttribute {
 }
 
 impl CadAttribute {
+    /// `json` as an entry of `kind` in the file at `record_path`; `None` without an `id`.
+    pub(crate) fn of(kind: CadAttributeKind, record_path: PathBuf, json: Value) -> Option<Self> {
+        Some(Self {
+            id: string_field(&json, "id")?.to_string(),
+            kind,
+            name: string_field(&json, "name").unwrap_or("").to_string(),
+            record_path,
+            json,
+        })
+    }
+
     pub fn id(&self) -> &str {
         &self.id
     }
@@ -831,6 +911,7 @@ impl ProjectIndex {
         cad_attributes: &[CadAttribute],
         comment_threads: &[CommentThread],
         notes: &[Note],
+        saved_views: &[SavedView],
     ) -> Self {
         let mut entities = BTreeMap::new();
 
@@ -1002,6 +1083,22 @@ impl ProjectIndex {
             );
         }
 
+        for saved_view in saved_views {
+            entities.insert(
+                saved_view.id().to_string(),
+                ProjectIndexEntry {
+                    id: saved_view.id().to_string(),
+                    kind: EntityKind::SavedView,
+                    record_path: saved_view.record_path().to_path_buf(),
+                    storey_references: Vec::new(),
+                    host_reference: None,
+                    asset_references: Vec::new(),
+                    view_reference: saved_view.view_reference().map(str::to_string),
+                    dependency_references: Vec::new(),
+                },
+            );
+        }
+
         Self { entities }
     }
 
@@ -1075,6 +1172,8 @@ pub enum EntityKind {
     CommentThread,
     /// A Note under `notes/` (#384).
     Note,
+    /// A Saved View under `saved-views/` (#578).
+    SavedView,
 }
 
 impl EntityKind {
@@ -1090,6 +1189,7 @@ impl EntityKind {
             EntityKind::ViewOverride => "View Override",
             EntityKind::CommentThread => "Comment Thread",
             EntityKind::Note => "Note",
+            EntityKind::SavedView => "Saved View",
         }
     }
 }
@@ -1462,6 +1562,7 @@ fn parse_views(records: &[ProjectRecord]) -> Vec<View> {
                 view_type: string_field(json, "viewType").unwrap_or("").to_string(),
                 name: string_field(json, "name").map(str::to_string),
                 record_path: record.relative_path.clone(),
+                storey_reference: string_field(json, "storeyRef").map(str::to_string),
                 dependency_references: view_dependency_references(json),
             })
         })
@@ -1499,6 +1600,10 @@ fn parse_view_overrides(records: &[ProjectRecord]) -> Vec<ViewOverride> {
                 record_path: record.relative_path.clone(),
                 view_reference: view_reference(json).map(str::to_string),
                 related_object_reference: documentation_object_reference(json).map(str::to_string),
+                appearance: json
+                    .get("parameters")
+                    .map(Appearance::of_override)
+                    .unwrap_or_default(),
             })
         })
         .collect()
@@ -1536,13 +1641,7 @@ fn parse_cad_attributes(records: &[ProjectRecord]) -> Vec<CadAttribute> {
             cad_entries(record)
                 .iter()
                 .filter_map(move |entry| {
-                    Some(CadAttribute {
-                        id: string_field(entry, "id")?.to_string(),
-                        kind,
-                        name: string_field(entry, "name").unwrap_or("").to_string(),
-                        record_path: record.relative_path.clone(),
-                        json: entry.clone(),
-                    })
+                    CadAttribute::of(kind, record.relative_path.clone(), entry.clone())
                 })
                 .collect::<Vec<_>>()
         })
@@ -1592,6 +1691,7 @@ pub(crate) fn object_host_reference(json: &Value) -> Option<&str> {
 fn view_dependency_references(json: &Value) -> Vec<String> {
     let mut references = Vec::new();
 
+    references.extend(string_field(json, "storeyRef").map(str::to_string));
     if let Some(dependencies) = json.get("dependencies") {
         references.extend(string_array_field(dependencies, "storeyRefs"));
         references.extend(string_array_field(dependencies, "objectRefs"));
@@ -1676,9 +1776,15 @@ pub(crate) fn view_object_reference_groups(view_json: &Value) -> ViewObjectRefer
         dependency_objects: dependencies
             .map(|value| string_array_field(value, "objectRefs"))
             .unwrap_or_default(),
-        dependency_storeys: dependencies
-            .map(|value| string_array_field(value, "storeyRefs"))
-            .unwrap_or_default(),
+        dependency_storeys: string_field(view_json, "storeyRef")
+            .map(str::to_string)
+            .into_iter()
+            .chain(
+                dependencies
+                    .map(|value| string_array_field(value, "storeyRefs"))
+                    .unwrap_or_default(),
+            )
+            .collect(),
         included_objects: filters
             .map(|value| string_array_field(value, "includeObjectRefs"))
             .unwrap_or_default(),
@@ -1705,7 +1811,7 @@ fn is_asset_record_path(path: &Path) -> bool {
         && path.components().count() == 3
 }
 
-fn is_view_record_path(path: &Path) -> bool {
+pub(crate) fn is_view_record_path(path: &Path) -> bool {
     path.starts_with("views")
         && path.ends_with("view.json")
         && path.extension().and_then(|extension| extension.to_str()) == Some("json")
@@ -1723,7 +1829,7 @@ fn is_annotation_object_record_path(path: &Path) -> bool {
             == Some("annotations")
 }
 
-fn is_view_override_record_path(path: &Path) -> bool {
+pub(crate) fn is_view_override_record_path(path: &Path) -> bool {
     path.starts_with("views")
         && path.extension().and_then(|extension| extension.to_str()) == Some("json")
         && path.components().count() == 4

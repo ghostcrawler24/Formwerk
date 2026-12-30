@@ -4,7 +4,7 @@
  * change of the other components takes the stairs of a selection along.
  */
 
-import type { Criterion, ParameterValue, ProjectDiagnostic } from "../BackendClient";
+import type { ParameterValue, ProjectDiagnostic } from "../BackendClient";
 import { PLANE_TOLERANCE } from "../../plan/Plane";
 import {
   NO_WALKING_LINE,
@@ -16,7 +16,7 @@ import {
 import { signedArea } from "../../plan/Polygon";
 import { roundCoordinate } from "../../plan/WallPlan";
 import type { MockAttributeEntry, MockAttributes } from "./Attributes";
-import { criterionHolds, idProperties, type CriterionProperties } from "./Criteria";
+import { idProperties, type CriterionProperties } from "./Criteria";
 import {
   changedTo,
   noChange,
@@ -225,27 +225,20 @@ export function stairParameters(
 }
 
 /**
- * The IDs of the stairs in `state` that every one of `criteria` hits on the Storey `storey`
- * (`null`: on all), like the core: by the height from base to top and the Building Materials of
- * the parts a stair has as it is built; none of `unselectable`.
+ * What a criterion compares of each stair of `state`, like the core: its height from base to top
+ * and the Building Materials of the parts it has as it is built.
  */
-export function stairHits(
+export function stairProperties(
   state: MockProjectState,
-  criteria: readonly Criterion[],
-  storey: string | null,
   aliases: Parameters<typeof idProperties>[1],
-  unselectable: ReadonlySet<string>,
-): string[] {
-  return stairsOf(state)
-    .filter((stair) => storey === null || stairStorey(stair) === storey)
-    .filter(({ id }) => !unselectable.has(id))
-    .filter((stair) => {
-      const { id, values } = stair;
-      const extent = extentOf(state, stair);
-      const materials = stairMaterials(values).flatMap(([path, material]) =>
-        stairApplies(path.replace("parameters.", ""), values) ? [material] : [],
-      );
-      const properties: CriterionProperties = {
+): { entityId: string; storeyId: string; properties: CriterionProperties }[] {
+  return stairsOf(state).map((stair) => {
+    const { id, values } = stair;
+    const extent = extentOf(state, stair);
+    return {
+      entityId: id,
+      storeyId: stairStorey(stair),
+      properties: {
         ...idProperties(id, aliases),
         type: "stair",
         layer: typeof values.layerRef === "string" ? values.layerRef : null,
@@ -253,19 +246,12 @@ export function stairHits(
         height: extent === null ? null : roundCoordinate(extent[1] - extent[0]),
         name: "Treppe",
         renovationStatus: String(values.renovationStatus ?? "new"),
-      };
-      return criteria.every((criterion) => {
-        if (criterion.field !== "buildingMaterial") {
-          return criterionHolds(criterion, properties);
-        }
-        const has =
-          criterion.value === null
-            ? materials.length === 0
-            : materials.includes(String(criterion.value));
-        return has === (criterion.operator === "is");
-      });
-    })
-    .map(({ id }) => id);
+        buildingMaterial: stairMaterials(values).flatMap(([path, material]) =>
+          stairApplies(path.replace("parameters.", ""), values) ? [material] : [],
+        ),
+      },
+    };
+  });
 }
 
 /** The CAD Attributes `stair` names, each once. */

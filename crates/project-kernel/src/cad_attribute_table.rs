@@ -9,17 +9,24 @@
 use serde_json::Value;
 
 use crate::ProjectSnapshot;
+use crate::appearance::{COLOR, FILL, PEN, VISIBILITIES, VISIBILITY};
 use crate::cad_attributes::{BUILTIN_TEXTURES, CadAttributeKind, LayerKind, use_label};
+use crate::component::renovation::STATUSES as RENOVATION_STATUSES;
 use crate::component::types::{read_type_value, type_fields, types_of_attribute, write_type_value};
 use crate::criteria::{FIELDS as CRITERION_FIELDS, OPERATORS as CRITERION_OPERATORS};
 use crate::hatch_orientation::{HATCH_ORIENTATION, HatchOrientation};
 use crate::intersection_group::DEFAULT_INTERSECTION_GROUP;
+use crate::model_view_options::{
+    ASSEMBLIES, ASSEMBLY_DISPLAYS, DISPLAY, HATCHES, PlanDisplay, kinds_with_plan_displays,
+};
 use crate::object_parameters::{
     ParameterBound, ParameterCondition, ParameterDefinition, ParameterGroup, ParameterKind,
     ParameterOption, ParameterSetting, ParameterValue, TableGrid,
 };
+use crate::override_rules::CRITERIA_SET;
 use crate::parameter_schema::{InitialValue, ParameterSchema, SchemaField, copied_value};
 use crate::pen_sets::supplied_pen_sets;
+use crate::renovation_filters::{LINE_TYPE, VISIBLE};
 use crate::surface_catalog::surface_catalog;
 
 /// The table of one kind of CAD Attribute.
@@ -41,7 +48,7 @@ pub(crate) struct CadAttributeTable {
 }
 
 /// The table of every kind, in the order of [`CadAttributeKind::ALL`].
-const TABLES: [CadAttributeTable; 11] = [
+const TABLES: [CadAttributeTable; 14] = [
     CadAttributeTable {
         kind: CadAttributeKind::Layer,
         record_path: "cad/layers.json",
@@ -143,6 +150,33 @@ const TABLES: [CadAttributeTable; 11] = [
         fields: Vec::new,
         supplied: Vec::new,
     },
+    CadAttributeTable {
+        kind: CadAttributeKind::RenovationFilter,
+        record_path: "cad/renovation-filters.json",
+        id_prefix: "renovation-filter",
+        label: "Renovation Filter",
+        new_name: "Neuer Umbau-Filter",
+        fields: renovation_filter_fields,
+        supplied: Vec::new,
+    },
+    CadAttributeTable {
+        kind: CadAttributeKind::ModelViewOptions,
+        record_path: "cad/model-view-options.json",
+        id_prefix: "model-view-options",
+        label: "Model View Options",
+        new_name: "Neue Modellansichtsoptionen",
+        fields: model_view_options_fields,
+        supplied: Vec::new,
+    },
+    CadAttributeTable {
+        kind: CadAttributeKind::OverrideRule,
+        record_path: "cad/override-rules.json",
+        id_prefix: "override-rule",
+        label: "Override Rule",
+        new_name: "Neue Override-Regel",
+        fields: override_rule_fields,
+        supplied: Vec::new,
+    },
 ];
 
 impl CadAttributeKind {
@@ -188,7 +222,9 @@ impl CadAttributeTable {
             .initial(InitialValue::Value(ParameterValue::Switch(true)))
         });
         let owner = match self.kind {
-            CadAttributeKind::Assembly => format!("an {}", self.label),
+            CadAttributeKind::Assembly | CadAttributeKind::OverrideRule => {
+                format!("an {}", self.label)
+            }
             _ => format!("a {}", self.label),
         };
         let fields = code
@@ -722,6 +758,120 @@ fn layer_combination_fields() -> Vec<SchemaField> {
         .initial(InitialValue::FromProject(|snapshot, _| {
             Some(layer_states(snapshot))
         })),
+    ]
+}
+
+/// The fields of each Renovation Status of an Umbau-Filter, below the object of the status
+/// (`existing.visible`): whether its components are shown, and the pen, colour and Line Type
+/// they are drawn with, each optional (#587).
+fn renovation_filter_fields() -> Vec<SchemaField> {
+    RENOVATION_STATUSES
+        .iter()
+        .flat_map(|(status, label)| {
+            let field = |name: &str| format!("{status}.{name}");
+            [
+                SchemaField::new(parameter(
+                    &field(VISIBLE),
+                    &format!("{label} sichtbar"),
+                    ParameterKind::Switch,
+                ))
+                // Missing: shown.
+                .standard(switch(true))
+                .initial(value(switch(true))),
+                SchemaField::new(optional(pen(&field(PEN), &format!("{label} Stift")))),
+                SchemaField::new(optional(parameter(
+                    &field(COLOR),
+                    &format!("{label} Farbe"),
+                    ParameterKind::Color,
+                ))),
+                SchemaField::new(optional(parameter(
+                    &field(LINE_TYPE),
+                    &format!("{label} Linientyp"),
+                    ParameterKind::CadAttribute(CadAttributeKind::LineType),
+                ))),
+            ]
+        })
+        .collect()
+}
+
+/// The fields of Modellansichtsoptionen: `hatches` and `assemblies`, then for each kind whose
+/// Component Module names stages how its components are drawn (#589), e.g. `window.display`.
+fn model_view_options_fields() -> Vec<SchemaField> {
+    let [(full, _), _] = ASSEMBLY_DISPLAYS;
+    let mut fields = vec![
+        SchemaField::new(parameter(HATCHES, "Schraffuren", ParameterKind::Switch))
+            // Missing: hatched.
+            .standard(switch(true))
+            .initial(value(switch(true))),
+        SchemaField::new(parameter(
+            ASSEMBLIES,
+            "Aufbauten",
+            ParameterKind::Choice(
+                ASSEMBLY_DISPLAYS
+                    .iter()
+                    .map(|(value, label)| ParameterOption::new(value, label))
+                    .collect(),
+            ),
+        ))
+        .standard(text(full))
+        .initial(value(text(full))),
+    ];
+    fields.extend(kinds_with_plan_displays().map(|(kind, displays)| {
+        // Missing: detailed.
+        let standard = text(PlanDisplay::default().value());
+        SchemaField::new(parameter(
+            &format!("{}.{DISPLAY}", kind.record_text()),
+            kind.display_name_plural(),
+            ParameterKind::Choice(
+                displays
+                    .iter()
+                    .map(|display| ParameterOption::new(display.value(), display.label()))
+                    .collect(),
+            ),
+        ))
+        .standard(standard.clone())
+        .initial(value(standard))
+    }));
+    fields
+}
+
+/// The fields of an Override-Regel (#590): its Criteria Set, and how what the set hits is
+/// drawn, each optional: an empty one leaves what the Pen Set, the Umbau-Filter and the rules
+/// before it say.
+fn override_rule_fields() -> Vec<SchemaField> {
+    // Empty in a project without Criteria Sets: the rule hits nothing, with a warning.
+    let criteria_set = SchemaField::new(optional(parameter(
+        CRITERIA_SET,
+        "Kriterien-Set",
+        ParameterKind::CadAttribute(CadAttributeKind::CriteriaSet),
+    )))
+    .initial(InitialValue::FromProject(first_entry));
+    std::iter::once(criteria_set)
+        .chain(drawing_fields())
+        .collect()
+}
+
+/// How an Override-Regel (#590) or a View Override (#591) draws a component, each optional.
+pub(crate) fn drawing_fields() -> Vec<SchemaField> {
+    vec![
+        SchemaField::new(optional(parameter(
+            VISIBILITY,
+            "Sichtbarkeit",
+            ParameterKind::Choice(
+                VISIBILITIES
+                    .iter()
+                    .map(|(value, label)| ParameterOption::new(value, label))
+                    .collect(),
+            ),
+        ))),
+        SchemaField::new(optional(pen(PEN, "Stift"))),
+        SchemaField::new(optional(parameter(COLOR, "Farbe", ParameterKind::Color))),
+        SchemaField::new(optional(parameter(FILL, "Füllung", ParameterKind::Color))),
+        SchemaField::new(optional(parameter(
+            LINE_TYPE,
+            "Linientyp",
+            ParameterKind::CadAttribute(CadAttributeKind::LineType),
+        ))),
     ]
 }
 

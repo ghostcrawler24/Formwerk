@@ -238,10 +238,14 @@ export function FindSelectPanel({
   const units = useUnits();
   const target = useCurrentSelectionTarget(targets);
   const attributes = useCadAttributes(project);
+  // Also those only an open Saved View shows, on a Layer hidden in the project (#599).
+  const wallIds = [...project.scenes, ...(project.viewScenes ?? []).map(({ scene }) => scene)].flatMap(
+    (scene) => scene.walls.map((wall) => wall.entityId),
+  );
   const choices: Choices = {
     attributes,
     storeys: project.storeys,
-    walls: project.scenes.flatMap((scene) => scene.walls.map((wall) => wall.entityId)),
+    walls: [...new Set(wallIds)],
   };
   const nextKey = useRef(0);
   const newKey = () => nextKey.current++;
@@ -329,7 +333,11 @@ export function FindSelectPanel({
     }
     running.current = true;
     try {
-      const found = await backend.selectByCriteria(criteria as Criterion[], target.storeyId);
+      const found = await backend.selectByCriteria(
+        criteria as Criterion[],
+        target.storeyId,
+        target.savedViewId,
+      );
       if (found.status === "error") {
         handleChange(found);
         return;

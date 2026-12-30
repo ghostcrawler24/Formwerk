@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 
 import type {
+  CadAttributeEntry,
   CadAttributeKind,
   CadAttributeList,
   ParameterDefinition,
@@ -214,10 +215,24 @@ function valuesOf(values: readonly { key: string; value: ParameterValue | null }
 /** The pen `number` of the first Pen Set, with its fields by key. */
 function penOf(attributes: readonly CadAttributeList[], number: number): Values | null {
   const set = attributes.find((list) => list.kind === "penSet")?.entries[0];
-  if (set === undefined) {
-    return null;
+  return set === undefined ? null : (pensOf(set).get(number) ?? null);
+}
+
+/**
+ * The pens of each Pen Set by their numbers, made once per loaded entry: a choice of a pen asks for
+ * all 255, and an editor with several draws them anew with every input (#587).
+ */
+const pensOfSets = new WeakMap<CadAttributeEntry, ReadonlyMap<unknown, Values>>();
+
+function pensOf(set: CadAttributeEntry): ReadonlyMap<unknown, Values> {
+  let pens = pensOfSets.get(set);
+  if (pens === undefined) {
+    // Of two pens with a number the first counts.
+    const rows = rowsOf(valuesOf(set.values), "pens").reverse();
+    pens = new Map(rows.map((pen) => [pen.number, pen]));
+    pensOfSets.set(set, pens);
   }
-  return rowsOf(valuesOf(set.values), "pens").find((pen) => pen.number === number) ?? null;
+  return pens;
 }
 
 /**

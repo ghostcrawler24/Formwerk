@@ -16,13 +16,17 @@ import {
   type MockChange,
 } from "../MockProject";
 import { MOCK_EMPTY_PLAN } from "../Scene";
+import { savedViewsAfter } from "../SavedViews";
 import { stairErrors } from "../Stairs";
+import { overrideNumber, withoutOverrides } from "../ViewOverrides";
+import { floorPlanView, VIEW_PREFIX, views, viewsAfter } from "../Views";
 
 /**
  * „Geschosse ändern“ like the kernel: the Storeys become `storeys`, new ones with new IDs in
  * the order of the list, never given out twice, sorted by elevation; the meshes of a Storey
  * that moves go along in z, its windows and doors stay in their walls; a stair (#604) reaches as
- * high as its Storeys lie then. The rules for Storeys
+ * high as its Storeys lie then. Its floor plan View comes, goes and is renamed with a Storey
+ * (#577, {@link viewsAfter}). The rules for Storeys
  * are blocked with the kernel's texts, an unknown ID is its error, and the same Storeys again
  * are no Undo Step.
  */
@@ -41,6 +45,7 @@ export function changeStoreys(storeys: StoreyEntry[]): MockChange {
       "storey",
       numbers.storey,
     );
+    const created: ProjectStorey[] = [];
     const changedStoreys = storeys
       .map((entry): ProjectStorey => {
         const { name, elevation, height } = entry;
@@ -48,7 +53,9 @@ export function changeStoreys(storeys: StoreyEntry[]): MockChange {
           return { id: entry.id, name, elevation, height };
         }
         storeyNumber += 1;
-        return { id: numberedId("storey", storeyNumber), name, elevation, height };
+        const storey = { id: numberedId("storey", storeyNumber), name, elevation, height };
+        created.push(storey);
+        return storey;
       })
       .sort((lower, upper) => lower.elevation - upper.elevation);
 
@@ -80,9 +87,30 @@ export function changeStoreys(storeys: StoreyEntry[]): MockChange {
       return noChange();
     }
 
+    let viewNumber = highestNumber(
+      views(project).map((view) => view.id),
+      VIEW_PREFIX,
+      numbers.view ?? 0,
+    );
+    const newViews = created.map((storey) => {
+      viewNumber += 1;
+      return floorPlanView(numberedId(VIEW_PREFIX, viewNumber), storey);
+    });
+    const changedViews = viewsAfter(project, changedStoreys, newViews);
+    // A View that goes takes its View Overrides along (#591).
+    const goneViews = new Set(
+      views(project)
+        .map(({ id }) => id)
+        .filter((id) => !changedViews.some((view) => view.id === id)),
+    );
     const changed: ProjectState = {
-      ...project,
+      ...withoutOverrides(project, ({ viewId }) => goneViews.has(viewId)),
       storeys: changedStoreys,
+      views: changedViews,
+      // The Saved Views of a deleted Storey's View go along (#578).
+      ...(project.savedViews === undefined
+        ? {}
+        : { savedViews: savedViewsAfter(project, changedStoreys) }),
       // The walls of a Storey follow its new elevation.
       scenes: changedStoreys.map((storey) => {
         const before = project.storeys.find((other) => other.id === storey.id);
@@ -112,7 +140,13 @@ export function changeStoreys(storeys: StoreyEntry[]): MockChange {
         };
       }),
     };
-    return changedTo({ ...state, project: changed }, { numbers: { storey: storeyNumber } });
+    return changedTo({ ...state, project: changed }, {
+      numbers: {
+        storey: storeyNumber,
+        view: viewNumber,
+        override: overrideNumber(state, numbers.override),
+      },
+    });
   };
 }
 

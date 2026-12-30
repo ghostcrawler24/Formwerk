@@ -17,14 +17,18 @@ use serde_json::{Map, Value};
 use crate::cad_attribute_table::USE_WITH;
 use crate::cad_attributes::{CadAttributeKind, cad_record_text, lists_use};
 use crate::component::component_module;
+use crate::component::renovation::STATUSES as RENOVATION_STATUSES;
 use crate::component::types::{TYPE_REF, all_types, assign, next_code_among, types_of_attribute};
 use crate::component_kind::ComponentKind;
 use crate::connection::RecordEdits;
 use crate::id_counters::IdAssignment;
+use crate::model_view_options;
 use crate::object_parameters::{
     ParameterDefinition, ParameterKind, ParameterSetting, ParameterValue,
 };
+use crate::override_rules::CRITERIA_SET;
 use crate::parameter_schema::ParameterSchema;
+use crate::renovation_filters::{self, LINE_TYPE};
 use crate::representation::string_field;
 use crate::side_surfaces::side_surface_ids;
 use crate::validation::RECORD_SCHEMA_VERSION;
@@ -98,6 +102,24 @@ pub fn cad_attribute_values(entry: &CadAttribute) -> Vec<ParameterSetting> {
         .collect()
 }
 
+/// The values of `entry`, one of the own entries of a Saved View of `kind` (#594, see
+/// [`crate::SavedViewSettings::own_entries`]), like [`cad_attribute_values`]; without the name,
+/// which only an Override-Regel has.
+pub fn own_values(kind: CadAttributeKind, entry: &Value) -> Vec<ParameterSetting> {
+    let table = kind.table();
+    let schema = table.schema();
+    schema
+        .fields()
+        .iter()
+        .map(|field| field.definition.key.as_str())
+        .filter(|key| kind == CadAttributeKind::OverrideRule || *key != "name")
+        .map(|key| ParameterSetting {
+            key: key.to_string(),
+            value: table.read(&schema, entry, key),
+        })
+        .collect()
+}
+
 /// The value of the switch `key` of `entry` if it is one of „Verwenden mit“
 /// (`useWith.<use>`): whether the entry is for that use, also without `useWith` (#181).
 fn use_with_value(entry: &CadAttribute, key: &str) -> Option<ParameterValue> {
@@ -126,8 +148,11 @@ pub fn supplied_cad_attribute_values(kind: CadAttributeKind) -> Vec<Vec<Paramete
 /// `parameters.boundaryLineTypeRef`, the Surfaces of `parameters.sideSurfaces` and
 /// `parameters.surface`) and of other entries (a Building Material's `cutHatchRef` and
 /// `surfaceRef`, the `materialRef`, `boundaryLineTypeRef` and `endLineTypeRef` of an
-/// Assembly's layers, the Building Materials of the parts of a Window or Door Type) that
-/// reference it, each counted once. An unused entry is missing.
+/// Assembly's layers, the Building Materials of the parts of a Window or Door Type, the Line
+/// Types of an Umbau-Filter, the Criteria Set and the Line Type of an Override-Regel), of Saved
+/// Views (the combination of each kind they name, e.g. the Pen Set, as saved, #583, and what
+/// their own values name like such an entry, #594) and of View Overrides (their Line Type, #591)
+/// that reference it, each counted once. An unused entry is missing.
 pub fn cad_attribute_usages(snapshot: &ProjectSnapshot) -> BTreeMap<String, usize> {
     let mut usages = BTreeMap::new();
     let mut count = |references: BTreeSet<&str>| {
@@ -179,38 +204,75 @@ pub fn cad_attribute_usages(snapshot: &ProjectSnapshot) -> BTreeMap<String, usiz
         );
     }
     for entry in snapshot.cad_attributes() {
-        let json = entry.json();
-        let references = match entry.kind() {
-            CadAttributeKind::BuildingMaterial => [
-                string_field(json, "cutHatchRef"),
-                string_field(json, "surfaceRef"),
-            ]
-            .into_iter()
-            .flatten()
-            .collect(),
-            CadAttributeKind::Assembly => json
-                .get("layers")
-                .and_then(Value::as_array)
-                .map(|layers| {
-                    layers
-                        .iter()
-                        .flat_map(|layer| {
-                            ["materialRef", "boundaryLineTypeRef", "endLineTypeRef"]
-                                .map(|field| string_field(layer, field))
-                        })
-                        .flatten()
-                        .collect()
-                })
-                .unwrap_or_default(),
-            kind => {
-                let list = cad_attribute_parameter_list(kind);
-                let pointers = material_pointers(list, |key| cad_attribute_record_path(kind, key));
-                texts_at(json, &pointers).collect()
-            }
-        };
-        count(references);
+        count(references_of(entry.kind(), entry.json()));
+    }
+    for saved_view in snapshot.saved_views() {
+        let settings = saved_view.settings();
+        let combinations = settings.combinations.iter().map(|(_, id)| id.as_str());
+        let rules = settings.override_rules.iter().map(String::as_str);
+        let own = settings.own.iter().flat_map(|(kind, _)| {
+            let entries = settings.own_entries(*kind).unwrap_or_default();
+            entries
+                .into_iter()
+                .flat_map(move |entry| references_of(*kind, entry))
+        });
+        count(combinations.chain(rules).chain(own).collect());
+    }
+    for view_override in snapshot.view_overrides() {
+        count(
+            view_override
+                .appearance()
+                .line_type
+                .as_deref()
+                .into_iter()
+                .collect(),
+        );
     }
     usages
+}
+
+/// The IDs of the other CAD Attributes that the entry `json` of `kind` names and that count as
+/// used by it.
+fn references_of(kind: CadAttributeKind, json: &Value) -> BTreeSet<&str> {
+    match kind {
+        CadAttributeKind::BuildingMaterial => [
+            string_field(json, "cutHatchRef"),
+            string_field(json, "surfaceRef"),
+        ]
+        .into_iter()
+        .flatten()
+        .collect(),
+        CadAttributeKind::Assembly => json
+            .get("layers")
+            .and_then(Value::as_array)
+            .map(|layers| {
+                layers
+                    .iter()
+                    .flat_map(|layer| {
+                        ["materialRef", "boundaryLineTypeRef", "endLineTypeRef"]
+                            .map(|field| string_field(layer, field))
+                    })
+                    .flatten()
+                    .collect()
+            })
+            .unwrap_or_default(),
+        CadAttributeKind::RenovationFilter => RENOVATION_STATUSES
+            .iter()
+            .filter_map(|(status, _)| string_field(json.get(status)?, LINE_TYPE))
+            .collect(),
+        CadAttributeKind::OverrideRule => [
+            string_field(json, CRITERIA_SET),
+            string_field(json, LINE_TYPE),
+        ]
+        .into_iter()
+        .flatten()
+        .collect(),
+        kind => {
+            let list = cad_attribute_parameter_list(kind);
+            let pointers = material_pointers(list, |key| cad_attribute_record_path(kind, key));
+            texts_at(json, &pointers).collect()
+        }
+    }
 }
 
 /// The JSON pointers to the Building Materials among the parameters `list`, whose values stand
@@ -318,6 +380,11 @@ pub(crate) fn change_cad_attributes(
     let mut files: BTreeMap<CadAttributeKind, Value> = BTreeMap::new();
     let mut new_ids = Vec::new();
     let mut components = RecordEdits::new(snapshot);
+    let supplied = add_supplied(snapshot, &mut ids, &mut files, edits)?;
+    let kind_of = |id: &str| match supplied.iter().find(|(supplied, _)| supplied == id) {
+        Some((_, kind)) => Ok(*kind),
+        None => kind_of(snapshot, id),
+    };
     for edit in edits {
         match edit {
             CadAttributeEdit::Create { kind, settings } => {
@@ -337,7 +404,7 @@ pub(crate) fn change_cad_attributes(
                 new_ids.push(id);
             }
             CadAttributeEdit::Change { id, settings } => {
-                let kind = kind_of(snapshot, id)?;
+                let kind = kind_of(id)?;
                 let schema = kind.table().schema();
                 check_settings(&schema, settings)?;
                 let entry = entries_of(snapshot, &mut files, kind)?
@@ -348,7 +415,7 @@ pub(crate) fn change_cad_attributes(
                 write(entry, kind, &schema, settings);
             }
             CadAttributeEdit::Delete { id } => {
-                let kind = kind_of(snapshot, id)?;
+                let kind = kind_of(id)?;
                 let entries = entries_of(snapshot, &mut files, kind)?;
                 let count = entries.len();
                 entries.retain(|entry| string_field(entry, "id") != Some(id));
@@ -361,7 +428,69 @@ pub(crate) fn change_cad_attributes(
         }
     }
 
-    let mut records: Vec<ChangedRecord> = files
+    let mut records = changed_files(snapshot, files);
+    records.extend(components.into_changed_records());
+    records.extend(ids.changed_record());
+    Ok((new_ids, records))
+}
+
+/// „Als Kombination speichern…“ of a Saved View (#594): the IDs of the new entries of `kind` with
+/// the fields of `entries`, at the end of its file, and the changed records. The fields go over
+/// as they are, also one no parameter shows, e.g. `colorBy` of the Pen Set „Umbau“.
+pub(crate) fn add_cad_attributes(
+    snapshot: &ProjectSnapshot,
+    kind: CadAttributeKind,
+    entries: Vec<Map<String, Value>>,
+) -> Result<(Vec<String>, Vec<ChangedRecord>), ProjectKernelError> {
+    let mut ids = IdAssignment::new(snapshot);
+    let mut files = BTreeMap::new();
+    let creates = [CadAttributeEdit::Create {
+        kind,
+        settings: Vec::new(),
+    }];
+    add_supplied(snapshot, &mut ids, &mut files, &creates)?;
+    let mut new_ids = Vec::new();
+    for fields in entries {
+        let id = ids.next_id(kind.id_prefix());
+        let mut entry = Map::new();
+        entry.insert("id".to_string(), Value::from(id.as_str()));
+        entry.extend(fields);
+        entries_of(snapshot, &mut files, kind)?.push(Value::Object(entry));
+        new_ids.push(id);
+    }
+    let mut records = changed_files(snapshot, files);
+    records.extend(ids.changed_record());
+    Ok((new_ids, records))
+}
+
+/// A project without the file of the Umbau-Filters or of the Modellansichtsoptionen gets the
+/// supplied ones with the first change of that kind (#586, #588), so that they stay beside a new
+/// one: puts them into `files` and gives their IDs with the kind.
+fn add_supplied(
+    snapshot: &ProjectSnapshot,
+    ids: &mut IdAssignment<'_>,
+    files: &mut BTreeMap<CadAttributeKind, Value>,
+    edits: &[CadAttributeEdit],
+) -> Result<Vec<(String, CadAttributeKind)>, ProjectKernelError> {
+    let mut supplied = Vec::new();
+    for (kind, entries) in supplied_without_file(snapshot, edits) {
+        for entry in &entries {
+            if let Some(id) = string_field(entry, "id") {
+                ids.retire(id);
+                supplied.push((id.to_string(), kind));
+            }
+        }
+        entries_of(snapshot, files, kind)?.extend(entries);
+    }
+    Ok(supplied)
+}
+
+/// Those of `files` that differ from what `snapshot` has, as changed records.
+fn changed_files(
+    snapshot: &ProjectSnapshot,
+    files: BTreeMap<CadAttributeKind, Value>,
+) -> Vec<ChangedRecord> {
+    files
         .into_iter()
         .map(|(kind, json)| {
             ChangedRecord::new(
@@ -371,10 +500,38 @@ pub(crate) fn change_cad_attributes(
             )
         })
         .filter(|record| record.before() != record.after())
-        .collect();
-    records.extend(components.into_changed_records());
-    records.extend(ids.changed_record());
-    Ok((new_ids, records))
+        .collect()
+}
+
+/// The supplied entries that `snapshot` has without their file (#586, #588), for each kind of
+/// those that `edits` change.
+fn supplied_without_file(
+    snapshot: &ProjectSnapshot,
+    edits: &[CadAttributeEdit],
+) -> Vec<(CadAttributeKind, Vec<Value>)> {
+    [
+        (
+            CadAttributeKind::RenovationFilter,
+            renovation_filters::entries_without_file as fn() -> Vec<Value>,
+        ),
+        (
+            CadAttributeKind::ModelViewOptions,
+            model_view_options::entries_without_file,
+        ),
+    ]
+    .into_iter()
+    .filter(|(kind, _)| snapshot.record(kind.record_path()).is_none())
+    .filter_map(|(kind, entries_without_file)| {
+        let entries = entries_without_file();
+        let concerned = edits.iter().any(|edit| match edit {
+            CadAttributeEdit::Create { kind: of, .. } => *of == kind,
+            CadAttributeEdit::Change { id, .. } | CadAttributeEdit::Delete { id } => entries
+                .iter()
+                .any(|entry| string_field(entry, "id") == Some(id)),
+        });
+        concerned.then_some((kind, entries))
+    })
+    .collect()
 }
 
 /// „Attribute ändern“ of Window and Door Types only (`ChangeOpeningTypes`, #434), as the AI
@@ -442,7 +599,7 @@ fn give_type_values_to_components(
 
 /// Whether each of `settings` names a parameter of the list of `schema` with a value of its
 /// kind.
-fn check_settings(
+pub(crate) fn check_settings(
     schema: &ParameterSchema,
     settings: &[ParameterSetting],
 ) -> Result<(), ProjectKernelError> {
@@ -488,6 +645,16 @@ fn entries_of<'f>(
 
 fn unreadable(path: &str) -> ProjectKernelError {
     ProjectKernelError::invalid_change(format!("{path} has no readable entries"))
+}
+
+/// Writes `settings`, checked with [`check_settings`], into `entry`, an entry of `kind`, as
+/// „Attribute ändern“ does.
+pub(crate) fn write_settings(
+    entry: &mut Value,
+    kind: CadAttributeKind,
+    settings: &[ParameterSetting],
+) {
+    write(entry, kind, &kind.table().schema(), settings);
 }
 
 /// Writes `settings` into `entry`, an entry of `kind` with the fields of `schema`, each at

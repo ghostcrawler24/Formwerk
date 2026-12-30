@@ -6,9 +6,9 @@
 use std::fs;
 
 use application_orchestrator::{
-    CadAttributeEdit, ChangeOperation, ChangeValidation, NewSlab, NewStair, Orchestrator,
-    OutlinePoint, ParameterKind, ParameterSetting, ParameterState, ParameterValue, StoreyEntry,
-    WallEnd, WallEndRef, WorkingChange,
+    CadAttributeEdit, ChangeOperation, ChangeValidation, ChangedEntityKind, NewSlab, NewStair,
+    Orchestrator, OutlinePoint, ParameterKind, ParameterSetting, ParameterState, ParameterValue,
+    StoreyEntry, WallEnd, WallEndRef, WorkingChange,
 };
 use serde_json::{Value, json};
 
@@ -150,6 +150,45 @@ fn after_changing_a_layer_the_working_changes_name_the_layer_with_the_field() {
             ParameterState::Set { value: json!(true) }
         )]
     );
+}
+
+#[test]
+fn a_saved_view_stands_in_the_working_changes_by_its_name_with_its_changed_field() {
+    let user_data = UserDataFolder::new();
+    let folder = ProjectFixture::empty_folder("Musterhaus");
+    let mut orchestrator = committed_project_with_a_wall(&user_data, &folder);
+    let write = |scale: u32| {
+        folder.write(
+            "saved-views/saved-view-001.json",
+            json!({
+                "id": "saved-view-001",
+                "recordSchemaVersion": 1,
+                "type": "savedView",
+                "name": "Umbau 1:50",
+                "viewRef": "view-001",
+                "scale": scale,
+            })
+            .to_string(),
+        );
+    };
+
+    write(50);
+    orchestrator.open_project(folder.path()).unwrap();
+    let created = orchestrator.working_changes().unwrap();
+    let saved_view = entry(&created.entries, "saved-view-001");
+    assert_eq!(saved_view.name, "Saved View Umbau 1:50");
+    assert_eq!(saved_view.entity_kind, ChangedEntityKind::SavedView);
+    assert_eq!(saved_view.operation, ChangeOperation::Created);
+    assert_eq!(saved_view.validation, ChangeValidation::Valid);
+
+    orchestrator.model_commit("Saved View", "").unwrap();
+    write(20);
+    orchestrator.open_project(folder.path()).unwrap();
+    let updated = orchestrator.working_changes().unwrap();
+    assert_eq!(updated.entries.len(), 1, "{updated:?}");
+    assert_eq!(updated.entries[0].name, "Saved View Umbau 1:50");
+    assert_eq!(updated.entries[0].operation, ChangeOperation::Updated);
+    assert_eq!(updated.entries[0].parameters[0].path, "scale");
 }
 
 /// User stories 2 and 8: „Höhe 2.80 → 3.00“, „Layer Wand: gesperrt aus → an“. A parameter is

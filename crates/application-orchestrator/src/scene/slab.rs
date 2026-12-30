@@ -202,6 +202,7 @@ impl ComponentSource for SlabSource {
                 kind: outline_kind,
             }],
             lines,
+            symbols: Vec::new(),
         }
     }
 

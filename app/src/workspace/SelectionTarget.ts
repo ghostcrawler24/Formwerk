@@ -10,6 +10,8 @@ import type { Selection, SelectionUpdate } from "./Selection";
 export interface SelectionTarget {
   /** The Storey of the floor plan; `null` for the tab 3D, which shows every Storey. */
   readonly storeyId: string | null;
+  /** The Saved View whose floor plan it is, by which a search goes (#599, #593); else `null`. */
+  readonly savedViewId: string | null;
   /**
    * The IDs the view has selected now; a panel reads them (e.g. the Bauteil-Liste, #224, and
    * *Auswahl übernehmen*) and gets a new target when they change. The same set as long as
@@ -137,7 +139,7 @@ export function useSelectionTargets(): SelectionTargets {
 /**
  * Offers `selection` of the view on the Storey `storeyId` (`null` for 3D) to `targets`
  * while the calling view is mounted, keeping searches to `within` (all without it); the
- * latest `select` and `within` count. A change of the selected IDs offers a new target, so
+ * latest `select` and `within` count. `savedViewId` is the Saved View the view shows, if one. A change of the selected IDs offers a new target, so
  * that a panel reading {@link SelectionTarget.ids} follows it.
  */
 export function useSelectionTarget(
@@ -146,6 +148,7 @@ export function useSelectionTarget(
   selection: Selection,
   within: (entityIds: readonly string[]) => readonly string[] = (entityIds) => entityIds,
   reveal?: (entityIds: readonly string[]) => void,
+  savedViewId: string | null = null,
 ): void {
   const ids = selection.ids;
   const canReveal = reveal !== undefined;
@@ -157,13 +160,14 @@ export function useSelectionTarget(
     () =>
       targets.offer({
         storeyId,
+        savedViewId,
         ids,
         select: (ids, how) => latest.current.selection.select(ids, how),
         within: (ids) => latest.current.within(ids),
         reveal: canReveal ? (ids) => latest.current.reveal?.(ids) : undefined,
         show: (ids) => targets.show(ids),
       }),
-    [targets, storeyId, ids, canReveal],
+    [targets, storeyId, savedViewId, ids, canReveal],
   );
 }
 

@@ -47,7 +47,7 @@ pub(crate) fn locked_object_error(
             if only_connections_change(old, new) {
                 return None;
             }
-            let message = locked_layer_message(before, after, entry)?;
+            let message = locked_layer_message(entry.entity_id(), (before, old), (after, new))?;
             let path = paths.after().or(paths.before())?;
             Some(ValidationDiagnostic::entity_error_at(
                 path,
@@ -57,17 +57,14 @@ pub(crate) fn locked_object_error(
         })
 }
 
-/// The message about the 3D Object of the Change Entry `entry` from `before` to `after` if
-/// its Layer is locked before or after the change, e.g. „Die Wand wall-002 liegt auf dem
-/// gesperrten Layer „Tragwerk““.
+/// The message about the 3D Object `id`, whose record is `old` in the project `before` a change
+/// and `new` in the one `after` it, if its Layer is locked in one of them, e.g. „Die Wand
+/// wall-002 liegt auf dem gesperrten Layer „Tragwerk““.
 pub(crate) fn locked_layer_message(
-    before: &ProjectSnapshot,
-    after: &ProjectSnapshot,
-    entry: &ChangeEntry,
+    id: &str,
+    (before, old): (&ProjectSnapshot, Option<&Value>),
+    (after, new): (&ProjectSnapshot, Option<&Value>),
 ) -> Option<String> {
-    let paths = entry.record_paths();
-    let old = record_json(before, paths.before());
-    let new = record_json(after, paths.after());
     let layer = old
         .and_then(|json| locked_layer(before, json))
         .or_else(|| new.and_then(|json| locked_layer(after, json)))?;
@@ -75,7 +72,7 @@ pub(crate) fn locked_layer_message(
     Some(format!(
         "{} {} liegt auf dem gesperrten Layer „{}“",
         article_and_type(object),
-        entry.entity_id(),
+        id,
         layer.name()
     ))
 }

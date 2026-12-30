@@ -12,9 +12,9 @@ use std::sync::{Arc, Mutex};
 use ai_provider::ScriptedProvider;
 use application_orchestrator::ai::{AiCancel, AiMode, AiOrder, AiOrderStatus, run_ai_order};
 use application_orchestrator::{
-    BranchUpstream, MergeAnswer, ModelBranch, MovedId, Orchestrator, ParameterSetting,
-    ProjectRemote, PullOutcome, SwitchChoice, connect_remote, fetch_remote, pull_remote,
-    push_remote,
+    BranchUpstream, MergeAnswer, ModelBranch, MovedId, NewSavedView, Orchestrator,
+    ParameterSetting, ProjectRemote, PullOutcome, SavedViewSetting, SwitchChoice, connect_remote,
+    fetch_remote, pull_remote, push_remote,
 };
 use git2::{Repository, RepositoryInitOptions};
 use project_kernel::{ProvenanceDecision, load_project};
@@ -269,7 +269,7 @@ fn pull_without_own_commits_fast_forwards_and_loads_the_new_state_as_after_a_swi
     assert_eq!(walls_on(&project, &storey), ["wall-001", "wall-002"]);
     assert_eq!(project.undo_steps, Vec::<String>::new());
     let orchestrator = orchestrator.lock().unwrap();
-    assert_eq!(orchestrator.project_state().unwrap(), project);
+    assert_eq!(orchestrator.project_state().unwrap(), *project);
     assert_eq!(
         orchestrator.branches().unwrap(),
         [branch_with_upstream("main", &theirs, "origin/main", 0, 0)]
@@ -433,6 +433,61 @@ fn on_a_pull_on_main_the_own_new_wall_moves_up_and_the_wall_of_the_other_compute
         provenance["moved"],
         serde_json::json!([{ "from": "wall-002", "to": "wall-003" }])
     );
+}
+
+/// Both computers make a Saved View on `main` (#579): the own one moves up on the Pull and stays
+/// open with what is unsaved of it, and a view on a branch goes with its View. The Saved View of the
+/// other computer, which has the old ID now, gets nothing of it.
+#[test]
+fn on_a_pull_on_main_an_open_saved_view_that_moves_up_keeps_what_is_unsaved_of_it() {
+    hide_machine_git_configuration();
+    let user_data = UserDataFolder::new();
+    let folder = ProjectFixture::empty_folder("Musterhaus");
+    let remote = bare_repository();
+    let orchestrator = Mutex::new(committed_project_with_a_wall(&user_data, &folder));
+    connect_remote(&orchestrator, &address(&remote)).unwrap();
+    on_a_second_computer(&user_data, &remote, "Saved View von Max", |max| {
+        add_saved_view(max, "Von Max");
+    });
+    add_saved_view(&orchestrator, "Meine");
+    let scale = SavedViewSetting::Scale { value: 10.0 };
+    {
+        let mut orchestrator = orchestrator.lock().unwrap();
+        orchestrator.model_commit("Meine Saved View", "").unwrap();
+        orchestrator.open_saved_view("saved-view-001").unwrap();
+        orchestrator
+            .change_saved_view("saved-view-001", &[scale])
+            .unwrap();
+        orchestrator.remember_view_branch("saved-view-001", "main");
+    }
+
+    pull_remote(&orchestrator, None).unwrap();
+    let mut orchestrator = orchestrator.lock().unwrap();
+    orchestrator.merge_keep_all().unwrap();
+    orchestrator.merge_take_all_without_conflict().unwrap();
+    let state = orchestrator.merge_finish().unwrap();
+
+    let moved = MovedId {
+        from: "saved-view-001".to_string(),
+        to: "saved-view-002".to_string(),
+    };
+    assert_eq!(state.moved_ids, [moved]);
+    let open: Vec<_> = state.view_scenes.iter().map(|s| &s.view_id).collect();
+    assert_eq!(open, ["saved-view-002"]);
+    let views: Vec<_> = state
+        .saved_views
+        .iter()
+        .map(|view| (view.name.as_str(), view.shown.scale, view.unsaved))
+        .collect();
+    assert_eq!(views, [("Von Max", 50.0, false), ("Meine", 10.0, true)]);
+    assert_eq!(
+        orchestrator.view_branches().into_keys().collect::<Vec<_>>(),
+        ["saved-view-002"]
+    );
+    let next = orchestrator
+        .create_wall(&wall_from([0.0, 5.0], [4.0, 5.0]))
+        .unwrap();
+    assert_eq!(next.state.moved_ids, [], "it holds for the merge only");
 }
 
 /// An open AI Change Set lapses on a fast-forward as on a switch of branch.
@@ -636,6 +691,24 @@ fn committed_project_with_a_wall(
     );
     orchestrator.model_commit("Erste Wand", "").unwrap();
     orchestrator
+}
+
+fn add_saved_view(orchestrator: &Mutex<Orchestrator>, name: &str) {
+    let created = orchestrator
+        .lock()
+        .unwrap()
+        .create_saved_view(&NewSavedView {
+            view_id: "view-001".to_string(),
+            name: name.to_string(),
+            scale: 50.0,
+            region: None,
+            combinations: Vec::new(),
+            override_rules: Vec::new(),
+            own_of: None,
+            display_style: Default::default(),
+        })
+        .unwrap();
+    assert_accepted(&created);
 }
 
 fn add_wall(orchestrator: &Mutex<Orchestrator>, start: [f64; 2], end: [f64; 2]) {

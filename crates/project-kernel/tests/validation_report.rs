@@ -26,9 +26,21 @@ fn diagnostic_tuples(
         .collect()
 }
 
+/// Writes the floor plan View `id` of the Storey `storey_id`, under which the documentation of
+/// a test lies.
+fn write_view(fixture: &ProjectFixture, id: &str, storey_id: &str) {
+    fixture.write(
+        &format!("views/{id}/view.json"),
+        format!(
+            r#"{{"id":"{id}","recordSchemaVersion":1,"type":"view","viewType":"floorPlan","name":"{id}","storeyRef":"{storey_id}"}}"#
+        ),
+    );
+}
+
 #[test]
 fn structured_documentation_status_reference_takes_precedence_over_ordinary_reference() {
     let fixture = ProjectFixture::new();
+    write_view(&fixture, "view-ground", "storey-ground");
     fixture.write(
         "views/view-ground/annotations/annotation-reference-precedence.json",
         r#"{
@@ -66,6 +78,7 @@ fn structured_documentation_status_reference_takes_precedence_over_ordinary_refe
 #[test]
 fn explicit_documentation_status_reason_takes_precedence_over_generated_fallback() {
     let fixture = ProjectFixture::new();
+    write_view(&fixture, "view-ground", "storey-ground");
     fixture.write(
         "views/view-ground/overrides/override-reason-precedence.json",
         r#"{
@@ -104,6 +117,7 @@ fn explicit_documentation_status_reason_takes_precedence_over_generated_fallback
 #[test]
 fn unknown_documentation_status_still_warns_for_a_missing_3d_object() {
     let fixture = ProjectFixture::new();
+    write_view(&fixture, "view-ground", "storey-ground");
     fixture.write(
         "views/view-ground/annotations/annotation-unknown-status.json",
         r#"{
@@ -151,6 +165,8 @@ fn mixed_report_is_invalid_without_discarding_later_warnings_or_shared_record_at
             ]
         }"#,
     );
+    write_view(&fixture, "view-ground", "storey-ground");
+    write_view(&fixture, "view-upper", "storey-upper");
     fixture.write(
         "views/view-ground/annotations/annotation-stale.json",
         r#"{
@@ -198,6 +214,7 @@ fn mixed_report_is_invalid_without_discarding_later_warnings_or_shared_record_at
 #[test]
 fn path_validation_matches_explicit_loading_followed_by_snapshot_validation() {
     let fixture = ProjectFixture::new();
+    write_view(&fixture, "view-ground", "storey-ground");
     fixture.write(
         "views/view-ground/overrides/override-path-validation.json",
         r#"{

@@ -16,8 +16,9 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use project_kernel::{
-    ChangeSummary, DerivedModel, ProjectKernelError, ProjectSnapshot, ValidationReport,
-    ValidationRuns, load_project, summarize_project_change_with_runs, validate_project,
+    ChangeSummary, DerivedModel, LayerStates, ProjectKernelError, ProjectSnapshot,
+    ValidationReport, ValidationRuns, load_project, summarize_project_change_with_runs,
+    validate_project,
 };
 use serde::Serialize;
 
@@ -81,6 +82,7 @@ pub struct ActionProfile {
     /// By [`Stage::ALL`].
     stages: [StageRuns; Stage::ALL.len()],
     cache_hits: u32,
+    layer_states: u32,
     answer_bytes: Option<usize>,
 }
 
@@ -91,6 +93,7 @@ impl ActionProfile {
             duration: Duration::ZERO,
             stages: Default::default(),
             cache_hits: 0,
+            layer_states: 0,
             answer_bytes: None,
         }
     }
@@ -118,6 +121,12 @@ impl ActionProfile {
     /// How many components were not in the mesh cache: the runs of [`Stage::Occt`].
     pub fn cache_misses(&self) -> u32 {
         self.stage(Stage::Occt).count
+    }
+
+    /// How many states a Layer Combination of a view made of the project (#599), each with all its
+    /// records; not in the log.
+    pub fn layer_states(&self) -> u32 {
+        self.layer_states
     }
 
     /// The size of the serialized answer; `None` as long as nobody measured it.
@@ -227,6 +236,21 @@ impl Profiler {
         self.add(Stage::Validate, runs.count, runs.duration);
     }
 
+    /// `snapshot` with the Layers as `states` say, see [`ProjectSnapshot::with_layer_states`].
+    pub(crate) fn with_layer_states(
+        &self,
+        snapshot: &ProjectSnapshot,
+        states: &LayerStates,
+    ) -> Option<ProjectSnapshot> {
+        let as_in_view = snapshot.with_layer_states(states);
+        if as_in_view.is_some()
+            && let Some(profile) = self.running.borrow_mut().as_mut()
+        {
+            profile.layer_states += 1;
+        }
+        as_in_view
+    }
+
     /// A component came from the mesh cache.
     pub(crate) fn cache_hit(&self) {
         if let Some(profile) = self.running.borrow_mut().as_mut() {
@@ -294,7 +318,13 @@ impl Orchestrator {
         let rechecked = self.rechecked(project);
         let (_, report) = project.state_or(rechecked.as_deref());
         self.profiler.time(Stage::State, || {
-            ProjectState::of(project, report, &self.history, self.renovation_filter)
+            ProjectState::of(
+                project,
+                report,
+                &self.history,
+                self.renovation_filter.as_deref(),
+                &self.view_sessions,
+            )
         })
     }
 }

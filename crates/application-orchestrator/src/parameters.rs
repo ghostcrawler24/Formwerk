@@ -174,6 +174,18 @@ pub enum CadAttributeKind {
     WindowType,
     /// Türtyp, in `cad/door-types.json` (#344), like the Window Type for doors.
     DoorType,
+    /// Umbau-Filter, in `cad/renovation-filters.json` (#586): a name and for each
+    /// Renovation Status whether its components are shown, e.g. `existing.visible`.
+    RenovationFilter,
+    /// Modellansichtsoptionen, in `cad/model-view-options.json` (#588): a name, whether the
+    /// floor plan hatches (`hatches`) and whether an Assembly shows all layers or its core
+    /// only (`assemblies`: `full`, `core`), and how it draws windows, doors and
+    /// stairs (`window.display`, `door.display`, `stair.display`: `detailed`, `simplified`, #589).
+    ModelViewOptions,
+    /// Override-Regel, in `cad/override-rules.json` (#590): a name, a Criteria Set
+    /// (`criteriaSetRef`) and how the floor plan draws what it hits: `visibility` (`visible`,
+    /// `hidden`), `pen`, `color`, `fill` and `lineTypeRef`, each optional.
+    OverrideRule,
 }
 
 /// Something to choose: the value stored and its label.
@@ -235,6 +247,15 @@ impl ParameterSetting {
 
 impl From<ParameterSetting> for project_kernel::ParameterSetting {
     fn from(setting: ParameterSetting) -> Self {
+        Self {
+            key: setting.key,
+            value: setting.value.map(Into::into),
+        }
+    }
+}
+
+impl From<project_kernel::ParameterSetting> for ParameterSetting {
+    fn from(setting: project_kernel::ParameterSetting) -> Self {
         Self {
             key: setting.key,
             value: setting.value.map(Into::into),
@@ -638,6 +659,9 @@ impl From<project_kernel::CadAttributeKind> for CadAttributeKind {
             project_kernel::CadAttributeKind::LayerCombination => Self::LayerCombination,
             project_kernel::CadAttributeKind::WindowType => Self::WindowType,
             project_kernel::CadAttributeKind::DoorType => Self::DoorType,
+            project_kernel::CadAttributeKind::RenovationFilter => Self::RenovationFilter,
+            project_kernel::CadAttributeKind::ModelViewOptions => Self::ModelViewOptions,
+            project_kernel::CadAttributeKind::OverrideRule => Self::OverrideRule,
         }
     }
 }
@@ -659,14 +683,7 @@ impl From<project_kernel::ParameterValue> for ParameterValue {
             project_kernel::ParameterValue::Switch(switch) => Self::Switch(switch),
             project_kernel::ParameterValue::Rows(rows) => Self::Rows(
                 rows.into_iter()
-                    .map(|row| {
-                        row.into_iter()
-                            .map(|cell| ParameterSetting {
-                                key: cell.key,
-                                value: cell.value.map(Into::into),
-                            })
-                            .collect()
-                    })
+                    .map(|row| row.into_iter().map(Into::into).collect())
                     .collect(),
             ),
         }

@@ -2,11 +2,16 @@
 //! field but its name, elevation and height (written also where it had none, as in
 //! projects from before Storey heights), one without gets a new ID, and one that is missing
 //! from the list is deleted. `storeys.json` is written by ascending elevation. The 3D
-//! Objects on a Storey follow its new elevation (Storey Reference). Everything else, such
-//! as a deleted Storey that a 3D Object still references, is up to validation.
+//! Objects on a Storey follow its new elevation (Storey Reference). The floor plan View of a
+//! Storey (#577) comes and goes with it and takes its new name, unless it has one of its own.
+//! Everything else, such as a deleted Storey that a 3D Object still references, is up to
+//! validation.
 
 use serde_json::{Map, Value};
 
+use crate::floor_plan_view::{
+    deleted_floor_plan_view, new_floor_plan_view, renamed_floor_plan_view,
+};
 use crate::id_counters::IdAssignment;
 use crate::numerical_interpretation::round_coordinate;
 use crate::representation::{STOREYS_RECORD, string_field};
@@ -28,8 +33,9 @@ pub struct StoreyEntry {
 
 /// „Geschosse ändern“ to the list `entries`: the IDs of the new Storeys, in the order of
 /// `entries`, and the changed records: `storeys.json`, every 3D Object whose Base Storey
-/// gets a new elevation, and `id-counters.json` for the new IDs and for a deleted Storey
-/// whose number is above its counter, so that its ID never comes back. A record that would
+/// gets a new elevation, the floor plan View of every new, renamed and deleted Storey, and
+/// `id-counters.json` for the new IDs and for a deleted Storey whose number is above its
+/// counter, so that its ID never comes back. A record that would
 /// keep its content is left out, so a list without a difference changes no file. An entry
 /// with an ID that names no Storey is a [`ProjectKernelError::InvalidChange`].
 ///
@@ -51,6 +57,7 @@ pub(crate) fn change_storeys(
 
     let mut ids = IdAssignment::new(snapshot);
     let mut new_entity_ids = Vec::new();
+    let mut views = Vec::new();
     // The elevation difference of each Storey that stays and moves, by its ID.
     let mut moves = Vec::<(&str, f64)>::new();
     let mut storeys = Vec::with_capacity(entries.len());
@@ -70,6 +77,9 @@ pub(crate) fn change_storeys(
                     if difference != 0.0 {
                         moves.push((id, difference));
                     }
+                }
+                if let Some(name) = string_field(before, "name") {
+                    views.extend(renamed_floor_plan_view(snapshot, id, name, &entry.name));
                 }
                 let mut storey = before.clone();
                 if let Some(fields) = storey.as_object_mut() {
@@ -100,6 +110,11 @@ pub(crate) fn change_storeys(
         .filter(|id| !entries.iter().any(|entry| entry.id.as_deref() == Some(id)));
     for id in deleted {
         ids.retire(id);
+        views.extend(deleted_floor_plan_view(snapshot, &mut ids, id));
+    }
+    let new_entries = entries.iter().filter(|entry| entry.id.is_none());
+    for (id, entry) in new_entity_ids.iter().zip(new_entries) {
+        views.push(new_floor_plan_view(snapshot, &mut ids, id, &entry.name));
     }
 
     let mut records = Vec::new();
@@ -125,6 +140,7 @@ pub(crate) fn change_storeys(
             Some(text),
         ))
     }));
+    records.extend(views);
     records.extend(ids.changed_record());
     Ok((new_entity_ids, records))
 }

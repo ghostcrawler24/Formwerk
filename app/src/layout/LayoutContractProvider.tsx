@@ -240,7 +240,9 @@ export function useAction(action: Action): void {
     action.items === undefined
       ? null
       : JSON.stringify(action.items.map((item) => [item.id, item.label]));
-  useEffect(() => {
+  // Before the paint: a passive effect would show the action as it was for a moment beside a
+  // component that is new already, e.g. „Rückgängig“ with the name of the step before.
+  useLayoutEffect(() => {
     const entries: [string, string][] | null = itemsKey === null ? null : JSON.parse(itemsKey);
     board.offerAction(owner, {
       id,
@@ -279,7 +281,7 @@ export function useAction(action: Action): void {
     hasDoubleRun,
     itemsKey,
   ]);
-  useEffect(() => () => board.withdrawAction(owner, id), [board, owner, id]);
+  useLayoutEffect(() => () => board.withdrawAction(owner, id), [board, owner, id]);
 }
 
 /**

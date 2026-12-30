@@ -43,6 +43,7 @@ import {
   withStairs,
   type MockStair,
 } from "../Stairs";
+import { overrideNumber, withoutOverrides } from "../ViewOverrides";
 
 /** The parameters whose side „Spiegeln“ swaps. */
 const MIRRORED_KEYS: readonly string[] = [
@@ -405,7 +406,10 @@ export function pasteStairs(stairs: readonly MockStair[], storey: string): MockC
   };
 }
 
-/** „Löschen“ of the stairs `entityIds`; like `id-counters.json`, no ID comes back. */
+/**
+ * „Löschen“ of the stairs `entityIds` with their View Overrides (#591); like `id-counters.json`, no
+ * ID comes back.
+ */
 export function deleteStairs(entityIds: string[]): MockChange {
   return (state, numbers) => {
     const stairs = listed(state, entityIds);
@@ -417,9 +421,12 @@ export function deleteStairs(entityIds: string[]): MockChange {
       return blockedBy(locked);
     }
     const all = stairsOf(state);
+    const project = withoutOverrides(state.project, ({ entityId }) =>
+      stairs.some(({ id }) => id === entityId),
+    );
     return changedTo(
       withStairs(
-        state,
+        { ...state, project },
         all.filter((stair) => !stairs.includes(stair)),
       ),
       {
@@ -429,6 +436,7 @@ export function deleteStairs(entityIds: string[]): MockChange {
             "stair",
             numbers.stair ?? 0,
           ),
+          override: overrideNumber(state, numbers.override),
         },
       },
     );

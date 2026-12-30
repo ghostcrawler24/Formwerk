@@ -212,6 +212,8 @@ export interface SegmentChoice {
 export interface ToolContext {
   /** The Storey of the view. */
   readonly storeyId: string;
+  /** The Saved View it is, if one, whose Layers say whether a new wall is seen (#593). */
+  readonly savedViewId: string | null;
   /** Its elevation in metres; missing for a Storey the project does not list. */
   readonly elevation?: number;
   /** The Storeys of the project, e.g. for the one a stair leads to (#609). */

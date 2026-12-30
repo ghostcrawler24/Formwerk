@@ -3,7 +3,7 @@
  * running desktop app (ADR 0001, Seam D): jsdom measures no layout, so only the real window
  * shows whether the content of a dialog fits its width. Every dialog the menus and buttons
  * open without building up a project (Konten first), the menus of the title bar, the list of
- * the branch button and the context menus of the panel „Git“ are opened, and each has
+ * the branch button, the context menus of the panel „Git“ and the Navigator are opened, and each has
  * `scrollWidth <= clientWidth`. Scrolling up and down stays allowed.
  *
  * GitHub is the fake of a debug build (`FORMWERK_E2E_GITHUB`, as in the demo of M9): signed
@@ -51,7 +51,12 @@ const MENUS: readonly MenuName[] = ["Projekt", "Bearbeiten", "Attribute", "Einst
  * Entries of the menus not to choose: they leave the project or change it. The entries of
  * „Bearbeiten“ (Kopieren, Einfügen, …) open no dialog; the menu itself is measured.
  */
-const NOT_CHOSEN = new Set(["Projekt schließen"]);
+const NOT_CHOSEN = new Set([
+  "Projekt schließen",
+  // No dialog, and greyed out without a Saved View shown (#581).
+  "Saved View speichern",
+  "Saved View zurücksetzen",
+]);
 const MENUS_CHOSEN_FROM: readonly MenuName[] = ["Projekt", "Attribute", "Einstellungen"];
 
 /**
@@ -69,6 +74,11 @@ const MEASURED: Readonly<Record<string, string>> = {
   MODEL_COMMIT_DIALOG: "Model Commit",
   NEW_BRANCH_DIALOG: "Neuer Branch",
   NEW_BRANCH_AT_DIALOG: "Branch hier anlegen",
+  NEW_SAVED_VIEW_DIALOG: "Saved View anlegen",
+  RENAME_SAVED_VIEW_DIALOG: "Saved View umbenennen",
+  VIEW_APPEARANCE_DIALOG: "Darstellung in dieser View",
+  OWN_SETTINGS_DIALOG: "Eigene Einstellungen",
+  SAVE_AS_COMBINATION_DIALOG: "Als Kombination speichern",
 };
 
 /**
@@ -79,8 +89,11 @@ const NOT_MEASURED: Readonly<Record<string, string>> = {
   COMMENT_DIALOG: "needs a selected component and „Kommentar“ of its context menu in the plan",
   ISSUE_DIALOG: "needs a Comment Thread and a project with a remote on GitHub",
   SWITCH_CHANGES_DIALOG: "needs a second branch and Working Changes when switching to it",
+  SWITCH_UNSAVED_DIALOG: "needs a second branch without a Saved View that has something unsaved",
+  LEAVE_UNSAVED_DIALOG: "needs a Saved View that has something unsaved at „Projekt schließen“",
   DELETE_BRANCH_DIALOG: "needs a second branch, not the current one",
   NEW_BRANCH_AT_CHANGES_DIALOG: "needs Working Changes at „Branch hier anlegen“",
+  NEW_BRANCH_AT_UNSAVED_DIALOG: "needs a commit without a Saved View that has something unsaved",
   PULL_CHANGES_DIALOG: "needs new commits on the remote and Working Changes at „Pull“",
   GITHUB_SIGN_IN_DIALOG: "needs GitHub signed out; the fake GitHub of this run is signed in",
   OBJECT_SETTINGS_DIALOG: "needs a component selected in the plan (Strg+T)",
@@ -248,6 +261,99 @@ test("no dialog and no popup scrolls sideways: the dialogs of the menus and butt
     await closeOpenDialog();
   });
 
+  await step("„Saved View anlegen…“ fits, and the Navigator with a Saved View of a long name", async () => {
+    await chooseLeftTab(browser(), "Panels");
+    const navigator = browser().$("aside.shell-left .navigator");
+    await navigator.$('button[aria-label="Saved View anlegen…"]').click();
+    seen.push(await expectOpenDialogFits());
+    const dialog = browser().$("dialog[open]");
+    await dialog.$("input").setValue("Möblierungsplan Erdgeschoss mit allen Einbauten 1:50");
+    await dialog.$("button=Anlegen").click();
+    await dialog.waitForExist({ reverse: true });
+    await navigator.$('ul[aria-label="Saved Views"]').waitForDisplayed();
+    await expectFits("aside.shell-left .navigator", "Navigator");
+    seen.push("Navigator");
+    // Its context menu, and „Umbenennen…“ with the long name.
+    await navigator.$('ul[aria-label="Saved Views"] button').click({ button: "right" });
+    await navigator.$(".context-menu").waitForDisplayed();
+    await expectFits("aside.shell-left .navigator .context-menu", "context menu of a Saved View");
+    await navigator.$(".context-menu").$("button=Umbenennen…").click();
+    seen.push(await expectOpenDialogFits());
+    await closeOpenDialog();
+  });
+
+  await step("the own settings of the Saved View (#594): „bearbeiten…“ and „Als Kombination speichern…“ fit", async () => {
+    // The Saved View made above is selected: its settings stand in the Navigator.
+    const navigator = browser().$("aside.shell-left .navigator");
+    await navigator.$('button[aria-label="Stiftset: Eigene Einstellungen"]').click();
+    const edit = navigator.$('button[aria-label="Stiftset: Eigene Einstellungen bearbeiten…"]');
+    await edit.waitForDisplayed();
+    await expectFits("aside.shell-left .navigator", "Navigator with own settings");
+    await edit.click();
+    seen.push(await expectOpenDialogFits());
+    await closeOpenDialog();
+    await navigator.$('button[aria-label="Stiftset: Als Kombination speichern…"]').click();
+    seen.push(await expectOpenDialogFits());
+    await closeOpenDialog();
+  });
+
+  await step("„Darstellung in dieser View“ of the wall fits, and the Navigator with its View Override", async () => {
+    // The wall drawn above goes through the middle of the plan.
+    await floorPlan().click({ button: "right", x: 0, y: 0 });
+    const menu = browser().$(".floor-plan .context-menu");
+    await menu.waitForDisplayed();
+    await expectFits(".floor-plan .context-menu", "context menu of a component");
+    await menu.$("button=Darstellung in dieser View…").click();
+    const dialog = browser().$("dialog[open]");
+    await dialog.$('select[aria-label="Sichtbarkeit"]').waitForDisplayed();
+    seen.push(await expectOpenDialogFits());
+    await dialog.$('select[aria-label="Sichtbarkeit"]').selectByAttribute("value", "hidden");
+    await dialog.$("button=OK").click();
+    await dialog.waitForExist({ reverse: true });
+    await browser().$('aside.shell-left .navigator ul[aria-label="View Overrides"]').waitForDisplayed();
+    await expectFits("aside.shell-left .navigator", "Navigator with a View Override");
+  });
+
+  await step("the bar of the plan stands beside the Storey switcher, with both sides open and „Ausschnitt zeigen“ (#598)", async () => {
+    // The Saved View made above keeps the region it was made with.
+    await browser().$('aside.shell-left .navigator ul[aria-label="Saved Views"] button').doubleClick();
+    const bar = browser().$(".floor-plan-navigation");
+    await bar.$("button=Ausschnitt zeigen").waitForDisplayed();
+    expect(await browser().$("aside.shell-left").isDisplayed()).toBe(true);
+    expect(await browser().$("aside.shell-right").isDisplayed()).toBe(true);
+    await bar.$(".view-display-button").click();
+    await browser().$(".view-display-popup").waitForDisplayed();
+    await expectFits(".view-display-popup", "„Darstellung“ at the plan");
+    await expectBarOfPlanFree();
+    seen.push("bar of the plan");
+    await browser().keys(Key.Escape);
+    await browser().$(".view-display-popup").waitForExist({ reverse: true });
+  });
+
+  await step("with five tabs the active one is wholly in sight, without a scroll bar in their row (#598)", async () => {
+    const navigator = browser().$("aside.shell-left .navigator");
+    const savedViews =
+      'aside.shell-left .navigator ul[aria-label="Saved Views"] button.navigator-entry';
+    for (const name of ["Abbruchplan Erdgeschoss mit allen Einbauten", "Elektroplan Erdgeschoss"]) {
+      await navigator.$('button[aria-label="Saved View anlegen…"]').click();
+      const dialog = browser().$("dialog[open]");
+      await dialog.$("input").setValue(name);
+      await dialog.$("button=Anlegen").click();
+      await dialog.waitForExist({ reverse: true });
+    }
+    await expect.poll(() => browser().$$(savedViews).length).toBe(3);
+    for (const index of [1, 2, 0]) {
+      await browser().$$(savedViews)[index].doubleClick();
+      // Marked once its tab is the one shown.
+      await expect
+        .poll(() => browser().$$(savedViews)[index].getAttribute("aria-current"))
+        .toBe("true");
+      await expectActiveTabInSight();
+    }
+    expect(await browser().$$("button.shell-tab").length).toBe(5);
+    seen.push("tabs");
+  });
+
   await step("every dialog registered in the sources is measured or named as not measured", async () => {
     const registered = registeredDialogs();
     expect(registered.length).toBeGreaterThanOrEqual(20);
@@ -345,4 +451,62 @@ async function expectFits(selector: string, name: string): Promise<void> {
     .soft(measured.scroll, `${name}: scrollWidth ${measured.scroll} > clientWidth ${measured.client}`)
     .toBeLessThanOrEqual(measured.client);
   expect.soft(measured.overflowX, `overflow-x of ${name}`).not.toMatch(/^(auto|scroll)$/);
+}
+
+/**
+ * Checks that the buttons over the plan shown lie in it and cover neither each other nor the
+ * Storey switcher, and that what „Darstellung“ folds out lies in it too.
+ */
+async function expectBarOfPlanFree(): Promise<void> {
+  const wrong = await browser().execute(() => {
+    const view = document.querySelector(".floor-plan-view")!;
+    const boxOf = (element: Element) => ({
+      name: element.textContent || element.className,
+      box: element.getBoundingClientRect(),
+    });
+    const boxesOf = (selector: string) => Array.from(view.querySelectorAll(selector)).map(boxOf);
+    const parts = boxesOf(".storey-switcher, .floor-plan-navigation > *");
+    const outer = view.getBoundingClientRect();
+    const outside = [...parts, ...boxesOf(".view-display-popup")]
+      .filter(
+        ({ box }) =>
+          box.left < outer.left ||
+          box.top < outer.top ||
+          box.right > outer.right ||
+          box.bottom > outer.bottom,
+      )
+      .map(({ name }) => `${name} reaches out of the plan`);
+    const covered = parts.flatMap((one, index) =>
+      parts
+        .slice(index + 1)
+        .filter(
+          ({ box }) =>
+            box.left < one.box.right &&
+            one.box.left < box.right &&
+            box.top < one.box.bottom &&
+            one.box.top < box.bottom,
+        )
+        .map(({ name }) => `${one.name} and ${name} cover each other`),
+    );
+    return [...outside, ...covered];
+  });
+  misfits += wrong.length;
+  expect.soft(wrong, "the bar of the plan").toEqual([]);
+}
+
+/** Checks that the active tab is wholly in sight in its row, and that the row has no scroll bar. */
+async function expectActiveTabInSight(): Promise<void> {
+  const measured = await browser().execute(() => {
+    const row = document.querySelector<HTMLElement>(".shell-tabs")!;
+    const tab = row.querySelector(".shell-tab-item--active")!;
+    const outer = row.getBoundingClientRect();
+    const box = tab.getBoundingClientRect();
+    return {
+      title: tab.textContent,
+      inSight: box.left >= outer.left - 1 && box.right <= outer.right + 1,
+      scrollBar: row.offsetHeight - row.clientHeight,
+    };
+  });
+  misfits += measured.inSight && measured.scrollBar === 0 ? 0 : 1;
+  expect.soft(measured, "the active tab").toMatchObject({ inSight: true, scrollBar: 0 });
 }

@@ -4,7 +4,14 @@ import { afterEach, expect, test, vi } from "vitest";
 import { App } from "../src/App";
 import { MockBackendClient, mockProject, mockStoreyScene } from "../src/backend/MockBackendClient";
 import { viewportContent } from "../src/viewport";
-import { branchMenu, createBranch, expectCurrentBranch, gitPanel, switchToBranch } from "./branchSupport";
+import {
+  branchMenu,
+  createBranch,
+  expectCurrentBranch,
+  findMovedBand,
+  gitPanel,
+  switchToBranch,
+} from "./branchSupport";
 import { findToolButton } from "./shellButtons";
 
 // „In main mergen“ mit GitHub (#464): holen – mergen – pushen in einem Schritt. Der Start holt
@@ -135,7 +142,7 @@ test("hat main eigene, nicht gepushte Commits, läuft erst der Pull, und das Hin
 
   await branchMenu("variante", "In main mergen");
 
-  const band = await within(gitPanel()).findByRole("note", { name: "Neue Nummern" });
+  const band = await findMovedBand();
   expect(band).toHaveTextContent("wall-002 → wall-003");
   const merge = await backend.mergeState();
   expect(merge.status === "ok" && merge.data?.source).toBe("origin/main");

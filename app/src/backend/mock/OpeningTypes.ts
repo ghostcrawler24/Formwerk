@@ -17,9 +17,11 @@ import type {
   ProjectDiagnostic,
 } from "../BackendClient";
 import {
+  MOCK_ATTRIBUTE_KINDS,
   mockAttributeParameters,
   mockNewAttributeValues,
   mockRecordPath,
+  mockSettingProblem,
   type MockAttributeEntry,
   type MockAttributes,
 } from "./Attributes";
@@ -177,6 +179,27 @@ export function mockKindParameters(
       .filter(isTypeValue)
       .map((parameter) => ({ ...parameter, optional: true })),
   ];
+}
+
+/**
+ * The kernel's error for the first of `settings` that no entry of `kind` can have, each in its
+ * order: its key and the kind of its value; `null` if they fit.
+ */
+export function mockSettingsProblem(
+  kind: CadAttributeKind,
+  settings: readonly ParameterSetting[],
+  attributes: MockAttributes,
+): string | null {
+  const list = mockKindParameters(kind, attributes);
+  const label = MOCK_ATTRIBUTE_KINDS.find((entry) => entry.kind === kind)?.label ?? kind;
+  const owner = `${kind === "assembly" || kind === "overrideRule" ? "an" : "a"} ${label}`;
+  for (const setting of settings) {
+    const problem = mockSettingProblem(list, setting, owner);
+    if (problem !== null) {
+      return `invalid change: ${problem}`;
+    }
+  }
+  return null;
 }
 
 /** The values of a new entry of `kind`: of a type its next code, its name and the presets. */

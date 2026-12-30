@@ -3,6 +3,7 @@ use std::io::ErrorKind;
 use std::path::Path;
 
 mod ai_access;
+mod appearance;
 mod axis_arc;
 mod branch_codes;
 mod cad_attribute_change;
@@ -28,6 +29,7 @@ mod derivation;
 mod derived_model;
 mod derived_outputs;
 mod door_creation;
+mod floor_plan_view;
 mod freeform_migration;
 mod general_material;
 mod hatch_orientation;
@@ -38,8 +40,10 @@ mod id_rewrite;
 mod id_scheme;
 mod intersection_group;
 mod layer_lock;
+mod layer_states;
 mod line_types;
 mod merge;
+mod model_view_options;
 mod moving;
 mod note;
 mod numerical_interpretation;
@@ -51,6 +55,7 @@ mod opening_move;
 mod opening_multiply;
 mod opening_rehost;
 mod opening_type_values;
+mod override_rules;
 mod parameter_schema;
 mod pen_sets;
 mod plan_area;
@@ -64,8 +69,10 @@ mod record_files;
 mod record_folder;
 mod record_replacement;
 mod reference_side_switch;
+mod renovation_filters;
 mod representation;
 mod restoration;
+mod saved_view;
 mod side_surfaces;
 mod slab_creation;
 mod slab_cutout;
@@ -81,6 +88,8 @@ mod storey_move;
 mod surface_catalog;
 mod transform;
 mod validation;
+mod view_migration;
+mod view_override;
 mod walking_line_edit;
 mod wall_adjust;
 mod wall_creation;
@@ -92,6 +101,7 @@ mod window_creation;
 mod writing;
 
 pub use ai_access::{AiAccess, AiLock, LockedForAi, objects_locked_for_ai};
+pub use appearance::Appearance;
 pub use axis_arc::AxisArc;
 pub use branch_codes::{
     BRANCH_CODES_RECORD, branch_code_of, branch_codes, branch_codes_text_with, parse_branch_codes,
@@ -100,10 +110,12 @@ pub use branch_codes::{
 pub use cad_attribute_change::{
     CadAttributeEdit, cad_attribute_parameter_list, cad_attribute_record_path,
     cad_attribute_usages, cad_attribute_values, new_cad_attribute_values, objects_on_hidden_layers,
-    objects_on_layers_hidden_in, objects_on_locked_layers, objects_on_wireframe_layers,
+    objects_on_layers_hidden_in, objects_on_locked_layers, objects_on_wireframe_layers, own_values,
     supplied_cad_attribute_values,
 };
-pub use cad_attributes::{BUILTIN_TEXTURES, CadAttributeKind, LayerKind, wall_layer};
+pub use cad_attributes::{
+    BUILTIN_TEXTURES, CadAttributeKind, LayerKind, cad_attributes_of, wall_layer,
+};
 pub use change_application::{
     ChangeCheck, ChangeOutcome, ChangeSource, ChangeStatus, ChangedRecord, NewSlab, NewWall,
     ProjectChange, apply_change, apply_change_from, apply_change_to, apply_change_with_scheme,
@@ -185,6 +197,7 @@ pub use id_scheme::{
     is_branch_id,
 };
 pub use intersection_group::JoinBody;
+pub use layer_states::LayerStates;
 pub use line_types::{Dash, LineType, LineTypeKind, LineTypeScale, derive_line_types};
 pub use merge::{ArrivalInMain, IdMove, MainId, arrive_in_main};
 pub use merge::{
@@ -195,6 +208,7 @@ pub use merge::{
     revert_merge_outcome, write_merge_outcome,
 };
 pub use merge::{MergePart, OtherFiles};
+pub use model_view_options::{ModelViewSettings, PlanDisplay, model_view_options};
 pub use note::{NewNote, Note, NoteEdit};
 pub use object_parameters::{
     ParameterBound, ParameterCondition, ParameterDefinition, ParameterGroup, ParameterKind,
@@ -208,6 +222,7 @@ pub use opening_move::OpeningMove;
 pub use opening_multiply::MultiplyOpening;
 pub use opening_rehost::OpeningRehost;
 pub use opening_type_values::{OpeningTypeSave, OpeningTypeValue};
+pub use override_rules::OverrideRule;
 pub use parameter_schema::{EmptyObjects, InitialValue, ParameterSchema, SchemaField};
 pub use pen_sets::colors_by_renovation_status;
 pub use plan_area::PlanPart;
@@ -227,6 +242,9 @@ pub use provenance::{
 pub use record_diff::{ParameterChange, ParameterState};
 pub use record_files::RecordFiles;
 pub use record_replacement::RecordReplacement;
+pub use renovation_filters::{
+    renovation_filter, renovation_filter_appearances, renovation_filters, statuses_hidden_by,
+};
 pub use representation::load_other_files;
 pub use representation::{
     AGENT_SCHEMA_FOLDER, AnnotationObject, Asset, CadAttribute, EntityKind, Object3d, ProjectIndex,
@@ -234,6 +252,10 @@ pub use representation::{
     ProvenanceLog, Storey, View, ViewOverride, is_project_record, load_project,
 };
 pub use restoration::RecordRestoration;
+pub use saved_view::{
+    DisplayStyle, NewSavedView, SavedView, SavedViewCombination, SavedViewEdit, SavedViewSetting,
+    SavedViewSettings, ViewRegion, saved_view_of,
+};
 pub use side_surfaces::SurfaceSide;
 pub use slab_cutout::NewSlabCutout;
 pub use slab_edit::{EdgeAngleSetting, OutlineOperation, OutlineRing, SlabOutlineEdit};
@@ -245,6 +267,13 @@ pub use transform::{ObjectTransform, Transformation};
 pub use validation::{
     ValidationDiagnostic, ValidationReport, ValidationRuns, ValidationSeverity, ValidationStatus,
     validate_project,
+};
+pub use view_migration::{
+    ViewIds, migrate_views, migrate_views_in_folder, needs_view_migration, with_views_as_in,
+};
+pub use view_override::{
+    ViewOverrideReset, ViewOverrideSetting, view_of_component, view_override_appearances,
+    view_override_parameter_list, view_override_record_path, view_override_values,
 };
 pub use walking_line_edit::{WalkingLineEdit, WalkingLineOperation};
 pub use wall_adjust::{WallAdjust, parallel_to_target};

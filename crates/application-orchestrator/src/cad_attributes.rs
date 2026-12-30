@@ -46,7 +46,7 @@ pub struct CadAttributeEntry {
     pub name: String,
     /// The value of each parameter of its kind's list (never `varied`).
     pub values: Vec<ObjectParameter>,
-    /// How many components and other entries use it; it cannot be deleted while above 0.
+    /// How many components, other entries and Saved Views use it; it cannot be deleted while above 0.
     pub usages: u32,
 }
 
@@ -137,10 +137,8 @@ pub(crate) fn cad_attributes_of(snapshot: &ProjectSnapshot) -> Vec<CadAttributeL
                 .map(|parameter| definition(snapshot, parameter))
                 .collect(),
             new_values: shown(project_kernel::new_cad_attribute_values(snapshot, kind)),
-            entries: snapshot
-                .cad_attributes()
+            entries: project_kernel::cad_attributes_of(snapshot, kind)
                 .iter()
-                .filter(|entry| entry.kind() == kind)
                 .map(|entry| CadAttributeEntry {
                     id: entry.id().to_string(),
                     name: entry.name().to_string(),
@@ -198,6 +196,9 @@ impl From<CadAttributeKind> for project_kernel::CadAttributeKind {
             CadAttributeKind::LayerCombination => Self::LayerCombination,
             CadAttributeKind::WindowType => Self::WindowType,
             CadAttributeKind::DoorType => Self::DoorType,
+            CadAttributeKind::RenovationFilter => Self::RenovationFilter,
+            CadAttributeKind::ModelViewOptions => Self::ModelViewOptions,
+            CadAttributeKind::OverrideRule => Self::OverrideRule,
         }
     }
 }

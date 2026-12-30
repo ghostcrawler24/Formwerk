@@ -183,7 +183,7 @@ pub(crate) fn write_new_project_record(
 /// Every new text goes to a temporary file next to its target first, named
 /// `<file name>.tmp`, which loading never reads as a Project Record. Then the
 /// temporary files are renamed to their targets, and deleted records are removed
-/// last, each with its folder `objects/<id>/` if that is empty afterwards. A new
+/// last, each with its folder below `objects/` or `views/` if that is empty afterwards. A new
 /// record never replaces an existing file. If a step fails, every record already
 /// changed gets its text from before back, the temporary files and the folders
 /// created on the way are removed, and the error names the path that failed.
@@ -244,16 +244,22 @@ impl<'a> Writing<'a> {
             fs::remove_file(&target).map_err(write_error(&target))?;
             self.changed.push(record);
 
-            let folder = record.path().parent().unwrap_or(Path::new(""));
-            if folder.parent() == Some(Path::new("objects")) {
+            // The folder of the 3D Object or View, for an Annotation Object first
+            // `annotations/` in it.
+            let folders = record.path().ancestors().skip(1).take_while(|folder| {
+                folder.components().count() > 1
+                    && (folder.starts_with("objects") || folder.starts_with("views"))
+            });
+            for folder in folders {
                 let folder = self.root.join(folder);
                 let is_empty = fs::read_dir(&folder)
                     .map_err(write_error(&folder))?
                     .next()
                     .is_none();
-                if is_empty {
-                    fs::remove_dir(&folder).map_err(write_error(&folder))?;
+                if !is_empty {
+                    break;
                 }
+                fs::remove_dir(&folder).map_err(write_error(&folder))?;
             }
         }
         Ok(())

@@ -13,8 +13,8 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, Once};
 
 use application_orchestrator::{
-    ChangeResult, ChangeStatus, NewWall, Orchestrator, ParameterSetting, ProjectState,
-    WorkingChange, WorkingChanges,
+    CadAttributeKind, ChangeResult, ChangeStatus, NewWall, Orchestrator, ParameterSetting,
+    ProjectState, SavedViewSetting, WorkingChange, WorkingChanges,
 };
 use geometry::{DisplayMesh, FaceGroup, GeometryEngine, GeometryError, Solid};
 use git2::{
@@ -22,8 +22,8 @@ use git2::{
 };
 use project_kernel::{
     IdRandom, IdScheme, ProjectRecord, ProjectSnapshot, ValidationReport, ValidationSeverity,
-    branch_code_of, has_old_freeforms, load_project, summarize_project_change, validate_project,
-    with_migrated_freeforms,
+    branch_code_of, has_old_freeforms, load_project, migrate_views_in_folder,
+    summarize_project_change, validate_project, with_migrated_freeforms,
 };
 use version_control_git::GitVersionControl;
 
@@ -334,8 +334,19 @@ fn first_extrusion(solid: &Solid) -> &Solid {
 
 /// A copy of the fixture project `fixtures/<name>` in a temporary folder named like its last
 /// part (`ai-tasks/project`: `project`), so opening it (which sets up a repository) leaves
-/// the fixture unchanged.
+/// the fixture unchanged. The fixtures are from before the Views, so the copy gets them first
+/// (#579), and opening it makes no commit of its own; [`fixture_as_it_is`] leaves them out.
 pub fn fixture_project(name: &str) -> ProjectFixture {
+    let project = fixture_as_it_is(name);
+    // One that cannot be loaded is for a test of just that.
+    if let Ok(snapshot) = load_project(project.path()) {
+        migrate_views_in_folder(&snapshot).expect("the Views should be written");
+    }
+    project
+}
+
+/// The copy of [`fixture_project`] as the fixture is, from before the Views.
+pub fn fixture_as_it_is(name: &str) -> ProjectFixture {
     fn copy(source: &Path, target: &Path, project: &ProjectFixture) {
         for entry in fs::read_dir(source).expect("fixture folder should be readable") {
             let path = entry.expect("fixture entry should be readable").path();
@@ -635,4 +646,18 @@ pub fn walls_on(state: &ProjectState, storey_id: &str) -> Vec<String> {
         .iter()
         .map(|wall| wall.entity_id.clone())
         .collect()
+}
+
+/// The setting that draws a view with the Pen Set `id` (#583).
+pub fn pen_set(id: &str) -> SavedViewSetting {
+    combination(CadAttributeKind::PenSet, id)
+}
+
+/// The setting that draws a view with the combination `id` of `kind`, e.g. an Umbau-Filter
+/// (#593).
+pub fn combination(kind: CadAttributeKind, id: &str) -> SavedViewSetting {
+    SavedViewSetting::Combination {
+        kind,
+        id: Some(id.to_string()),
+    }
 }

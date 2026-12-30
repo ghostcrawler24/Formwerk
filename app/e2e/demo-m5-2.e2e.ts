@@ -529,16 +529,24 @@ async function invoke<T>(command: string, args: Record<string, unknown>): Promis
 interface Colours {
   /** The pixels of each colour asked for, exactly in it. */
   exact: Record<string, number>;
+  /** The pixels of each colour asked for, up to {@link NEAR_COLOUR} away from it. */
+  near: Record<string, number>;
   /** The pixels in the shades of the Surfaces „Mauerwerk“ and „Dämmung“, by hue. */
   brick: number;
   insulation: number;
 }
 
-/** Takes a picture of `element` and counts the colours in it: `exact` ones and by hue. */
+/**
+ * How far each of red, green and blue of a smoothed line may be from its colour. The blue of
+ * the selection is 32 away from „Hinzugefügt“ and must not count as it.
+ */
+const NEAR_COLOUR = 24;
+
+/** Takes a picture of `element` and counts the colours in it: `exact` ones, those near them and by hue. */
 async function coloursIn(element: WebdriverIO.Element, exact: readonly string[]): Promise<Colours> {
   const picture = await browser().takeElementScreenshot(element.elementId);
   return browser().execute(
-    async (png, wanted) => {
+    async (png, wanted, reach) => {
       const image = new Image();
       image.src = `data:image/png;base64,${png}`;
       await image.decode();
@@ -570,12 +578,26 @@ async function coloursIn(element: WebdriverIO.Element, exact: readonly string[])
         exact: Object.fromEntries(
           wanted.map((colour) => [colour, counts.get(parseInt(colour.slice(1), 16)) ?? 0]),
         ),
+        near: Object.fromEntries(
+          wanted.map((colour) => {
+            const value = parseInt(colour.slice(1), 16);
+            const isNear = (counted: number) =>
+              [16, 8, 0].every(
+                (shift) => Math.abs(((counted >> shift) & 255) - ((value >> shift) & 255)) <= reach,
+              );
+            return [
+              colour,
+              [...counts].reduce((sum, [counted, pixels]) => (isNear(counted) ? sum + pixels : sum), 0),
+            ];
+          }),
+        ),
         brick,
         insulation,
       };
     },
     picture,
     [...exact],
+    NEAR_COLOUR,
   );
 }
 
@@ -584,9 +606,10 @@ async function expectAdded(plan: WebdriverIO.Element, shown: string, other: stri
   await expect
     .poll(
       async () => {
-        const { exact } = await coloursIn(plan, [shown, other]);
+        const { near } = await coloursIn(plan, [shown, other]);
         // The long sides of the wall of 6 m alone are some hundred pixels.
-        return { shown: exact[shown] > 200, other: exact[other] };
+        // Between two pixels the line is smoothed over both, in neither the pure colour.
+        return { shown: near[shown] > 200, other: near[other] };
       },
       { timeout: WAIT_TIMEOUT_MS },
     )

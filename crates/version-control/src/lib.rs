@@ -62,6 +62,7 @@ pub trait VersionControl {
     /// The content of every file that lies directly in a folder of `parent` whose name begins
     /// with `name_prefix`, in the last state of any of the commits `commit_ids`, each content
     /// once, without a checkout (#553): with `objects` and `generic`, the records of the Objects.
+    /// `parent` is relative to the project folder, joined with `/`.
     /// Of the other folders only the names in `parent` are read, so asking for something no
     /// commit has costs little, also in a large project with many branches.
     fn files_in_folders(

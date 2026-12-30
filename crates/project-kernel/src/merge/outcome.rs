@@ -422,7 +422,7 @@ pub(super) fn finish(
 }
 
 /// The records that turn `before` into `after`, among the paths of `changes`.
-pub(super) fn records_between(
+pub(crate) fn records_between(
     before: &ProjectSnapshot,
     after: &ProjectSnapshot,
     changes: &[&[ChangedRecord]],

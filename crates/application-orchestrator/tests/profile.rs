@@ -5,8 +5,8 @@
 use std::time::Duration;
 
 use application_orchestrator::{
-    ActionProfile, ChangeStatus, NewWindow, OpeningAnchor, Orchestrator, PROFILE_PREFIX,
-    ParameterSetting, RenovationFilter, Stage, WallSide,
+    ActionProfile, CadAttributeKind, ChangeStatus, NewSavedView, NewWindow, OpeningAnchor,
+    Orchestrator, PROFILE_PREFIX, ParameterSetting, ProjectState, Stage, WallSide,
 };
 use project_kernel::{complete_loaded_project, load_project};
 use serde_json::Value;
@@ -15,10 +15,13 @@ use version_control_git::GitVersionControl;
 
 mod support;
 use support::{
-    FakeEngine, M2_WALL, ProjectFixture, UserDataFolder, assert_accepted, fixture_project,
-    hide_machine_git_configuration, orchestrator, orchestrator_with, project_from_m2,
-    set_test_author, wall_from,
+    FakeEngine, M2_WALL, ProjectFixture, UserDataFolder, assert_accepted, combination,
+    fixture_project, hide_machine_git_configuration, orchestrator, orchestrator_with, pen_set,
+    project_from_m2, set_test_author, wall_from,
 };
+
+/// The supplied Umbau-Filter „Abbruch und Bestand“.
+const DEMOLITION_AND_EXISTING: &str = "renovation-filter-003";
 
 /// A project folder with two walls that do not touch, without a commit.
 fn project_with_two_walls() -> ProjectFixture {
@@ -94,9 +97,10 @@ fn opening_a_project_from_m2_loads_it_once_and_validates_only_for_the_completion
 
     let (orchestrator, _) = opened(&folder, &user_data);
 
-    // The state with the completion and, for new errors, the one before it.
+    // The state with the completion and, for new errors, the one before it; then the one with the
+    // Views (#579).
     let profile = orchestrator.last_profile().unwrap();
-    assert_eq!(counts(profile), [1, 2, 1, 2, 1]);
+    assert_eq!(counts(profile), [1, 3, 1, 2, 1]);
 
     // The opening after it finds nothing to complete.
     let (orchestrator, _) = opened(&folder, &user_data);
@@ -237,20 +241,82 @@ fn a_view_drawn_differently_derives_the_open_project_no_second_time() {
     let (mut orchestrator, _) = opened(&folder, &user_data);
 
     orchestrator
-        .profiled("choose_plan_pen_set", |orchestrator| {
-            orchestrator.choose_plan_pen_set("storey-ground", None)
+        .profiled("change_saved_view", |orchestrator| {
+            orchestrator.change_saved_view("view-001", &[pen_set("pen-set-003")])
         })
         .unwrap();
     assert_eq!(counts(orchestrator.last_profile().unwrap())[2], 0);
 
     let state = orchestrator
-        .profiled("choose_renovation_filter", |orchestrator| {
-            orchestrator.choose_renovation_filter(RenovationFilter::DemolitionAndExisting)
+        .profiled("change_saved_view", |orchestrator| {
+            let filter = combination(CadAttributeKind::RenovationFilter, DEMOLITION_AND_EXISTING);
+            orchestrator.change_saved_view("view-001", &[filter])
         })
         .unwrap();
     assert_eq!(counts(orchestrator.last_profile().unwrap())[2], 0);
     // The walls are new, so the filter hides them.
     assert_eq!(state.scenes[0].walls, []);
+}
+
+/// One scene per open Saved View (#583): the bodies are those of the floor plan, so opening,
+/// closing and another Pen Set build none, and a change builds each changed component once.
+#[test]
+fn a_component_is_built_once_however_many_saved_views_are_open() {
+    hide_machine_git_configuration();
+    let folder = project_with_two_walls();
+    let user_data = UserDataFolder::new();
+    let (mut orchestrator, _) = opened(&folder, &user_data);
+    for name in ["Umbau", "Übersicht"] {
+        assert_accepted(
+            &orchestrator
+                .create_saved_view(&NewSavedView {
+                    view_id: "view-001".to_string(),
+                    name: name.to_string(),
+                    scale: 50.0,
+                    region: None,
+                    combinations: Vec::new(),
+                    override_rules: Vec::new(),
+                    own_of: None,
+                    display_style: Default::default(),
+                })
+                .unwrap(),
+        );
+    }
+    let step = |orchestrator: &mut Orchestrator,
+                action: &dyn Fn(&mut Orchestrator) -> ProjectState| {
+        let state = orchestrator.profiled("step", |orchestrator| action(orchestrator));
+        (
+            state.view_scenes.len(),
+            counts(orchestrator.last_profile().unwrap()),
+        )
+    };
+
+    for (open, id) in [(1, "saved-view-001"), (2, "saved-view-002")] {
+        let (scenes, [load, _, derive, occt, _]) = step(&mut orchestrator, &|orchestrator| {
+            orchestrator.open_saved_view(id).unwrap()
+        });
+        assert_eq!((scenes, [load, derive, occt]), (open, [0, 0, 0]));
+    }
+    let (_, [load, _, derive, occt, _]) = step(&mut orchestrator, &|orchestrator| {
+        orchestrator
+            .change_saved_view("saved-view-001", &[pen_set("pen-set-003")])
+            .unwrap()
+    });
+    assert_eq!([load, derive, occt], [0, 0, 0]);
+
+    let (scenes, [_, _, derive, occt, _]) = step(&mut orchestrator, &|orchestrator| {
+        let created = orchestrator
+            .create_wall(&wall_from([0.0, 10.0], [4.0, 10.0]))
+            .unwrap();
+        assert_accepted(&created);
+        created.state
+    });
+    assert_eq!((scenes, [derive, occt]), (2, [1, 1]));
+
+    let (scenes, [load, _, derive, occt, _]) = step(&mut orchestrator, &|orchestrator| {
+        orchestrator.close_saved_view("saved-view-001").unwrap()
+    });
+    assert_eq!((scenes, [load, derive, occt]), (1, [0, 0, 0]));
 }
 
 #[test]

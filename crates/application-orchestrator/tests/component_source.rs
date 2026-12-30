@@ -102,6 +102,7 @@ impl ComponentSource for FakeSlab {
                 layer: None,
                 line_type: None,
             }],
+            symbols: Vec::new(),
         }
     }
 }
