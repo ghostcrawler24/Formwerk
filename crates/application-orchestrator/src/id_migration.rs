@@ -22,7 +22,8 @@
 //! ([`Orchestrator::create_branch_at`]). One made from a branch that waits for the question
 //! takes the Working Changes along and waits as well ([`Orchestrator::create_branch`]). A merge and
 //! a take-over from a branch from before migrate it first
-//! ([`Orchestrator::migrate_source_branch`]).
+//! ([`Orchestrator::migrate_branch_to_merge`]), and so does a merge of `main` into one, as with
+//! „Branch aktualisieren“ ([`Orchestrator::migrate_target_branch`]).
 //!
 //! After it the old Freeforms are migrated (`freeform_migration.rs`, #553) and then the Views
 //! (`view_migration.rs`, #579), each in commits of their own.
@@ -264,15 +265,15 @@ impl Orchestrator {
         }
     }
 
-    /// Migrates the local branch `source`, which is not the current one, to the ID system before
-    /// something of it comes into the current branch (#682), if it has no Branch Code: a new
-    /// object of it has a Main ID that another one of `main` may have meanwhile, which would move
-    /// up or be refused then. `target_commit` is the commit it comes to and `main_commit` that of
+    /// Migrates the local branch `source` to the ID system before something of it comes into the
+    /// current branch (#682), if it has no Branch Code: a new object of it has a Main ID that
+    /// another one of `main` may have meanwhile, which would move up or be refused then. For the
+    /// current branch itself see [`Self::migrate_target_branch`]. `target_commit` is the commit it comes to and `main_commit` that of
     /// `main`. One commit on `source` and nothing else, so that nothing is written if it fails;
     /// `main` gets the code with what comes. The error says that it failed and why. Returns old
     /// ID → Branch ID. A branch that has nothing `target_commit` lacks stays as it is, and so does
     /// every branch without a commit on `main`, as on opening.
-    pub(crate) fn migrate_source_branch(
+    pub(crate) fn migrate_branch_to_merge(
         &self,
         folder: &Path,
         source: &str,
@@ -310,6 +311,26 @@ impl Orchestrator {
                 "Der Branch „{source}“ ist noch im alten Format und ließ sich nicht umstellen: {error}"
             ),
         })
+    }
+
+    /// Migrates the current branch `branch` before `main` at `main_commit` is merged into it (#682),
+    /// by the rules of [`Self::migrate_branch_to_merge`]: a new object on both sides with the same
+    /// Main ID would refuse the merge. The caller has made sure that no Working Changes are open.
+    /// If the branch moved, the project loads again, without its Undo Steps, as after
+    /// [`Self::migrate_current_branch`].
+    pub(crate) fn migrate_target_branch(
+        &mut self,
+        folder: &Path,
+        branch: &str,
+        main_commit: Option<&str>,
+    ) -> Result<(), OrchestratorError> {
+        let before = branch_tip(self.version_control.as_ref(), folder, branch)?;
+        self.migrate_branch_to_merge(folder, branch, main_commit, main_commit)?;
+        if branch_tip(self.version_control.as_ref(), folder, branch)? != before {
+            self.leave_ai_state(Lapse::BranchSwitched);
+            self.reload_after_checkout(Some(branch), None)?;
+        }
+        Ok(())
     }
 
     /// The local branches besides `main` without an entry of their own in `branch-codes.json`

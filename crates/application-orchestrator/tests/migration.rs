@@ -14,7 +14,7 @@ use std::sync::Mutex;
 use application_orchestrator::{
     ChangeOperation, ChangeResult, MergeIntoMain, NewWindow, OpeningAnchor, Orchestrator,
     ParameterSetting, ProjectState, SwitchChoice, WallSide, connect_remote, merge_into_main_finish,
-    merge_into_main_start,
+    merge_into_main_start, update_branch,
 };
 use git2::build::CheckoutBuilder;
 use git2::{
@@ -557,6 +557,165 @@ fn taking_over_from_a_branch_from_before_gives_the_wall_a_main_id() {
 
     assert_accepted(&result);
     assert_arrived_beside(folder.path(), &own);
+}
+
+/// A branch only the Remote has is not there for „Aus Branch übernehmen“, as for a merge.
+#[test]
+fn a_branch_only_the_remote_has_is_neither_taken_over_from_nor_merged() {
+    let user_data = UserDataFolder::new();
+    let folder = ProjectFixture::empty_folder("Musterhaus");
+    let orchestrator = Mutex::new(old_project_with_a_branch(&user_data, &folder));
+    let _remote = remote_ahead(&orchestrator);
+    let repository = Repository::open(folder.path()).unwrap();
+    let variante = Oid::from_str(&tip(folder.path(), "variante")).unwrap();
+    repository
+        .reference("refs/remotes/origin/fassade", variante, false, "Fetch")
+        .unwrap();
+    let mut orchestrator = orchestrator.into_inner().unwrap();
+    let branches = orchestrator.branches().unwrap();
+    assert!(
+        branches
+            .iter()
+            .any(|branch| branch.name == "fassade" && branch.remote_only),
+        "{branches:?}"
+    );
+
+    let taken_over = orchestrator
+        .take_over_from_branch("fassade", &["wall-002".to_string()])
+        .unwrap_err();
+    let merged = orchestrator.merge_start("fassade").unwrap_err();
+
+    assert_eq!(
+        taken_over.to_string(),
+        "Einen Branch „fassade“ gibt es nicht."
+    );
+    assert_eq!(taken_over.to_string(), merged.to_string());
+    assert!(orchestrator.working_changes().unwrap().entries.is_empty());
+}
+
+/// „Branch aktualisieren“ of a branch from before, whose migration waits: it is migrated first, so
+/// `main` keeps its `wall-002` and the wall of the branch gets a Branch ID. The same with
+/// `origin/main` and with a merge of `main` started from the list of the branches.
+#[test]
+fn updating_a_branch_from_before_keeps_the_ids_of_main() {
+    for (with_remote, by_merge) in [(false, false), (true, false), (false, true)] {
+        let user_data = UserDataFolder::new();
+        let folder = ProjectFixture::empty_folder("Musterhaus");
+        let orchestrator = Mutex::new(old_project_with_a_branch(&user_data, &folder));
+        let main_wall = record(folder.path(), "objects/wall-002/object.json");
+        let _remote = with_remote.then(|| remote_ahead(&orchestrator));
+        let main = tip(folder.path(), "main");
+        open_on_the_branch_from_before(&orchestrator, folder.path());
+        set_test_author(folder.path());
+
+        let state = if by_merge {
+            orchestrator.lock().unwrap().merge_start("main").unwrap()
+        } else {
+            update_branch(&orchestrator).unwrap()
+        };
+
+        let source = if with_remote { "origin/main" } else { "main" };
+        assert_eq!(
+            (state.source.as_str(), state.target.as_str()),
+            (source, "variante")
+        );
+        assert_eq!(
+            message_on(folder.path(), "variante"),
+            "ID-System umgestellt\n\n\
+             - wall-002 heißt jetzt wall~VA-m23ynw\n\
+             - window-001 heißt jetzt window~VA-02smkj\n"
+        );
+        let mut orchestrator = orchestrator.lock().unwrap();
+        let project = orchestrator.project_state().unwrap();
+        assert_eq!(project.id_migration_pending, None);
+        assert_eq!(project.id_migration_failure, None);
+        orchestrator.merge_keep_all().unwrap();
+        orchestrator.merge_take_all_without_conflict().unwrap();
+        let project = orchestrator.merge_finish().unwrap();
+
+        assert!(project.diagnostics.is_empty(), "{:?}", project.diagnostics);
+        assert_eq!(
+            walls(folder.path()),
+            [
+                "objects/wall-001",
+                "objects/wall-002",
+                "objects/wall~VA-m23ynw"
+            ]
+        );
+        assert_eq!(
+            record(folder.path(), "objects/wall-002/object.json"),
+            main_wall
+        );
+        assert_eq!(tip(folder.path(), "main"), main);
+    }
+}
+
+/// After an aborted update the open project is the migrated branch: a new wall gets a Branch ID.
+#[test]
+fn an_aborted_update_leaves_the_migrated_branch_open() {
+    let user_data = UserDataFolder::new();
+    let folder = ProjectFixture::empty_folder("Musterhaus");
+    let orchestrator = Mutex::new(old_project_with_a_branch(&user_data, &folder));
+    open_on_the_branch_from_before(&orchestrator, folder.path());
+    set_test_author(folder.path());
+
+    update_branch(&orchestrator).unwrap();
+
+    let mut orchestrator = orchestrator.lock().unwrap();
+    orchestrator.merge_abort();
+    assert!(orchestrator.working_changes().unwrap().entries.is_empty());
+    assert_eq!(
+        walls(folder.path()),
+        ["objects/wall-001", "objects/wall~VA-m23ynw"]
+    );
+    let wall = created(&create_wall(&mut orchestrator, [0.0, 9.0], [4.0, 9.0]));
+    assert!(wall.starts_with("wall~VA-"), "{wall}");
+}
+
+/// Without an author nothing is updated, and with Working Changes the rule for them comes first:
+/// neither moves a branch or changes a file.
+#[test]
+fn an_update_of_a_branch_from_before_that_cannot_be_migrated_is_refused_with_the_reason() {
+    for with_working_changes in [false, true] {
+        let user_data = UserDataFolder::new();
+        let folder = ProjectFixture::empty_folder("Musterhaus");
+        let orchestrator = Mutex::new(old_project_with_a_branch(&user_data, &folder));
+        open_on_the_branch_from_before(&orchestrator, folder.path());
+        let parts: &[&str] = if with_working_changes {
+            set_test_author(folder.path());
+            rename_wall(&folder);
+            &["Branch aktualisieren", "ohne Working Changes"]
+        } else {
+            &["„variante“", "nicht umstellen", "Autor", "user.name"]
+        };
+        let tips = || ["main", "variante"].map(|branch| tip(folder.path(), branch));
+        let before = tips();
+        let wall = record(folder.path(), "objects/wall-002/object.json");
+
+        let error = update_branch(&orchestrator).unwrap_err().to_string();
+
+        for part in parts {
+            assert!(error.contains(part), "{part}: {error}");
+        }
+        assert_eq!(tips(), before);
+        assert_eq!(record(folder.path(), "objects/wall-002/object.json"), wall);
+        assert_eq!(
+            walls(folder.path()),
+            ["objects/wall-001", "objects/wall-002"]
+        );
+        assert_eq!(orchestrator.lock().unwrap().merge_state().unwrap(), None);
+    }
+}
+
+/// Opens the project of [`old_project_with_a_branch`] on `variante` without an author, so that the
+/// branch stays from before.
+fn open_on_the_branch_from_before(orchestrator: &Mutex<Orchestrator>, folder: &Path) {
+    let mut orchestrator = orchestrator.lock().unwrap();
+    orchestrator.close_project();
+    check_out_by_git(folder, "variante");
+    remove_author(folder);
+    let state = orchestrator.open_project(folder).unwrap();
+    assert_waits_for_an_author(&state);
 }
 
 /// Beside the wall `own` of `main`, unchanged, the wall of `variante` arrived with its window, each

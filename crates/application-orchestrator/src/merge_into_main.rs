@@ -184,7 +184,7 @@ impl Orchestrator {
                     moved: self.moved_ids(),
                 });
             }
-            self.migrate_source_branch(
+            self.migrate_branch_to_merge(
                 folder,
                 source,
                 Some(&upstream_commit),
@@ -195,7 +195,7 @@ impl Orchestrator {
             self.leave_ai_state(Lapse::BranchSwitched);
             self.reload_after_checkout(Some(MAIN), action)?;
         } else {
-            self.migrate_source_branch(folder, source, head.as_deref(), head.as_deref())?;
+            self.migrate_branch_to_merge(folder, source, head.as_deref(), head.as_deref())?;
         }
         let source_commit = local_branch(vc.as_ref(), folder, source)?
             .ok_or_else(|| {

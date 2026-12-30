@@ -222,13 +222,14 @@ impl Orchestrator {
     /// stay and come into the merge commit), while another merge runs, if `source` has no commit
     /// the current branch lacks („nichts zu mergen“) or the two have no common state. A `source`
     /// from before the ID system is migrated first, and refused with the reason if that fails
-    /// (#682, [`Orchestrator::migrate_source_branch`]).
+    /// (#682, [`Orchestrator::migrate_branch_to_merge`]); so is the current branch if `source` is
+    /// `main` ([`Orchestrator::migrate_target_branch`]).
     pub fn merge_start(&mut self, source: &str) -> Result<MergeState, OrchestratorError> {
         if self.merge.is_some() {
             return Err(merge_error(MERGE_RUNS));
         }
         let folder = self.current_project()?.snapshot.root().to_path_buf();
-        let vc = &self.version_control;
+        let vc = Arc::clone(&self.version_control);
         let target = vc
             .current_branch(&folder)
             .map_err(version_control_error)?
@@ -236,9 +237,12 @@ impl Orchestrator {
         if self.has_blocking_working_changes(&folder)? {
             return Err(merge_error(MERGE_BLOCKED));
         }
-        let target_commit = branch_tip(vc.as_ref(), &folder, &target)?;
         let main_commit = branch_tip(vc.as_ref(), &folder, MAIN)?;
-        self.migrate_source_branch(
+        if source == MAIN {
+            self.migrate_target_branch(&folder, &target, main_commit.as_deref())?;
+        }
+        let target_commit = branch_tip(vc.as_ref(), &folder, &target)?;
+        self.migrate_branch_to_merge(
             &folder,
             source,
             target_commit.as_deref(),

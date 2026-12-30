@@ -9,8 +9,9 @@ use std::hash::BuildHasher;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use project_kernel::{MergeInfo, ProjectChange, TakeOver, format_project_record_path};
+use version_control::VersionControlError;
 
-use crate::branches::{MAIN, branch_tip};
+use crate::branches::{MAIN, branch_tip, local_branch};
 use crate::calendar::rfc3339_utc;
 use crate::model_commit::version_control_error;
 use crate::{ChangeResult, Orchestrator, OrchestratorError, ProgressAction};
@@ -20,9 +21,9 @@ impl Orchestrator {
     /// commit of the Model Branch `branch` come into the open project, by the rules of the
     /// kernel (see [`project_kernel::ProjectChange::TakeOverFromBranch`]). A change the kernel
     /// blocks is a result with [`crate::ChangeStatus::Blocked`] („Die Bauteile wurden nicht
-    /// übernommen: …“). An error for the current branch, a branch that does not exist or has
-    /// no commit, a current branch without a commit or without a common state with `branch`,
-    /// and a change the kernel cannot take or refuses („Wand wall-003 fehlt in main; übernimm
+    /// übernommen: …“). An error for the current branch, a branch that does not exist, is only in
+    /// the Remote or has no commit, a current branch without a commit or without a common state
+    /// with `branch`, and a change the kernel cannot take or refuses („Wand wall-003 fehlt in main; übernimm
     /// sie mit“). A `branch` from before the ID system is migrated first (#682), so that a new
     /// component of it arrives with a Branch ID; if that fails, nothing is taken over, and the
     /// error says why. `entity_ids` may have the IDs from before.
@@ -42,6 +43,12 @@ impl Orchestrator {
                 "„{branch}“ ist der aktuelle Branch: Es gibt nichts zu übernehmen."
             )));
         }
+        // One only the Remote has is refused as by a merge: it could not be migrated.
+        if local_branch(vc.as_ref(), &folder, branch)?.is_none() {
+            return Err(version_control_error(VersionControlError::BranchMissing {
+                name: branch.to_string(),
+            }));
+        }
         let target_commit = vc
             .head_commit(&folder)
             .map_err(version_control_error)?
@@ -49,7 +56,7 @@ impl Orchestrator {
                 take_over_error(&format!("Der Branch „{target}“ hat noch keinen Commit."))
             })?;
         let main_commit = branch_tip(vc.as_ref(), &folder, MAIN)?;
-        let renamed = self.migrate_source_branch(
+        let renamed = self.migrate_branch_to_merge(
             &folder,
             branch,
             Some(&target_commit),
