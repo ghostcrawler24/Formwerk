@@ -46,7 +46,13 @@ import {
 } from "three";
 
 import { axisArc, referenceLinePoints } from "../plan/WallPlan";
-import { measured, PROFILE_MEASURES } from "../profile";
+import {
+  frameRendered,
+  measured,
+  PROFILE_MEASURES,
+  takeUnshown,
+  type SentCommand,
+} from "../profile";
 import { leavesKeysAlone } from "../shortcuts/useShortcuts";
 import {
   dashLength,
@@ -179,6 +185,8 @@ export class Viewport {
   readonly #options: ViewportOptions;
   readonly #canvas: HTMLCanvasElement;
   readonly #renderer: WebGLRenderer | null;
+  /** The commands whose scene the next frame draws first (#616). */
+  #unshown: SentCommand[] = [];
   readonly #scene = new Scene();
   readonly #camera = new OrthographicCamera();
   /** One group per component, named by its ID. */
@@ -440,6 +448,9 @@ export class Viewport {
    */
   setScene(scene: ViewportScene): void {
     measured(PROFILE_MEASURES.setScenePlan, () => this.#showScene(scene));
+    if (this.#renderer !== null) {
+      this.#unshown.push(...takeUnshown());
+    }
   }
 
   #showScene(scene: ViewportScene): void {
@@ -1373,6 +1384,7 @@ export class Viewport {
       }
       this.#frame = 0;
       this.#renderer?.render(this.#scene, this.#camera);
+      frameRendered(this.#unshown.splice(0));
     });
   }
 

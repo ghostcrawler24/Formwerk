@@ -1501,7 +1501,17 @@ als *Korrektur* markiert.
 
 ## 12. Messungen
 
-Gemessen mit dem Mess-Skript (`tools/performance/measure.ts`, Aufruf in [`app/README.md`](../../app/README.md#zeiten-messen-mit-dem-mess-skript)). Je Lauf: Projekt öffnen, Tab *3D* zeigen, im Grundriss eine Wand anlegen.
+Gemessen mit dem Mess-Skript (`tools/performance/measure.ts`, Aufruf in [`app/README.md`](../../app/README.md#zeiten-messen-mit-dem-mess-skript)). Je Lauf: Projekt öffnen, Tab *3D* zeigen, im Grundriss eine Wand anlegen; seit M27 danach die Strecke [Wand verschieben bis neu gezeichnet](#wand-verschieben-bis-neu-gezeichnet).
+
+### Wand verschieben bis neu gezeichnet
+
+Die Strecke, an der die Zielzeiten aus den [Abnahmekriterien](#10-abnahmekriterien) hängen ([#616](https://github.com/ghostcrawler24/Formwerk/issues/616)).
+
+- **Von – bis:** vom Senden des Commands (`moveObjects`) bis zum ersten gezeichneten Bild danach, also dem Animation Frame nach dem, in dem eine Ansicht die Szene der Antwort gerendert hat (`formwerk-profile:command-to-frame`). Das Zeichnen auf der GPU danach ist nicht enthalten.
+- **Wand:** per Regel aus den Records (`tools/performance/wall.ts`), in jeder Fixture dieselbe: unter den geraden Wänden des Erdgeschosses unter einer Decke eine, die mit beiden Enden an andere Wände stößt (sonst irgendeine), davon die mit der kleinsten ID (mit ihren Partnern an beiden Enden). Bei den erzeugten Projekten ist das die Trennwand `wall-005`; die ID steht als *Hinweis* in der Tabelle.
+- **Ablauf:** Nach dem Anlegen der Wand nimmt das Skript sie zurück, zoomt auf die Wand und verschiebt sie zehnmal um 0,1 m quer zu ihrer Achse (Abstand und Winkel getippt, gemessen ab Enter). Nach jeder Verschiebung stellt *Rückgängig* sie samt ihren Anschlüssen zurück; das zählt nicht mit.
+- **Je Verschiebung** außerdem: Backend gesamt, JSON/IPC/Parsen, `setScene` des Grundrisses, die Folgeaufrufe mit Zahl und Zeit sowie die Bytes der Antworten von Zustand und `meshes()` (diese, sobald es den Command gibt).
+- **Angaben:** Mittel und Spanne über alle Verschiebungen aller Läufe.
 
 ### Nach M26 (30.12.2026)
 

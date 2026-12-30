@@ -3,7 +3,27 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 import { mockProject, mockWallMesh } from "../src/backend/MockBackendClient";
 import { tauriBackendClient } from "../src/backend/TauriBackendClient";
+import { takeUnshown } from "../src/profile";
 import { ModelViewport, Viewport } from "../src/viewport";
+
+/** Wann der Ersatz des Renderers gezeichnet hat (`performance.now()`). */
+const renders = vi.hoisted((): number[] => []);
+
+// jsdom kann nicht mit WebGL zeichnen; der Ersatz merkt sich nur, wann er gezeichnet hätte.
+vi.mock("three", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("three")>()),
+  WebGLRenderer: class {
+    shadowMap = { enabled: false, type: 0 };
+    toneMapping = 0;
+    setPixelRatio() {}
+    setClearColor() {}
+    setSize() {}
+    dispose() {}
+    render() {
+      renders.push(performance.now());
+    }
+  },
+}));
 
 /*
  * Das Profil im Webview (#491): der Empfang des Zustands und `setScene` von 3D und Grundriss
@@ -14,12 +34,15 @@ import { ModelViewport, Viewport } from "../src/viewport";
 const RECEIVE_STATE = "formwerk-profile:receive-state";
 const SET_SCENE_3D = "formwerk-profile:set-scene-3d";
 const SET_SCENE_PLAN = "formwerk-profile:set-scene-plan";
+const COMMAND_TO_FRAME = "formwerk-profile:command-to-frame";
 
 const PROJECT = mockProject("C:\\Projekte\\Haus", "Haus");
 const MESHES = [mockWallMesh("wall-001", { x: 0, y: 0 }, { x: 4, y: 0 })];
 
 beforeEach(() => {
   performance.clearMeasures();
+  takeUnshown();
+  renders.length = 0;
 });
 
 afterEach(() => {
@@ -137,4 +160,78 @@ test("with the profile each entry goes to the console as a line of JSON", async 
     { measure: SET_SCENE_3D, ms: expect.any(Number) },
     { measure: SET_SCENE_PLAN, ms: expect.any(Number) },
   ]);
+});
+
+/** Zwei Bilder: eines zum Zeichnen und eines danach. */
+async function twoFrames(): Promise<void> {
+  for (let frame = 0; frame < 3; frame += 1) {
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+  }
+}
+
+/** Die Antwort eines angenommenen Commands mit dem Zustand des Projekts. */
+function accepted() {
+  return { status: "accepted", report: [], message: null, state: PROJECT, entries: [] };
+}
+
+for (const { view, create, scene } of [
+  {
+    view: "the floor plan",
+    create: (host: HTMLElement): Viewport | ModelViewport => new Viewport(host, { renderer: "webgl" }),
+    scene: SET_SCENE_PLAN,
+  },
+  {
+    view: "the 3D view",
+    create: (host: HTMLElement) => new ModelViewport(host, { renderer: "webgl" }),
+    scene: SET_SCENE_3D,
+  },
+]) {
+  test(`from sending a command to the frame of ${view} with its scene the entries are in order`, async () => {
+    const host = document.createElement("div");
+    document.body.append(host);
+    const viewport = create(host);
+    await twoFrames();
+    mockIPC(() => accepted());
+
+    await tauriBackendClient.moveObjects(["wall-001"], [0.1, 0]);
+    viewport.setScene({ meshes: MESHES, surfaces: [] });
+    expect(measures(), "nothing is drawn yet").not.toContain(COMMAND_TO_FRAME);
+    const drawnBefore = renders.length;
+    await twoFrames();
+
+    // Sortiert nach dem Beginn: der Weg beginnt wie der Empfang beim Senden.
+    expect(measures()).toEqual([RECEIVE_STATE, COMMAND_TO_FRAME, scene]);
+    const [received, frame, shown] = performance.getEntriesByType("measure") as PerformanceMeasure[];
+    expect(frame!.detail).toEqual({ command: "moveObjects" });
+    // Vom Senden des Commands an, über Antwort und `setScene`, bis nach dem Zeichnen.
+    expect(frame!.startTime).toBe(received!.startTime);
+    expect(shown!.startTime).toBeGreaterThanOrEqual(received!.startTime + received!.duration);
+    expect(renders.length).toBeGreaterThan(drawnBefore);
+    expect(renders[drawnBefore]).toBeGreaterThanOrEqual(shown!.startTime + shown!.duration);
+    expect(frame!.startTime + frame!.duration).toBeGreaterThanOrEqual(renders[drawnBefore]!);
+    viewport.dispose();
+    host.remove();
+  });
+}
+
+test("a frame without the scene of the answer does not end the way of a command", async () => {
+  const host = document.createElement("div");
+  document.body.append(host);
+  const viewport = new Viewport(host, { renderer: "webgl" });
+  mockIPC(() => accepted());
+
+  viewport.setScene({ meshes: MESHES });
+  await tauriBackendClient.moveObjects(["wall-001"], [0.1, 0]);
+  await twoFrames();
+
+  expect(measures()).not.toContain(COMMAND_TO_FRAME);
+
+  viewport.setScene({ meshes: MESHES });
+  await twoFrames();
+  viewport.setScene({ meshes: MESHES });
+  await twoFrames();
+
+  expect(measures().filter((name) => name === COMMAND_TO_FRAME)).toHaveLength(1);
+  viewport.dispose();
+  host.remove();
 });

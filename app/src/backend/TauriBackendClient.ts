@@ -1,4 +1,4 @@
-import { measureSince, PROFILE_MEASURES } from "../profile";
+import { receivedState } from "../profile";
 import type { BackendClient } from "./BackendClient";
 import { commands, events } from "./bindings";
 
@@ -31,7 +31,7 @@ function withProfile<Commands extends object>(all: Commands): Commands {
         const start = performance.now();
         const answer = await command(...input);
         if (holdsProjectState(answer)) {
-          measureSince(PROFILE_MEASURES.receiveState, start, name);
+          receivedState({ command: name, start });
         }
         return answer;
       },

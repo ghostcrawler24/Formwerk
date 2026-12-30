@@ -57,7 +57,13 @@ import {
   type WebGLRenderer,
 } from "three";
 
-import { measured, PROFILE_MEASURES } from "../profile";
+import {
+  frameRendered,
+  measured,
+  PROFILE_MEASURES,
+  takeUnshown,
+  type SentCommand,
+} from "../profile";
 import {
   BUILTIN_TEXTURE_PIXELS,
   builtinTextureName,
@@ -332,6 +338,8 @@ export class ModelViewport {
   readonly #options: ModelViewportOptions;
   readonly #canvas: HTMLCanvasElement;
   readonly #renderer: WebGLRenderer | null;
+  /** The commands whose scene the next frame draws first (#616). */
+  #unshown: SentCommand[] = [];
   readonly #scene = new Scene();
   readonly #camera = new PerspectiveCamera(FIELD_OF_VIEW, 1, 0.1, 1000);
   readonly #raycaster = new Raycaster();
@@ -475,6 +483,9 @@ export class ModelViewport {
    */
   setScene(scene: ModelScene): void {
     measured(PROFILE_MEASURES.setSceneModel, () => this.#showScene(scene));
+    if (this.#renderer !== null) {
+      this.#unshown.push(...takeUnshown());
+    }
   }
 
   #showScene(scene: ModelScene): void {
@@ -1043,6 +1054,7 @@ export class ModelViewport {
     this.#frame = requestAnimationFrame(() => {
       this.#frame = 0;
       renderer.render(this.#scene, this.#camera);
+      frameRendered(this.#unshown.splice(0));
     });
   }
 
