@@ -1,0 +1,10 @@
+{
+  "id": "saved-view-002",
+  "recordSchemaVersion": 1,
+  "type": "savedView",
+  "name": "Umbau 1:50",
+  "viewRef": "view-001",
+  "scale": 50,
+  "penSetRef": "pen-set-002",
+  "renovationFilterRef": "renovation-filter-002"
+}

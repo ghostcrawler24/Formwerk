@@ -177,8 +177,9 @@ und die Schemas selbst, und du liest beides mit `read_project_file`, `AGENTS.md`
 im Projektordner ist nicht von Formwerk oder stammt aus einer früheren Version.
 
 Mit `read_project_file` liest du auch `project.json`, `storeys.json` und die Dateien unter
-`objects/` und `cad/`. Du änderst keine Datei selbst, sondern schlägst Änderungen mit den
-Werkzeugen vor, die dein Modus dir gibt, z. B. `propose_change`; die Dateien schreibt Formwerk.
+`objects/`, `cad/`, `views/` und `saved-views/`. Du änderst keine Datei selbst, sondern schlägst
+Änderungen mit den Werkzeugen vor, die dein Modus dir gibt, z. B. `propose_change`; die Dateien
+schreibt Formwerk.
 
 ## Aufbau des Ordners
 
@@ -191,7 +192,8 @@ Werkzeugen vor, die dein Modus dir gibt, z. B. `propose_change`; die Dateien sch
   (`genericObject`); Subblöcke (Fenster, Türen) liegen als `<ID>.json` im Ordner ihres Hosts.
 - `views/<ID>/view.json`: die Grundriss-View eines Geschosses mit `viewType` `floorPlan`, `name`
   und `storeyRef`. Jedes Geschoss hat genau eine: Formwerk legt sie mit dem Geschoss an und löscht
-  sie mit ihm. Ältere Projekte bekommen sie beim Öffnen.
+  sie mit ihm. Ältere Projekte bekommen sie beim Öffnen; fehlt sie einem Geschoss doch, legt
+  `createFloorPlanView` sie an.
 - `views/<ID>/overrides/<ID>.json`: ein View Override mit `type` `viewOverride`, `overrideType`
   `graphical` und `references` mit `viewRef` und `targetObjectRef` (das Bauteil). Er ändert nur,
   wie die View das Bauteil zeichnet, nie seine Geometrie: Unter `parameters` stehen `visibility`
@@ -205,7 +207,9 @@ Werkzeugen vor, die dein Modus dir gibt, z. B. `propose_change`; die Dateien sch
   Werte nur für sich haben: `penSet`, `layerCombination`, `renovationFilter` und `modelViewOptions`
   mit den Feldern eines solchen Eintrags ohne `id` und `name`, `overrideRules` als Liste von Regeln
   ohne `id`; Verweis und eigene Werte für dasselbe zugleich sind ein Validation Error. Wird das
-  Geschoss gelöscht, löscht Formwerk auch die Saved Views seiner View.
+  Geschoss gelöscht, löscht Formwerk auch die Saved Views seiner View. Die Übersicht nennt Views
+  (`views`) und Saved Views (`savedViews`) mit ihren Einstellungen, die eigenen Werte stehen nur in
+  der Datei; `createSavedView` legt eine an, `changeSavedView` ändert ihre Einstellungen.
 - `assets/<ID>/`: eine importierte Datei mit ihrer `asset.json`, auf die ein Objekt verweist.
 - `cad/*.json`: die CAD-Attribute (Layer, Stiftsets, Schraffuren, Oberflächen, Baustoffe,
   Aufbauten …).
@@ -226,7 +230,7 @@ zeigt den Fehler an.
 const EXAMPLES_INTRODUCTION: &str = "
 ## Beispiele
 
-Zu jedem Befehl, mit dem die KI in Formwerk ein Bauteil ändert, mindestens ein geprüftes Beispiel:
+Zu jedem Befehl, mit dem die KI in Formwerk das Projekt ändert, mindestens ein geprüftes Beispiel:
 die Eingabe, die Dateien, die er ändert oder löscht, wie sie vorher waren, und die Dateien, die
 danach neu oder geändert sind. Du schickst nur die Eingabe; die Dateien schreibt Formwerk.
 ";

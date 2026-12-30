@@ -13,6 +13,7 @@ use serde_json::Value;
 
 use super::change_set::{EntryProposal, Proposal};
 use super::registry::RegisteredAiTool;
+use super::saved_views::{ProposedSavedView, ProposedSavedViewEdit, floor_plan_view_refusal};
 use super::schema::json_schema;
 use crate::{
     CadAttributeEdit, CornerMove, MultiplyOpening, NewDoor, NewSlab, NewSlabCutout, NewWall,
@@ -266,6 +267,26 @@ pub enum ProposedChange {
     /// the wrong kind or outside its bounds, or deleting a type changes a window or door
     /// that is locked.
     ChangeOpeningTypes { edits: Vec<CadAttributeEdit> },
+    /// „Saved View anlegen“: a new Saved View `name` of the View `viewId` (the overview names the
+    /// Views, one per Storey) at the scale 1:`scale`. `settings` gives it a Pen Set, a
+    /// Layer-Kombination, an Umbau-Filter or Modellansichtsoptionen (setting combination, by the
+    /// ID of the entry in the catalogues), Override-Regeln, a region, a style or own values that
+    /// only it has (setting own: the values that change, by the keys of describe_type for the
+    /// kind; the others come from what it is shown with); what is left out has the standard. It
+    /// shows the model and changes no component. Blocked when the View or an entry is unknown,
+    /// the name is blank, the scale is not greater than zero or a value is of the wrong kind.
+    CreateSavedView(ProposedSavedView),
+    /// „Saved View ändern“: the Saved View `savedViewId` gets the values of `settings`, as with
+    /// createSavedView, and keeps every other; its scale is the setting scale, `null` as the `id`
+    /// of a combination is the standard again. What is set is saved at once. Blocked when the
+    /// Saved View or an entry is unknown, a value is of the wrong kind or it has all of them
+    /// already.
+    ChangeSavedView(ProposedSavedViewEdit),
+    /// „Grundriss-View anlegen“: the floor plan View of the Storey `storeyId`, named after it. A
+    /// new Storey gets its View with changeStoreys, so this is only for a Storey the overview
+    /// names no View of. Blocked when the Storey is unknown or has its View already.
+    #[serde(rename_all = "camelCase")]
+    CreateFloorPlanView { storey_id: String },
 }
 
 /// The input of the tool „Änderung vorschlagen“.
@@ -334,6 +355,17 @@ impl ProposedChange {
             Self::CreateSlab(slab) => slab.for_kernel(snapshot).1,
             Self::CreateSlabFromWalls(slab_from_walls) => slab_from_walls.for_kernel(snapshot).1,
             Self::CreateDoor(door) => door.for_kernel(snapshot).1,
+            _ => None,
+        }
+    }
+
+    /// Why the project `snapshot` cannot have it, in German and with the entries there are, for
+    /// what is refused before the kernel checks it; `None` leaves it to the kernel.
+    pub(crate) fn refusal(&self, snapshot: &ProjectSnapshot) -> Option<String> {
+        match self {
+            Self::CreateSavedView(saved_view) => saved_view.refusal(snapshot),
+            Self::ChangeSavedView(edit) => edit.refusal(snapshot),
+            Self::CreateFloorPlanView { storey_id } => floor_plan_view_refusal(snapshot, storey_id),
             _ => None,
         }
     }
@@ -418,6 +450,11 @@ impl ProposedChange {
             Self::SaveAsType(save) => ProjectChange::SaveAsType(save.into()),
             Self::ChangeOpeningTypes { edits } => {
                 ProjectChange::ChangeOpeningTypes(edits.iter().map(Into::into).collect())
+            }
+            Self::CreateSavedView(saved_view) => saved_view.for_kernel(snapshot),
+            Self::ChangeSavedView(edit) => edit.for_kernel(snapshot),
+            Self::CreateFloorPlanView { storey_id } => {
+                ProjectChange::CreateFloorPlanView(storey_id.clone())
             }
         }
     }

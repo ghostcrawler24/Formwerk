@@ -3,7 +3,9 @@
 //! part of the context (`context.rs`): the text depends on the files under `cad/` alone, never
 //! on the components, and names the entries in the order of their file.
 
-use project_kernel::{CadAttribute, CadAttributeKind, ProjectSnapshot};
+use project_kernel::{
+    CadAttribute, CadAttributeKind, ProjectSnapshot, model_view_options, renovation_filters,
+};
 use serde_json::{Value, json};
 
 use crate::working_changes::cad_attribute_label;
@@ -17,7 +19,8 @@ const MAX_ENTRIES: usize = 60;
 enum Listing {
     /// With its entries, each with what [`Details`] says about it.
     Entries(Details),
-    /// Not at all: no field of a component or of another entry names an entry of the kind.
+    /// Not at all: no field of a component, of another entry or of a Saved View names an entry of
+    /// the kind.
     Left,
 }
 
@@ -34,12 +37,28 @@ fn listing(kind: CadAttributeKind) -> Listing {
         CadAttributeKind::PenSet
         | CadAttributeKind::Surface
         | CadAttributeKind::BuildingMaterial
-        | CadAttributeKind::LineType => Listing::Entries(|_| Vec::new()),
-        CadAttributeKind::CriteriaSet
+        | CadAttributeKind::LineType
         | CadAttributeKind::LayerCombination
         | CadAttributeKind::RenovationFilter
         | CadAttributeKind::ModelViewOptions
-        | CadAttributeKind::OverrideRule => Listing::Left,
+        | CadAttributeKind::OverrideRule => Listing::Entries(|_| Vec::new()),
+        CadAttributeKind::CriteriaSet => Listing::Left,
+    }
+}
+
+/// The entries of `kind` of `snapshot` in the order of their file; of the Umbau-Filters and the
+/// Modellansichtsoptionen the supplied ones in a project without their file, as a Saved View can
+/// name them too.
+pub(super) fn entries_of(snapshot: &ProjectSnapshot, kind: CadAttributeKind) -> Vec<CadAttribute> {
+    match kind {
+        CadAttributeKind::RenovationFilter => renovation_filters(snapshot),
+        CadAttributeKind::ModelViewOptions => model_view_options(snapshot),
+        _ => snapshot
+            .cad_attributes()
+            .iter()
+            .filter(|entry| entry.kind() == kind)
+            .cloned()
+            .collect(),
     }
 }
 
@@ -57,11 +76,7 @@ pub(super) fn catalogues(snapshot: &ProjectSnapshot, reader: Option<&str>) -> St
         let Listing::Entries(details) = listing(kind) else {
             continue;
         };
-        let entries: Vec<&CadAttribute> = snapshot
-            .cad_attributes()
-            .iter()
-            .filter(|entry| entry.kind() == kind)
-            .collect();
+        let entries = entries_of(snapshot, kind);
         let label = cad_attribute_label(kind);
         if entries.is_empty() {
             empty.push(label);
@@ -73,7 +88,7 @@ pub(super) fn catalogues(snapshot: &ProjectSnapshot, reader: Option<&str>) -> St
             .collect();
         text.push_str(&line(label, listed, kind, reader));
         if kind == CadAttributeKind::PenSet {
-            let pens = pens(entries[0]);
+            let pens = pens(&entries[0]);
             if !pens.is_empty() {
                 text.push_str(&line("Stift", pens, kind, reader));
             }

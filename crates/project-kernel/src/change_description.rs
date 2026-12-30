@@ -22,6 +22,7 @@ use crate::corner_join::join_corners;
 use crate::corner_move::move_corner;
 use crate::deletion::delete_objects;
 use crate::door_creation::create_door;
+use crate::floor_plan_view::create_floor_plan_view;
 use crate::merge::take_over_from_branch;
 use crate::moving::move_objects;
 use crate::note::{change_note, create_note, delete_note};
@@ -155,7 +156,7 @@ impl<'c> ChangeDescription<'c> {
 
     /// The name of an entry of an AI Change Set for it, in the chat, the result for the AI
     /// and the Provenance Log: its title, but „Transformieren“ for a transformation without
-    /// copies.
+    /// copies and „Saved View ändern“ for new settings of a Saved View.
     pub fn proposal_title(&self) -> &'static str {
         self.proposal_title.unwrap_or(self.title)
     }
@@ -560,6 +561,7 @@ impl ProjectChange {
                 "Die Saved View wurde nicht gespeichert",
                 move |snapshot| change_saved_view(snapshot, edit),
             )
+            .proposed_as("Saved View ändern")
             .exempt()
             .blocked_by_new_errors(),
             Self::SaveAsCombination(combination) => ChangeDescription::new(
@@ -587,6 +589,13 @@ impl ProjectChange {
                 "Saved View löschen",
                 "Die Saved View wurde nicht gelöscht",
                 move |snapshot| delete_saved_view(snapshot, id),
+            )
+            .exempt()
+            .blocked_by_new_errors(),
+            Self::CreateFloorPlanView(storey_id) => ChangeDescription::new(
+                "Grundriss-View anlegen",
+                "Die Grundriss-View wurde nicht angelegt",
+                move |snapshot| create_floor_plan_view(snapshot, storey_id),
             )
             .exempt()
             .blocked_by_new_errors(),

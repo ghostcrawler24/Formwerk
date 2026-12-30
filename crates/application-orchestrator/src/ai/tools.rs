@@ -54,7 +54,8 @@ fn overview_tool() -> AiTool {
         description: "Übersicht des Modells, wie es jetzt ist, samt deinen gültigen, noch nicht \
                       angewendeten Einträgen: Storeys und Bauteile mit ID, Typ, Name, \
                       Beschreibung, Host-Baum, Kennwerten und Meldungen der Prüfung \
-                      (findings; alle Parameter: read_component)."
+                      (findings; alle Parameter: read_component), dazu Views und Saved Views \
+                      mit ihren Einstellungen."
             .to_string(),
         input_schema: json!({
             "type": "object",
@@ -95,9 +96,9 @@ fn describe_type_tool() -> AiTool {
         name: DESCRIBE_TYPE.to_string(),
         description: "Beschreibt einen Typ als Markdown mit Feldern (Schlüssel, Art, Einheit, \
                       Grenzen, Standard) und Regeln: eine Bauteilart (z. B. wall, window), \
-                      eine Attributart (z. B. layer, assembly), project, storeys oder einen \
-                      Befehl von propose_change (z. B. createWall), ids (Main ID, \
-                      Branch ID, branchId); oder schlägt einen Begriff nach (z. B. \
+                      eine Attributart (z. B. layer, assembly), project, storeys, view, \
+                      savedView oder einen Befehl von propose_change (z. B. createWall), ids \
+                      (Main ID, Branch ID, branchId); oder schlägt einen Begriff nach (z. B. \
                       Subblock, Bezugsseite). Ein unbekannter Name liefert die Liste der \
                       bekannten."
             .to_string(),
@@ -125,7 +126,8 @@ fn read_project_file_tool() -> AiTool {
              (auch mit Änderungen, die noch nicht gesichert sind, und mit deinen gültigen \
              Einträgen). Erlaubt sind {}; höchstens \
              {} KB je Datei. Ein Block liegt in objects/<ID>/object.json, ein Subblock (z. B. \
-             ein Fenster) im Ordner seines Hosts in objects/<Host-ID>/<ID>.json. Ändert nichts \
+             ein Fenster) im Ordner seines Hosts in objects/<Host-ID>/<ID>.json, eine View in \
+             views/<ID>/view.json, eine Saved View in saved-views/<ID>.json. Ändert nichts \
              am Projekt.",
             READ_PLACES.describe(),
             MAX_FILE_BYTES / 1024

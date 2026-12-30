@@ -1,8 +1,8 @@
 //! What the AI can do with each Component Kind (#511), the second half of the AI Command
 //! Registry: each kind registers in a file here the commands of `propose_change` that are for
 //! its components, each with its AI Examples and the fields it covers. What belongs to no kind
-//! (Storeys, changes of components of any kind) is in `general.rs`, what windows and doors
-//! share in `opening.rs`.
+//! (Storeys, changes of components of any kind) is in `general.rs`, the Views and Saved Views in
+//! `view.rs`, what windows and doors share in `opening.rs`.
 //!
 //! What stands elsewhere is taken from there and not repeated: the doc of a command is the doc
 //! comment of its variant of [`super::ProposedChange`], as in the schema; the parameters, the
@@ -18,6 +18,7 @@ mod door;
 mod general;
 mod opening;
 mod slab;
+mod view;
 mod wall;
 mod window;
 
@@ -204,6 +205,7 @@ static REGISTRATIONS: &[&AiRegistration] = &[
     &slab::SLAB,
     &door::DOOR,
     &opening::OPENING,
+    &view::VIEW,
     &WITHOUT_COMMANDS,
 ];
 

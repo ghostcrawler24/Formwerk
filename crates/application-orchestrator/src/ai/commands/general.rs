@@ -29,7 +29,7 @@ pub(super) static GENERAL: AiRegistration = AiRegistration {
             covers: Covers::Storeys,
             examples: &[example!(
                 "changeStoreys",
-                after: ["id-counters.json", "storeys.json", "views/view-001/view.json"],
+                after: ["id-counters.json", "storeys.json", "views/view-002/view.json"],
                 changed: ["id-counters.json", "storeys.json"]
             )],
         },

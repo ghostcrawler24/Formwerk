@@ -217,6 +217,15 @@ pub enum Check {
         entry: String,
         values: BTreeMap<String, Value>,
     },
+    /// Exactly one Saved View is called `savedView`, it shows the floor plan of the Storey
+    /// `storey` and its record has the values `values`, by its keys as the file writes them
+    /// (#595), e.g. `penSetRef`.
+    #[serde(rename_all = "camelCase")]
+    SavedView {
+        saved_view: String,
+        storey: String,
+        values: BTreeMap<String, Value>,
+    },
 }
 
 /// The tolerance of a check of positions and heights without one (metres).
@@ -1526,12 +1535,55 @@ fn evaluate(
             ),
             None => (false, "nicht gefunden".to_string()),
         },
+        Check::SavedView {
+            saved_view,
+            storey,
+            values,
+        } => saved_view_as_expected(project, saved_view, storey, values),
     };
     AiTestCheck {
         check: describe(check),
         met,
         found,
     }
+}
+
+/// Whether the project has exactly one Saved View called `name`, of the floor plan of the Storey
+/// `storey` and with the values `wanted` in its record, and what it has of them.
+fn saved_view_as_expected(
+    project: &Path,
+    name: &str,
+    storey: &str,
+    wanted: &BTreeMap<String, Value>,
+) -> (bool, String) {
+    let project = match load_project(project) {
+        Ok(project) => project,
+        Err(error) => return (false, error.to_string()),
+    };
+    let called: Vec<_> = project
+        .saved_views()
+        .iter()
+        .filter(|saved_view| saved_view.name() == name)
+        .collect();
+    let [saved_view] = called.as_slice() else {
+        return (false, format!("{} dieses Namens", called.len()));
+    };
+    let record = project
+        .record(saved_view.record_path())
+        .and_then(|record| record.json())
+        .cloned()
+        .unwrap_or_default();
+    let shows_storey = project
+        .floor_plan_view(storey)
+        .is_some_and(|view| saved_view.view_reference() == Some(view.id()));
+    (
+        shows_storey && wanted.iter().all(|(key, value)| record[key] == *value),
+        std::iter::once("viewRef")
+            .chain(wanted.keys().map(String::as_str))
+            .map(|key| format!("{key} = {}", record[key]))
+            .collect::<Vec<_>>()
+            .join(", "),
+    )
 }
 
 /// The entry `id` of the CAD Attribute file `file` of the project; `None` without one.
@@ -1854,6 +1906,18 @@ fn describe(check: &Check) -> String {
             values,
         } => format!(
             "{entry} in {attribute_file}: {}",
+            values
+                .iter()
+                .map(|(key, value)| format!("{key} = {value}"))
+                .collect::<Vec<_>>()
+                .join(", ")
+        ),
+        Check::SavedView {
+            saved_view,
+            storey,
+            values,
+        } => format!(
+            "Saved View „{saved_view}“ von {storey}: {}",
             values
                 .iter()
                 .map(|(key, value)| format!("{key} = {value}"))

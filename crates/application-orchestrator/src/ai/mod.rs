@@ -29,6 +29,8 @@
 //! to the user about a lock for the AI, #226), `without_locked.rs` (the one replacement of an
 //! entry blocked by such a lock, #512), `attachments.rs` (files and links attached to an
 //! order, #230).
+//! Views and Saved Views (#595): `saved_views.rs` (what the AI proposes for them, why it is
+//! refused, and how the context names them).
 //! Both forms of an ID (#462): `ids.rs` (an earlier Branch ID read as today's ID in the
 //! arguments of the tools and in references).
 //! Reading files (#285): `project_files.rs` (the paths the AI may name and the text of a
@@ -76,6 +78,7 @@ mod recall;
 mod references;
 mod registry;
 mod run;
+mod saved_views;
 mod schema;
 mod servers;
 mod state;
@@ -104,6 +107,7 @@ pub use prices::{AiPrice, AiPriceList, AiRates};
 pub use proposal::ProposedChange;
 pub use registry::{AiProjectReader, AiToolAnswer, RegisteredAiTool};
 pub use run::{DEFAULT_MAX_ROUNDS, MAX_ROUNDS_LIMIT, run_ai_order, run_ai_order_with};
+pub use saved_views::{ProposedSavedView, ProposedSavedViewEdit};
 pub use servers::AiServer;
 pub(crate) use state::AiState;
 pub use usage::{AiOrderUsage, AiUsage, AiUsageRow};

@@ -303,7 +303,7 @@ pub enum SavedViewSetting {
 impl SavedViewSetting {
     /// The setting of the kernel for a view shown with `shown`; an invalid change for own values
     /// it does not have or that are no values of the kind.
-    fn on(
+    pub(crate) fn on(
         &self,
         shown: &project_kernel::SavedViewSettings,
     ) -> Result<project_kernel::SavedViewSetting, ProjectKernelError> {

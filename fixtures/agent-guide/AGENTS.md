@@ -10,8 +10,9 @@ und die Schemas selbst, und du liest beides mit `read_project_file`, `AGENTS.md`
 im Projektordner ist nicht von Formwerk oder stammt aus einer früheren Version.
 
 Mit `read_project_file` liest du auch `project.json`, `storeys.json` und die Dateien unter
-`objects/` und `cad/`. Du änderst keine Datei selbst, sondern schlägst Änderungen mit den
-Werkzeugen vor, die dein Modus dir gibt, z. B. `propose_change`; die Dateien schreibt Formwerk.
+`objects/`, `cad/`, `views/` und `saved-views/`. Du änderst keine Datei selbst, sondern schlägst
+Änderungen mit den Werkzeugen vor, die dein Modus dir gibt, z. B. `propose_change`; die Dateien
+schreibt Formwerk.
 
 ## Aufbau des Ordners
 
@@ -24,7 +25,8 @@ Werkzeugen vor, die dein Modus dir gibt, z. B. `propose_change`; die Dateien sch
   (`genericObject`); Subblöcke (Fenster, Türen) liegen als `<ID>.json` im Ordner ihres Hosts.
 - `views/<ID>/view.json`: die Grundriss-View eines Geschosses mit `viewType` `floorPlan`, `name`
   und `storeyRef`. Jedes Geschoss hat genau eine: Formwerk legt sie mit dem Geschoss an und löscht
-  sie mit ihm. Ältere Projekte bekommen sie beim Öffnen.
+  sie mit ihm. Ältere Projekte bekommen sie beim Öffnen; fehlt sie einem Geschoss doch, legt
+  `createFloorPlanView` sie an.
 - `views/<ID>/overrides/<ID>.json`: ein View Override mit `type` `viewOverride`, `overrideType`
   `graphical` und `references` mit `viewRef` und `targetObjectRef` (das Bauteil). Er ändert nur,
   wie die View das Bauteil zeichnet, nie seine Geometrie: Unter `parameters` stehen `visibility`
@@ -32,8 +34,15 @@ Werkzeugen vor, die dein Modus dir gibt, z. B. `propose_change`; die Dateien sch
   gesetzt; jedes andere Feld ist ein Validation Error. Er geht mit seinem Bauteil.
 - `saved-views/<ID>.json`: eine Saved View mit `type` `savedView`, `name`, `viewRef` (die View, die
   sie zeigt) und `scale` (50 für 1:50, größer als 0). Dürfen fehlen: `region` (`center` `[x, y]` und
-  `width` in Metern), `penSetRef`, `layerCombinationRef` und `display.style` (`hiddenLine` oder
-  `wireframe`). Wird das Geschoss gelöscht, löscht Formwerk auch die Saved Views seiner View.
+  `width` in Metern), `penSetRef`, `layerCombinationRef`, `renovationFilterRef`,
+  `modelViewOptionsRef`, `overrideRuleRefs` (Liste von IDs, die spätere Regel gewinnt) und
+  `display.style` (`hiddenLine` oder `wireframe`, nur Linien). Statt eines Verweises kann sie eigene
+  Werte nur für sich haben: `penSet`, `layerCombination`, `renovationFilter` und `modelViewOptions`
+  mit den Feldern eines solchen Eintrags ohne `id` und `name`, `overrideRules` als Liste von Regeln
+  ohne `id`; Verweis und eigene Werte für dasselbe zugleich sind ein Validation Error. Wird das
+  Geschoss gelöscht, löscht Formwerk auch die Saved Views seiner View. Die Übersicht nennt Views
+  (`views`) und Saved Views (`savedViews`) mit ihren Einstellungen, die eigenen Werte stehen nur in
+  der Datei; `createSavedView` legt eine an, `changeSavedView` ändert ihre Einstellungen.
 - `assets/<ID>/`: eine importierte Datei mit ihrer `asset.json`, auf die ein Objekt verweist.
 - `cad/*.json`: die CAD-Attribute (Layer, Stiftsets, Schraffuren, Oberflächen, Baustoffe,
   Aufbauten …).
@@ -753,9 +762,65 @@ Die Storeys stehen in `storeys.json`, unter `storeys`; geändert werden sie mit 
 - `elevation` (Pflicht): Zahl – Elevation of the Storey (metres).
 - `height` (Pflicht): Zahl – Storey height (metres): the distance to the next Storey above, free for the top one. The kernel writes it for every Storey, also one that had none.
 
+## `view`: Views
+
+Jedes Geschoss hat genau eine View, seinen Grundriss, in `views/<ID>/view.json`. Formwerk legt sie
+mit dem Geschoss an und löscht sie mit ihm; fehlt sie einem Geschoss doch, legt sie der Befehl
+`createFloorPlanView` an. Wie eine View gezeichnet wird, steht nicht in ihr, sondern in ihren Saved
+Views (`savedView`).
+
+### Felder
+
+- `id`: ID wie `view-001`
+- `viewType`: `floorPlan`
+- `name`: Text, der Name des Geschosses, solange er nicht geändert wird
+- `storeyRef`: ID des Storey, das sie zeigt
+
+### Begriff
+
+**View**:
+Das Original, in dem gezeichnet wird. 2D: Grundriss, Schnitt, Ansicht · 3D: Perspektive, Isometrie, Kamera. Jeder Storey hat genau eine Grundriss-View (`views/<view-id>/view.json`, `viewType` `floorPlan`, `storeyRef`), die mit ihm kommt und geht (gebaut mit #577; ältere Projekte bekommen sie beim Öffnen, #579); wie sie aussieht, steht nicht in ihr.
+_Avoid_: Generated Drawing, Viewport
+
+## `savedView`: Saved Views
+
+Eine Saved View zeigt eine View mit eigenen Einstellungen, z. B. „Umbau 1:50“, in
+`saved-views/<ID>.json`. Der Befehl `createSavedView` legt eine an, `changeSavedView` ändert ihre
+Einstellungen. Sie ändert kein Bauteil; ein Eintrag, den sie nennt, muss im Projekt stehen.
+
+### Felder
+
+- `id`: ID wie `saved-view-001`
+- `name`: Text
+- `viewRef`: ID der View, die sie zeigt
+- `scale`: Maßstab als Nenner, 50 für 1:50, Grenzen: > 0; Einstellung `scale`
+- `region`: Ausschnitt mit `center` (`[x, y]`) und `width` in m; ohne ihn die ganze View;
+  Einstellung `region`
+- `penSetRef`: ID eines Stiftsets (`penSet`); ohne sie gilt das erste; Einstellung `combination`
+- `layerCombinationRef`: ID einer Layer-Kombination (`layerCombination`): welche Layer sichtbar
+  sind; ohne sie gilt die Sichtbarkeit der Layer im Projekt; Einstellung `combination`
+- `renovationFilterRef`: ID eines Umbau-Filters (`renovationFilter`): welche Bauteile nach ihrem
+  Umbau-Status (Bestand, Abbruch, Neu) erscheinen und wie; ohne sie gilt der erste; Einstellung
+  `combination`
+- `modelViewOptionsRef`: ID von Modellansichtsoptionen (`modelViewOptions`): wie genau der Plan die
+  Bauteile zeichnet; ohne sie gelten die ersten; Einstellung `combination`
+- `overrideRuleRefs`: Liste von IDs der Override-Regeln (`overrideRule`), die Bauteile nach
+  Kriterien anders zeichnen; bei Widerspruch gewinnt die spätere; Einstellung `overrideRules`
+- `display.style`: eins von `hiddenLine` (Standard, mit Flächen und Schraffuren), `wireframe` (nur
+  Linien); Einstellung `style`
+- `penSet`, `layerCombination`, `renovationFilter`, `modelViewOptions`, `overrideRules`: eigene
+  Werte nur für diese Saved View statt des Verweises, mit den Feldern eines solchen Eintrags;
+  Einstellung `own` mit `kind` und nur den Werten, die sich ändern (bei `overrideRule` alle Werte
+  jeder Regel)
+
+### Begriff
+
+**Saved View (Ausschnitt)**:
+View mit festgehaltenem Ausschnitt, Maßstab und Darstellung (Layer-Kombination, Stiftset, Override-Regeln, View Overrides); statt auf eine benannte Kombination zu verweisen, kann sie eigene Werte nur für sich haben („Eigene Einstellungen“). Eine View hat beliebig viele, je eine Datei unter `saved-views/`; auch die KI legt sie an und stellt sie ein. M14 setzt sie auf Layouts. Nur eine Saved View auf einem Layout hält einen Model Branch im Projekt; die Branch-Wahl einer offenen View ist nutzerlokal.
+
 ## Beispiele
 
-Zu jedem Befehl, mit dem die KI in Formwerk ein Bauteil ändert, mindestens ein geprüftes Beispiel:
+Zu jedem Befehl, mit dem die KI in Formwerk das Projekt ändert, mindestens ein geprüftes Beispiel:
 die Eingabe, die Dateien, die er ändert oder löscht, wie sie vorher waren, und die Dateien, die
 danach neu oder geändert sind. Du schickst nur die Eingabe; die Dateien schreibt Formwerk.
 
@@ -1046,7 +1111,10 @@ Dateien vorher (geänderte und gelöschte, vollständig):
   "recordSchemaVersion": 1,
   "type": "idCounters",
   "counters": {
-    "line-type": 4
+    "line-type": 4,
+    "model-view-options": 2,
+    "renovation-filter": 9,
+    "view": 1
   }
 }
 ```
@@ -1077,8 +1145,10 @@ Dateien nachher (neue und geänderte, vollständig):
   "type": "idCounters",
   "counters": {
     "line-type": 4,
+    "model-view-options": 2,
+    "renovation-filter": 9,
     "storey": 1,
-    "view": 1
+    "view": 2
   }
 }
 ```
@@ -1106,11 +1176,11 @@ Dateien nachher (neue und geänderte, vollständig):
 }
 ```
 
-`views/view-001/view.json`
+`views/view-002/view.json`
 
 ```json
 {
-  "id": "view-001",
+  "id": "view-002",
   "recordSchemaVersion": 1,
   "type": "view",
   "viewType": "floorPlan",
@@ -1149,7 +1219,10 @@ Dateien vorher (geänderte und gelöschte, vollständig):
   "recordSchemaVersion": 1,
   "type": "idCounters",
   "counters": {
-    "line-type": 4
+    "line-type": 4,
+    "model-view-options": 2,
+    "renovation-filter": 9,
+    "view": 1
   }
 }
 ```
@@ -1164,6 +1237,9 @@ Dateien nachher (neue und geänderte, vollständig):
   "type": "idCounters",
   "counters": {
     "line-type": 4,
+    "model-view-options": 2,
+    "renovation-filter": 9,
+    "view": 1,
     "wall": 7
   }
 }
@@ -1252,7 +1328,10 @@ Dateien vorher (geänderte und gelöschte, vollständig):
   "recordSchemaVersion": 1,
   "type": "idCounters",
   "counters": {
-    "line-type": 4
+    "line-type": 4,
+    "model-view-options": 2,
+    "renovation-filter": 9,
+    "view": 1
   }
 }
 ```
@@ -1267,6 +1346,9 @@ Dateien nachher (neue und geänderte, vollständig):
   "type": "idCounters",
   "counters": {
     "line-type": 4,
+    "model-view-options": 2,
+    "renovation-filter": 9,
+    "view": 1,
     "wall": 8
   }
 }
@@ -1473,7 +1555,10 @@ Dateien vorher (geänderte und gelöschte, vollständig):
   "recordSchemaVersion": 1,
   "type": "idCounters",
   "counters": {
-    "line-type": 4
+    "line-type": 4,
+    "model-view-options": 2,
+    "renovation-filter": 9,
+    "view": 1
   }
 }
 ```
@@ -1515,6 +1600,9 @@ Dateien nachher (neue und geänderte, vollständig):
   "type": "idCounters",
   "counters": {
     "line-type": 4,
+    "model-view-options": 2,
+    "renovation-filter": 9,
+    "view": 1,
     "wall": 6
   }
 }
@@ -2037,7 +2125,10 @@ Dateien vorher (geänderte und gelöschte, vollständig):
   "recordSchemaVersion": 1,
   "type": "idCounters",
   "counters": {
-    "line-type": 4
+    "line-type": 4,
+    "model-view-options": 2,
+    "renovation-filter": 9,
+    "view": 1
   }
 }
 ```
@@ -2079,6 +2170,9 @@ Dateien nachher (neue und geänderte, vollständig):
   "type": "idCounters",
   "counters": {
     "line-type": 4,
+    "model-view-options": 2,
+    "renovation-filter": 9,
+    "view": 1,
     "wall": 5
   }
 }
@@ -2196,7 +2290,10 @@ Dateien vorher (geänderte und gelöschte, vollständig):
   "recordSchemaVersion": 1,
   "type": "idCounters",
   "counters": {
-    "line-type": 4
+    "line-type": 4,
+    "model-view-options": 2,
+    "renovation-filter": 9,
+    "view": 1
   }
 }
 ```
@@ -2238,6 +2335,9 @@ Dateien nachher (neue und geänderte, vollständig):
   "type": "idCounters",
   "counters": {
     "line-type": 4,
+    "model-view-options": 2,
+    "renovation-filter": 9,
+    "view": 1,
     "wall": 7
   }
 }
@@ -2686,7 +2786,10 @@ Dateien vorher (geänderte und gelöschte, vollständig):
   "recordSchemaVersion": 1,
   "type": "idCounters",
   "counters": {
-    "line-type": 4
+    "line-type": 4,
+    "model-view-options": 2,
+    "renovation-filter": 9,
+    "view": 1
   }
 }
 ```
@@ -2701,6 +2804,9 @@ Dateien nachher (neue und geänderte, vollständig):
   "type": "idCounters",
   "counters": {
     "line-type": 4,
+    "model-view-options": 2,
+    "renovation-filter": 9,
+    "view": 1,
     "window": 1
   }
 }
@@ -2780,7 +2886,10 @@ Dateien vorher (geänderte und gelöschte, vollständig):
   "recordSchemaVersion": 1,
   "type": "idCounters",
   "counters": {
-    "line-type": 4
+    "line-type": 4,
+    "model-view-options": 2,
+    "renovation-filter": 9,
+    "view": 1
   }
 }
 ```
@@ -2795,7 +2904,10 @@ Dateien nachher (neue und geänderte, vollständig):
   "type": "idCounters",
   "counters": {
     "line-type": 4,
-    "slab": 1
+    "model-view-options": 2,
+    "renovation-filter": 9,
+    "slab": 1,
+    "view": 1
   }
 }
 ```
@@ -2883,7 +2995,10 @@ Dateien vorher (geänderte und gelöschte, vollständig):
   "recordSchemaVersion": 1,
   "type": "idCounters",
   "counters": {
-    "line-type": 4
+    "line-type": 4,
+    "model-view-options": 2,
+    "renovation-filter": 9,
+    "view": 1
   }
 }
 ```
@@ -2898,7 +3013,10 @@ Dateien nachher (neue und geänderte, vollständig):
   "type": "idCounters",
   "counters": {
     "line-type": 4,
-    "slab": 1
+    "model-view-options": 2,
+    "renovation-filter": 9,
+    "slab": 1,
+    "view": 1
   }
 }
 ```
@@ -3353,6 +3471,9 @@ Dateien vorher (geänderte und gelöschte, vollständig):
     "door": 1,
     "door-type": 1,
     "line-type": 4,
+    "model-view-options": 2,
+    "renovation-filter": 9,
+    "view": 1,
     "window": 2,
     "window-type": 1
   }
@@ -3371,6 +3492,9 @@ Dateien nachher (neue und geänderte, vollständig):
     "door": 2,
     "door-type": 1,
     "line-type": 4,
+    "model-view-options": 2,
+    "renovation-filter": 9,
+    "view": 1,
     "window": 2,
     "window-type": 1
   }
@@ -3542,6 +3666,9 @@ Dateien vorher (geänderte und gelöschte, vollständig):
     "door": 1,
     "door-type": 1,
     "line-type": 4,
+    "model-view-options": 2,
+    "renovation-filter": 9,
+    "view": 1,
     "window": 2,
     "window-type": 1
   }
@@ -3560,6 +3687,9 @@ Dateien nachher (neue und geänderte, vollständig):
     "door": 1,
     "door-type": 1,
     "line-type": 4,
+    "model-view-options": 2,
+    "renovation-filter": 9,
+    "view": 1,
     "window": 3,
     "window-type": 1
   }
@@ -4123,6 +4253,9 @@ Dateien vorher (geänderte und gelöschte, vollständig):
     "door": 1,
     "door-type": 1,
     "line-type": 4,
+    "model-view-options": 2,
+    "renovation-filter": 9,
+    "view": 1,
     "window": 2,
     "window-type": 1
   }
@@ -4206,6 +4339,9 @@ Dateien nachher (neue und geänderte, vollständig):
     "door": 1,
     "door-type": 1,
     "line-type": 4,
+    "model-view-options": 2,
+    "renovation-filter": 9,
+    "view": 1,
     "window": 2,
     "window-type": 2
   }
@@ -4307,6 +4443,195 @@ Dateien nachher (neue und geänderte, vollständig):
       }
     }
   ]
+}
+```
+
+### `createSavedView`
+
+#### Beispiel
+
+Eingabe von `propose_change`, so schickt sie die KI:
+
+```json
+{
+  "change": {
+    "type": "createSavedView",
+    "viewId": "view-001",
+    "name": "Umbau 1:50",
+    "scale": 50,
+    "settings": [
+      { "setting": "combination", "kind": "penSet", "id": "pen-set-002" },
+      { "setting": "combination", "kind": "renovationFilter", "id": "renovation-filter-002" }
+    ]
+  }
+}
+```
+
+Dateien vorher (geänderte und gelöschte, vollständig):
+
+`id-counters.json`
+
+```json
+{
+  "recordSchemaVersion": 1,
+  "type": "idCounters",
+  "counters": {
+    "line-type": 4,
+    "model-view-options": 2,
+    "pen-set": 2,
+    "renovation-filter": 9,
+    "saved-view": 1,
+    "view": 1
+  }
+}
+```
+
+Dateien nachher (neue und geänderte, vollständig):
+
+`id-counters.json`
+
+```json
+{
+  "recordSchemaVersion": 1,
+  "type": "idCounters",
+  "counters": {
+    "line-type": 4,
+    "model-view-options": 2,
+    "pen-set": 2,
+    "renovation-filter": 9,
+    "saved-view": 2,
+    "view": 1
+  }
+}
+```
+
+`saved-views/saved-view-002.json`
+
+```json
+{
+  "id": "saved-view-002",
+  "recordSchemaVersion": 1,
+  "type": "savedView",
+  "name": "Umbau 1:50",
+  "viewRef": "view-001",
+  "scale": 50,
+  "penSetRef": "pen-set-002",
+  "renovationFilterRef": "renovation-filter-002"
+}
+```
+
+### `changeSavedView`
+
+#### Beispiel
+
+Eingabe von `propose_change`, so schickt sie die KI:
+
+```json
+{
+  "change": {
+    "type": "changeSavedView",
+    "savedViewId": "saved-view-001",
+    "settings": [
+      { "setting": "scale", "value": 50 },
+      { "setting": "combination", "kind": "penSet", "id": "pen-set-002" },
+      { "setting": "combination", "kind": "modelViewOptions", "id": "model-view-options-002" }
+    ]
+  }
+}
+```
+
+Dateien vorher (geänderte und gelöschte, vollständig):
+
+`saved-views/saved-view-001.json`
+
+```json
+{
+  "id": "saved-view-001",
+  "recordSchemaVersion": 1,
+  "type": "savedView",
+  "name": "Eingabeplan",
+  "viewRef": "view-001",
+  "scale": 100,
+  "penSetRef": "pen-set-001"
+}
+```
+
+Dateien nachher (neue und geänderte, vollständig):
+
+`saved-views/saved-view-001.json`
+
+```json
+{
+  "id": "saved-view-001",
+  "recordSchemaVersion": 1,
+  "type": "savedView",
+  "name": "Eingabeplan",
+  "viewRef": "view-001",
+  "scale": 50,
+  "penSetRef": "pen-set-002",
+  "modelViewOptionsRef": "model-view-options-002"
+}
+```
+
+### `createFloorPlanView`
+
+#### Beispiel
+
+Eingabe von `propose_change`, so schickt sie die KI:
+
+```json
+{
+  "change": {
+    "type": "createFloorPlanView",
+    "storeyId": "storey-ground"
+  }
+}
+```
+
+Dateien vorher (geänderte und gelöschte, vollständig):
+
+`id-counters.json`
+
+```json
+{
+  "recordSchemaVersion": 1,
+  "type": "idCounters",
+  "counters": {
+    "line-type": 4,
+    "model-view-options": 2,
+    "renovation-filter": 9,
+    "view": 1
+  }
+}
+```
+
+Dateien nachher (neue und geänderte, vollständig):
+
+`id-counters.json`
+
+```json
+{
+  "recordSchemaVersion": 1,
+  "type": "idCounters",
+  "counters": {
+    "line-type": 4,
+    "model-view-options": 2,
+    "renovation-filter": 9,
+    "view": 2
+  }
+}
+```
+
+`views/view-002/view.json`
+
+```json
+{
+  "id": "view-002",
+  "recordSchemaVersion": 1,
+  "type": "view",
+  "viewType": "floorPlan",
+  "name": "Erdgeschoss",
+  "storeyRef": "storey-ground"
 }
 ```
 
@@ -4417,6 +4742,70 @@ Dateien nachher (neue und geänderte, vollständig):
       "bottom": "surface-plaster"
     },
     "cutContourPen": 3
+  }
+}
+```
+
+### `changeSavedView`
+
+#### Beispiel
+
+Eingabe von `propose_change`, so schickt sie die KI:
+
+```json
+{
+  "change": {
+    "type": "changeSavedView",
+    "savedViewId": "saved-view-001",
+    "settings": [
+      {
+        "setting": "own",
+        "kind": "modelViewOptions",
+        "entries": [[{ "key": "hatches", "value": false }]]
+      }
+    ]
+  }
+}
+```
+
+Dateien vorher (geänderte und gelöschte, vollständig):
+
+`saved-views/saved-view-001.json`
+
+```json
+{
+  "id": "saved-view-001",
+  "recordSchemaVersion": 1,
+  "type": "savedView",
+  "name": "Eingabeplan",
+  "viewRef": "view-001",
+  "scale": 100,
+  "penSetRef": "pen-set-001"
+}
+```
+
+Dateien nachher (neue und geänderte, vollständig):
+
+`saved-views/saved-view-001.json`
+
+```json
+{
+  "id": "saved-view-001",
+  "recordSchemaVersion": 1,
+  "type": "savedView",
+  "name": "Eingabeplan",
+  "viewRef": "view-001",
+  "scale": 100,
+  "penSetRef": "pen-set-001",
+  "modelViewOptions": {
+    "hatches": false,
+    "assemblies": "full",
+    "window": {
+      "display": "detailed"
+    },
+    "door": {
+      "display": "detailed"
+    }
   }
 }
 ```
@@ -4685,7 +5074,7 @@ Die Linie im Grundriss, aus der eine Section oder Elevation entsteht, mit Verwei
 _Avoid_: Schnittlinie (allein), Section Line
 
 **Saved View (Ausschnitt)**:
-View mit festgehaltenem Ausschnitt, Maßstab und Darstellung (Layer-Kombination, Stiftset, Override-Regeln, View Overrides); eine View hat beliebig viele, je eine Datei unter `saved-views/`. M14 setzt sie auf Layouts. Nur eine Saved View auf einem Layout hält einen Model Branch im Projekt; die Branch-Wahl einer offenen View ist nutzerlokal.
+View mit festgehaltenem Ausschnitt, Maßstab und Darstellung (Layer-Kombination, Stiftset, Override-Regeln, View Overrides); statt auf eine benannte Kombination zu verweisen, kann sie eigene Werte nur für sich haben („Eigene Einstellungen“). Eine View hat beliebig viele, je eine Datei unter `saved-views/`; auch die KI legt sie an und stellt sie ein. M14 setzt sie auf Layouts. Nur eine Saved View auf einem Layout hält einen Model Branch im Projekt; die Branch-Wahl einer offenen View ist nutzerlokal.
 
 **Layout (Plan)**:
 Blatt mit Title Block, auf dem Saved Views platziert sind. „Plan“ meint in der UI immer das Layout.

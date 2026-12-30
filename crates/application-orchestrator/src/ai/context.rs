@@ -18,6 +18,7 @@ use super::memory::REMEMBER;
 use super::patch::PROPOSE_PATCH;
 use super::recall::RECALL;
 use super::registry::RegisteredAiTool;
+use super::saved_views::{saved_view_entry, view_entry};
 use super::tools::{DESCRIBE_TYPE, READ_PROJECT_FILE};
 
 /// The rule of the mode Ask: the AI changes nothing, declines a wish to change and points to
@@ -131,15 +132,15 @@ fn rules(mode: AiMode, offered: &[Arc<RegisteredAiTool>]) -> String {
     let mut reading = String::new();
     if offers(READ_PROJECT_FILE) {
         reading.push_str(
-            " Den Text einer Datei des Projekts (project.json, storeys.json, objects/, cad/ …) \
-             liest du mit dem Werkzeug read_project_file.",
+            " Den Text einer Datei des Projekts (project.json, storeys.json, objects/, cad/, \
+             views/, saved-views/ …) liest du mit dem Werkzeug read_project_file.",
         );
     }
     if offers(DESCRIBE_TYPE) {
         reading.push_str(
-            " Felder und Regeln einer Bauteilart, einer Attributart, von project und storeys \
-             oder eines Befehls und die Begriffe von Formwerk schlägst du mit dem Werkzeug \
-             describe_type nach.",
+            " Felder und Regeln einer Bauteilart, einer Attributart, von project, storeys, view \
+             und savedView oder eines Befehls und die Begriffe von Formwerk schlägst du mit dem \
+             Werkzeug describe_type nach.",
         );
     }
     if offers(READ_HELP) {
@@ -208,7 +209,12 @@ fn rules(mode: AiMode, offered: &[Arc<RegisteredAiTool>]) -> String {
          (start), ihrem Ende (end) und dazwischen (body) verbunden ist: corner ist eine Ecke, \
          tJoint ein T-Anschluss, bei dem das Ende der einen Wand auf den Körper der anderen \
          trifft. Bei einer Decke sind top und bottom die Höhen ihrer Ober- und Unterkante über dem \
-         Projektnullpunkt, mit Gefälle (slopes) die am Startpunkt (start) des Pfeils. Layer, Aufbauten, Baustoffe und die \
+         Projektnullpunkt, mit Gefälle (slopes) die am Startpunkt (start) des Pfeils. views nennt \
+         die Views, den Grundriss je Geschoss (storey), savedViews die Saved Views: Name, View, \
+         Maßstab (scale 50 ist 1:50) und unter settings, was vom Standard abweicht, in der Form der \
+         Befehle createSavedView und changeSavedView (von eigenen Werten, own, nur die Art). Wie ein \
+         Plan das Modell zeigt (Stiftset, Umbau-Filter, Maßstab …), stellst du in einer Saved View \
+         ein. Layer, Aufbauten, Baustoffe und die \
          anderen CAD-Attribute: Du nennst nur Einträge aus den Katalogen unten; fehlt ein \
          passender, sag es dem Nutzer und erfinde keinen. Sollen \
          Bauteile nach Kriterien (Typ, Layer, Storey, Maße, Name, Verbindung, Bereich im \
@@ -227,7 +233,7 @@ fn rules(mode: AiMode, offered: &[Arc<RegisteredAiTool>]) -> String {
 /// Component Kind) of each, but not all parameters. A 3D Object that the Validation Report
 /// has messages for carries them as `findings` (`severity`, `code` if it has one, `message`),
 /// as the panel Prüfung shows them, but without the filters of the user's workspace; a
-/// component without a message has no such field.
+/// component without a message has no such field. Then the Views and the Saved Views (#595).
 pub(crate) fn overview(snapshot: &ProjectSnapshot, report: &ValidationReport) -> String {
     let storeys: Vec<Value> = snapshot
         .storeys()
@@ -252,7 +258,19 @@ pub(crate) fn overview(snapshot: &ProjectSnapshot, report: &ValidationReport) ->
         .filter(|object| !hosted(object))
         .map(|object| component(snapshot, report, object, objects))
         .collect();
-    json!({ "storeys": storeys, "components": components }).to_string()
+    let views: Vec<Value> = snapshot.views().iter().map(view_entry).collect();
+    let saved_views: Vec<Value> = snapshot
+        .saved_views()
+        .iter()
+        .map(saved_view_entry)
+        .collect();
+    json!({
+        "storeys": storeys,
+        "components": components,
+        "views": views,
+        "savedViews": saved_views,
+    })
+    .to_string()
 }
 
 /// The Kennwerte of `object`, from the module of its Component Kind.

@@ -443,6 +443,11 @@ pub enum ProjectChange {
     /// View, e.g. of a View itself, is an invalid change. Locks and blocking as
     /// [`ProjectChange::CreateNote`].
     DeleteSavedView(String),
+    /// „Grundriss-View anlegen“ (#595): the floor plan View of the Storey with this ID, named
+    /// after it, for one that lacks it, e.g. after a merge that took the Storey alone; otherwise
+    /// the View comes with its Storey. An ID that is no Storey and a Storey that has its View are
+    /// an invalid change. Locks and blocking as [`ProjectChange::CreateNote`].
+    CreateFloorPlanView(String),
 }
 
 /// Input of „Wand anlegen“, in metres.

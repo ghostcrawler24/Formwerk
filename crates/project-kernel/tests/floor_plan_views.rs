@@ -261,6 +261,52 @@ fn a_storey_without_a_view_beside_one_with_a_view_is_a_warning() {
     assert_eq!(diagnostics(&report), [STOREY_WITHOUT_VIEW]);
 }
 
+/// As the warning asks for it (#595): with a new ID, for the one of the missing View never comes
+/// back.
+#[test]
+fn a_storey_without_a_view_gets_one_named_after_it_and_undo_takes_it_back() {
+    let fixture = two_storeys();
+    std::fs::remove_file(fixture.path().join("views/view-002/view.json")).unwrap();
+    let before = files(&fixture);
+
+    let outcome = apply_change(fixture.path(), &create_view("storey-001")).unwrap();
+
+    assert_eq!(outcome.status(), ChangeStatus::Accepted);
+    let view = json_of(&fixture, "views/view-003/view.json");
+    assert_eq!(
+        (&view["name"], &view["storeyRef"], &view["viewType"]),
+        (
+            &json!("Obergeschoss"),
+            &json!("storey-001"),
+            &json!("floorPlan")
+        )
+    );
+    assert_eq!(counter(&fixture, "view"), json!(3));
+    let project = load_project(fixture.path()).unwrap();
+    assert_eq!(diagnostics(&validate_project(&project)), NONE);
+
+    apply_change(fixture.path(), outcome.undo().unwrap()).unwrap();
+    assert_eq!(files(&fixture), before);
+}
+
+#[test]
+fn a_storey_that_has_its_view_and_an_unknown_one_get_none() {
+    let fixture = new_project();
+    let before = fixture.files();
+
+    for (storey_id, reason) in [
+        (
+            "storey-ground",
+            "invalid change: Storey storey-ground already has the floor plan View view-001",
+        ),
+        ("storey-009", "invalid change: storey-009 is no Storey"),
+    ] {
+        let error = apply_change(fixture.path(), &create_view(storey_id)).unwrap_err();
+        assert_eq!(error.to_string(), reason);
+    }
+    assert_eq!(fixture.files(), before);
+}
+
 #[test]
 fn an_annotation_or_override_without_its_view_is_an_error() {
     let fixture = new_project();
@@ -474,6 +520,10 @@ fn info() -> MergeInfo {
         target_commit: "t".repeat(40),
         source_commit: "s".repeat(40),
     }
+}
+
+fn create_view(storey_id: &str) -> ProjectChange {
+    ProjectChange::CreateFloorPlanView(storey_id.to_string())
 }
 
 /// Every file but `id-counters.json`, whose counters Rückgängig keeps (ADR 0005).

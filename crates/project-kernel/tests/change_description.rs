@@ -3,17 +3,17 @@
 //! blocked, and whether the locks (gesperrter Layer, AI Access) leave it alone.
 
 use project_kernel::{
-    AiAccess, Clipboard, CornerMove, MultiplyOpening, NewDoor, NewSlab, NewSlabCutout, NewWall,
-    NewWindow, ObjectTransform, OpeningAnchor, OpeningFlip, OpeningFlipKind, OpeningMove,
-    OpeningRehost, OutlineOperation, OutlineRing, ProjectChange, RecordReplacement, SlabFromWalls,
-    SlabOutlineEdit, SlabSlopeEdit, SlopeOperation, StoreyEntry, Transformation, WallAdjust,
-    WallChain, WallConnections, WallCurve, WallEdge, WallEnd, WallEndRef, WallSide, WallSplit,
-    WallTrim, load_project,
+    AiAccess, CadAttributeKind, Clipboard, CornerMove, MultiplyOpening, NewDoor, NewSlab,
+    NewSlabCutout, NewWall, NewWindow, ObjectTransform, OpeningAnchor, OpeningFlip,
+    OpeningFlipKind, OpeningMove, OpeningRehost, OutlineOperation, OutlineRing, ProjectChange,
+    RecordReplacement, SlabFromWalls, SlabOutlineEdit, SlabSlopeEdit, SlopeOperation, StoreyEntry,
+    Transformation, WallAdjust, WallChain, WallConnections, WallCurve, WallEdge, WallEnd,
+    WallEndRef, WallSide, WallSplit, WallTrim, load_project,
 };
 use project_kernel::{
     CommentIssueLink, CommentReply, CommentResolution, MergeInfo, NewComment, NewCommentEntry,
-    NewNote, NewSavedView, NoteEdit, OpeningTypeSave, OpeningTypeValue, SavedViewEdit,
-    SavedViewSetting, TakeOver, ViewOverrideReset, ViewOverrideSetting,
+    NewNote, NewSavedView, NoteEdit, OpeningTypeSave, OpeningTypeValue, SavedViewCombination,
+    SavedViewEdit, SavedViewSetting, TakeOver, ViewOverrideReset, ViewOverrideSetting,
 };
 
 #[path = "../../../tests/support/project_fixture.rs"]
@@ -714,6 +714,23 @@ fn described_changes() -> Vec<(ProjectChange, &'static str, &'static str, bool)>
             true,
         ),
         (
+            ProjectChange::SaveAsCombination(SavedViewCombination {
+                id: "saved-view-001".to_string(),
+                kind: CadAttributeKind::PenSet,
+                values: serde_json::json!({ "pens": [] }),
+                names: vec!["Umbau".to_string()],
+            }),
+            "Als Kombination speichern",
+            "Die Kombination wurde nicht gespeichert",
+            true,
+        ),
+        (
+            ProjectChange::CreateFloorPlanView("storey-ground".to_string()),
+            "Grundriss-View anlegen",
+            "Die Grundriss-View wurde nicht angelegt",
+            true,
+        ),
+        (
             ProjectChange::SetViewOverride(ViewOverrideSetting {
                 view_id: "view-001".to_string(),
                 entity_ids: ids(),
@@ -814,10 +831,12 @@ fn variant(change: &ProjectChange) -> usize {
         ProjectChange::RenameSavedView { .. } => 52,
         ProjectChange::DuplicateSavedView(_) => 53,
         ProjectChange::DeleteSavedView(_) => 54,
+        ProjectChange::SaveAsCombination(_) => 55,
+        ProjectChange::CreateFloorPlanView(_) => 56,
     }
 }
 
-const VARIANTS: usize = 55;
+const VARIANTS: usize = 57;
 
 #[test]
 fn every_variant_is_described() {

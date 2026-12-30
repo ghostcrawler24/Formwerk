@@ -18,8 +18,8 @@ use std::path::PathBuf;
 
 use ai_provider::{AiToolCall, AiToolResult};
 use project_kernel::{
-    ChangeOutcome, ChangeSource, IdRandom, LockedForAi, ProjectChange, ProjectSnapshot,
-    ValidationReport, ValidationSeverity, check_change, validate_project,
+    ChangeOutcome, ChangeSource, EntityKind, IdRandom, LockedForAi, ProjectChange, ProjectSnapshot,
+    ValidationReport, ValidationSeverity, check_change, saved_view_of, validate_project,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -782,7 +782,8 @@ fn own(entries: &[project_kernel::ChangeEntry], id: &str) -> bool {
     })
 }
 
-/// Each 3D Object of `snapshot` with a host, with the ID of the host.
+/// Each Project Entity of `snapshot` that needs another one, with the ID of that: a 3D Object its
+/// host, a View its Storey, a Saved View its View.
 fn host_references(snapshot: &ProjectSnapshot) -> Vec<(String, String)> {
     snapshot
         .objects()
@@ -792,6 +793,15 @@ fn host_references(snapshot: &ProjectSnapshot) -> Vec<(String, String)> {
                 .host_reference()
                 .map(|host| (object.id().to_string(), host.to_string()))
         })
+        .chain(snapshot.views().iter().filter_map(|view| {
+            view.storey_reference()
+                .map(|storey| (view.id().to_string(), storey.to_string()))
+        }))
+        .chain(snapshot.saved_views().iter().filter_map(|saved_view| {
+            saved_view
+                .view_reference()
+                .map(|view| (saved_view.id().to_string(), view.to_string()))
+        }))
         .collect()
 }
 
@@ -827,11 +837,13 @@ fn check(
         random_parts: Vec::new(),
     };
     let (change, patch, notice) = match proposal {
-        EntryProposal::Command { change, .. } => (
-            change.kernel_change(snapshot),
-            None,
-            change.notice(snapshot),
-        ),
+        EntryProposal::Command { change, .. } => {
+            let kernel_change = change.kernel_change(snapshot);
+            if let Some(message) = change.refusal(snapshot) {
+                return not_applied(kernel_change, None, EntryCheck::Invalid { message }, None);
+            }
+            (kernel_change, None, change.notice(snapshot))
+        }
         EntryProposal::Patch(patch) => match patch.on(snapshot, allowed) {
             Ok(patched) => match patched.locked {
                 Some(locked) => {
@@ -943,8 +955,8 @@ pub(super) fn entry_change(
 }
 
 /// The name of the Project Entity `id` for the chat: its type in German and its name, or
-/// its ID, e.g. „Wand wall-004“, „Wand „Nord“ (wall-004)“, „Geschoss „EG“ (storey-ground)“;
-/// a name that is just the type is left out.
+/// its ID, e.g. „Wand wall-004“, „Wand „Nord“ (wall-004)“, „Geschoss „EG“ (storey-ground)“,
+/// „Saved View „Umbau 1:50“ (saved-view-001)“; a name that is just the type is left out.
 pub(super) fn label(id: &str, snapshots: &[&ProjectSnapshot]) -> String {
     let named = |kind: &str, name: Option<&str>| match name {
         // A new wall is named „Wand“, which says nothing beside the type.
@@ -957,6 +969,12 @@ pub(super) fn label(id: &str, snapshots: &[&ProjectSnapshot]) -> String {
         }
         if let Some(storey) = snapshot.first_storey(id) {
             return named("Geschoss", Some(storey.name()));
+        }
+        if let Some(view) = snapshot.views().iter().find(|view| view.id() == id) {
+            return named(EntityKind::View.label(), view.name());
+        }
+        if let Ok(saved_view) = saved_view_of(snapshot, id) {
+            return named(EntityKind::SavedView.label(), Some(saved_view.name()));
         }
     }
     id.to_string()

@@ -5,6 +5,8 @@
 //!
 //! - `before.txt`: das Projekt als Stand vorher, ein Ordner unter `fixtures/` (meist
 //!   `ai-tasks/project`; ein Ordner `before/` im Beispiel ersetzt die Datei);
+//! - `lacks.txt`: Dateien, eine je Zeile, die dem Stand vorher fehlen, obwohl Formwerk sie beim
+//!   Öffnen anlegt, z. B. eine Grundriss-View; fehlt, wenn keine fehlt;
 //! - `input.json`: die Eingabe von `propose_change`, genau so, wie die KI sie schickt;
 //! - `after/`: die geänderten und neuen Dateien nachher, mit ihren Pfaden im Projekt;
 //! - `previous/`: die geänderten und gelöschten Dateien, wie sie vorher waren (Story 41: die KI
@@ -76,6 +78,9 @@ fn command_name(change: &ProposedChange) -> &'static str {
         ProposedChange::TakeIntoType(_) => "takeIntoType",
         ProposedChange::SaveAsType(_) => "saveAsType",
         ProposedChange::ChangeOpeningTypes { .. } => "changeOpeningTypes",
+        ProposedChange::CreateSavedView(_) => "createSavedView",
+        ProposedChange::ChangeSavedView(_) => "changeSavedView",
+        ProposedChange::CreateFloorPlanView { .. } => "createFloorPlanView",
     }
 }
 
@@ -86,8 +91,11 @@ const COMMANDS: &[&str] = &[
     "adjustWalls",
     "changeObjectParameters",
     "changeOpeningTypes",
+    "changeSavedView",
     "changeStoreys",
     "createDoor",
+    "createFloorPlanView",
+    "createSavedView",
     "createSlab",
     "createSlabCutout",
     "createSlabFromWalls",
@@ -157,6 +165,13 @@ fn before_fixture(name: &str) -> String {
         .to_string()
 }
 
+/// The files the Stand vorher of the example `name` lacks although opening makes them.
+fn lacking_files(name: &str) -> Vec<String> {
+    fs::read_to_string(examples_folder().join(name).join("lacks.txt"))
+        .map(|text| text.lines().map(str::to_string).collect())
+        .unwrap_or_default()
+}
+
 /// Every file of the project outside its repository and Provenance Log, as text with `\n`.
 fn project_files(project: &Path) -> BTreeMap<String, String> {
     folder_contents(project)
@@ -191,6 +206,16 @@ fn play(name: &str) -> Played {
     let project = support::fixture_project(&before_fixture(name));
     let mut orchestrator = orchestrator_with(FakeEngine::new(), &user_data);
     orchestrator.open_project(project.path()).unwrap();
+    let lacking = lacking_files(name);
+    if !lacking.is_empty() {
+        // Committed with them, opening does not make them again.
+        support::set_test_author(project.path());
+        orchestrator.model_commit("Ausgangsstand", "").unwrap();
+        for path in &lacking {
+            fs::remove_file(project.path().join(path)).unwrap();
+        }
+        orchestrator.open_project(project.path()).unwrap();
+    }
     orchestrator.add_ai_provider(
         "fake",
         "Fake",

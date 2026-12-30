@@ -18,7 +18,7 @@ use crate::id_scheme::has_id_prefix;
 use crate::representation::{View, string_field};
 use crate::validation::{RECORD_SCHEMA_VERSION, ValidationDiagnostic, validate_id_form};
 use crate::writing::format_project_record;
-use crate::{ChangedRecord, ProjectRecord, ProjectSnapshot};
+use crate::{ChangedRecord, ProjectKernelError, ProjectRecord, ProjectSnapshot};
 
 /// `viewType` of a floor plan View.
 pub(crate) const FLOOR_PLAN: &str = "floorPlan";
@@ -53,6 +53,27 @@ pub(crate) fn new_floor_plan_view(
     name: &str,
 ) -> ChangedRecord {
     floor_plan_view_record(snapshot, &ids.next_id(VIEW_PREFIX), storey_id, name)
+}
+
+/// „Grundriss-View anlegen“ (#595): the records of the floor plan View of the Storey `storey_id`,
+/// which has none, e.g. after a merge that took the Storey alone. An ID that is no Storey and a
+/// Storey that has its View are an invalid change.
+pub(crate) fn create_floor_plan_view(
+    snapshot: &ProjectSnapshot,
+    storey_id: &str,
+) -> Result<Vec<ChangedRecord>, ProjectKernelError> {
+    let storey = snapshot
+        .first_storey(storey_id)
+        .ok_or_else(|| ProjectKernelError::invalid_change(format!("{storey_id} is no Storey")))?;
+    if let Some(view) = snapshot.floor_plan_view(storey_id) {
+        return Err(ProjectKernelError::invalid_change(format!(
+            "Storey {storey_id} already has the floor plan View {}",
+            view.id()
+        )));
+    }
+    let mut ids = IdAssignment::new(snapshot);
+    let view = new_floor_plan_view(snapshot, &mut ids, storey_id, storey.name());
+    Ok(std::iter::once(view).chain(ids.changed_record()).collect())
 }
 
 /// The record of the floor plan View `id` of the Storey `storey_id`, called `name`.

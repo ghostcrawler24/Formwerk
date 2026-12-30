@@ -168,7 +168,14 @@ fn commands_stand_with_their_kind_or_in_the_place_for_none() {
     assert_eq!(kinds_of("editSlabSlope"), ["slab"]);
     assert_eq!(kinds_of("createDoor"), ["door"]);
     assert_eq!(kinds_of("moveOpenings"), ["window", "door"]);
-    for general in ["changeStoreys", "deleteObjects", "changeObjectParameters"] {
+    for general in [
+        "changeStoreys",
+        "deleteObjects",
+        "changeObjectParameters",
+        "createSavedView",
+        "changeSavedView",
+        "createFloorPlanView",
+    ] {
         assert!(kinds_of(general).is_empty(), "{general}");
     }
 }
