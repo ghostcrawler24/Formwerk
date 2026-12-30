@@ -163,14 +163,22 @@ impl MeshCache {
                 })
                 .collect()
         };
+        let kept_of = |components: &[&dyn ComponentSource]| -> Vec<&KeptMesh> {
+            components
+                .iter()
+                .filter_map(|component| built(*component).as_ref().ok())
+                .flatten()
+                .collect()
+        };
         let surfaces = derive_surfaces(snapshot);
-        let all_meshes = meshes_of(components);
+        let all_kept = kept_of(components);
         let scenes = ProjectScenes {
             per_storey: storeys
                 .iter()
                 .map(|storey| {
                     let of_storey = on_storey(storey.id());
                     let meshes = meshes_of(&of_storey);
+                    let used_surfaces = surfaces_of(&kept_of(&of_storey), &surfaces);
                     let walls = of_storey
                         .iter()
                         .filter_map(|component| component.scene_wall())
@@ -210,7 +218,7 @@ impl MeshCache {
                         lines: plan.lines,
                         line_types: plan.line_types,
                         storey_id: storey.id().to_string(),
-                        surfaces: surfaces_of(&meshes, &surfaces),
+                        surfaces: used_surfaces,
                         walls,
                         slabs: Some(slabs),
                         openings: Some(openings),
@@ -221,19 +229,14 @@ impl MeshCache {
                 })
                 .collect(),
             all_storeys: AllStoreysScene {
-                surfaces: surfaces_of(&all_meshes, &surfaces),
-                meshes: all_meshes,
+                surfaces: surfaces_of(&all_kept, &surfaces),
+                meshes: meshes_of(components),
             },
             geometry_hints: components
                 .iter()
                 .filter_map(|component| built(*component).as_ref().err().cloned())
                 .collect(),
-            geometry: Arc::new(SceneGeometry::of(
-                components
-                    .iter()
-                    .filter_map(|component| built(*component).as_ref().ok())
-                    .flatten(),
-            )),
+            geometry: Arc::new(SceneGeometry::of(&all_kept)),
         };
         plans.end_state();
         scenes
@@ -248,21 +251,15 @@ impl MeshCache {
 
 /// The Surfaces among `surfaces` that `meshes` and their groups name, each once, in the
 /// order of their first mesh.
-fn surfaces_of(meshes: &[SceneMesh], surfaces: &[project_kernel::Surface]) -> Vec<SceneSurface> {
+fn surfaces_of(meshes: &[&KeptMesh], surfaces: &[project_kernel::Surface]) -> Vec<SceneSurface> {
     let mut by_id: HashMap<&str, &project_kernel::Surface> = HashMap::new();
     for surface in surfaces {
         by_id.entry(surface.id()).or_insert(surface);
     }
-    let named = meshes.iter().flat_map(|mesh| {
-        mesh.surface_id.iter().chain(
-            mesh.groups
-                .iter()
-                .filter_map(|group| group.surface_id.as_ref()),
-        )
-    });
+    let named = meshes.iter().flat_map(|mesh| mesh.surface_ids());
     // Taken out of the map with its first mesh, so each comes once.
     named
-        .filter_map(|id| by_id.remove(id.as_str()))
+        .filter_map(|id| by_id.remove(id))
         .map(SceneSurface::from)
         .collect()
 }

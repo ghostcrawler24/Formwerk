@@ -2,11 +2,11 @@
 //! with a fake geometry engine.
 
 use application_orchestrator::{
-    ChangeResult, ChangeStatus, ProjectState, ProjectStorey, StoreyEntry,
+    ChangeResult, ChangeStatus, Orchestrator, ProjectState, ProjectStorey, StoreyEntry,
 };
 
 mod support;
-use support::{FakeEngine, UserDataFolder, orchestrator_with, scene_walls};
+use support::{FakeEngine, UserDataFolder, geometry_of, orchestrator_with, scene_walls};
 
 /// An entry of the new list: an existing Storey with its ID, a new one with `None`.
 fn storey(id: Option<&str>, name: &str, elevation: f64, height: f64) -> StoreyEntry {
@@ -185,7 +185,7 @@ fn a_wall_bound_to_a_top_storey_grows_with_its_new_elevation_and_only_it_is_buil
     let mut orchestrator = orchestrator_with(engine.clone(), &user_data);
     let opened = orchestrator.open_project(project.path()).unwrap();
     assert_eq!(opened.diagnostics, []);
-    assert_eq!(top_of(&opened, "wall-001"), Some(2.8));
+    assert_eq!(top_of(&orchestrator, &opened, "wall-001"), Some(2.8));
     let built_on_open = engine.built_walls().len();
 
     // Only the elevation of the upper storey changes; its walls follow it.
@@ -197,7 +197,7 @@ fn a_wall_bound_to_a_top_storey_grows_with_its_new_elevation_and_only_it_is_buil
         .unwrap();
 
     assert_accepted(&result);
-    assert_eq!(top_of(&result.state, "wall-001"), Some(3.3));
+    assert_eq!(top_of(&orchestrator, &result.state, "wall-001"), Some(3.3));
     let mut rebuilt = engine.built_walls()[built_on_open..].to_vec();
     rebuilt.sort();
     assert_eq!(
@@ -207,14 +207,19 @@ fn a_wall_bound_to_a_top_storey_grows_with_its_new_elevation_and_only_it_is_buil
     );
 }
 
-/// The highest z of the meshes of the wall `entity_id`, rounded to 1e-6 m.
-fn top_of(state: &ProjectState, entity_id: &str) -> Option<f64> {
+/// The highest z of the meshes of the wall `entity_id` in `state`, which `orchestrator`
+/// answered, rounded to 1e-6 m.
+fn top_of(orchestrator: &Orchestrator, state: &ProjectState, entity_id: &str) -> Option<f64> {
+    let store = orchestrator.mesh_store();
     state
         .scenes
         .iter()
         .flat_map(|scene| &scene.meshes)
         .filter(|mesh| mesh.entity_id == entity_id)
-        .flat_map(|mesh| mesh.positions.chunks(3).map(|point| f64::from(point[2])))
+        .flat_map(|mesh| geometry_of(&store, mesh).positions.clone())
+        .skip(2)
+        .step_by(3)
+        .map(f64::from)
         .reduce(f64::max)
         .map(|z| (z * 1e6).round() / 1e6)
 }

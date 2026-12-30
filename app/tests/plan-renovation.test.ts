@@ -7,6 +7,7 @@ import {
   type ViewportOptions,
   type ViewportScene,
 } from "../src/viewport";
+import { showingMocks } from "./meshSupport";
 
 /*
  * The floor plan with the Pen Set „Umbau“ (#327) at Seam C, in the data of the viewport: a
@@ -23,13 +24,15 @@ afterEach(() => {
   }
 });
 
-function openViewport(options: Omit<ViewportOptions, "renderer"> = {}): {
+function openViewport(options: Omit<ViewportOptions, "renderer" | "geometryOf"> = {}): {
   viewport: Viewport;
   host: HTMLElement;
 } {
   const host = document.createElement("div");
   document.body.append(host);
-  const viewport = new Viewport(host, { ...options, renderer: "none" });
+  const viewport = showingMocks(
+    (geometryOf) => new Viewport(host, { ...options, renderer: "none", geometryOf }),
+  );
   opened.push({ viewport, host });
   return { viewport, host };
 }

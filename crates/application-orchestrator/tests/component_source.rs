@@ -13,7 +13,7 @@ use geometry::GeometryEngine;
 use project_kernel::ProjectSnapshot;
 
 mod support;
-use support::{FakeEngine, UserDataFolder, orchestrator_with};
+use support::{FakeEngine, UserDataFolder, geometry_of, orchestrator_with};
 
 /// What the fake slabs record, shared by all clones.
 #[derive(Clone, Default)]
@@ -67,16 +67,9 @@ impl ComponentSource for FakeSlab {
             .lock()
             .unwrap()
             .push(self.entity_id.clone());
-        let mesh = slab_mesh(&self.entity_id, "");
         Ok(vec![ComponentMesh {
-            surface_id: mesh.surface_id,
-            geometry: MeshGeometry {
-                positions: mesh.positions,
-                normals: mesh.normals,
-                indices: mesh.indices,
-                groups: mesh.groups,
-                edges: vec![10.0, 0.0, 0.0, 12.0, 0.0, 0.0],
-            },
+            surface_id: Some("surface-concrete".to_string()),
+            geometry: slab_geometry(),
         }])
     }
 
@@ -116,27 +109,33 @@ impl ComponentSource for FakeSlab {
     }
 }
 
-/// The one mesh of a fake slab under the Mesh Key `mesh_key`: a triangle with the Surface of
-/// concrete.
-fn slab_mesh(entity_id: &str, mesh_key: &str) -> SceneMesh {
-    SceneMesh {
-        entity_id: entity_id.to_string(),
-        mesh_key: mesh_key.to_string(),
+/// The geometry of a fake slab: a triangle with the Surface of concrete.
+fn slab_geometry() -> MeshGeometry {
+    MeshGeometry {
         positions: vec![10.0, 0.0, 0.0, 12.0, 0.0, 0.0, 12.0, 2.0, 0.0],
         normals: vec![0.0, 0.0, 1.0, 0.0, 0.0, 1.0, 0.0, 0.0, 1.0],
         indices: vec![0, 1, 2],
-        layer_index: 0,
-        surface_id: Some("surface-concrete".to_string()),
-        wireframe: false,
-        locked: false,
-        ai_access: AiAccess::Free,
-        proposed: None,
         groups: vec![SceneFaceGroup {
             name: "top".to_string(),
             start: 0,
             count: 3,
             surface_id: Some("surface-concrete".to_string()),
         }],
+        edges: vec![10.0, 0.0, 0.0, 12.0, 0.0, 0.0],
+    }
+}
+
+/// The one mesh of a fake slab under the Mesh Key `mesh_key`.
+fn slab_mesh(entity_id: &str, mesh_key: &str) -> SceneMesh {
+    SceneMesh {
+        entity_id: entity_id.to_string(),
+        mesh_key: mesh_key.to_string(),
+        layer_index: 0,
+        surface_id: Some("surface-concrete".to_string()),
+        wireframe: false,
+        locked: false,
+        ai_access: AiAccess::Free,
+        proposed: None,
     }
 }
 
@@ -193,6 +192,10 @@ fn a_component_source_beside_the_wall_gives_the_scene_its_bodies_and_its_floor_p
     );
     let mesh_key = &scene.meshes[6].mesh_key;
     assert_eq!(scene.meshes[6], slab_mesh("slab-fake-001", mesh_key));
+    assert_eq!(
+        *geometry_of(&orchestrator.mesh_store(), &scene.meshes[6]),
+        slab_geometry()
+    );
     assert!(
         scene
             .surfaces

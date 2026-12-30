@@ -9,7 +9,8 @@ use application_orchestrator::{
 
 mod support;
 use support::{
-    FakeEngine, ProjectFixture, UserDataFolder, assert_accepted, orchestrator_with, wall_from,
+    FakeEngine, ProjectFixture, UserDataFolder, assert_accepted, geometry_of, orchestrator_with,
+    wall_from,
 };
 
 fn set(key: &str, value: ParameterValue) -> ParameterSetting {
@@ -143,7 +144,8 @@ fn a_dashed_arc_is_drawn_in_dashes_and_the_glass_of_a_cutout_has_the_surface_of_
         .iter()
         .find(|mesh| mesh.entity_id == "door-001")
         .expect("the door has a mesh");
-    let groups: Vec<(&str, Option<&str>)> = mesh
+    let geometry = geometry_of(&orchestrator.mesh_store(), mesh);
+    let groups: Vec<(&str, Option<&str>)> = geometry
         .groups
         .iter()
         .map(|group| (group.name.as_str(), group.surface_id.as_deref()))

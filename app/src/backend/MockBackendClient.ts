@@ -2318,13 +2318,18 @@ export class MockBackendClient implements BackendClient {
   aiOpenSet(): Promise<AiOpenSet | null> {
     const openSet = this.#ai.openSet();
     const project = this.#project;
-    if (openSet !== null && project !== null) {
-      const { scenes, allStoreysScene } = openSet.preview;
-      for (const { meshes } of [allStoreysScene, ...scenes]) {
-        meshes.forEach((mesh) => project.state.meshes.hold(mesh));
-      }
+    if (openSet === null || project === null) {
+      return Promise.resolve(openSet);
     }
-    return Promise.resolve(openSet);
+    const { meshes } = project.state;
+    const { scenes, allStoreysScene } = openSet.preview;
+    return Promise.resolve({
+      ...openSet,
+      preview: {
+        scenes: scenes.map((scene) => meshes.named(scene)),
+        allStoreysScene: meshes.named(allStoreysScene),
+      },
+    });
   }
 
   /**

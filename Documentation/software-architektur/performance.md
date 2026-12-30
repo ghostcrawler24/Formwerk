@@ -87,7 +87,7 @@ Die fünf Hauptursachen:
 |---|---|---|
 | 1 | Tauri-Commands sind synchron und laufen im Haupt-Thread: das Fenster blockiert, solange OCCT rechnet (behoben mit #501, Abschnitt 3.2) | [commands.rs](../../app/src-tauri/src/commands.rs) |
 | 2 | Es läuft ein Debug-Build ohne Optimierung (`target/debug/formwerk-desktop.exe`, kein Profil im Workspace) | [Cargo.toml](../../Cargo.toml) |
-| 3 | Jede Aktion liefert den ganzen `ProjectState` mit allen Meshes zurück, als JSON-Zahlenlisten, jedes Mesh doppelt (Geschoss + 3D) | [state.rs:20-60](../../crates/application-orchestrator/src/state.rs#L20-L60), [changes.rs:114-135](../../crates/application-orchestrator/src/changes.rs#L114-L135) |
+| 3 | Jede Aktion liefert den ganzen `ProjectState` mit allen Meshes zurück, als JSON-Zahlenlisten, jedes Mesh doppelt (Geschoss + 3D) (behoben mit #623: der Zustand nennt die Meshes nur noch, Abschnitt 4.1) | [state.rs:20-60](../../crates/application-orchestrator/src/state.rs#L20-L60), [changes.rs:114-135](../../crates/application-orchestrator/src/changes.rs#L114-L135) |
 | 4 | Das Frontend verwirft bei jedem neuen Zustand alle three.js-Objekte und baut sie neu, inkl. `EdgesGeometry` und Schraffuren | [ModelViewport.ts:489](../../app/src/viewport/ModelViewport.ts#L489), [Viewport.ts:429](../../app/src/viewport/Viewport.ts#L429) |
 | 5 | Der Grundriss baut sogar bei **jeder Zoom-Stufe** alles neu (Schraffuren, Strichlinien, Triangulierung, Materialien; seit #505 einmal nach dem Zoomen, Abschnitt 7.2), mit einem Mesh und Material pro Linie (Kapitel 7) | [Viewport.ts:1213](../../app/src/viewport/Viewport.ts#L1213), [Viewport.ts:1310](../../app/src/viewport/Viewport.ts#L1310) |
 
@@ -784,8 +784,10 @@ durch die Kette; Ziel ist, dass nur das Geänderte fließt.
 `meshKey` (Cache-Key, Schicht und Geometrie-Version), und ein gemeinsamer Mesh-Store im
 Orchestrator hält sie für die zuletzt gelieferten Zustände, lesbar ohne den Backend-Thread
 ([ADR 0004](../../docs/adr/0004-typisierte-wandparameter-vom-kernel.md#mesh-key-und-mesh-store)).
-Holen lässt sie sich mit `meshes(keys)` ([4.2](#42-binär-statt-json)); bis auf Weiteres reist sie
-noch im Zustand mit. Der Mesh-Store der UI (#620, `app/src/backend/MeshStore.ts`) holt je Zustand
+Holen lässt sie sich mit `meshes(keys)` ([4.2](#42-binär-statt-json)). Im Zustand steht sie seit
+[#623](https://github.com/ghostcrawler24/Formwerk/issues/623) nicht mehr: `SceneMesh` ist ein
+Verweis aus Bauteil-ID, Mesh Key, Schicht, Oberfläche und den Angaben des Layers
+([Größe vorher und nachher](#größe-des-projektzustands)). Der Mesh-Store der UI (#620, `app/src/backend/MeshStore.ts`) holt je Zustand
 in einem Aufruf nur die fehlenden Keys und gibt den Zustand erst weiter, wenn alle da sind; er hält
 die Meshes des gezeigten Zustands und nicht mehr benutzte, zusammen bis 512 MB. Vergleich, 3D-View
 eines anderen Branches, Merge und Vorschau der KI holen ihre Meshes seit #622 aus demselben Store
@@ -1672,6 +1674,21 @@ Die Strecke, an der die Zielzeiten aus den [Abnahmekriterien](#10-abnahmekriteri
 - **Ablauf:** Nach dem Anlegen der Wand nimmt das Skript sie zurück, zoomt auf die Wand und verschiebt sie zehnmal um 0,1 m quer zu ihrer Achse (Abstand und Winkel getippt, gemessen ab Enter). Nach jeder Verschiebung stellt *Rückgängig* sie samt ihren Anschlüssen zurück; das zählt nicht mit.
 - **Je Verschiebung** außerdem: Backend gesamt, JSON/IPC/Parsen, `setScene` des Grundrisses, die Folgeaufrufe mit Zahl und Zeit sowie die Bytes der Antworten von Zustand und `meshes()` (diese, sobald es den Command gibt).
 - **Angaben:** Mittel und Spanne über alle Verschiebungen aller Läufe.
+
+### Größe des Projektzustands
+
+Seit [#623](https://github.com/ghostcrawler24/Formwerk/issues/623) nennt der Zustand die Meshes nur noch, ihre Zahlen holt die Oberfläche mit `meshes(keys)`. Größe der Antwort beim Öffnen und nach einer Änderung (beide gleich groß):
+
+| Projekt | vorher | nachher | davon Verweise auf Meshes |
+| --- | --- | --- | --- |
+| `Test-8` | 12,6 MB | offen, mit [#633](https://github.com/ghostcrawler24/Formwerk/issues/633) | offen |
+| 1000 | 9,4 MB | **2,1 MB** | 0,3 MB |
+| 2500 | 23,6 MB | **5,2 MB** | 0,8 MB |
+| 5000 | 47,5 MB | **10,4 MB** | 1,6 MB |
+
+- **Vorher:** in der App gemessen, siehe [Nach M26](#nach-m26-30122026).
+- **Nachher:** ohne App im Orchestrator gemessen, als Länge der Antwort in JSON (Öffnen; Wand `wall-005` um 0,1 m verschoben), mit einer Test-Engine statt OpenCascade. Auf die Größe hat die Engine keinen Einfluss mehr, weil keine Zahl eines Mesh im Zustand steht. Zeiten sind dabei nicht gemessen.
+- **Der Rest** ist, was der Zustand sonst enthält, z. B. die Bauteile und der Grundriss-Schnitt; einzeln ist es nicht gemessen.
 
 ### Nach M26 (30.12.2026)
 

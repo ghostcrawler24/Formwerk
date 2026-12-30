@@ -5211,30 +5211,6 @@ color: string;
  */
 strength: number }
 /**
- * The triangles of a [`SceneMesh`] on the faces of one name, with their Surface.
- */
-export type SceneFaceGroup = { 
-/**
- * Name of the faces: a side of the wall (`left`, `right`, `start`, `end`, `top`,
- * `bottom`) or of the slab (`top`, `bottom`, `edge-<n>`, `cutout-<k>-edge-<n>`), or a face
- * inside it (`boundary-<n>` between layer n and n + 1, `notch`, `slope-divider`).
- */
-name: string; 
-/**
- * Position of the group's first index in `indices`.
- */
-start: number; 
-/**
- * Number of the group's indices, three per triangle.
- */
-count: number; 
-/**
- * ID of the Surface the faces show (see the Storey's `surfaces`): the one
- * `parameters.sideSurfaces` gives their side (#187, #478), else the one of all sides, else
- * that of the layer's Building Material; `null` for none.
- */
-surfaceId: string | null }
-/**
  * One family of parallel lines of a Hatch Pattern.
  */
 export type SceneHatchLine = { 
@@ -5357,9 +5333,8 @@ dashes: SceneDash[];
  */
 scale: LineTypeScale }
 /**
- * Display mesh of one layer of a 3D Object as number sequences, in project coordinates
- * (metres) with Z up. Every face has its own vertices; triangles run counter-clockwise
- * seen from outside. A 3D Object has one mesh per layer.
+ * Display mesh of one layer of a 3D Object: names its geometry, which `meshes(keys)` gives
+ * (#623), and carries what does not depend on it. A 3D Object has one mesh per layer.
  */
 export type SceneMesh = { 
 /**
@@ -5367,24 +5342,13 @@ export type SceneMesh = {
  */
 entityId: string; 
 /**
- * The Mesh Key (#618): names the geometry, `positions` to `indices` and `groups`, for
- * this 3D Object and layer. The same key is the same geometry, in every scene; what the
- * Layer or the AI Access say now (`wireframe`, `locked`, `aiAccess`) and `proposed`
- * leave it as it is.
+ * The Mesh Key (#618): names the geometry of this 3D Object and layer
+ * ([`MeshGeometry`](super::MeshGeometry)), the triangles with the Surfaces of their faces
+ * and the model edges. The same key is the same geometry, in every scene; what the Layer
+ * or the AI Access say now (`wireframe`, `locked`, `aiAccess`) and `proposed` leave it as
+ * it is.
  */
 meshKey: string; 
-/**
- * Vertex positions as consecutive x, y, z.
- */
-positions: number[]; 
-/**
- * Unit normal per vertex as consecutive x, y, z.
- */
-normals: number[]; 
-/**
- * Every three indices into the vertices form one triangle.
- */
-indices: number[]; 
 /**
  * Index of the layer the mesh shows, counted from 0 at the wall's left face (seen from
  * the start to the end of its axis).
@@ -5414,13 +5378,7 @@ aiAccess?: AiAccess;
 /**
  * Only in the preview of an open AI Change Set (#223), as [`SceneWall::proposed`].
  */
-proposed?: AiProposed | null; 
-/**
- * The triangles by the name of the faces they lie on (ADR 0007), each group with the
- * Surface it shows, like the groups of a three.js `BufferGeometry`: ranges of `indices`
- * one after the other that together hold every triangle once.
- */
-groups: SceneFaceGroup[] }
+proposed?: AiProposed | null }
 /**
  * A window or door of a Storey's scene (#331): where it sits in its wall, as the tools work
  * with it, e.g. to refuse a window over another one.

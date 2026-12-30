@@ -27,8 +27,8 @@ export interface ViewportViewProps {
   /** Names the view for screen readers, e.g. „Grundriss Erdgeschoss“. */
   label: string;
   scene: ViewportScene;
-  /** See {@link ViewportOptions.geometryOf}; without it, the meshes carry their numbers. */
-  geometryOf?: (meshKey: string) => ModelGeometry | undefined;
+  /** See {@link ViewportOptions.geometryOf}. */
+  geometryOf: (meshKey: string) => ModelGeometry | undefined;
   /**
    * Shown pale under the scene, e.g. the scene of the Storey below, which nothing can hit
    * (see {@link Viewport.setUnderlay}); without it, none.
@@ -201,7 +201,7 @@ export function ViewportView({
       return;
     }
     const created = new Viewport(element, {
-      geometryOf: (meshKey) => handlers.current.geometryOf?.(meshKey),
+      geometryOf: (meshKey) => handlers.current.geometryOf(meshKey),
       onPick: (entityId, pointer, hotspots, entityIds) =>
         handlers.current.onPick?.(entityId, pointer, hotspots, entityIds),
       onDoublePick: (entityId) => handlers.current.onDoublePick?.(entityId),

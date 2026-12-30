@@ -11,8 +11,9 @@ import {
   Vector3,
 } from "three";
 
-import type { KeyedMesh, MeshTable } from "./MeshTable";
+import type { MeshTable } from "./MeshTable";
 import { edges } from "./PlanGeometry";
+import type { ViewportMesh } from "./ViewportTypes";
 
 /** What the entries of an open AI Change Set do to a component (#223). */
 export type ViewportProposed = "created" | "updated" | "deleted";
@@ -24,7 +25,7 @@ export type ViewportProposed = "created" | "updated" | "deleted";
  * `BackendClient` is one.
  */
 export interface ViewportProposal {
-  readonly meshes: readonly (KeyedMesh & { readonly proposed?: ViewportProposed | null })[];
+  readonly meshes: readonly (ViewportMesh & { readonly proposed?: ViewportProposed | null })[];
   /** The walls of a floor plan, which name the mark of each component first. */
   readonly walls?: readonly {
     readonly entityId: string;

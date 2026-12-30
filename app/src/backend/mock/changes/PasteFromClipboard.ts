@@ -1,4 +1,4 @@
-import type { ProjectState } from "../../BackendClient";
+import type { MockContent } from "../Meshes";
 import { entityIdsOf, invalid, type MockChange } from "../MockProject";
 import { copiesOnStoreys } from "./MoveToStoreys";
 
@@ -7,7 +7,7 @@ import { copiesOnStoreys } from "./MoveToStoreys";
  * project state when they were copied, so they paste as they were then.
  */
 export interface MockClipboard {
-  readonly project: ProjectState;
+  readonly project: MockContent;
   readonly entityIds: readonly string[];
 }
 
@@ -16,7 +16,7 @@ export interface MockClipboard {
  * what it cannot take: none, or an ID the mock does not know.
  */
 export function copyToClipboard(
-  project: ProjectState,
+  project: MockContent,
   entityIds: readonly string[],
 ): MockClipboard | string {
   if (entityIds.length === 0) {

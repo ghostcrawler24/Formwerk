@@ -4,19 +4,78 @@
  * in the meshes of the project, of a comparison, a branch and a merge, `aiOpenSet` those of the
  * preview of the AI. The mock builds no solids, so the model edges come from
  * the mesh, by the angle between its faces.
+ *
+ * Like in the core a mesh of an answer only names its geometry (#623). In the state of the mock it
+ * has the numbers itself ({@link MockMesh}): its changes move and rebuild them.
  */
 
-import type { FoundMeshes, MeshGeometry, SceneMesh } from "../BackendClient";
+import type {
+  FoundMeshes,
+  MeshFaceGroup,
+  MeshGeometry,
+  ProjectState,
+  SceneMesh,
+  StoreyScene,
+} from "../BackendClient";
+
+/** A display mesh of the state of the mock: with its numbers, as in `MeshGeometry`. */
+export interface MockMesh extends SceneMesh {
+  positions: number[];
+  normals: number[];
+  indices: number[];
+  groups: { -readonly [Field in keyof MeshFaceGroup]: MeshFaceGroup[Field] }[];
+}
+
+/** The scene of a Storey in the state of the mock. */
+export interface MockStoreyScene extends StoreyScene {
+  meshes: MockMesh[];
+}
+
+/** The project in the state of the mock; its scene of all Storeys comes with an answer. */
+export interface MockContent extends ProjectState {
+  scenes: MockStoreyScene[];
+}
+
+/**
+ * `project` as the state of the mock keeps it. The changes of the mock make it of the meshes of
+ * the state before, so its meshes have their numbers; one without is a mistake of the mock.
+ */
+export function mockContent(project: ProjectState): MockContent {
+  if (!hasNumbers(project)) {
+    throw new Error("A mesh in the state of the mock has no numbers.");
+  }
+  return project;
+}
+
+function hasNumbers(project: ProjectState): project is MockContent {
+  return project.scenes.every(({ meshes }) => meshes.every(isMockMesh));
+}
+
+function isMockMesh(mesh: SceneMesh): mesh is MockMesh {
+  return "positions" in mesh;
+}
 
 export class MockMeshes {
-  readonly #meshes = new Map<string, SceneMesh>();
+  readonly #meshes = new Map<string, MockMesh>();
 
-  /** Keeps the geometry of `mesh` under its Mesh Key; returns `mesh`. */
-  hold(mesh: SceneMesh): SceneMesh {
+  /** Keeps the geometry of `mesh` under its Mesh Key; returns the mesh of an answer that names it. */
+  hold(mesh: MockMesh): SceneMesh {
     if (!this.#meshes.has(mesh.meshKey)) {
       this.#meshes.set(mesh.meshKey, mesh);
     }
-    return mesh;
+    const { positions: _p, normals: _n, indices: _i, groups: _g, ...named } = mesh;
+    return named;
+  }
+
+  /**
+   * `scene` as the core answers it: its meshes only name their geometry, which is kept here. A
+   * mesh without numbers stays as it is.
+   */
+  named<Scene extends { meshes: SceneMesh[] }>(scene: Scene): Scene {
+    return {
+      ...scene,
+      meshes: scene.meshes.map((mesh) => (isMockMesh(mesh) ? this.hold(mesh) : mesh)),
+    };
   }
 
   /** The answer of the core to `meshes(keys)`, see {@link meshBytes}. */
@@ -35,7 +94,7 @@ export class MockMeshes {
   }
 }
 
-function geometryOf({ positions, normals, indices, groups }: SceneMesh): MeshGeometry {
+function geometryOf({ positions, normals, indices, groups }: MockMesh): MeshGeometry {
   return {
     positions: Float32Array.from(positions),
     normals: Float32Array.from(normals),

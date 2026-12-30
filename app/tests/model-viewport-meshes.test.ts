@@ -2,6 +2,7 @@ import { fireEvent } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 import { mockWallMesh } from "../src/backend/MockBackendClient";
+import type { MockMesh } from "../src/backend/mock/Meshes";
 import {
   type ModelGeometry,
   type ModelMesh,
@@ -11,6 +12,7 @@ import {
   modelViewportContent,
   type ModelViewportOptions,
 } from "../src/viewport";
+import { showingMocks } from "./meshSupport";
 
 /*
  * Die 3D-View baut nur neue Meshes (#621, Seam C): Unter einem Mesh Key baut sie die Geometrie
@@ -62,12 +64,12 @@ afterEach(() => {
 });
 
 /** The model edges of the test: only one segment per mesh; the angles between its faces give twelve. */
-function edgesOf(mesh: ModelMesh): Float32Array<ArrayBuffer> {
+function edgesOf(mesh: MockMesh): Float32Array<ArrayBuffer> {
   return Float32Array.from(mesh.positions.slice(0, 6));
 }
 
 /** The geometry of `meshes` by Mesh Key, as the mesh store of the UI has it. */
-function storeOf(...meshes: readonly ModelMesh[]): (meshKey: string) => ModelGeometry | undefined {
+function storeOf(...meshes: readonly MockMesh[]): (meshKey: string) => ModelGeometry | undefined {
   const store = new Map(
     meshes.map((mesh) => [
       mesh.meshKey,
@@ -75,7 +77,7 @@ function storeOf(...meshes: readonly ModelMesh[]): (meshKey: string) => ModelGeo
         positions: Float32Array.from(mesh.positions),
         normals: Float32Array.from(mesh.normals),
         indices: Uint32Array.from(mesh.indices),
-        groups: mesh.groups ?? [],
+        groups: mesh.groups,
         edges: edgesOf(mesh),
       },
     ]),
@@ -83,16 +85,22 @@ function storeOf(...meshes: readonly ModelMesh[]): (meshKey: string) => ModelGeo
   return (meshKey) => store.get(meshKey);
 }
 
-function openViewport(options: ModelViewportOptions = {}) {
+/** A 3D view with the geometry of `geometryOf`, without it with that of every mesh it is shown. */
+function openViewport(options: Partial<ModelViewportOptions> = {}) {
   const host = document.createElement("div");
   document.body.append(host);
-  const viewport = new ModelViewport(host, { renderer: "webgl", ...options });
+  const viewport =
+    options.geometryOf === undefined
+      ? showingMocks(
+          (geometryOf) => new ModelViewport(host, { renderer: "webgl", ...options, geometryOf }),
+        )
+      : new ModelViewport(host, { renderer: "webgl", ...options, geometryOf: options.geometryOf });
   opened.push({ viewport, host });
   return { viewport, host, content: () => modelViewportContent(host)! };
 }
 
 /** `count` walls beside each other, wall-001 at x = 0; `at` moves some of them along y. */
-function walls(count: number, at: Record<string, number> = {}): ModelMesh[] {
+function walls(count: number, at: Record<string, number> = {}): MockMesh[] {
   return Array.from({ length: count }, (_, index) => {
     const entityId = `wall-${String(index + 1).padStart(3, "0")}`;
     const y = at[entityId] ?? 0;
@@ -205,8 +213,7 @@ test("the geometry comes from the store by the Mesh Key, asked for once", () => 
   const geometryOf = vi.fn(storeOf(...meshes));
   const onPick = vi.fn();
   const { viewport, host } = openViewport({ geometryOf, onPick });
-  // Whatever numbers the references carry, the store has the geometry.
-  const references = meshes.map((mesh) => ({ ...mesh, positions: [], normals: [], indices: [] }));
+  const references = meshes.map(({ entityId, meshKey }) => ({ entityId, meshKey }));
 
   viewport.setScene(sceneOf(references));
   viewport.setScene(sceneOf(references.slice(0, 1)));
@@ -217,9 +224,25 @@ test("the geometry comes from the store by the Mesh Key, asked for once", () => 
   expect(onPick).toHaveBeenLastCalledWith("wall-001", { shift: false });
 });
 
+test("a mesh whose geometry the store does not have draws nothing, and is asked for again with the next scene (#623)", () => {
+  const [wall, late] = walls(2) as [MockMesh, MockMesh];
+  let store = storeOf(wall);
+  const { viewport, content } = openViewport({ geometryOf: (meshKey) => store(meshKey) });
+
+  viewport.setScene(sceneOf([wall, late]));
+  expect(content().resources.geometries.map(({ meshKey }) => meshKey)).toEqual([wall.meshKey]);
+
+  store = storeOf(wall, late);
+  viewport.setScene(sceneOf([wall, late]));
+  expect(content().resources.geometries.map(({ meshKey }) => meshKey).sort()).toEqual(
+    keysOf([wall, late]),
+  );
+  expect(content().resources.built).toBe(2);
+});
+
 test("two references to the same mesh share its geometry until both are gone", async () => {
-  const { viewport, content } = openViewport();
-  const [wall, other] = walls(2) as [ModelMesh, ModelMesh];
+  const [wall, other] = walls(2) as [MockMesh, MockMesh];
+  const { viewport, content } = openViewport({ geometryOf: storeOf(wall, other) });
   const surfaces = [
     { id: "surface-plaster", color: "#f5f5f0" },
     { id: "surface-concrete", color: "#a6a6a6" },
@@ -324,7 +347,7 @@ test("after any sequence of states it shows the same as a view that starts with 
       color: `#${index}${random(9)}4455`,
       roughness: random(3) / 2,
     }));
-    const meshes: ModelMesh[] = [];
+    const meshes: MockMesh[] = [];
     for (let place = random(7); place > 0; place -= 1) {
       const entityId = `wall-${random(5)}`;
       const y = random(3);
@@ -368,8 +391,7 @@ test("comparison, marks and proposal share the geometry of the scene by Mesh Key
   viewport.setScene(sceneOf(now));
   const colours = { unchanged: "#111111", deleted: "#222222", added: "#333333", changed: "#444444" };
   const held = () => content().resources.geometries.map(({ meshKey }) => meshKey).sort();
-  // Only the keys count: the numbers come from the store.
-  const reference = (mesh: ModelMesh) => ({ ...mesh, positions: [], normals: [], indices: [] });
+  const reference = ({ entityId, meshKey }: ModelMesh) => ({ entityId, meshKey });
 
   viewport.setComparison({
     colours,

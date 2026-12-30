@@ -24,7 +24,7 @@ const HELD_STATES: usize = 16;
 const KEY_LENGTH: usize = 32;
 
 /// The geometry of a display mesh, in project coordinates (metres) with Z up: what a Mesh Key
-/// names.
+/// names. Every face has its own vertices; triangles run counter-clockwise seen from outside.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct MeshGeometry {
     /// Vertex positions as consecutive x, y, z.
@@ -33,7 +33,9 @@ pub struct MeshGeometry {
     pub normals: Vec<f32>,
     /// Every three indices into the vertices form one triangle.
     pub indices: Vec<u32>,
-    /// The triangles by the name of the faces they lie on, as [`SceneMesh::groups`].
+    /// The triangles by the name of the faces they lie on (ADR 0007), each group with the
+    /// Surface it shows, like the groups of a three.js `BufferGeometry`: ranges of `indices`
+    /// one after the other that together hold every triangle once.
     pub groups: Vec<SceneFaceGroup>,
     /// The model edges as line segments: x, y, z of both ends, six numbers per segment
     /// (`geometry::DisplayMesh::edges`).
@@ -82,8 +84,8 @@ impl KeptMesh {
             .collect()
     }
 
-    /// The mesh as the scene shows it for the component `entity_id`, with the marks that hold
-    /// now.
+    /// The mesh as the scene names it for the component `entity_id`, with the marks that hold
+    /// now; its geometry stays here.
     pub(super) fn as_shown(
         &self,
         entity_id: &str,
@@ -94,17 +96,21 @@ impl KeptMesh {
         SceneMesh {
             entity_id: entity_id.to_string(),
             mesh_key: self.mesh_key.clone(),
-            positions: self.geometry.positions.clone(),
-            normals: self.geometry.normals.clone(),
-            indices: self.geometry.indices.clone(),
             layer_index: self.layer_index,
             surface_id: self.surface_id.clone(),
             wireframe,
             locked,
             ai_access,
             proposed: None,
-            groups: self.geometry.groups.clone(),
         }
+    }
+
+    /// The Surfaces it names: that of its layer, then those of the groups of its geometry.
+    pub(super) fn surface_ids(&self) -> impl Iterator<Item = &str> {
+        let of_groups = self.geometry.groups.iter().map(|group| &group.surface_id);
+        std::iter::once(&self.surface_id)
+            .chain(of_groups)
+            .filter_map(|surface_id| surface_id.as_deref())
     }
 }
 
@@ -125,9 +131,10 @@ pub(crate) struct SceneGeometry(HashMap<String, Arc<MeshGeometry>>);
 
 impl SceneGeometry {
     /// The geometry of `meshes`.
-    pub(super) fn of<'m>(meshes: impl Iterator<Item = &'m KeptMesh>) -> Self {
+    pub(super) fn of(meshes: &[&KeptMesh]) -> Self {
         Self(
             meshes
+                .iter()
                 .map(|mesh| (mesh.mesh_key.clone(), Arc::clone(&mesh.geometry)))
                 .collect(),
         )

@@ -7,7 +7,6 @@
  */
 
 import type {
-  SceneMesh,
   SceneSlab,
   SceneSlope,
   StoreyScene,
@@ -17,6 +16,7 @@ import { ringPolyline } from "../../plan/Polygon";
 import { transformedPoint } from "../../plan/Transformation";
 import { roundCoordinate } from "../../plan/WallPlan";
 import type { MockAttributeEntry } from "./Attributes";
+import type { MockMesh } from "./Meshes";
 import type { MockProjectState } from "./MockProject";
 import { mockSlabMesh } from "./Scene";
 
@@ -85,7 +85,7 @@ function transformedDirection(
  * The display mesh of `slab`, as the geometry engine builds it for one layer: its arcs split
  * into chords (#304), each on the edge of its arc, and with the faces along its cut-outs.
  */
-export function slabMesh(slab: SceneSlab): SceneMesh {
+export function slabMesh(slab: SceneSlab): MockMesh {
   return mockSlabMesh(slab.entityId, ringPolyline(slab.outline), slab.top, slab.thickness, {
     edges: edgesOf(slab.outline),
     cutouts: (slab.cutouts ?? []).map((ring) => ({
@@ -100,7 +100,7 @@ export function slabMesh(slab: SceneSlab): SceneMesh {
  * like the core one per layer: the faces between two layers are `boundary-<n>`, after the upper
  * one counted from 1.
  */
-export function slabLayerMeshes(slab: SceneSlab, layers: readonly number[]): SceneMesh[] {
+export function slabLayerMeshes(slab: SceneSlab, layers: readonly number[]): MockMesh[] {
   let top = slab.top;
   return layers.map((thickness, index) => {
     const mesh = slabMesh({ ...slab, top, thickness });

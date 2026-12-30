@@ -4,6 +4,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import { App } from "../src/App";
 import type { CompareModelScene } from "../src/backend/BackendClient";
 import { MockBackendClient, mockProject, mockStoreyScene } from "../src/backend/MockBackendClient";
+import type { MockMesh } from "../src/backend/mock/Meshes";
 import { modelViewportContent, viewportContent } from "../src/viewport";
 import { DEFAULT_COMPARE_COLORS } from "../src/workspace/CompareMode";
 import {
@@ -95,7 +96,7 @@ test("the switch „Vergleich“ in the head of the 3D view colours the Working 
 });
 
 /** A comparison as the core gives it: wall-001 changed, wall-002 added, wall-009 deleted. */
-function comparison(): CompareModelScene {
+function comparison(): CompareModelScene & { baseMeshes: MockMesh[] } {
   const change = (entityId: string, operation: "updated" | "created" | "deleted") => ({
     entityId,
     entityKind: "object3d" as const,

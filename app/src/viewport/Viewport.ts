@@ -25,7 +25,6 @@ import {
   BufferGeometry,
   Color,
   DoubleSide,
-  EdgesGeometry,
   Float32BufferAttribute,
   Group,
   Line,
@@ -39,7 +38,6 @@ import {
   Points,
   PointsMaterial,
   Scene,
-  Uint32BufferAttribute,
   Vector2,
   Vector3,
   WebGLRenderer,
@@ -269,8 +267,14 @@ export class Viewport {
   readonly #overlays = new Group();
   readonly #underlayFillMaterial: MeshBasicMaterial;
   readonly #underlayLineMaterial: LineBasicMaterial;
-  /** The geometry of the marks, of the comparison and of the proposal by Mesh Key (#622). */
+  /** The geometry of every mesh drawn, by Mesh Key (#622, #623). */
   readonly #meshes: MeshTable;
+  /** The Mesh Keys of the meshes of the scene it draws from {@link #meshes}. */
+  readonly #sceneKeys = new Set<string>();
+  /** The same for the underlay. */
+  readonly #underlayKeys = new Set<string>();
+  /** The same for the overlays. */
+  readonly #overlayKeys = new Set<string>();
   /** The preview of an open AI Change Set (#223), see {@link setProposed}. */
   readonly #proposed: ProposedShapes;
   /** The marks of the floor plan of a merge (#368), see {@link setMarks}. */
@@ -321,7 +325,7 @@ export class Viewport {
   /** The timer that draws the plan anew after zooming, see {@link #zoomed}; 0: none. */
   #planRedraw = 0;
 
-  constructor(host: HTMLElement, options: ViewportOptions = {}) {
+  constructor(host: HTMLElement, options: ViewportOptions) {
     this.#host = host;
     this.#options = options;
     this.#canvas = document.createElement("canvas");
@@ -419,7 +423,7 @@ export class Viewport {
       opacity: UNDERLAY_LINE_OPACITY,
       depthWrite: false,
     });
-    this.#meshes = new MeshTable((meshKey) => options.geometryOf?.(meshKey));
+    this.#meshes = new MeshTable(options.geometryOf);
     this.#proposed = new ProposedShapes(
       this.#meshes,
       colour("--accent", "#0a84ff").getStyle(),
@@ -478,6 +482,7 @@ export class Viewport {
         renovationColors: scene.renovationColors ?? null,
       });
       this.#drawPlan();
+      this.#keepMeshes();
       return;
     }
     this.#plan = null;
@@ -485,12 +490,10 @@ export class Viewport {
     this.#clearObjects();
     const byId = new Map<string, Group>();
     for (const mesh of scene.meshes) {
-      const geometry = new BufferGeometry();
-      geometry.setAttribute("position", new Float32BufferAttribute(mesh.positions, 3));
-      geometry.setAttribute("normal", new Float32BufferAttribute(mesh.normals, 3));
-      geometry.setIndex(new Uint32BufferAttribute(mesh.indices, 1));
-      const fill = new Mesh(geometry, this.#fillMaterial);
-      const outline = new LineSegments(new EdgesGeometry(geometry), this.#outlineMaterial);
+      const built = this.#meshes.get(mesh);
+      this.#sceneKeys.add(mesh.meshKey);
+      const fill = sharing(new Mesh(built.faces, this.#fillMaterial));
+      const outline = sharing(new LineSegments(built.edges, this.#outlineMaterial));
       outline.renderOrder = 1;
 
       let object = byId.get(mesh.entityId);
@@ -504,10 +507,11 @@ export class Viewport {
       this.#bodies.push({
         kind: "mesh",
         entityId: mesh.entityId,
-        positions: mesh.positions,
-        indices: mesh.indices,
+        positions: built.faces.getAttribute("position").array,
+        indices: built.faces.getIndex()?.array ?? [],
       });
     }
+    this.#keepMeshes();
     this.#applyHighlight();
     this.#drawReferenceLines();
     // Outlines in the preview follow the new scene.
@@ -551,16 +555,15 @@ export class Viewport {
       }
     } else {
       for (const mesh of underlay?.meshes ?? []) {
-        const geometry = new BufferGeometry();
-        geometry.setAttribute("position", new Float32BufferAttribute(mesh.positions, 3));
-        geometry.setAttribute("normal", new Float32BufferAttribute(mesh.normals, 3));
-        geometry.setIndex(new Uint32BufferAttribute(mesh.indices, 1));
-        const fill = new Mesh(geometry, this.#underlayFillMaterial);
-        const line = new LineSegments(new EdgesGeometry(geometry), this.#underlayLineMaterial);
+        const built = this.#meshes.get(mesh);
+        this.#underlayKeys.add(mesh.meshKey);
+        const fill = sharing(new Mesh(built.faces, this.#underlayFillMaterial));
+        const line = sharing(new LineSegments(built.edges, this.#underlayLineMaterial));
         fill.renderOrder = line.renderOrder = UNDERLAY_ORDER;
         objectOf(mesh.entityId).add(fill, line);
       }
     }
+    this.#keepMeshes();
     this.#underlay.updateMatrixWorld();
     this.#requestRender();
   }
@@ -610,19 +613,16 @@ export class Viewport {
         }
       } else {
         for (const mesh of overlay.meshes ?? []) {
-          const geometry = new BufferGeometry();
-          geometry.setAttribute("position", new Float32BufferAttribute(mesh.positions, 3));
-          geometry.setAttribute("normal", new Float32BufferAttribute(mesh.normals, 3));
-          geometry.setIndex(new Uint32BufferAttribute(mesh.indices, 1));
-          const line = new LineSegments(new EdgesGeometry(geometry), material);
+          const line = sharing(new LineSegments(this.#meshes.get(mesh).edges, material));
+          this.#overlayKeys.add(mesh.meshKey);
           line.renderOrder = OVERLAY_ORDER;
           objectOf(mesh.entityId).add(line);
-          geometry.dispose();
         }
       }
       group.userData.material = material;
       this.#overlays.add(group);
     }
+    this.#keepMeshes();
     this.#overlays.updateMatrixWorld();
     this.#requestRender();
   }
@@ -681,10 +681,13 @@ export class Viewport {
     this.#requestRender();
   }
 
-  /** Frees the geometry neither the proposal nor the marks nor the comparison use any more. */
+  /** Frees the geometry nothing drawn uses any more. */
   #keepMeshes(): void {
     this.#meshes.keep(
       new Set([
+        ...this.#sceneKeys,
+        ...this.#underlayKeys,
+        ...this.#overlayKeys,
         ...this.#proposed.meshKeys,
         ...this.#marks.meshKeys,
         ...this.#comparisonShapes.meshKeys,
@@ -1441,7 +1444,7 @@ export class Viewport {
     for (const object of this.#objects.children) {
       for (const part of object.children) {
         if (part instanceof Mesh || part instanceof LineSegments) {
-          part.geometry.dispose();
+          disposeOwn(part);
           if (part.userData.material?.userData.owned === true) {
             part.userData.material.dispose();
           }
@@ -1449,6 +1452,7 @@ export class Viewport {
       }
     }
     this.#objects.clear();
+    this.#sceneKeys.clear();
     this.#bodies = [];
   }
 
@@ -1696,12 +1700,13 @@ export class Viewport {
       for (const object of group.children) {
         for (const part of object.children) {
           if (part instanceof LineSegments) {
-            part.geometry.dispose();
+            disposeOwn(part);
           }
         }
       }
     }
     this.#overlays.clear();
+    this.#overlayKeys.clear();
   }
 
   /** A colour of the page: a CSS variable `var(--x)` as the host has it, else the colour itself. */
@@ -1716,11 +1721,12 @@ export class Viewport {
     for (const object of this.#underlay.children) {
       for (const part of object.children) {
         if (part instanceof Mesh || part instanceof LineSegments) {
-          part.geometry.dispose();
+          disposeOwn(part);
         }
       }
     }
     this.#underlay.clear();
+    this.#underlayKeys.clear();
   }
 
   #clearGrid(): void {
@@ -1953,6 +1959,19 @@ function strokeOf(segments: readonly PlanSegment[], width: number): BufferGeomet
 }
 
 
+
+/** Marks `part` as drawing geometry of the {@link MeshTable}, which frees it itself. */
+function sharing<T extends Mesh | LineSegments>(part: T): T {
+  part.userData.shared = true;
+  return part;
+}
+
+/** Frees the geometry of `part`, unless it is {@link sharing} that of the {@link MeshTable}. */
+function disposeOwn(part: Mesh | LineSegments): void {
+  if (part.userData.shared !== true) {
+    part.geometry.dispose();
+  }
+}
 
 /** The renderer `choice` asks for; without a choice WebGL 2 where the browser has it. */
 export function createRenderer(

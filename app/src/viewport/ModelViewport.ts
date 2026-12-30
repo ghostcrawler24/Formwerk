@@ -84,7 +84,7 @@ import {
   type ViewportComparisonContent,
   type ViewportModelComparison,
 } from "./Comparison";
-import { type BuiltMesh, type KeyedMesh, MeshTable, type ModelGeometry } from "./MeshTable";
+import { type BuiltMesh, MeshTable, type ModelGeometry } from "./MeshTable";
 import { createRenderer } from "./Viewport";
 import {
   ProposedShapes,
@@ -93,16 +93,17 @@ import {
 } from "./Proposed";
 import { PointerLayer } from "./PointerLayer";
 import type {
+  ViewportMesh,
   ViewportPointerShape,
   ViewportPointerStyle,
 } from "./ViewportTypes";
 
 /**
- * A display mesh of the 3D view: a {@link KeyedMesh} with the layer it shows and the ID of its
- * Surface. Its geometry comes from {@link ModelViewportOptions.geometryOf} by its Mesh Key,
- * where that has it, and otherwise from its own numbers. A `SceneMesh` of `BackendClient` is one.
+ * A display mesh of the 3D view: a {@link ViewportMesh} with the layer it shows and the ID of
+ * its Surface. Its geometry comes from {@link ModelViewportOptions.geometryOf} by its Mesh Key. A
+ * `SceneMesh` of `BackendClient` is one.
  */
-export interface ModelMesh extends KeyedMesh {
+export interface ModelMesh extends ViewportMesh {
   /** Index of the layer of the component; left out: 0. */
   readonly layerIndex?: number;
   /**
@@ -202,9 +203,10 @@ export interface ModelViewportOptions {
   readonly renderer?: "webgl" | "none";
   /**
    * The geometry under a Mesh Key with its model edges, e.g. from the mesh store of the UI
-   * (#620); `undefined`: it has none. Asked once when the view first shows a mesh with the key.
+   * (#620). Asked when the view first shows a mesh with the key; for `undefined`, it has none,
+   * the view draws nothing of the mesh and asks again with the next scene.
    */
-  readonly geometryOf?: (meshKey: string) => ModelGeometry | undefined;
+  readonly geometryOf: (meshKey: string) => ModelGeometry | undefined;
   /**
    * A click with the primary button that is no drag: the ID of the component it hits, the
    * nearest to the camera, or `null` beside every component; and whether Shift was held.
@@ -420,10 +422,10 @@ export class ModelViewport {
   readonly #resizeObserver: ResizeObserver | null;
   #frame = 0;
 
-  constructor(host: HTMLElement, options: ModelViewportOptions = {}) {
+  constructor(host: HTMLElement, options: ModelViewportOptions) {
     this.#host = host;
     this.#options = options;
-    this.#meshes = new MeshTable((meshKey) => options.geometryOf?.(meshKey));
+    this.#meshes = new MeshTable(options.geometryOf);
     this.#canvas = document.createElement("canvas");
     this.#canvas.className = "viewport-canvas";
     host.append(this.#canvas);
@@ -504,7 +506,8 @@ export class ModelViewport {
     this.#fills = scene.meshes.map((mesh) => {
       const { entityId, meshKey } = mesh;
       const built = this.#meshes.get(mesh);
-      const shapes = before.get(`${entityId} ${meshKey}`)?.shift() ?? this.#shapesOf(built);
+      const shown = before.get(`${entityId} ${meshKey}`)?.shift();
+      const shapes = shown?.mesh.geometry === built.faces ? shown : this.#shapesOf(built);
       const siblings = parts.get(entityId) ?? [];
       siblings.push(shapes.mesh, shapes.edges);
       parts.set(entityId, siblings);
@@ -1222,7 +1225,7 @@ export class ModelViewport {
   }
 
   /** Draws `mesh` in `material` with what the marks or the Compare Mode show deleted. */
-  #addDeleted(mesh: KeyedMesh, material: Material): void {
+  #addDeleted(mesh: ViewportMesh, material: Material): void {
     const shape = new Mesh(this.#meshes.get(mesh).faces, material);
     shape.name = mesh.entityId;
     this.#deleted.add(shape);

@@ -13,8 +13,8 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, Once};
 
 use application_orchestrator::{
-    ChangeResult, ChangeStatus, NewWall, Orchestrator, ParameterSetting, ProjectState,
-    WorkingChange, WorkingChanges,
+    ChangeResult, ChangeStatus, MeshGeometry, MeshStore, NewWall, Orchestrator, ParameterSetting,
+    ProjectState, SceneMesh, WorkingChange, WorkingChanges,
 };
 use geometry::{DisplayMesh, FaceGroup, GeometryEngine, GeometryError, Solid};
 use git2::{
@@ -619,6 +619,18 @@ pub fn assert_accepted(result: &ChangeResult) {
         result.message
     );
     assert_eq!(result.message, None);
+}
+
+/// The geometry of `mesh` in `store`, the Mesh-Store of the orchestrator that answered it: a
+/// scene only names it (#623).
+#[track_caller]
+pub fn geometry_of(store: &MeshStore, mesh: &SceneMesh) -> Arc<MeshGeometry> {
+    let mut found = store.meshes(std::slice::from_ref(&mesh.mesh_key));
+    let (_, geometry) = found
+        .meshes
+        .pop()
+        .unwrap_or_else(|| panic!("no geometry of {}", mesh.entity_id));
+    geometry
 }
 
 /// Each scene of `state` as its Storey's ID and the IDs of its meshes, in order.

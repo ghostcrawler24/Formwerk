@@ -10,8 +10,9 @@ import {
   Vector3,
 } from "three";
 
-import type { KeyedMesh, MeshTable } from "./MeshTable";
+import type { MeshTable } from "./MeshTable";
 import { edges } from "./PlanGeometry";
+import type { ViewportMesh } from "./ViewportTypes";
 
 /** What the state compared did to a component since the base of the Compare Mode (#386). */
 export type ViewportCompareChange = "added" | "deleted" | "changed";
@@ -46,7 +47,7 @@ export interface ViewportComparison {
   /** Whether a changed component shows its old state over the new one (#394). */
   readonly changedAsOverlay: boolean;
   readonly marks: readonly ViewportCompareMark[];
-  readonly baseMeshes: readonly KeyedMesh[];
+  readonly baseMeshes: readonly ViewportMesh[];
   /** The outlines of the base, drawn instead of the edges of the meshes where there are some. */
   readonly baseOutlines: readonly {
     readonly entityId: string;

@@ -21,6 +21,7 @@ import { ModelViewport, Viewport, viewportContent, type ViewportOptions } from "
 import type { ViewportCompareColours } from "../src/viewport/Comparison";
 import type { ViewportMarks } from "../src/viewport/Marks";
 import { viewportScene } from "../src/viewport/Viewport";
+import { showingMocks } from "./meshSupport";
 import { clientPoint } from "./planSupport";
 
 // Two walls of 4 m along x, 3 m apart: wall-001 on y = 0, wall-002 on y = 3.
@@ -43,13 +44,15 @@ afterEach(() => {
  * shows the project origin in its middle at 50 px per metre, x to the right and y up; so
  * the point (x, y) lies at (400 + 50·x, 300 − 50·y) px.
  */
-function openViewport(options: Omit<ViewportOptions, "renderer"> = {}): {
+function openViewport(options: Omit<ViewportOptions, "renderer" | "geometryOf"> = {}): {
   viewport: Viewport;
   host: HTMLElement;
 } {
   const host = document.createElement("div");
   document.body.append(host);
-  const viewport = new Viewport(host, { ...options, renderer: "none" });
+  const viewport = showingMocks(
+    (geometryOf) => new Viewport(host, { ...options, renderer: "none", geometryOf }),
+  );
   opened.push({ viewport, host });
   return { viewport, host };
 }
@@ -109,7 +112,9 @@ test("the preview of a move shows the line and the outlines of components at the
 test("a kept point shows a ring centred on it, which follows the view, until none is kept (#573)", () => {
   vi.useFakeTimers();
   const host = document.createElement("div");
-  const viewport = new Viewport(host, { renderer: "none" });
+  const viewport = showingMocks(
+    (geometryOf) => new Viewport(host, { renderer: "none", geometryOf }),
+  );
   viewport.setView({ centre: { x: 0, y: 0 }, pixelsPerMetre: 50 });
   const rings = () =>
     [...host.querySelectorAll<HTMLElement>(".viewport-kept-point")].map(({ style }) => [
@@ -1275,7 +1280,9 @@ function leftMaterials(): () => number {
 
 test("in the 3D view new colours of the marks and of a comparison free the materials before, and so does its end", () => {
   const left = leftMaterials();
-  const viewport = new ModelViewport(document.createElement("div"), { renderer: "none" });
+  const viewport = showingMocks(
+    (geometryOf) => new ModelViewport(document.createElement("div"), { renderer: "none", geometryOf }),
+  );
   const without = left();
 
   viewport.setMarks(marks(PALETTE));
@@ -1308,7 +1315,9 @@ test("in the 3D view new colours of the marks and of a comparison free the mater
 
 test("in the floor plan new colours of the marks free the materials before, and so does its end", () => {
   const left = leftMaterials();
-  const viewport = new Viewport(document.createElement("div"), { renderer: "none" });
+  const viewport = showingMocks(
+    (geometryOf) => new Viewport(document.createElement("div"), { renderer: "none", geometryOf }),
+  );
   const without = left();
 
   viewport.setMarks(marks(PALETTE));

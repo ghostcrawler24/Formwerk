@@ -14,7 +14,7 @@ import type {
   StoreyScene,
 } from "../backend/BackendClient";
 import { DEFAULT_PAPER_SCALE, type ModelDisplayMode, type ViewportLineWeight } from "../viewport";
-import { useBackend } from "../backend/BackendContext";
+import { useBackend, useMeshStore } from "../backend/BackendContext";
 import type { Registration } from "../layout/contract";
 import { Shell } from "../layout/Shell";
 import { useToast } from "../toast/useToast";
@@ -116,6 +116,7 @@ export function Workspace({
   onOpened: (project: ProjectState) => void;
 }) {
   const backend = useBackend();
+  const meshStore = useMeshStore();
   const { toast, showToast } = useToast();
   const [cancelInputSignal, setCancelInputSignal] = useState(0);
   const cancelInput = useCallback(() => setCancelInputSignal((signal) => signal + 1), []);
@@ -281,15 +282,19 @@ export function Workspace({
     () =>
       lastStoreyId === null || lastMarquee === null
         ? null
-        : touchedBy(lastMarquee.points, {
-            meshes: (lastMarquee.scope === "single"
-              ? sceneOf(project, lastStoreyId)
-              : project.allStoreysScene
-            ).meshes,
-            // What has no mesh does not show in 3D, wherever its outline lies.
-            outlines: [],
-          }),
-    [project, lastStoreyId, lastMarquee],
+        : touchedBy(
+            lastMarquee.points,
+            {
+              meshes: (lastMarquee.scope === "single"
+                ? sceneOf(project, lastStoreyId)
+                : project.allStoreysScene
+              ).meshes,
+              // What has no mesh does not show in 3D, wherever its outline lies.
+              outlines: [],
+            },
+            (meshKey) => meshStore.geometry(meshKey),
+          ),
+    [project, lastStoreyId, lastMarquee, meshStore],
   );
   const [seenBranches, setSeenBranches] = useState<readonly string[]>([]);
   // A branch that appears in a view for the first time gets the next colour.

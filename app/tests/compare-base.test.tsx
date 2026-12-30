@@ -3,6 +3,7 @@ import { afterEach, expect, test, vi } from "vitest";
 
 import { App } from "../src/App";
 import type { CompareModelScene, CompareScene } from "../src/backend/BackendClient";
+import type { MockMesh } from "../src/backend/mock/Meshes";
 import { modelViewportContent, viewportContent } from "../src/viewport";
 import { DEFAULT_COMPARE_COLORS } from "../src/workspace/CompareMode";
 import { branchMenu, twoWallsBackend, varianteHigherWithoutWall002 } from "./branchSupport";
@@ -308,7 +309,7 @@ test("the panel „Änderungen“ shows the comparison of the 3D view shown, on 
 });
 
 /** A comparison of the 3D view with wall-001 changed. */
-function changedModel(): CompareModelScene {
+function changedModel(): CompareModelScene & { baseMeshes: MockMesh[] } {
   const { baseCommitId, changes, marks } = changedWall();
   return {
     baseCommitId,

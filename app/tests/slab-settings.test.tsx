@@ -6,6 +6,7 @@ import { MockBackendClient, mockProject, mockStoreyScene } from "../src/backend/
 import { MOCK_ATTRIBUTES } from "../src/backend/mock/Attributes";
 import { mockSlabMesh } from "../src/backend/mock/Scene";
 import { previewContent } from "../src/preview";
+import { geometriesOf, heightsOf } from "./meshSupport";
 import { findToolButton, showAiTab } from "./shellButtons";
 
 // Einstellungen der Decke (#305): der Einstellungsdialog aus der Parameterliste der Decke, die
@@ -389,7 +390,9 @@ async function shownSurfaces(backend: MockBackendClient, id: string) {
     throw new Error("Musterhaus should be open");
   }
   const { meshes, surfaces } = state.data.allStoreysScene;
-  const groups = meshes.find(({ entityId }) => entityId === id)?.groups ?? [];
+  const mesh = meshes.find(({ entityId }) => entityId === id);
+  const [geometry] = await geometriesOf(backend, mesh === undefined ? [] : [mesh]);
+  const groups = geometry?.groups ?? [];
   return {
     groups: groups.map(({ name, surfaceId }) => [name, surfaceId]),
     surfaces: surfaces.map((surface) => surface.id),
@@ -527,7 +530,9 @@ async function meshesOf(backend: MockBackendClient, id: string) {
   if (state.status !== "ok") {
     throw new Error("Musterhaus should be open");
   }
-  return state.data.allStoreysScene.meshes.filter(({ entityId }) => entityId === id);
+  const references = state.data.allStoreysScene.meshes.filter(({ entityId }) => entityId === id);
+  const geometries = await geometriesOf(backend, references);
+  return references.map((reference, index) => ({ ...reference, ...geometries[index] }));
 }
 
 test("a slab with an Assembly has one mesh per layer, whose inner faces show the Surface of the layer's Building Material (#478)", async () => {
@@ -569,8 +574,8 @@ test("a slab with an Assembly has one mesh per layer, whose inner faces show the
       groups: [["boundary-2", "surface-001"], ["bottom", "surface-001"], ...edges("surface-001")],
     },
   ]);
-  const heights = meshes.map(({ positions }) => {
-    const z = positions.filter((_, index) => index % 3 === 2);
+  const heights = meshes.map((mesh) => {
+    const z = heightsOf(mesh);
     return [Math.max(...z), Math.min(...z)];
   });
   expect(heights).toEqual([
@@ -631,8 +636,7 @@ test("the faces along a cut-out of a slab are groups of their own and show the S
     const { start, count } = group(name);
     let sum = 0;
     for (let index = start; index < start + count; index += 3) {
-      const [a, b, c] = mesh.indices
-        .slice(index, index + 3)
+      const [a, b, c] = [...mesh.indices.slice(index, index + 3)]
         .map((corner) => mesh.positions.slice(corner * 3, corner * 3 + 2));
       sum += ((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])) / 2;
     }
@@ -643,7 +647,7 @@ test("the faces along a cut-out of a slab are groups of their own and show the S
   expect(area("bottom")).toBeCloseTo(-11, 6);
   // The face from (1, 1) to (2, 1) looks into the hole.
   const corner = mesh.indices[group("cutout-1-edge-1").start];
-  const normal = mesh.normals.slice(corner * 3, corner * 3 + 3);
+  const normal = [...mesh.normals.slice(corner * 3, corner * 3 + 3)];
   expect(normal).toEqual([expect.closeTo(0, 6), expect.closeTo(1, 6), expect.closeTo(0, 6)]);
 });
 
