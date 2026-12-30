@@ -25,12 +25,12 @@ import { DEFAULT_PAPER_SCALE, type ModelDisplayMode, type ViewportLineWeight } f
 import { useBackend } from "../backend/BackendContext";
 import type { Registration } from "../layout/contract";
 import { Shell } from "../layout/Shell";
-import { useProject, useProjectEffect, wholeProject } from "../project/ProjectContext";
+import { useProject, useProjectEffect } from "../project/ProjectContext";
 import { useToast } from "../toast/useToast";
 import type { ActiveLayerMarking } from "./ActiveLayer";
 import { AI_CHAT_PANEL, AI_CHAT_TITLE, AiChatPanel } from "./AiChatPanel";
 import { BranchFloorPlan } from "./BranchFloorPlan";
-import { currentBranch, useFollowModelCommits, useModelBranches } from "./BranchFollow";
+import { currentBranch, useModelBranches, useStateAfterCommit } from "./BranchFollow";
 import {
   branchColour,
   branchThreeDId,
@@ -106,16 +106,6 @@ const NO_BRANCHES: readonly string[] = [];
 const storeysOf = (project: ProjectState): readonly ProjectStorey[] => project.storeys;
 const unitsOf = (project: ProjectState) => project.units;
 const nameOf = (project: ProjectState): string => project.name;
-
-/**
- * Shows `children` of the state of the open project, with every new one: for a panel that takes
- * the whole state, so that it follows it although the workspace around it does not render. It
- * renders with every change. A panel that reads its part with `useProject` needs none of it and
- * renders only when that part changed (#628); that is the way for a new one.
- */
-function WithProject({ children }: { children: (project: ProjectState) => ReactNode }) {
-  return children(useProject(wholeProject));
-}
 
 /**
  * The open project, whose state it finds in the project store: registers its components with the
@@ -332,7 +322,7 @@ export function Workspace({
   );
   // The Model Branches, for every view: which is the current one, which a view overlays (#392)
   // and compares with (#394); anew whenever they may have changed, also with every Model Commit.
-  useFollowModelCommits();
+  useStateAfterCommit(onChanged);
   const branches = useModelBranches();
   // The current branch, which every view not fixed on another one shows, with its colour.
   const currentName = currentBranch(branches);
@@ -659,8 +649,7 @@ export function Workspace({
  * Every component of the open project, with its preferred place. A new panel or tab gets its
  * entry here; a dialog does not, it registers itself with the component that opens it
  * (`useDialog`, #251) and keeps what it is opened for. Views and panels read what they show of
- * the project from the project store (only the panel „Git“ still gets the whole state through
- * {@link WithProject}); only the `storeys`, which make the tabs, come from the workspace. Each gets
+ * the project from the project store; only the `storeys`, which make the tabs, come from the workspace. Each gets
  * `handleChange` (or `onChanged`, if it shows the messages itself) if it changes the
  * project, and `showToast` for a short message. `inputCancelling` tells the
  * floor plans to drop a begun input. `lastFloorPlan` gives
@@ -1109,19 +1098,14 @@ function workspaceRegistrations({
       // The tab „Git“ (#357); the Ebenen stand under „Panels“.
       tab: GIT_TAB,
       component: (
-        <WithProject>
-          {(project) => (
-            <GitPanel
-              project={project}
-              targets={selectionTargets}
-              onChanged={onChanged}
-              onMergeStarted={setMerge}
-              onOpenView={openBranchView}
-              onCompare={compareWithCommit}
-              movedInMerge={movedInMerge}
-            />
-          )}
-        </WithProject>
+        <GitPanel
+          targets={selectionTargets}
+          onChanged={onChanged}
+          onMergeStarted={setMerge}
+          onOpenView={openBranchView}
+          onCompare={compareWithCommit}
+          movedInMerge={movedInMerge}
+        />
       ),
     },
     // The issues of the repository on GitHub in a tab „Issues“ beside „Git“ (#411).

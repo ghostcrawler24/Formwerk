@@ -13,7 +13,10 @@ use serde::Serialize;
 
 use crate::history::{Direction, History};
 use crate::renovation_filter::RenovationFilter;
-use crate::{AllStoreysScene, GeometryHint, MovedId, OpenProject, ProjectUnits, StoreyScene};
+use crate::{
+    AllStoreysScene, GeometryHint, MovedId, OpenProject, OrchestratorError, ProjectUnits,
+    StoreyScene, WorkingChanges,
+};
 
 /// State of the open project after every operation.
 #[derive(Debug, Clone, PartialEq, Serialize, specta::Type)]
@@ -76,6 +79,17 @@ pub struct ProjectState {
     // `skip_serializing_if` as optional only for `Option::is_none`.
     #[serde(skip_serializing_if = "Vec::is_empty", default)]
     pub id_aliases: Vec<ProjectIdAlias>,
+    /// What changed in the project folder since the last commit of the current branch (#629), as
+    /// [`crate::Orchestrator::working_changes`] gives it; left out if that cannot be told
+    /// ([`Self::working_changes_failure`]).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[specta(optional)]
+    pub working_changes: Option<WorkingChanges>,
+    /// Why the Working Changes cannot be told, e.g. without a Git repository, as the message for
+    /// the panel „Git“; left out otherwise. The project and its changes hold all the same.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[specta(optional)]
+    pub working_changes_failure: Option<String>,
 }
 
 /// An entity that has a Main ID and had a Branch ID before (#461): texts with the Branch ID
@@ -150,13 +164,19 @@ pub enum DiagnosticSeverity {
 
 impl ProjectState {
     /// The state of the open `project` with the validation `report` that holds on the current
-    /// branch and its `history`, its scenes shown through the Umbau-Filter `renovation_filter`.
+    /// branch and its `history`, its scenes shown through the Umbau-Filter `renovation_filter`,
+    /// with its `working_changes` or why there are none.
     pub(crate) fn of(
         project: &OpenProject,
         report: &ValidationReport,
         history: &History,
         renovation_filter: RenovationFilter,
+        working_changes: Result<WorkingChanges, OrchestratorError>,
     ) -> Self {
+        let (working_changes, working_changes_failure) = match working_changes {
+            Ok(changes) => (Some(changes), None),
+            Err(error) => (None, Some(error.to_string())),
+        };
         Self {
             folder: project.snapshot.root().to_path_buf(),
             name: project
@@ -221,6 +241,8 @@ impl ProjectState {
                     pending: alias.pending(),
                 })
                 .collect(),
+            working_changes,
+            working_changes_failure,
         }
     }
 }

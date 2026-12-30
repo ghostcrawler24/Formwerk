@@ -218,7 +218,7 @@ impl Orchestrator {
         action: Option<ProgressAction>,
     ) -> ProjectState {
         let project = self.load_checked(checked, action);
-        let state = self.state_of(&project);
+        let state = self.state_of(&project, true);
         self.changed(&project);
         self.open_project = Some(project);
         self.recheck_ai_set();
@@ -230,7 +230,7 @@ impl Orchestrator {
     /// `main`, which a Fetch may have moved.
     fn keep_open(&mut self, mut open: OpenProject) -> ProjectState {
         open.id_aliases = self.aliases_of(&open.snapshot);
-        let state = self.state_of(&open);
+        let state = self.state_of(&open, true);
         self.changed(&open);
         self.open_project = Some(open);
         state

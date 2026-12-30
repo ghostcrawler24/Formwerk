@@ -5102,7 +5102,18 @@ arrivedInMain?: MovedId[];
  * ID: how to show the current ID for an old one in texts, search and the Infobox. Left
  * out while there are none.
  */
-idAliases?: ProjectIdAlias[] }
+idAliases?: ProjectIdAlias[]; 
+/**
+ * What changed in the project folder since the last commit of the current branch (#629), as
+ * [`crate::Orchestrator::working_changes`] gives it; left out if that cannot be told
+ * ([`Self::working_changes_failure`]).
+ */
+workingChanges?: WorkingChanges | null; 
+/**
+ * Why the Working Changes cannot be told, e.g. without a Git repository, as the message for
+ * the panel „Git“; left out otherwise. The project and its changes hold all the same.
+ */
+workingChangesFailure?: string | null }
 /**
  * A Storey of the open project.
  */

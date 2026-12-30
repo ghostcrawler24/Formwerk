@@ -273,7 +273,7 @@ const IN_ORDER_TOO: ReadonlySet<Method> = new Set<Method>(["installUpdate"]);
 /**
  * What a call changes of the core's answers without a state to tell it: a Fetch the state of the
  * branches, the issues read from GitHub the titles beside the comments. The next state says so.
- * A Model Commit is not among them: what shows a commit hears of it at once.
+ * A Model Commit is not among them: the state is asked for after it (`useStateAfterCommit`).
  */
 const CHANGED_BESIDE: Partial<Record<Method, Subject>> = {
   createBranch: "repository",

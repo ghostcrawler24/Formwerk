@@ -1,6 +1,7 @@
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 
-import type { ModelBranch } from "../backend/BackendClient";
+import type { ModelBranch, ProjectState } from "../backend/BackendClient";
+import { useBackend } from "../backend/BackendContext";
 import { useLayoutContract } from "../layout/contract";
 import { useProjectStore, useRevision } from "../project/ProjectContext";
 import { useBranches } from "./Branches";
@@ -8,28 +9,33 @@ import { onBranchDeleted } from "./GitBranches";
 import { onModelCommitted } from "./ModelCommitDialog";
 
 /**
- * Counts the Model Commits made while the calling component is mounted: they bring no new state
- * of the project, but a new last commit of the branch, so what shows a commit loads anew.
+ * While the calling component is mounted, asks the core for the state of the project after every
+ * Model Commit and hands it to `onChanged`: the commit changes nothing in the model, but the Working
+ * Changes that come with its state (#629). With the state, all that shows the branches or their last
+ * commits asks for them anew. For the workspace, once.
  */
-export function useModelCommits(): number {
-  const [commits, setCommits] = useState(0);
-  useEffect(() => onModelCommitted(() => setCommits((count) => count + 1)), []);
-  return commits;
-}
-
-/**
- * While the calling component is mounted, all that shows the branches or their last commits asks
- * for them anew after every Model Commit, which brings no new state. For the workspace, once.
- */
-export function useFollowModelCommits(): void {
+export function useStateAfterCommit(onChanged: (state: ProjectState) => void): void {
+  const backend = useBackend();
   const { outdate } = useProjectStore();
-  useEffect(() => onModelCommitted(() => outdate(["repository"])), [outdate]);
+  useEffect(
+    () =>
+      onModelCommitted(() => {
+        void backend.projectState().then((result) => {
+          if (result.status === "ok") {
+            onChanged(result.data);
+          } else {
+            outdate(["repository"]);
+          }
+        });
+      }),
+    [backend, onChanged, outdate],
+  );
 }
 
 /**
  * What a view only to look at on a Model Branch loads anew with (#393): a token that changes
  * whenever a branch may have another last commit, with every switch, Pull, merge and
- * „Aktualisieren“ and with every Model Commit (see {@link useFollowModelCommits}).
+ * „Aktualisieren“ and with every Model Commit (see {@link useStateAfterCommit}).
  */
 export function useBranchReload(): unknown {
   return useRevision("repository");

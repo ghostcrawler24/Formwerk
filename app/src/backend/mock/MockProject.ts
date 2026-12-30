@@ -518,7 +518,9 @@ export class MockProject {
 
   /** The Working Changes since the last Model Commit, see {@link workingChanges}. */
   workingChanges(): WorkingChanges {
-    return workingChanges(this.#committed, { ...this.#state, project: this.checked });
+    const current = { ...this.#state, project: this.checked };
+    // Nothing to compare: every state has them (#629), also of a project with many components.
+    return workingChanges(this.#state === this.#committed ? current : this.#committed, current);
   }
 
   /**
@@ -1877,8 +1879,8 @@ export class MockProject {
   }
 
   /**
-   * The state of the project for an answer: a copy with the names of its next Undo Steps and
-   * the scenes derived from it (see `derivedState`).
+   * The state of the project for an answer: a copy with the names of its next Undo Steps, the
+   * scenes derived from it (see `derivedState`) and its Working Changes (#629).
    */
   answer(): ProjectState {
     const state = derivedState(this.#state, this.#planPenSets, this.#renovationFilter, {
@@ -1899,6 +1901,7 @@ export class MockProject {
     if (idAliases.length > 0) {
       state.idAliases = idAliases;
     }
+    state.workingChanges = this.workingChanges();
     return state;
   }
 

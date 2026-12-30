@@ -1,12 +1,18 @@
 //! The state and the derived model after a change, made from those before it and the changed
 //! Project Records (#631), at Seam A (ADR 0001): both are what loading the project and
 //! deriving all of it give, for every fixture project and long random sequences of changes,
-//! and only the components a change concerns are derived again.
+//! and only the components a change concerns are derived again. The Change Summary since a state
+//! some changes before, of which only the records that differ are compared (#629), is the one of
+//! comparing every entity.
 
+use std::cell::OnceCell;
 use std::collections::BTreeSet;
 use std::path::Path;
 
-use project_kernel::{DerivedModel, OpeningCorner, ProjectSnapshot};
+use project_kernel::{
+    DerivedModel, OpeningCorner, ProjectSnapshot, summarize_checked_change,
+    summarize_project_change, validate_project,
+};
 use serde_json::json;
 
 #[path = "../../../tests/support/every_dependency.rs"]
@@ -98,7 +104,10 @@ fn assert_like_all_of_it(
         let mut state = anew(&texts);
         let mut model = DerivedModel::of(&state);
         let mut history = Vec::new();
-        for _ in 0..steps {
+        // The last commit, as it were: every few steps the state then.
+        let mut committed = anew(&texts);
+        let mut committed_report = OnceCell::new();
+        for step in 0..steps {
             for _ in 0..=random.below(2) {
                 history.push(change(&mut random, &mut texts, original, &ids));
             }
@@ -106,6 +115,18 @@ fn assert_like_all_of_it(
             let after = changed(&state, &texts);
             let expected = anew(&texts);
             assert_same_state(&after, &expected, &change);
+            let report = validate_project(&after);
+            let (summary, _) =
+                summarize_checked_change(&committed, &committed_report, &after, &report);
+            assert_eq!(
+                summary,
+                summarize_project_change(&committed, &expected),
+                "since the last commit after {change}"
+            );
+            if step % 7 == 6 {
+                committed = after.clone();
+                committed_report = OnceCell::new();
+            }
 
             let derived = model.after(&state, &after);
             let all = DerivedModel::of(&expected);

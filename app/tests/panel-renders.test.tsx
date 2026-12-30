@@ -70,6 +70,10 @@ vi.mock("../src/workspace/AiChatPanel", async (original) => {
   const module = await original<typeof import("../src/workspace/AiChatPanel")>();
   return { ...module, AiChatPanel: counted("KI-Chat", module.AiChatPanel) };
 });
+vi.mock("../src/workspace/GitPanel", async (original) => {
+  const module = await original<typeof import("../src/workspace/GitPanel")>();
+  return { ...module, GitPanel: counted("Git", module.GitPanel) };
+});
 
 const FOLDER = "C:\\Projekte\\Musterhaus";
 const ADDRESS = "https://github.com/octocat/musterhaus.git";
@@ -151,15 +155,6 @@ const questions = (): Partial<Record<Question, number>> =>
       spy.mock.calls.length === 0 ? [] : [[name, spy.mock.calls.length]],
     ),
   );
-
-/**
- * What the panels asked but the panel Git, which takes the whole state (#629): it asks for the
- * Remote and the Working Changes, and with the history for the branches.
- */
-function askedByPanels(): Partial<Record<Question, number>> {
-  const { remote: _, workingChanges: __, history = 0, branches = 0, ...others } = questions();
-  return branches > history ? { ...others, branches: branches - history } : others;
-}
 
 const rendered = (): Record<string, number> => Object.fromEntries(renders);
 
@@ -243,7 +238,7 @@ const CHANGES: {
 
 // --- What a wall renders and asks ----------------------------------------------------------------
 
-test("a moved wall renders the topbar and its bubble once, no other panel, and asks for the list once", async () => {
+test("a moved wall renders the topbar, its bubble and the panel Git once, no other panel, and asks for the list once", async () => {
   const backend = musterhausBackend();
   await open(backend);
   await bring(backend, () => backend.createComment(["wall-001"], "Zu dünn"));
@@ -253,8 +248,8 @@ test("a moved wall renders the topbar and its bubble once, no other panel, and a
 
   await bring(backend, () => backend.moveObjects(["wall-001"], [0, 1]));
 
-  expect(rendered()).toEqual({ Topbar: 1, "Kommentar-Blasen": 1 });
-  expect(askedByPanels()).toEqual({ componentList: 1 });
+  expect(rendered()).toEqual({ Topbar: 1, Git: 1, "Kommentar-Blasen": 1 });
+  expect(questions()).toEqual({ componentList: 1 });
 });
 
 test("a deleted wall renders each panel that names the walls once", async () => {
@@ -267,6 +262,7 @@ test("a deleted wall renders each panel that names the walls once", async () => 
   await bring(backend, () => backend.deleteObjects(["wall-002"]));
   expect(rendered()).toEqual({
     Topbar: 1,
+    Git: 1,
     "Suchen & Auswählen": 1,
     Kommentare: 1,
     Notizblock: 1,
@@ -275,7 +271,7 @@ test("a deleted wall renders each panel that names the walls once", async () => 
     Bauteile: 2,
     "KI-Chat": 1,
   });
-  expect(askedByPanels()).toEqual({ componentList: 1 });
+  expect(questions()).toEqual({ componentList: 1 });
 });
 
 test("a selected wall that is moved asks for its values once, and for nothing else beside the list", async () => {
@@ -289,7 +285,7 @@ test("a selected wall that is moved asks for its values once, and for nothing el
 
   await bring(backend, () => backend.moveObjects(["wall-001"], [0, 1]));
 
-  expect(askedByPanels()).toEqual({ componentList: 1, objectParameters: 1 });
+  expect(questions()).toEqual({ componentList: 1, objectParameters: 1 });
 });
 
 test("the Issues follow the components, and a moved wall neither asks for them nor renders them", async () => {
@@ -316,6 +312,23 @@ test("the Issues follow the components, and a moved wall neither asks for them n
   expect(rendered().Issues).toBe(1);
 });
 
+test("a Model Commit brings a state, with which what shows commits is asked for once", async () => {
+  const backend = musterhausBackend();
+  await open(backend);
+  await within(gitPanel()).findByRole("list", { name: "Working Changes" });
+  reset();
+
+  fireEvent.change(within(gitPanel()).getByRole("textbox", { name: "Titel" }), {
+    target: { value: "Zweite Wand" },
+  });
+  fireEvent.click(within(gitPanel()).getByRole("button", { name: "Commit" }));
+
+  await within(gitPanel()).findByText("Keine Working Changes seit dem letzten Commit.");
+  await settle();
+  expect(questions()).toMatchObject({ branches: 1, history: 1, remote: 1 });
+  expect(questions().workingChanges).toBeUndefined();
+});
+
 // --- What has to be asked anew -------------------------------------------------------------------
 
 test.each(CHANGES)(
@@ -329,12 +342,12 @@ test.each(CHANGES)(
     await answer;
     asked.forEach((spy) => spy.mockClear());
     await bring(backend, () => answer);
-    expect(askedByPanels()).toEqual(Object.fromEntries(asks.map((name) => [name, 1])));
+    expect(questions()).toEqual(Object.fromEntries(asks.map((name) => [name, 1])));
 
     reset();
     undoKey();
     await settle();
-    expect(askedByPanels()).toEqual(Object.fromEntries(asks.map((name) => [name, 1])));
+    expect(questions()).toEqual(Object.fromEntries(asks.map((name) => [name, 1])));
   },
 );
 
@@ -405,8 +418,11 @@ test.each(ARRIVALS)("after $how every panel shows the new state", async ({ arriv
     commentThreads: 1,
     notes: 1,
     remoteOnGithub: 1,
+    branches: 1,
+    remote: 1,
+    history: 1,
   });
-  expect(askedByPanels().branches).toBe(1);
+  expect(questions().workingChanges).toBeUndefined();
   expect(screen.getByText("Fenstermaße")).toBeInTheDocument();
   // The Layer by its new name in „Suchen & Auswählen“, whose tab is behind the one of Git.
   const hidden = true;
