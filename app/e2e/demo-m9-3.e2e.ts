@@ -548,7 +548,10 @@ async function drawWall(wall: Wall): Promise<string> {
   const view = await viewShowing(plan, [wall.start, wall.end]);
   await clickPoints(plan, offsetOf(view, wall.start), offsetOf(view, wall.end));
   await expect
-    .poll(() => objectFolders().length, { timeout: WAIT_TIMEOUT_MS })
+    // The app writes the folder before the record.
+    .poll(() => objectFolders().filter((id) => existsSync(recordPath(id))).length, {
+      timeout: WAIT_TIMEOUT_MS,
+    })
     .toBe(before.length + 1);
   await expectHistory({ undo: "Wand anlegen", redo: null });
   return onlyNew(objectFolders(), before);
@@ -635,6 +638,11 @@ function objectFolders(): string[] {
     .filter((entry) => entry.isDirectory())
     .map((entry) => entry.name)
     .sort();
+}
+
+/** The path of the record of the object `id` in the project folder. */
+function recordPath(id: string): string {
+  return path.join(projectFolder, "objects", id, "object.json");
 }
 
 /** The one entry of `now` that is not in `before`. */

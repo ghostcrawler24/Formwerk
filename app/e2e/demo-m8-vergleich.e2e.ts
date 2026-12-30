@@ -195,7 +195,10 @@ test("the demo of M8 Teil B: a view on variante next to main, the Compare Mode o
     await clickPoints(plan, NEW_WALL.start, NEW_WALL.end);
     await expectHistory({ undo: "Wand anlegen", redo: null });
     // Drawn in `variante`, the wall has a Branch ID with the Branch Code of `variante`.
-    await expect.poll(newWallFolders, { timeout: WAIT_TIMEOUT_MS }).toHaveLength(1);
+    // The app writes the folder before the record.
+    await expect
+      .poll(() => newWallFolders().filter((id) => existsSync(recordPath(id))), { timeout: WAIT_TIMEOUT_MS })
+      .toHaveLength(1);
     [newWallBranchId] = newWallFolders();
     expect(axisOf(newWallBranchId)).toEqual([
       [-2, 1],
