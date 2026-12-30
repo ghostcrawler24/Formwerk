@@ -232,7 +232,7 @@ pub use representation::{
     ProvenanceLog, Storey, View, ViewOverride, is_project_record, load_project,
 };
 pub use restoration::RecordRestoration;
-pub use saved_view::{SavedView, ViewRegion};
+pub use saved_view::{NewSavedView, SavedView, ViewRegion};
 pub use side_surfaces::SurfaceSide;
 pub use slab_cutout::NewSlabCutout;
 pub use slab_edit::{EdgeAngleSetting, OutlineOperation, OutlineRing, SlabOutlineEdit};

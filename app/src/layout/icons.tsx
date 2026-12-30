@@ -475,4 +475,18 @@ const SYMBOLS: Readonly<Record<ActionIcon, ReactNode>> = {
     </>
   ),
   "this-project": <path d="M2.5 14.5v-11H7l1.5 2h7v9z" strokeLinejoin="round" />,
+  // A tree of sheets: one, and two below it at its line (Navigator, #580).
+  navigator: (
+    <path
+      d="M2.5 2.5h5v4h-5zM10 7.5h5.5v3H10zM10 12.5h5.5v3H10zM5 6.5V14h5M5 9h5"
+      strokeLinejoin="round"
+    />
+  ),
+  // The corners of a frame around a view, and a plus (Saved View anlegen, #580).
+  "new-saved-view": (
+    <path
+      d="M2.5 6V2.5H6M12 2.5h3.5V6M2.5 12v3.5H6M12 15.5h3.5V12M9 6v6M6 9h6"
+      strokeLinejoin="round"
+    />
+  ),
 };

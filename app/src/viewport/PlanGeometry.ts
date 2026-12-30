@@ -13,7 +13,7 @@ export type PlanCoordinates = readonly [number, number];
 export type PlanSegment = readonly [PlanCoordinates, PlanCoordinates];
 
 /**
- * The paper scale (Papiermaßstab) of a floor plan until Saved Views (M14) set one: 1:100, so
+ * The paper scale (Papiermaßstab) of a floor plan without a Saved View (#580): 1:100, so
  * 1 mm on paper is 0.1 m in the model. Pen widths and lengths bound to paper hold in the
  * paper scale, never in the zoom (#193).
  */

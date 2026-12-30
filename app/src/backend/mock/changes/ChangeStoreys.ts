@@ -16,6 +16,7 @@ import {
   type MockChange,
 } from "../MockProject";
 import { MOCK_EMPTY_PLAN } from "../Scene";
+import { savedViewsAfter } from "../SavedViews";
 import { floorPlanView, VIEW_PREFIX, views, viewsAfter } from "../Views";
 
 /**
@@ -97,6 +98,10 @@ export function changeStoreys(storeys: StoreyEntry[]): MockChange {
       ...project,
       storeys: changedStoreys,
       views: viewsAfter(project, changedStoreys, newViews),
+      // The Saved Views of a deleted Storey's View go along (#578).
+      ...(project.savedViews === undefined
+        ? {}
+        : { savedViews: savedViewsAfter(project, changedStoreys) }),
       // The walls of a Storey follow its new elevation.
       scenes: changedStoreys.map((storey) => {
         const before = project.storeys.find((other) => other.id === storey.id);

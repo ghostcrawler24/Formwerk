@@ -110,6 +110,7 @@ mod projects;
 mod recent_projects;
 mod remote;
 mod renovation_filter;
+mod saved_views;
 mod scene;
 mod slab_creation;
 mod slab_cutout;
@@ -192,6 +193,7 @@ pub use remote::{
     MovedId, ProjectRemote, PullOutcome, RemotePage, clone_project, connect_remote, fetch_remote,
     pull_remote, push_remote, update_branch,
 };
+pub use saved_views::NewSavedView;
 pub use scene::SceneFaceGroup;
 pub use scene::SceneHatchOrientation;
 pub use scene::{
@@ -210,6 +212,7 @@ pub use slab_edit::{OutlineOperation, OutlineRing, SlabOutlineEdit};
 pub use slab_from_walls::{SlabFromWalls, WallEdge};
 pub use slab_slope::{NewSlope, SlabSlopeEdit, SlopeOperation};
 pub use state::ProjectModelViewOptions;
+pub use state::ProjectSavedView;
 pub use state::{DiagnosticSeverity, ProjectDiagnostic, ProjectState, ProjectStorey};
 pub use state::{ProjectIdAlias, ProjectPenSet, ProjectRenovationFilter, ProjectView};
 pub use storey_change::StoreyEntry;

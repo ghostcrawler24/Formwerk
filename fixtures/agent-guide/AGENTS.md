@@ -4686,6 +4686,10 @@ _Avoid_: Mode, Modus (das ist der AI Interaction Mode), Bearbeitungsmodus
 **Selection Target**:
 Auswahl der gerade gezeigten View, die eine Komponente außerhalb der Views liest und ändert, z. B. das Panel *Suchen & Auswählen*, mit dem Storey, den die View zeigt (`SelectionTarget`).
 
+**Navigator**:
+Panel links mit den *Views* und *Saved Views* des Projekts, später auch Layouts und Plansets. Ein Klick wählt einen Eintrag, ein Doppelklick öffnet ihn als Tab in der Mitte; jede Saved View hat ihren eigenen (`app/src/workspace/NavigatorPanel.tsx`).
+_Avoid_: Projektbaum, Ausschnitt-Mappe
+
 **Infobox**:
 Schmale Leiste in Topbar oder Statusleiste mit den wichtigsten Parametern des aktiven Werkzeugs bzw. der ausgewählten Bauteile, dort direkt änderbar.
 _Avoid_: Eigenschaftenpanel

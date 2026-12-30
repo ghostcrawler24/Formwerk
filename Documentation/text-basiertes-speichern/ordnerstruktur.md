@@ -201,7 +201,7 @@ Die Prüfung verlangt `recordSchemaVersion` 1, `type` `note`, eine `id` mit dem 
 
 ## saved-views/
 
-Eine **Saved View** (M24, [#578](https://github.com/ghostcrawler24/Formwerk/issues/578)) ist ein Project Record ohne Host: eine Datei pro Saved View, `saved-views/<id>.json`, mit Präfix und Zähler `saved-view` in `id-counters.json` (`saved-view-001`, eine gelöschte Nummer kommt nie wieder). Eine View hat beliebig viele. Der Kernel lädt, prüft und schreibt sie wie jeden Record; sie erscheint in den Working Changes und im Merge mit ihrem Namen („Saved View Umbau 1:50“). Wird das Geschoss gelöscht, gehen die Saved Views seiner View in derselben Änderung mit.
+Eine **Saved View** (M24, [#578](https://github.com/ghostcrawler24/Formwerk/issues/578)) ist ein Project Record ohne Host: eine Datei pro Saved View, `saved-views/<id>.json`, mit Präfix und Zähler `saved-view` in `id-counters.json` (`saved-view-001`, eine gelöschte Nummer kommt nie wieder). Eine View hat beliebig viele. „Saved View anlegen“ ([#580](https://github.com/ghostcrawler24/Formwerk/issues/580)) schreibt `name`, `viewRef` und `scale` in eine neue Datei und die Nummer in `id-counters.json`, sonst nichts. Der Kernel lädt, prüft und schreibt sie wie jeden Record; sie erscheint in den Working Changes und im Merge mit ihrem Namen („Saved View Umbau 1:50“). Wird das Geschoss gelöscht, gehen die Saved Views seiner View in derselben Änderung mit.
 
 ```json
 {

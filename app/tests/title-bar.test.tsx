@@ -46,6 +46,7 @@ test("the title bar holds the logo, the menus in their order, the project name a
     // The switches of the panels (#235), in the order of the panels.
     "Linkes Panel",
     "Git",
+    "Navigator",
     "Ebenen",
     "Prüfung",
     "Suchen & Auswählen",

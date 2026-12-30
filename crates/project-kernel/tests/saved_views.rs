@@ -1,16 +1,16 @@
 //! The Saved Views (#578) at Seam A: `saved-views/saved-view-001.json` with a name, `viewRef`,
 //! a scale, a region, references to combinations and `display.style`. Validation reports what
 //! does not fit, the Generated View Geometry takes its style from them, they go with their
-//! Storey, and the merge takes them per field.
+//! Storey, and the merge takes them per field. „Saved View anlegen“ (#580) writes one.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 
 use project_kernel::{
     CadAttributeKind, ChangeOperation, ChangeStatus, EntityKind, MergeInfo, MergePart,
-    MergeSession, ParameterState, ProjectChange, ProjectSnapshot, StoreyEntry, ValidationSeverity,
-    ViewRegion, apply_change, create_project, derive_project_outputs, load_project,
-    summarize_project_change, validate_project, write_merge_outcome,
+    MergeSession, NewSavedView, ParameterState, ProjectChange, ProjectSnapshot, StoreyEntry,
+    ValidationSeverity, ViewRegion, apply_change, create_project, derive_project_outputs,
+    load_project, summarize_project_change, validate_project, write_merge_outcome,
 };
 use serde_json::{Value, json};
 
@@ -463,6 +463,106 @@ fn a_storey_deleted_in_one_branch_shows_the_saved_view_the_other_added() {
         messages,
         ["Saved View saved-view-001 references missing View view-002"]
     );
+}
+
+#[test]
+fn creating_a_saved_view_writes_its_file_and_the_counter_and_undo_takes_it_back() {
+    let fixture = new_project();
+    let before = files(&fixture);
+    let every_file = fixture.files();
+
+    let outcome = apply_change(fixture.path(), &create("view-001", "Umbau 1:50", 50.0)).unwrap();
+
+    assert_eq!(outcome.status(), ChangeStatus::Accepted);
+    assert_eq!(outcome.new_entity_ids(), ["saved-view-001"]);
+    let changed = fixture
+        .files()
+        .into_iter()
+        .filter(|file| !every_file.contains(file))
+        .map(|(path, _)| path)
+        .collect::<BTreeSet<_>>();
+    assert_eq!(
+        changed,
+        BTreeSet::from(["id-counters.json".to_string(), SAVED_VIEW.to_string()])
+    );
+    assert_eq!(
+        json_of(&fixture, SAVED_VIEW),
+        json!({
+            "id": "saved-view-001",
+            "recordSchemaVersion": 1,
+            "type": "savedView",
+            "name": "Umbau 1:50",
+            "viewRef": "view-001",
+            "scale": 50
+        })
+    );
+    let project = load(&fixture);
+    assert_eq!(diagnostics(&project), NONE);
+    let [saved_view] = project.saved_views() else {
+        panic!("one Saved View expected, got {:?}", project.saved_views());
+    };
+    assert_eq!(
+        (
+            saved_view.name(),
+            saved_view.view_reference(),
+            saved_view.scale()
+        ),
+        ("Umbau 1:50", Some("view-001"), 50.0)
+    );
+
+    apply_change(fixture.path(), outcome.undo().unwrap()).unwrap();
+    assert_eq!(files(&fixture), before);
+}
+
+#[test]
+fn a_view_takes_any_number_of_saved_views_and_a_scale_between_the_usual_ones() {
+    let fixture = new_project();
+    apply_change(fixture.path(), &create("view-001", "Umbau", 50.0)).unwrap();
+
+    apply_change(fixture.path(), &create("view-001", "Umbau", 12.5)).unwrap();
+
+    let project = load(&fixture);
+    assert_eq!(names(&project), ["Umbau", "Umbau"]);
+    assert_eq!(project.saved_views()[1].scale(), 12.5);
+    assert_eq!(
+        json_of(&fixture, "saved-views/saved-view-002.json")["scale"],
+        json!(12.5)
+    );
+}
+
+#[test]
+fn a_saved_view_without_a_name_a_view_or_a_scale_above_0_is_an_invalid_change() {
+    let fixture = new_project();
+    let before = files(&fixture);
+
+    for (change, reason) in [
+        (create("view-001", "  ", 50.0), "a Saved View needs a name"),
+        (create("view-009", "Umbau", 50.0), "view-009 is no View"),
+        (
+            create("storey-ground", "Umbau", 50.0),
+            "storey-ground is no View",
+        ),
+        (
+            create("view-001", "Umbau", 0.0),
+            "the scale of a Saved View must be a number above 0",
+        ),
+        (
+            create("view-001", "Umbau", f64::NAN),
+            "the scale of a Saved View must be a number above 0",
+        ),
+    ] {
+        let error = apply_change(fixture.path(), &change).unwrap_err();
+        assert_eq!(error.to_string(), format!("invalid change: {reason}"));
+    }
+    assert_eq!(files(&fixture), before);
+}
+
+fn create(view_id: &str, name: &str, scale: f64) -> ProjectChange {
+    ProjectChange::CreateSavedView(NewSavedView {
+        view_id: view_id.to_string(),
+        name: name.to_string(),
+        scale,
+    })
 }
 
 const NONE: [&str; 0] = [];

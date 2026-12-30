@@ -50,6 +50,7 @@ import { commentRecordPath, commentThreads } from "./Comments";
 import { branchCodeProblem, suggestBranchCode } from "./BranchCodes";
 import { compareModelScene, compareScene } from "./Compare";
 import { noteRecordPath, notes } from "./Notes";
+import { savedViewRecordPath, savedViews } from "./SavedViews";
 import {
   MockMerge,
   NOT_DONE,
@@ -165,6 +166,8 @@ export interface MockIdNumbers {
   readonly note?: number;
   /** Of the Views of the folder (#577); left out, none were given out. */
   readonly view?: number;
+  /** Of the Saved Views of the folder (#580); left out, none were given out. */
+  readonly "saved-view"?: number;
   /** Of the CAD Attributes, per ID prefix. */
   readonly attributes: ReadonlyMap<string, number>;
 }
@@ -188,6 +191,8 @@ export interface MockIdCounters {
   readonly notes?: Map<string, number>;
   /** The Views per folder (#577); left out, none were given out. */
   readonly views?: Map<string, number>;
+  /** The Saved Views per folder (#580); left out, none were given out. */
+  readonly savedViews?: Map<string, number>;
   readonly attributes: Map<string, number>;
 }
 
@@ -318,7 +323,17 @@ interface MockTakeOverLog {
 }
 
 /** The kinds of {@link MockIdNumbers} counted per folder, by their ID prefix (#367). */
-const FOLDER_NUMBERS = ["wall", "slab", "window", "door", "storey", "comment", "note", "view"] as const;
+const FOLDER_NUMBERS = [
+  "wall",
+  "slab",
+  "window",
+  "door",
+  "storey",
+  "comment",
+  "note",
+  "view",
+  "saved-view",
+] as const;
 
 /** The branch into which an object arrives with its Main ID (#458, ADR 0019). */
 const MAIN_BRANCH = "main";
@@ -638,6 +653,7 @@ export class MockProject {
     this.#counters.comments?.set(this.folder, numbers.comment ?? 0);
     this.#counters.notes?.set(this.folder, numbers.note ?? 0);
     this.#counters.views?.set(this.folder, numbers.view ?? 0);
+    this.#counters.savedViews?.set(this.folder, numbers["saved-view"] ?? 0);
   }
 
   /**
@@ -1696,6 +1712,7 @@ export class MockProject {
       comment: this.#counters.comments?.get(this.folder) ?? 0,
       note: this.#counters.notes?.get(this.folder) ?? 0,
       view: this.#counters.views?.get(this.folder) ?? 0,
+      "saved-view": this.#counters.savedViews?.get(this.folder) ?? 0,
       attributes: new Map(this.#counters.attributes),
     };
   }
@@ -1762,8 +1779,18 @@ export class MockProject {
           return this.apply(() => blockedBy(detached, outcome.state), stepName, notDone);
         }
         // In a branch the change gave out Branch IDs: `id-counters.json` stays (#456).
-        const { wall, slab, window, door, storey, comment, note, view, attributes } =
-          scheme === null ? outcome.numbers : {};
+        const {
+          wall,
+          slab,
+          window,
+          door,
+          storey,
+          comment,
+          note,
+          view,
+          "saved-view": savedView,
+          attributes,
+        } = scheme === null ? outcome.numbers : {};
         if (wall !== undefined) {
           this.#counters.walls.set(this.folder, wall);
         }
@@ -1787,6 +1814,9 @@ export class MockProject {
         }
         if (view !== undefined) {
           this.#counters.views?.set(this.folder, view);
+        }
+        if (savedView !== undefined) {
+          this.#counters.savedViews?.set(this.folder, savedView);
         }
         for (const [prefix, number] of attributes ?? []) {
           this.#counters.attributes.set(prefix, number);
@@ -1897,6 +1927,7 @@ export class MockProject {
       ...entityIdsOf(state.project),
       ...state.project.storeys.map(({ id }) => id),
       ...views(state.project).map(({ id }) => id),
+      ...savedViews(state.project).map(({ id }) => id),
       ...commentThreads(state).map(({ id }) => id),
       ...notes(state).map(({ id }) => id),
     ]);
@@ -2035,6 +2066,7 @@ function withBranchIds<T>(
       ...entityIdsOf(state.project),
       ...state.project.storeys.map(({ id }) => id),
       ...views(state.project).map(({ id }) => id),
+      ...savedViews(state.project).map(({ id }) => id),
       ...commentThreads(state).map(({ id }) => id),
       ...notes(state).map(({ id }) => id),
     ]),
@@ -2170,6 +2202,13 @@ export function mockEntities(state: MockProjectState): MockEntities {
   // Each Note a record of its own (#384).
   for (const note of notes(state)) {
     entities.set(note.id, { recordPath: noteRecordPath(note.id), contents: JSON.stringify(note) });
+  }
+  // Each Saved View a record of its own (#580).
+  for (const savedView of savedViews(project)) {
+    entities.set(savedView.id, {
+      recordPath: savedViewRecordPath(savedView.id),
+      contents: JSON.stringify(savedView),
+    });
   }
   return entities;
 }

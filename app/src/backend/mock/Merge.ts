@@ -44,9 +44,10 @@ import type {
 } from "../bindings";
 import { roundCoordinate } from "../../plan/WallPlan";
 import { fittedOpening } from "./changes/FitOpenings";
-import { commentThreadOf } from "./Comments";
+import { commentThreadOf, commentThreads } from "./Comments";
 import { idForm } from "./Ids";
-import { noteOf } from "./Notes";
+import { noteOf, notes } from "./Notes";
+import { savedViewOf, savedViews } from "./SavedViews";
 import type { MockProjectState } from "./MockProject";
 import { findOpening } from "./OpeningSettings";
 import { openingEnds } from "./Openings";
@@ -93,36 +94,68 @@ interface RawEntry {
 
 /**
  * A kind of Project Record without host the merge takes per field (#395): its kind in the Working
- * Changes, the prefix of its IDs and key of its counter, the field of the state of the mock that
- * holds them, how one is made of its merged record and renamed with its references (#458).
+ * Changes, the prefix of its IDs and key of its counter, `state` with the merged records in place
+ * of its own, and with its own renamed with their references (#458).
  */
-interface RecordWithoutHost<F extends "comments" | "notes"> {
+interface RecordWithoutHost {
   readonly kind: ChangedEntityKind;
-  readonly prefix: "comment" | "note";
-  readonly field: F;
-  readonly of: (id: string, record: JsonValue) => NonNullable<MockProjectState[F]>[number];
-  readonly renamed: (
-    item: NonNullable<MockProjectState[F]>[number],
-    rename: (id: string) => string,
-  ) => NonNullable<MockProjectState[F]>[number];
+  readonly prefix: "comment" | "note" | "saved-view";
+  readonly withRecords: (
+    state: MockProjectState,
+    records: readonly (readonly [string, JsonValue])[],
+  ) => MockProjectState;
+  readonly withRenamed: (state: MockProjectState, rename: (id: string) => string) => MockProjectState;
 }
 
-/** One of {@link RECORDS_WITHOUT_HOST_KINDS}, checked against its field. */
-function recordWithoutHost<F extends "comments" | "notes">(
-  kind: RecordWithoutHost<F>,
-): RecordWithoutHost<"comments" | "notes"> {
-  return kind as unknown as RecordWithoutHost<"comments" | "notes">;
+/**
+ * One of {@link RECORDS_WITHOUT_HOST_KINDS}: `items` are those of a state, `withItems` puts
+ * others in their place, `of` makes one of its merged record and `renamed` renames one. A state
+ * without any stays as it is.
+ */
+function recordWithoutHost<T>({
+  kind,
+  prefix,
+  items,
+  withItems,
+  of,
+  renamed,
+}: Pick<RecordWithoutHost, "kind" | "prefix"> & {
+  readonly items: (state: MockProjectState) => readonly T[];
+  readonly withItems: (state: MockProjectState, items: T[]) => MockProjectState;
+  readonly of: (id: string, record: JsonValue) => T;
+  readonly renamed: (item: T, rename: (id: string) => string) => T;
+}): RecordWithoutHost {
+  return {
+    kind,
+    prefix,
+    withRecords: (state, records) =>
+      records.length === 0 && items(state).length === 0
+        ? state
+        : withItems(
+            state,
+            records.map(([id, record]) => of(id, record)),
+          ),
+    withRenamed: (state, rename) =>
+      items(state).length === 0
+        ? state
+        : withItems(
+            state,
+            items(state).map((item) => renamed(item, rename)),
+          ),
+  };
 }
 
 /**
  * The kinds of Project Record without host, like `RECORD_FOLDERS` of the kernel: the Comment
- * Threads (#395), their `objectRefs` following renamed components, and the Notes (#384).
+ * Threads (#395), their `objectRefs` following renamed components, the Notes (#384) and the
+ * Saved Views (#580), their View following its new ID.
  */
-export const RECORDS_WITHOUT_HOST_KINDS: readonly RecordWithoutHost<"comments" | "notes">[] = [
+export const RECORDS_WITHOUT_HOST_KINDS: readonly RecordWithoutHost[] = [
   recordWithoutHost({
     kind: "commentThread",
     prefix: "comment",
-    field: "comments",
+    items: commentThreads,
+    withItems: (state, comments) => ({ ...state, comments }),
     of: commentThreadOf,
     renamed: (thread, rename) => ({
       ...thread,
@@ -133,9 +166,22 @@ export const RECORDS_WITHOUT_HOST_KINDS: readonly RecordWithoutHost<"comments" |
   recordWithoutHost({
     kind: "note",
     prefix: "note",
-    field: "notes",
+    items: notes,
+    withItems: (state, items) => ({ ...state, notes: items }),
     of: noteOf,
     renamed: (note, rename) => ({ ...note, id: rename(note.id) }),
+  }),
+  recordWithoutHost({
+    kind: "savedView",
+    prefix: "saved-view",
+    items: ({ project }) => savedViews(project),
+    withItems: (state, items) => ({ ...state, project: { ...state.project, savedViews: items } }),
+    of: savedViewOf,
+    renamed: ({ viewId, ...savedView }, rename) => ({
+      ...savedView,
+      id: rename(savedView.id),
+      viewId: viewId === null ? null : rename(viewId),
+    }),
   }),
 ];
 
@@ -1071,19 +1117,17 @@ function resultState(
     scene.walls.sort((left, right) => order(left.entityId, right.entityId));
     scene.meshes.sort((left, right) => order(left.entityId, right.entityId));
   }
-  const withoutHost = RECORDS_WITHOUT_HOST_KINDS.flatMap(({ kind, field, of }) => {
-    const items = [...records]
-      .filter(([, { record }]) => record.entityKind === kind)
-      .sort(([left], [right]) => order(left, right))
-      .map(([id, now]) => of(id, now.merged ?? now.record.record!));
-    return items.length > 0 || sides.target[field] !== undefined ? [[field, items] as const] : [];
-  });
-  return {
-    ...sides.target,
-    project,
-    parameters,
-    ...(Object.fromEntries(withoutHost) as Partial<MockProjectState>),
-  };
+  return RECORDS_WITHOUT_HOST_KINDS.reduce<MockProjectState>(
+    (state, { kind, withRecords }) =>
+      withRecords(
+        state,
+        [...records]
+          .filter(([, { record }]) => record.entityKind === kind)
+          .sort(([left], [right]) => order(left, right))
+          .map(([id, now]) => [id, now.merged ?? now.record.record!] as const),
+      ),
+    { ...sides.target, project, parameters },
+  );
 }
 
 /** The scene data of a wall both sides changed, field by field like its record. */
@@ -1323,20 +1367,16 @@ function renamedState(state: MockProjectState, renamed: ReadonlyMap<string, stri
     }
     return value;
   };
-  return {
+  const withScenes: MockProjectState = {
     ...state,
     project: rename(state.project, "") as MockProjectState["project"],
     parameters: new Map([...state.parameters].map(([id, values]) => [renamed.get(id) ?? id, values])),
     lockedForAi: new Set([...state.lockedForAi].map((id) => renamed.get(id) ?? id)),
-    ...(Object.fromEntries(
-      RECORDS_WITHOUT_HOST_KINDS.flatMap(({ field, renamed: renamedItem }) => {
-        const items = state[field];
-        return items === undefined
-          ? []
-          : [[field, items.map((item) => renamedItem(item, (id) => renamed.get(id) ?? id))] as const];
-      }),
-    ) as Partial<MockProjectState>),
   };
+  return RECORDS_WITHOUT_HOST_KINDS.reduce(
+    (now, { withRenamed }) => withRenamed(now, (id) => renamed.get(id) ?? id),
+    withScenes,
+  );
 }
 
 /** The hosts of `id` in `records`, from its own up to the topmost. */

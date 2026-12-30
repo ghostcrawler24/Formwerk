@@ -398,6 +398,13 @@ pub enum ProjectChange {
     /// change of a type touches no 3D Object, deleting a type gives its values to the windows
     /// and doors that name it, and a locked one of them blocks it.
     ChangeOpeningTypes(Vec<CadAttributeEdit>),
+
+    /// „Saved View anlegen“ (#580): a new Saved View `saved-views/<id>.json` (see
+    /// [`crate::NewSavedView`]) with a new ID in [`ChangeOutcome::new_entity_ids`]; no other
+    /// record changes but `id-counters.json`. A name of only spaces, an ID that is no View and
+    /// a scale that is not above 0 are an invalid change. Locks and blocking as
+    /// [`ProjectChange::CreateNote`].
+    CreateSavedView(crate::NewSavedView),
 }
 
 /// Input of „Wand anlegen“, in metres.

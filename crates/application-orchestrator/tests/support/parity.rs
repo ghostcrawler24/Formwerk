@@ -505,6 +505,7 @@ fn play(
             &arg::<String>(args, 2),
         ),
         "deleteNote" => orchestrator.delete_note(&arg::<String>(args, 0)),
+        "createSavedView" => orchestrator.create_saved_view(&arg(args, 0)),
         "undo" => orchestrator.undo(),
         "redo" => orchestrator.redo(),
         other => panic!("the parity test cannot play {other}"),
@@ -812,6 +813,10 @@ fn state_view(state: &ProjectState) -> Value {
         .map(scene_view)
         .collect();
     view.insert("scenes".to_string(), Value::Array(scenes));
+    // The Saved Views only where there are some, so the files from before stay (#580).
+    if !state.saved_views.is_empty() {
+        view.insert("savedViews".to_string(), value["savedViews"].clone());
+    }
     Value::Object(view)
 }
 

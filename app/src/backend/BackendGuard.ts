@@ -154,6 +154,7 @@ const CHANGES: Record<AnswersWith<ChangeResult>, true> = {
   createNote: true,
   changeNote: true,
   deleteNote: true,
+  createSavedView: true,
   takeOverFromBranch: true,
   changeStoreys: true,
   switchReferenceSides: true,

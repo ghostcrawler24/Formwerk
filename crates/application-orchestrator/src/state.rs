@@ -92,6 +92,24 @@ pub struct ProjectState {
     /// project from before.
     #[specta(optional)]
     pub views: Vec<ProjectView>,
+    /// The project's Saved Views (#580) by record path, i.e. by ID: a View with a scale of its
+    /// own, for the *Navigator*. Optional in TypeScript like `views`.
+    #[specta(optional)]
+    pub saved_views: Vec<ProjectSavedView>,
+}
+
+/// A Saved View of the open project (#580), as it is saved.
+#[derive(Debug, Clone, PartialEq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct ProjectSavedView {
+    /// ID of the Saved View, e.g. `saved-view-001`.
+    pub id: String,
+    /// Its name, e.g. „Umbau 1:50“; empty if its record has none.
+    pub name: String,
+    /// The View it shows, one of [`ProjectState::views`]; `null` if its record names none.
+    pub view_id: Option<String>,
+    /// The denominator of its scale, 50 for 1:50; 100 if its record has none that counts.
+    pub scale: f64,
 }
 
 /// A View of the open project (#577).
@@ -309,6 +327,17 @@ impl ProjectState {
                     view_type: view.view_type().to_string(),
                     name: view.name().unwrap_or_default().to_string(),
                     storey_id: view.storey_reference().map(String::from),
+                })
+                .collect(),
+            saved_views: project
+                .snapshot
+                .saved_views()
+                .iter()
+                .map(|saved_view| ProjectSavedView {
+                    id: saved_view.id().to_string(),
+                    name: saved_view.name().to_string(),
+                    view_id: saved_view.view_reference().map(String::from),
+                    scale: saved_view.scale(),
                 })
                 .collect(),
         }

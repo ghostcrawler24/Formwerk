@@ -590,6 +590,8 @@ function stateView(state: ProjectState): unknown {
     undoSteps,
     redo,
     scenes: state.scenes.map(sceneView),
+    // The Saved Views only where there are some, as in the Golden Files (#580).
+    ...((state.savedViews ?? []).length > 0 ? { savedViews: state.savedViews } : {}),
   };
 }
 

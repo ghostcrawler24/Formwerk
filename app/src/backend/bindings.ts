@@ -1059,6 +1059,21 @@ async deleteNote(id: string) : Promise<Result<ChangeResult, ErrorMessage>> {
 }
 },
 /**
+ * „Saved View anlegen“ (#580): a new Saved View `saved-views/saved-view-<n>.json` of the
+ * View `saved_view.viewId`, with a name and a scale; it is in `ProjectState.savedViews`
+ * then. One Undo Step „Saved View anlegen“ and a Working Change. An error without an open
+ * project, for an empty name, for an ID that is no View and for a scale that is not above
+ * 0 („invalid change: …“).
+ */
+async createSavedView(savedView: NewSavedView) : Promise<Result<ChangeResult, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("create_saved_view", { savedView }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
  * „Auswahl in <aktueller Branch> übernehmen“ (#389): the components `entity_ids` of the
  * last commit of the Model Branch `branch` come into the current branch, by the rules of
  * the Project Kernel (the same component replaced, a new one with its ID, one whose ID the
@@ -4400,6 +4415,22 @@ swingSide: WallSide;
  */
 parameters: ParameterSetting[] }
 /**
+ * Input of „Saved View anlegen“, as the UI sends it.
+ */
+export type NewSavedView = { 
+/**
+ * The View it shows, e.g. `view-001`.
+ */
+viewId: string; 
+/**
+ * Its name, e.g. „Umbau 1:50“.
+ */
+name: string; 
+/**
+ * The denominator of its scale, 50 for 1:50.
+ */
+scale: number }
+/**
  * Input of „Decke anlegen“, as the UI sends it; lengths in metres.
  */
 export type NewSlab = { 
@@ -5126,7 +5157,32 @@ idAliases?: ProjectIdAlias[];
  * is the one of its tab. Optional in TypeScript, so that a state without them is one of a
  * project from before.
  */
-views?: ProjectView[] }
+views?: ProjectView[]; 
+/**
+ * The project's Saved Views (#580) by record path, i.e. by ID: a View with a scale of its
+ * own, for the *Navigator*. Optional in TypeScript like `views`.
+ */
+savedViews?: ProjectSavedView[] }
+/**
+ * A Saved View of the open project (#580), as it is saved.
+ */
+export type ProjectSavedView = { 
+/**
+ * ID of the Saved View, e.g. `saved-view-001`.
+ */
+id: string; 
+/**
+ * Its name, e.g. „Umbau 1:50“; empty if its record has none.
+ */
+name: string; 
+/**
+ * The View it shows, one of [`ProjectState::views`]; `null` if its record names none.
+ */
+viewId: string | null; 
+/**
+ * The denominator of its scale, 50 for 1:50; 100 if its record has none that counts.
+ */
+scale: number }
 /**
  * A Storey of the open project.
  */

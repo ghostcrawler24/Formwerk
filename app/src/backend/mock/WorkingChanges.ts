@@ -26,6 +26,7 @@ import { mockAttributeParameters, mockRecordPath } from "./Attributes";
 import { commentRecord, commentRecordPath, commentThreads } from "./Comments";
 import { idForm } from "./Ids";
 import { noteRecord, noteRecordPath, notes } from "./Notes";
+import { savedViewRecord, savedViewRecordPath, savedViews } from "./SavedViews";
 import { viewRecord, viewRecordPath, views } from "./Views";
 import { mockEntities, type MockProjectState } from "./MockProject";
 import { MOCK_WALL_PARAMETERS } from "./WallParameters";
@@ -244,6 +245,16 @@ export function mockRecords(state: MockProjectState): Map<string, MockRecord> {
       hostId: null,
       recordPath: noteRecordPath(note.id),
       record: noteRecord(note),
+      text: "",
+    });
+  }
+  for (const savedView of savedViews(project)) {
+    records.set(savedView.id, {
+      entityKind: "savedView",
+      name: `Saved View ${savedView.name}`,
+      hostId: null,
+      recordPath: savedViewRecordPath(savedView.id),
+      record: savedViewRecord(savedView),
       text: "",
     });
   }

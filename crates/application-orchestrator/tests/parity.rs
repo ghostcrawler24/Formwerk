@@ -5454,3 +5454,36 @@ fn umbau_filter() {
         ],
     );
 }
+
+#[test]
+fn saved_view_anlegen() {
+    let ground =
+        json!({ "id": "storey-ground", "name": "Erdgeschoss", "elevation": 0.0, "height": 3.0 });
+    let upper = json!({ "id": null, "name": "Obergeschoss", "elevation": 3.0, "height": 3.0 });
+    let saved_view = |view: &str, name: &str, scale: f64| {
+        call(
+            "createSavedView",
+            json!([{ "viewId": view, "name": name, "scale": scale }]),
+        )
+    };
+    check_parity(
+        "saved-view-anlegen",
+        "Saved Views (#580): Model Commit; ohne Name, ohne View und mit Maßstab 0 abgelehnt; zwei Saved Views derselben View mit eigenem Maßstab sind Working Changes und je ein Undo Step, Rückgängig und Wiederholen, die nächste bekommt eine neue Nummer; ein gelöschtes Geschoss nimmt die Saved Views seiner View mit.",
+        &[
+            call("changeStoreys", json!([[ground, upper]])),
+            call("modelCommit", json!(["Leer", ""])),
+            saved_view("view-001", "  ", 50.0),
+            saved_view("view-009", "Umbau", 50.0),
+            saved_view("view-001", "Umbau", 0.0),
+            saved_view("view-001", "Umbau 1:50", 50.0),
+            saved_view("view-001", "Detail", 12.5),
+            call("workingChanges", json!([])),
+            call("undo", json!([])),
+            call("redo", json!([])),
+            call("undo", json!([])),
+            saved_view("view-002", "Oben", 200.0),
+            call("changeStoreys", json!([[ground]])),
+            call("undo", json!([])),
+        ],
+    );
+}

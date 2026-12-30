@@ -29,6 +29,7 @@ import type {
   CompareBase,
   CompareModelScene,
   CompareScene,
+  NewSavedView,
   Note,
   ComponentEntry,
   ComponentIssue,
@@ -166,6 +167,7 @@ import {
   resolveComment,
 } from "./mock/Comments";
 import { changeNote, createNote, deleteNote, notes } from "./mock/Notes";
+import { createSavedView } from "./mock/SavedViews";
 import { adjustWalls } from "./mock/changes/AdjustWalls";
 import { changeAiAccess } from "./mock/changes/ChangeAiAccess";
 import { changeCadAttributes } from "./mock/changes/ChangeCadAttributes";
@@ -411,6 +413,7 @@ export class MockBackendClient implements BackendClient {
     comments: new Map(),
     notes: new Map(),
     views: new Map(),
+    savedViews: new Map(),
     attributes: new Map(),
   };
   /**
@@ -1647,6 +1650,15 @@ export class MockBackendClient implements BackendClient {
   /** „Notiz löschen“ (#384), see {@link deleteNote}. */
   deleteNote(id: string): Promise<Result<ChangeResult, ErrorMessage>> {
     return this.#apply(deleteNote(id), "Notiz löschen", "Die Notiz wurde nicht gelöscht");
+  }
+
+  /** „Saved View anlegen“ (#580), see {@link createSavedView}. */
+  createSavedView(savedView: NewSavedView): Promise<Result<ChangeResult, ErrorMessage>> {
+    return this.#apply(
+      createSavedView(savedView),
+      "Saved View anlegen",
+      "Die Saved View wurde nicht angelegt",
+    );
   }
 
   /**

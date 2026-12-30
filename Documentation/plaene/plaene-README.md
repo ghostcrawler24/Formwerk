@@ -1,6 +1,6 @@
 # Views, Layouts und Plansets
 
-**Stand:** Beschlossen am 13.10.2026 für das MVP, erst in Ansätzen gebaut: Grundriss je Geschoss und 3D als Tabs ohne eigene Datei (auch [auf einem anderen Branch](../git-struktur/git-struktur-README.md#vergleich-und-kommentare)), Stiftset, Layer-Kombinationen und Umbau-Filter. Views als Project Records, Saved Views, Schnitt, Ansicht, Layouts, Plansets, Planindex und Export sind nicht gebaut. Reihenfolge seit 23.11.2026: Views als Project Records und Saved Views mit **M24**, Schnitt und Ansicht mit **M25**, Layouts, Plansets und Planindex mit **M14** (nach M24 und M25; M14 setzt die Saved Views nur auf Layouts).
+**Stand:** Beschlossen am 13.10.2026 für das MVP, erst in Ansätzen gebaut: Grundriss je Geschoss und 3D als Tabs ohne eigene Datei (auch [auf einem anderen Branch](../git-struktur/git-struktur-README.md#vergleich-und-kommentare)), Stiftset, Layer-Kombinationen und Umbau-Filter, die Grundriss-Views als Project Records und Saved Views mit Name und Maßstab im Navigator ([#580](https://github.com/ghostcrawler24/Formwerk/issues/580)). Schnitt, Ansicht, Layouts, Plansets, Planindex und Export sind nicht gebaut. Reihenfolge seit 23.11.2026: Views als Project Records und Saved Views mit **M24**, Schnitt und Ansicht mit **M25**, Layouts, Plansets und Planindex mit **M14** (nach M24 und M25; M14 setzt die Saved Views nur auf Layouts).
 
 Pläne halten das Modell in einer **bestimmten Darstellung** fest und machen es als **präsentierbare Pläne mit Plankopf** exportierbar. Der Aufbau folgt ArchiCAD: Gezeichnet wird einmal in der View, gezeigt wird es in beliebig vielen gespeicherten Ausschnitten, und diese werden auf Blättern angeordnet.
 
@@ -23,7 +23,7 @@ Pläne halten das Modell in einer **bestimmten Darstellung** fest und machen es 
 
 ## Saved Views
 
-**Stand:** Kommen mit M24 (vorher M14); M14 setzt sie auf Layouts. Gebaut ist die Datei mit Prüfung und Merge ([#578](https://github.com/ghostcrawler24/Formwerk/issues/578)), noch nicht die Oberfläche.
+**Stand:** Kommen mit M24 (vorher M14); M14 setzt sie auf Layouts. Gebaut sind die Datei mit Prüfung und Merge ([#578](https://github.com/ghostcrawler24/Formwerk/issues/578)) sowie Anlegen und Öffnen im Navigator mit Name und Maßstab ([#580](https://github.com/ghostcrawler24/Formwerk/issues/580), siehe [In der Oberfläche](#in-der-oberfläche)); Stiftset, Layer-Kombination, Ausschnitt und das Speichern von Änderungen in der Oberfläche noch nicht.
 
 - Eine Saved View hält **Ausschnitt, Maßstab und Darstellung** fest. Jede hat ihren **eigenen Maßstab**.
 - **Branch** (beschlossen am 23.10.2026, präzisiert am 23.11.2026): Eine Saved View **auf einem Layout** hält ihren Model Branch fest und zeigt dessen neuesten Stand; optional ist sie auf einen Commit fixiert. So stehen zwei Varianten aus verschiedenen Branches nebeneinander auf einem Layout (M14). Nur das liegt im Projekt: Auf welchem Branch eine offene View steht, ist **nutzerlokal** und kein Teil des Projekts. Offene Views halten ihren Branch schon ab M8 (siehe [Vergleich und Kommentare](../git-struktur/git-struktur-README.md#vergleich-und-kommentare)).
@@ -99,12 +99,14 @@ Der Export ist wie alle Exporte eine eigene Funktion des Bausteins Import/Export
 
 Views, Saved Views, Layouts und Plansets stehen im **Navigator** im linken Panel. Darunter bearbeitet man, wie in ArchiCAD, die Einstellungen des gewählten Eintrags und legt neue Layouts an. Geöffnet wird alles als **Tab in der Mitte** (siehe [UI](../ui/ui-README.md#grundanordnung)).
 
+**Gebaut mit [#580](https://github.com/ghostcrawler24/Formwerk/issues/580)** (`app/src/workspace/NavigatorPanel.tsx`): der Navigator mit den Abschnitten *Views* (Grundriss je Geschoss, das höchste oben, und 3D) und *Saved Views* (Name und gespeicherter Maßstab). Ein Klick wählt einen Eintrag, ein Doppelklick oder Enter öffnet seinen Tab; der gezeigte ist markiert. **„Saved View anlegen…“** fragt Name und Maßstab ab und hält den gezeigten Grundriss des aktuellen Branch fest, ein Undo Step „Saved View anlegen“; vorgeschlagen sind sein Maßstab und „<Geschoss> 1:n“. Die neue Saved View ist gewählt, nicht geöffnet. Jede Saved View hat ihren **eigenen Tab** neben dem Grundriss, auch zwei derselben View, und lässt sich darin zeichnen wie der Grundriss. Beim Öffnen gilt ihr Maßstab; ein im Tab gewählter gilt, bis der Tab geschlossen wird. Gibt es die Saved View nicht mehr (Rückgängig, anderer Branch, gelöschtes Geschoss), schließt ihr Tab. Nach dem Neustart stehen alle im Navigator, geöffnet ist keine.
+
 ## Ablage
 
 ```text
 projekt/
 ├── views/<view-id>/                 View (Original) mit ihren Annotationen       Gebaut (Grundriss, M24)
-├── saved-views/<saved-view-id>.json Ausschnitt, Maßstab, Verweise auf Kombinationen   Gebaut (Datei, M24)
+├── saved-views/<saved-view-id>.json Ausschnitt, Maßstab, Verweise auf Kombinationen   Gebaut (M24)
 ├── layouts/<layout-id>/
 │   ├── layout.json                  Format, Plankopf-Vorlage, platzierte Saved Views   Beschlossen
 │   └── annotations/*.json           2D-Elemente direkt auf dem Blatt              Beschlossen

@@ -3,7 +3,7 @@
  * running desktop app (ADR 0001, Seam D): jsdom measures no layout, so only the real window
  * shows whether the content of a dialog fits its width. Every dialog the menus and buttons
  * open without building up a project (Konten first), the menus of the title bar, the list of
- * the branch button and the context menus of the panel „Git“ are opened, and each has
+ * the branch button, the context menus of the panel „Git“ and the Navigator are opened, and each has
  * `scrollWidth <= clientWidth`. Scrolling up and down stays allowed.
  *
  * GitHub is the fake of a debug build (`FORMWERK_E2E_GITHUB`, as in the demo of M9): signed
@@ -69,6 +69,7 @@ const MEASURED: Readonly<Record<string, string>> = {
   MODEL_COMMIT_DIALOG: "Model Commit",
   NEW_BRANCH_DIALOG: "Neuer Branch",
   NEW_BRANCH_AT_DIALOG: "Branch hier anlegen",
+  NEW_SAVED_VIEW_DIALOG: "Saved View anlegen",
 };
 
 /**
@@ -246,6 +247,20 @@ test("no dialog and no popup scrolls sideways: the dialogs of the menus and butt
     await panel.$('button[aria-label="Neuer Branch…"]').click();
     seen.push(await expectOpenDialogFits());
     await closeOpenDialog();
+  });
+
+  await step("„Saved View anlegen…“ fits, and the Navigator with a Saved View of a long name", async () => {
+    await chooseLeftTab(browser(), "Panels");
+    const navigator = browser().$("aside.shell-left .navigator");
+    await navigator.$('button[aria-label="Saved View anlegen…"]').click();
+    seen.push(await expectOpenDialogFits());
+    const dialog = browser().$("dialog[open]");
+    await dialog.$("input").setValue("Möblierungsplan Erdgeschoss mit allen Einbauten 1:50");
+    await dialog.$("button=Anlegen").click();
+    await dialog.waitForExist({ reverse: true });
+    await navigator.$('ul[aria-label="Saved Views"]').waitForDisplayed();
+    await expectFits("aside.shell-left .navigator", "Navigator");
+    seen.push("Navigator");
   });
 
   await step("every dialog registered in the sources is measured or named as not measured", async () => {

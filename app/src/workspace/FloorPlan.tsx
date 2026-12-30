@@ -30,6 +30,7 @@ import { ContextMenu } from "./ContextMenu";
 import type { InputAids } from "./InputAids";
 import { marqueeOutline, useMarquee } from "./Marquee";
 import { OverlayChoice, overlayBranches, useOverlays } from "./Overlays";
+import { paperScaleOptions } from "./PaperScales";
 import { PetPalette } from "./PetPalette";
 import { PointerInput } from "./PointerInput";
 import { usePointerState } from "./PointerState";
@@ -241,7 +242,7 @@ export function FloorPlan({
     label: "Maßstab",
     title: "Maßstab des Grundrisses: Bezug für Stiftdicken und Muster auf Papier",
     value: String(paperScale),
-    options: PAPER_SCALES.map((scale) => ({ value: String(scale), label: `1:${scale}` })),
+    options: paperScaleOptions(paperScale),
     onChoose: (value) => onPaperScaleChange(Number(value)),
   });
   const pixelsPerMetre = useRef<number | null>(null);
@@ -386,9 +387,6 @@ export function FloorPlan({
   );
 }
 
-/** The paper scales „Maßstab“ offers, 1:n by n, as in Archicad (#193). */
-const PAPER_SCALES: readonly number[] = [1, 2, 5, 10, 20, 25, 50, 100, 200, 250, 500, 1000];
-
 /** CSS pixels per metre at 1:1: 96 per inch of 25.4 mm. */
 const SCREEN_PIXELS_PER_METRE = 96 / 0.0254;
 
@@ -425,7 +423,7 @@ function ThinLinesSwitch({ thin, onToggle }: { thin: boolean; onToggle: () => vo
 
 /**
  * The choice „Stiftset“ at the plan (#185): the Pen Sets of the project by name, `chosen`
- * the one the plan is drawn with; another goes to `onChoose`. Until Saved Views (M14) the
+ * the one the plan is drawn with; another goes to `onChoose`. Until a Saved View keeps it (#583) the
  * choice holds for the session, not in the project.
  */
 function PenSetChoice({

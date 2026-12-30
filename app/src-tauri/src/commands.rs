@@ -23,6 +23,7 @@ use application_orchestrator::AllStoreysScene;
 use application_orchestrator::CommentThread;
 use application_orchestrator::ComponentIssue;
 use application_orchestrator::GithubIssue;
+use application_orchestrator::NewSavedView;
 use application_orchestrator::Note;
 use application_orchestrator::WorkingChanges;
 use application_orchestrator::ai::{
@@ -642,6 +643,14 @@ backend_commands! {
     /// „Notiz löschen“ (#384): removes the Note `id`, one Undo Step „Notiz löschen“. An error
     /// for an ID that is no Note.
     fn delete_note(id: String) -> Result<ChangeResult, ErrorMessage> => delete_note(&id);
+
+    /// „Saved View anlegen“ (#580): a new Saved View `saved-views/saved-view-<n>.json` of the
+    /// View `saved_view.viewId`, with a name and a scale; it is in `ProjectState.savedViews`
+    /// then. One Undo Step „Saved View anlegen“ and a Working Change. An error without an open
+    /// project, for an empty name, for an ID that is no View and for a scale that is not above
+    /// 0 („invalid change: …“).
+    fn create_saved_view(saved_view: NewSavedView) -> Result<ChangeResult, ErrorMessage>
+        => create_saved_view(&saved_view);
 
     /// „Auswahl in <aktueller Branch> übernehmen“ (#389): the components `entity_ids` of the
     /// last commit of the Model Branch `branch` come into the current branch, by the rules of

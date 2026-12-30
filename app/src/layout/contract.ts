@@ -402,7 +402,10 @@ export type ActionIcon =
   | "ai-directives"
   | "edit"
   | "all-projects"
-  | "this-project";
+  | "this-project"
+  // The panel *Navigator* and its button *Saved View anlegen…* (#580).
+  | "navigator"
+  | "new-saved-view";
 
 /**
  * The registrations by id. Throws if two have the same id: every shell checks its
