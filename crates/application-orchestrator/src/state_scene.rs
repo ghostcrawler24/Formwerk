@@ -14,10 +14,10 @@ use project_kernel::{DerivedModel, MergeSide, ProjectSnapshot};
 use crate::plan_pen_sets::PlanPenSets;
 use crate::profile::Profiler;
 use crate::progress::Progress;
-use crate::scene::RenovationDisplay;
-use crate::scene::{ComponentSources, MeshCache, ProjectScenes};
+use crate::scene::{ComponentSources, MeshCache, ProjectScenes, RenovationDisplay, RuleDisplay};
 use crate::{
-    AllStoreysScene, Orchestrator, OrchestratorError, SceneMesh, SceneOutline, StoreyScene,
+    AllStoreysScene, OpenProject, Orchestrator, OrchestratorError, ProjectState, SceneMesh,
+    SceneOutline, StoreyScene,
 };
 
 /// How many states stay in memory; the one drawn longest ago is forgotten first.
@@ -90,7 +90,8 @@ impl KeptStates {
 
 /// How the scenes of a state, also of the open project, are drawn: by `engine`, with the
 /// components of `sources`, each floor plan with the Pen Set `pen_sets` give it, without what
-/// `renovation` (Umbau-Filter) hides, drawn as it says, and what is on a hidden Layer: of the
+/// `renovation` (Umbau-Filter) hides, drawn as it and then `rules` say, and what is on a hidden
+/// Layer: of the
 /// state itself, or with `view` of the state a view shows, e.g. for the base of the Compare
 /// Mode (#386).
 pub(crate) struct StatePainter<'a> {
@@ -98,6 +99,8 @@ pub(crate) struct StatePainter<'a> {
     pub(crate) sources: &'a ComponentSources,
     pub(crate) pen_sets: &'a PlanPenSets,
     pub(crate) renovation: RenovationDisplay,
+    /// The Override-Regeln (#590).
+    pub(crate) rules: RuleDisplay,
     /// What the Modellansichtsoptionen set (#588).
     pub(crate) options: project_kernel::ModelViewSettings,
     pub(crate) view: Option<&'a ProjectSnapshot>,
@@ -255,6 +258,42 @@ impl<M: SceneMark> StateModel<M> {
 }
 
 impl Orchestrator {
+    /// The state of the open project with its scenes drawn anew, after another choice for the
+    /// session of what they are drawn with: the Pen Set, the Umbau-Filter, the
+    /// Modellansichtsoptionen or the Override-Regeln. Nothing is written.
+    pub(crate) fn redraw(&mut self) -> Result<ProjectState, OrchestratorError> {
+        let mut project = self
+            .open_project
+            .take()
+            .ok_or(OrchestratorError::NoOpenProject)?;
+        project.scenes = self.drawn(&project);
+        self.open_project = Some(project);
+        self.project_state()
+    }
+
+    /// The scenes of `project` drawn with what the session chose.
+    pub(crate) fn drawn(&mut self, project: &OpenProject) -> ProjectScenes {
+        let snapshot = &project.snapshot;
+        self.mesh_cache.scenes(
+            &StatePainter {
+                engine: self.geometry_engine.as_ref(),
+                sources: &self.component_sources,
+                pen_sets: &self.plan_pen_sets,
+                renovation: RenovationDisplay::of(snapshot, self.renovation_filter.as_deref()),
+                rules: RuleDisplay::of(snapshot, &self.override_rules, &project.id_aliases),
+                options: project_kernel::model_view_settings(
+                    snapshot,
+                    self.model_view_options.as_deref(),
+                ),
+                view: None,
+                profiler: &self.profiler,
+            },
+            snapshot,
+            &project.derived,
+            Progress::none(),
+        )
+    }
+
     /// The floor plan of the Storey `storey_id` in the commit `commit_id` of the open project,
     /// from its state in memory, without a checkout: the project folder and the
     /// open project stay as they are. Drawn like the floor plans of the open project, with the
@@ -311,12 +350,14 @@ impl Orchestrator {
     /// chosen and the Umbau-Filter of the session, and the states kept.
     pub(crate) fn session_painter(&mut self) -> (StatePainter<'_>, &mut KeptStates) {
         let renovation = self.renovation_display();
+        let rules = self.rule_display();
         let options = self.model_view_settings();
         let painter = StatePainter {
             engine: self.geometry_engine.as_ref(),
             sources: &self.component_sources,
             pen_sets: &self.plan_pen_sets,
             renovation,
+            rules,
             options,
             view: None,
             profiler: &self.profiler,
@@ -333,12 +374,14 @@ impl Orchestrator {
         view: Option<&'a ProjectSnapshot>,
     ) -> (StatePainter<'a>, &'a mut KeptStates) {
         let renovation = self.renovation_display();
+        let rules = self.rule_display();
         let options = self.model_view_settings();
         let painter = StatePainter {
             engine: self.geometry_engine.as_ref(),
             sources: &self.component_sources,
             pen_sets: &self.plan_pen_sets,
             renovation,
+            rules,
             options,
             view: view.or_else(|| self.open_project.as_ref().map(|open| &open.snapshot)),
             profiler: &self.profiler,

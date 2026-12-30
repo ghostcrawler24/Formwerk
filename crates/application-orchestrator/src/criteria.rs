@@ -3,9 +3,11 @@
 //! auswählen* and the AI selection of M10 use this one operation. It reads the open project
 //! only: no change, no Undo Step, no Provenance Log entry, so it is allowed in Ask Mode.
 
+use project_kernel::{IdAlias, ProjectSnapshot};
 use serde::{Deserialize, Serialize};
 
 use crate::projects::kernel_error;
+use crate::scene::ShownComponents;
 use crate::{Orchestrator, OrchestratorError};
 
 /// One condition on the components, in the format of the entries of `cad/criteria.json`:
@@ -45,8 +47,9 @@ impl From<&Criterion> for project_kernel::Criterion {
 impl Orchestrator {
     /// „Nach Kriterien auswählen“: the IDs of the components of the open project that all of
     /// `criteria` hit, in the order of the project (none: every component); with `storey`,
-    /// only those whose Base Storey it is. A component on a hidden or locked Layer is not
-    /// among them (#171), though the kernel evaluates the criteria for it. It changes
+    /// only those whose Base Storey it is. A component the floor plan does not show (on a hidden
+    /// Layer, hidden by the Umbau-Filter or an Override-Regel) or on a locked Layer is not among
+    /// them (#171, #326, #590), though the kernel evaluates the criteria for it. It changes
     /// nothing and is no Undo Step.
     ///
     /// An error without an open project, or for invalid criteria (an unknown field or
@@ -69,49 +72,48 @@ impl Orchestrator {
     /// proposals of an order of the AI (#564).
     pub(crate) fn select_by_criteria_in(
         &self,
-        snapshot: &project_kernel::ProjectSnapshot,
+        snapshot: &ProjectSnapshot,
         criteria: &[Criterion],
         storey: Option<&str>,
     ) -> Result<Vec<String>, OrchestratorError> {
         let project = self.current_project()?;
         let criteria: Vec<project_kernel::Criterion> = criteria
             .iter()
-            .map(|criterion| {
-                let mut criterion = project_kernel::Criterion::from(criterion);
-                // `id`, `host` and `connectedTo` name an object by its ID: either form finds it
-                // (#461), also in a branch whose records still have the Branch ID.
-                if matches!(criterion.field.as_str(), "id" | "host" | "connectedTo")
-                    && criterion.operator != "contains"
-                    && let Some(id) = criterion.value.as_str()
-                    && let Some(alias) = project_kernel::IdAlias::find(&project.id_aliases, id)
-                {
-                    criterion.value = alias.record_id().into();
-                }
-                criterion
-            })
+            .map(|criterion| with_record_id(criterion.into(), &project.id_aliases, snapshot))
             .collect();
         let hits = project_kernel::select_by_criteria(snapshot, &criteria, storey)
             .map_err(|error| kernel_error(snapshot.root(), error))?;
+        // Only what a selection may take: shown in the floor plan, so not on a hidden Layer nor
+        // hidden by the Umbau-Filter (#326) or an Override-Regel (#590), and on no locked Layer.
         let hidden_statuses = self.hidden_renovation_statuses();
-        Ok(selectable(snapshot, &hidden_statuses, hits))
+        let looks = self.rule_display().looks(snapshot);
+        let shown = ShownComponents::of(snapshot, None, &hidden_statuses, &looks);
+        let locked = project_kernel::objects_on_locked_layers(snapshot);
+        Ok(hits
+            .into_iter()
+            .filter(|id| shown.in_plan(id) && !locked.contains(id))
+            .collect())
     }
 }
 
-/// Those of `hits` that a selection may take: not on a hidden or a locked Layer and not hidden by the Umbau-Filter (#326).
-fn selectable(
-    snapshot: &project_kernel::ProjectSnapshot,
-    hidden_statuses: &[&str],
-    hits: Vec<String>,
-) -> Vec<String> {
-    let mut hidden = project_kernel::objects_on_hidden_layers(snapshot);
-    if !hidden_statuses.is_empty() {
-        hidden.extend(project_kernel::objects_with_renovation_status(
-            snapshot,
-            hidden_statuses,
-        ));
+/// `criterion` with the ID that the records of `snapshot` have: `id`, `host` and `connectedTo`
+/// name an object by its ID, and either form of `aliases` finds it (#461), also in a branch
+/// whose records still have the Branch ID.
+pub(crate) fn with_record_id(
+    mut criterion: project_kernel::Criterion,
+    aliases: &[IdAlias],
+    snapshot: &ProjectSnapshot,
+) -> project_kernel::Criterion {
+    if matches!(criterion.field.as_str(), "id" | "host" | "connectedTo")
+        && criterion.operator != "contains"
+        && let Some(id) = criterion.value.as_str()
+        && let Some(alias) = IdAlias::find(aliases, id)
+    {
+        let id = [alias.current(), alias.earlier()]
+            .into_iter()
+            .find(|id| snapshot.first_object(id).is_some())
+            .unwrap_or(alias.record_id());
+        criterion.value = id.into();
     }
-    let locked = project_kernel::objects_on_locked_layers(snapshot);
-    hits.into_iter()
-        .filter(|id| !hidden.contains(id) && !locked.contains(id))
-        .collect()
+    criterion
 }

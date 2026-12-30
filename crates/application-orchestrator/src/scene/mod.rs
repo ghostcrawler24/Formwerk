@@ -28,6 +28,7 @@ mod plan;
 mod slab;
 mod source;
 mod types;
+mod visibility;
 mod wall;
 
 pub(crate) use mesh_cache::{MeshCache, ProjectScenes};
@@ -43,4 +44,5 @@ pub use types::{
     WallConnections, WallEnd, WallEndRef,
 };
 
-pub(crate) use appearance::RenovationDisplay;
+pub(crate) use appearance::{RenovationDisplay, RuleDisplay};
+pub(crate) use visibility::ShownComponents;

@@ -30,6 +30,7 @@
 //! memory, from the components each Component Kind gives it ([`ComponentSource`]);
 //! `history.rs` keeps the Undo Steps of the open project, `plan_pen_sets.rs` the
 //! Pen Set chosen for each floor plan, `renovation_filter.rs` the Umbau-Filter,
+//! `override_rules.rs` the Override-Regeln switched on,
 //! `clipboard.rs` the Zwischenablage and „Einfügen“. `remote.rs` holds the Remote of the
 //! project with Push, Fetch and Pull, which run outside the lock like an AI order (#405,
 //! #406); `github.rs` the account at GitHub with its sign-in (#409), outside the lock as well, and
@@ -60,7 +61,7 @@ use crate::history::History;
 use crate::plan_pen_sets::PlanPenSets;
 use crate::profile::Profiler;
 use crate::progress::{Progress, ProgressListener};
-use crate::scene::{ComponentSources, MeshCache, ProjectScenes, RenovationDisplay};
+use crate::scene::{ComponentSources, MeshCache, ProjectScenes, RenovationDisplay, RuleDisplay};
 use crate::state_scene::StatePainter;
 
 mod agent_guide;
@@ -100,6 +101,7 @@ mod opening_move;
 mod opening_multiply;
 mod opening_rehost;
 mod opening_type_values;
+mod override_rules;
 mod parameter_names;
 mod parameters;
 mod plan_pen_sets;
@@ -211,10 +213,10 @@ pub use slab_cutout::NewSlabCutout;
 pub use slab_edit::{OutlineOperation, OutlineRing, SlabOutlineEdit};
 pub use slab_from_walls::{SlabFromWalls, WallEdge};
 pub use slab_slope::{NewSlope, SlabSlopeEdit, SlopeOperation};
-pub use state::ProjectModelViewOptions;
 pub use state::ProjectSavedView;
 pub use state::{DiagnosticSeverity, ProjectDiagnostic, ProjectState, ProjectStorey};
 pub use state::{ProjectIdAlias, ProjectPenSet, ProjectRenovationFilter, ProjectView};
+pub use state::{ProjectModelViewOptions, ProjectOverrideRule};
 pub use storey_change::StoreyEntry;
 pub use transform::{ObjectTransform, Transformation};
 pub use wall_adjust::WallAdjust;
@@ -250,6 +252,8 @@ pub struct Orchestrator {
     renovation_filter: Option<String>,
     /// The Modellansichtsoptionen of the session (#588, `model_view_options.rs`), likewise.
     model_view_options: Option<String>,
+    /// The Override-Regeln of the session in their order (#590, `override_rules.rs`), likewise.
+    override_rules: Vec<String>,
     /// The AI providers (M10); orders run outside the lock, see [`ai::run_ai_order`].
     ai: ai::AiState,
     /// The Zwischenablage of the open project (#325, `clipboard.rs`); kept here for the same
@@ -364,6 +368,7 @@ impl Orchestrator {
             plan_pen_sets: PlanPenSets::default(),
             renovation_filter: None,
             model_view_options: None,
+            override_rules: Vec::new(),
             ai: ai::AiState::default(),
             clipboard: None,
             merge: None,
@@ -439,11 +444,13 @@ impl Orchestrator {
         let renovation = RenovationDisplay::of(&snapshot, self.renovation_filter.as_deref());
         let options =
             project_kernel::model_view_settings(&snapshot, self.model_view_options.as_deref());
+        let id_aliases = self.aliases_of(&snapshot);
+        let rules = RuleDisplay::of(&snapshot, &self.override_rules, &id_aliases);
         OpenProject {
             agent_guide_failure,
             id_migration_pending,
             arrival,
-            id_aliases: self.aliases_of(&snapshot),
+            id_aliases,
             report,
             rechecked: RefCell::default(),
             scenes: self.mesh_cache.scenes(
@@ -452,6 +459,7 @@ impl Orchestrator {
                     sources: &self.component_sources,
                     pen_sets: &self.plan_pen_sets,
                     renovation,
+                    rules,
                     options,
                     view: None,
                     profiler: &self.profiler,

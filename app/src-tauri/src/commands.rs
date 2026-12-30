@@ -1069,6 +1069,14 @@ backend_commands! {
     fn choose_model_view_options(options_id: String) -> Result<ProjectState, ErrorMessage>
         => choose_model_view_options(&options_id);
 
+    /// Draws every floor plan with the Override-Regeln `rule_ids` of the project (#590), in this
+    /// order: where two rules say something different of the same component, the later one wins.
+    /// None draws without rules; an ID the project does not have is passed over. The choice holds
+    /// for the session, like the Umbau-Filter; nothing is written, so there is neither a Working
+    /// Change nor an Undo Step. An error without an open project.
+    fn choose_override_rules(rule_ids: Vec<String>) -> Result<ProjectState, ErrorMessage>
+        => choose_override_rules(&rule_ids);
+
     /// Whether presets of the tool `tool` are saved in the user-local folder, e.g. by an earlier
     /// session; without, `tool_presets` gives the standard values. An error for a tool without a
     /// list.

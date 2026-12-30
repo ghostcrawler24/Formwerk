@@ -65,6 +65,13 @@ pub struct ProjectState {
     /// The project's Modellansichtsoptionen, like `renovation_filters`.
     #[specta(optional)]
     pub model_view_options: Vec<ProjectModelViewOptions>,
+    /// IDs of the Override-Regeln that draw the floor plans (#590), in their order: those chosen
+    /// for the session that the project has. A later one goes before an earlier one.
+    #[specta(optional)]
+    pub active_override_rules: Vec<String>,
+    /// The project's Override-Regeln in the order of `cad/override-rules.json`.
+    #[specta(optional)]
+    pub override_rules: Vec<ProjectOverrideRule>,
     /// The current branch, from before the ID system of ADR 0019, that opening did not migrate
     /// because it has Working Changes (#465): the UI asks as before a switch (*Erst
     /// committen…*, *Verwerfen*, *Abbrechen*) and answers with
@@ -172,6 +179,16 @@ pub struct ProjectModelViewOptions {
     pub name: String,
 }
 
+/// An Override-Regel of the open project, to switch on for the session.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct ProjectOverrideRule {
+    /// ID of the rule, e.g. `override-rule-001`.
+    pub id: String,
+    /// Name of the rule, e.g. „Tragende Wände schwarz“.
+    pub name: String,
+}
+
 /// A Storey of the open project.
 #[derive(Debug, Clone, PartialEq, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
@@ -219,8 +236,8 @@ pub enum DiagnosticSeverity {
 
 impl ProjectState {
     /// The state of the open `project` with the validation `report` that holds on the current
-    /// branch and its `history`, its scenes shown through the Umbau-Filter `renovation_filter`
-    /// and the Modellansichtsoptionen `model_view_options`
+    /// branch and its `history`, its scenes shown through the Umbau-Filter `renovation_filter`,
+    /// the Modellansichtsoptionen `model_view_options` and the Override-Regeln `override_rules`
     /// chosen for the session.
     pub(crate) fn of(
         project: &OpenProject,
@@ -228,6 +245,7 @@ impl ProjectState {
         history: &History,
         renovation_filter: Option<&str>,
         model_view_options: Option<&str>,
+        override_rules: &[String],
     ) -> Self {
         Self {
             folder: project.snapshot.root().to_path_buf(),
@@ -303,6 +321,23 @@ impl ProjectState {
             model_view_options: project_kernel::model_view_options(&project.snapshot)
                 .iter()
                 .map(|entry| ProjectModelViewOptions {
+                    id: entry.id().to_string(),
+                    name: entry.name().to_string(),
+                })
+                .collect(),
+            active_override_rules: project_kernel::chosen_override_rules(
+                &project.snapshot,
+                override_rules,
+            )
+            .iter()
+            .map(|rule| rule.id().to_string())
+            .collect(),
+            override_rules: project
+                .snapshot
+                .cad_attributes()
+                .iter()
+                .filter(|entry| entry.kind() == CadAttributeKind::OverrideRule)
+                .map(|entry| ProjectOverrideRule {
                     id: entry.id().to_string(),
                     name: entry.name().to_string(),
                 })

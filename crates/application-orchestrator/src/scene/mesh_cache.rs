@@ -2,21 +2,20 @@
 //! its cache key, and from them the scene of each Storey and of all Storeys together.
 
 use std::collections::hash_map::Entry;
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::Arc;
 
 use geometry::CUT_PLANE_HEIGHT;
 use project_kernel::{
-    DerivedModel, ModelViewSettings, ProjectSnapshot, Storey, derive_surfaces,
-    objects_locked_for_ai, objects_on_hidden_layers, objects_on_layers_hidden_in,
-    objects_on_locked_layers, objects_on_wireframe_layers, objects_with_renovation_status,
+    Appearance, DerivedModel, ProjectSnapshot, Storey, derive_surfaces, objects_locked_for_ai,
+    objects_on_locked_layers, objects_on_wireframe_layers,
 };
 
 use super::appearance::{component_appearances, scene_appearances};
 use super::plan::PlanAttributes;
 use super::source::ComponentSource;
 use super::types::{AllStoreysScene, GeometryHint, SceneMesh, SceneSurface, StoreyScene};
-use crate::plan_pen_sets::PlanPenSets;
+use super::visibility::ShownComponents;
 use crate::profile::Stage;
 use crate::progress::Progress;
 use crate::state_scene::StatePainter;
@@ -43,10 +42,12 @@ impl MeshCache {
     /// The scenes and geometry hints of `snapshot`, whose derived model is `derived`: the
     /// components of the kinds among `sources`, the walls first. Only components whose Base
     /// Storey is a Storey of the project and whose Layer is shown and that the Umbau-Filter
-    /// `renovation` keeps are built, and only those with a new cache key go to the
+    /// `renovation` keeps are built, and those an Override-Regel of `rules` shows in the plan all
+    /// the same (#590, see [`ShownComponents`]), and only those with a new cache key go to the
     /// engine; a rejection is kept like a mesh until the component changes. Components that no
     /// longer exist or have changed leave the memory. The floor plan of each Storey is drawn
-    /// with the Pen Set `pen_sets` give it (#185) and as `renovation` draws each status (#587).
+    /// with the Pen Set `pen_sets` give it (#185) and as `renovation` draws each status (#587)
+    /// and `rules` what their criteria hit.
     /// With `view`, the Layers of that state count
     /// for what is hidden instead of those of `snapshot`, e.g. for the commit a view compares
     /// with (#386). The floor plans are drawn with `options` (#588). `profiler` measures what is
@@ -62,29 +63,28 @@ impl MeshCache {
         let &StatePainter {
             engine,
             sources,
-            pen_sets,
             ref renovation,
-            ref options,
+            ref rules,
             view,
             profiler,
+            ..
         } = painter;
         let storeys = snapshot.storeys();
         let on_a_storey =
             |base_storey: &str| storeys.iter().any(|storey| storey.id() == base_storey);
-        // On a hidden Layer, or hidden by the Umbau-Filter of the session (#326).
-        let mut hidden = match view {
-            Some(view) => objects_on_layers_hidden_in(snapshot, view),
-            None => objects_on_hidden_layers(snapshot),
-        };
-        if !renovation.hidden.is_empty() {
-            hidden.extend(objects_with_renovation_status(snapshot, &renovation.hidden));
-        }
+        // Not those on a hidden Layer or hidden by the Umbau-Filter of the session (#326), nor,
+        // in the plan, by an Override-Regel (#590).
+        let looks = rules.looks(snapshot);
+        let shown = ShownComponents::of(snapshot, view, &renovation.hidden, &looks);
         let all = sources.of(snapshot, derived);
         let components: Vec<&dyn ComponentSource> = all
             .iter()
             .map(Box::as_ref)
             .filter(|component| on_a_storey(component.base_storey()))
-            .filter(|component| !hidden.contains(component.entity_id()))
+            .filter(|component| {
+                let id = component.entity_id();
+                shown.in_model(id) || shown.in_plan(id)
+            })
             .collect();
 
         let current_keys: HashSet<&str> = components
@@ -105,27 +105,21 @@ impl MeshCache {
         }
 
         profiler.time_only(Stage::State, || {
-            self.put_together(
-                snapshot,
-                storeys,
-                &components,
-                pen_sets,
-                renovation,
-                options,
-            )
+            self.put_together(painter, snapshot, storeys, &components, &shown, &looks)
         })
     }
 
     /// The scenes and geometry hints of `snapshot` from the bodies in memory of its
-    /// `components`, which are those shown on its `storeys`.
+    /// `components` on its `storeys`, in 3D and in the plan those `shown` there; the plan with
+    /// the `looks` of the Override-Regeln.
     fn put_together(
         &self,
+        painter: &StatePainter<'_>,
         snapshot: &ProjectSnapshot,
         storeys: &[Storey],
         components: &[&dyn ComponentSource],
-        pen_sets: &PlanPenSets,
-        renovation: &RenovationDisplay,
-        options: &ModelViewSettings,
+        shown: &ShownComponents<'_>,
+        looks: &BTreeMap<String, Appearance>,
     ) -> ProjectScenes {
         let built = |component: &dyn ComponentSource| &self.built[component.cache_key()];
         // From the Layers as they are now, not from the cache (#171, #172).
@@ -137,6 +131,7 @@ impl MeshCache {
                 .iter()
                 .copied()
                 .filter(|component| component.base_storey() == storey_id)
+                .filter(|component| shown.in_plan(component.entity_id()))
                 .collect()
         };
         let meshes_of = |components: &[&dyn ComponentSource]| -> Vec<SceneMesh> {
@@ -152,7 +147,26 @@ impl MeshCache {
                 .collect()
         };
         let surfaces = derive_surfaces(snapshot);
-        let all_meshes = meshes_of(components);
+        let in_model: Vec<&dyn ComponentSource> = components
+            .iter()
+            .copied()
+            .filter(|component| shown.in_model(component.entity_id()))
+            .collect();
+        let all_meshes = meshes_of(&in_model);
+        let slab_of = |component: &dyn ComponentSource| {
+            let slab = component.scene_slab()?;
+            Some(slab.with_lock(&locked).with_ai_access(&locked_for_ai))
+        };
+        let opening_of = |component: &dyn ComponentSource| {
+            let opening = component.scene_opening()?;
+            Some(opening.with_lock(&locked).with_ai_access(&locked_for_ai))
+        };
+        let only_in_model = || {
+            in_model
+                .iter()
+                .copied()
+                .filter(|component| !shown.in_plan(component.entity_id()))
+        };
         ProjectScenes {
             per_storey: storeys
                 .iter()
@@ -164,27 +178,24 @@ impl MeshCache {
                         .filter_map(|component| component.scene_wall())
                         .map(|wall| wall.with_lock(&locked).with_ai_access(&locked_for_ai))
                         .collect();
-                    let slabs = of_storey
-                        .iter()
-                        .filter_map(|component| component.scene_slab())
-                        .map(|slab| slab.with_lock(&locked).with_ai_access(&locked_for_ai))
-                        .collect();
-                    let openings = of_storey
-                        .iter()
-                        .filter_map(|component| component.scene_opening())
-                        .map(|opening| opening.with_lock(&locked).with_ai_access(&locked_for_ai))
-                        .collect();
-                    let shown: Vec<&dyn ComponentSource> = of_storey
+                    let slabs = of_storey.iter().copied().filter_map(slab_of).collect();
+                    let openings = of_storey.iter().copied().filter_map(opening_of).collect();
+                    let drawn: Vec<&dyn ComponentSource> = of_storey
                         .into_iter()
                         .filter(|component| built(*component).is_ok())
                         .collect();
                     // With the pens of the Pen Set of the Storey's floor plan (#185).
-                    let pen_set_id = pen_sets.of(snapshot, storey.id());
-                    let appearances =
-                        component_appearances(snapshot, pen_set_id, renovation, &shown);
+                    let pen_set_id = painter.pen_sets.of(snapshot, storey.id());
+                    let appearances = component_appearances(
+                        snapshot,
+                        pen_set_id,
+                        &painter.renovation,
+                        looks,
+                        &drawn,
+                    );
                     let plan = PlanAttributes::of(snapshot, pen_set_id)
-                        .with_options(options.clone())
-                        .plan(&shown, storey.elevation() + CUT_PLANE_HEIGHT, &appearances);
+                        .with_options(painter.options.clone())
+                        .plan(&drawn, storey.elevation() + CUT_PLANE_HEIGHT, &appearances);
                     StoreyScene {
                         pen_set_id: pen_set_id.map(str::to_string),
                         cut_polygons: plan.cut_polygons,
@@ -205,6 +216,8 @@ impl MeshCache {
                 .collect(),
             all_storeys: AllStoreysScene {
                 surfaces: surfaces_of(&all_meshes, &surfaces),
+                plan_hidden_slabs: only_in_model().filter_map(slab_of).collect(),
+                plan_hidden_openings: only_in_model().filter_map(opening_of).collect(),
                 meshes: all_meshes,
             },
             geometry_hints: components

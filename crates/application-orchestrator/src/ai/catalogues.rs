@@ -38,7 +38,8 @@ fn listing(kind: CadAttributeKind) -> Listing {
         CadAttributeKind::CriteriaSet
         | CadAttributeKind::LayerCombination
         | CadAttributeKind::RenovationFilter
-        | CadAttributeKind::ModelViewOptions => Listing::Left,
+        | CadAttributeKind::ModelViewOptions
+        | CadAttributeKind::OverrideRule => Listing::Left,
     }
 }
 

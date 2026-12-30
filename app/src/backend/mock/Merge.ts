@@ -51,6 +51,7 @@ import { savedViewOf, savedViews } from "./SavedViews";
 import type { MockProjectState } from "./MockProject";
 import { findOpening } from "./OpeningSettings";
 import { openingEnds } from "./Openings";
+import { NO_RULES } from "./OverrideRules";
 import { derivedState, rebuiltMesh } from "./Scene";
 import {
   mockRecords,
@@ -521,7 +522,7 @@ export class MockMerge {
         fixes.length === 0 ? records : objects(fixedState, "target");
       const shown = new Set([...step1, ...step2].flatMap((entry) => entry.shown));
       // Checked like the kernel checks the project after a change.
-      const report = derivedState(fixedState, new Map(), "all", NO_HISTORY).diagnostics;
+      const report = derivedState(fixedState, new Map(), "all", NO_RULES, NO_HISTORY).diagnostics;
       const errors = errorsOf(fixedState);
       // The 3D Objects first, then the records without host, like the kernel.
       const withoutHost = (id: string) =>
@@ -561,14 +562,14 @@ export class MockMerge {
 
 /** The scene of the Storey `storeyId` in `state`, as the mock draws it. */
 function sceneOf(state: MockProjectState, storeyId: string): StoreyScene {
-  return derivedState(state, new Map(), "all", NO_HISTORY).scenes.find(
+  return derivedState(state, new Map(), "all", NO_RULES, NO_HISTORY).scenes.find(
     (scene) => scene.storeyId === storeyId,
   )!;
 }
 
 /** All Storeys of `state` for the 3D view (#379). */
 function modelSceneOf(state: MockProjectState): AllStoreysScene {
-  return derivedState(state, new Map(), "all", NO_HISTORY).allStoreysScene;
+  return derivedState(state, new Map(), "all", NO_RULES, NO_HISTORY).allStoreysScene;
 }
 
 /** The floor plan `scene` with the `marks` on its Storey; what it deleted from `common`. */
@@ -622,7 +623,7 @@ const FIX_LABELS: Record<MergeFix["kind"], string> = {
 /** The components with a Validation Error in `state`, as the kernel checks it. */
 function errorsOf(state: MockProjectState): Set<string> {
   return new Set(
-    derivedState(state, new Map(), "all", NO_HISTORY)
+    derivedState(state, new Map(), "all", NO_RULES, NO_HISTORY)
       .diagnostics.filter(({ severity }) => severity === "error")
       .flatMap(({ entityId }) => (entityId === null ? [] : [entityId])),
   );

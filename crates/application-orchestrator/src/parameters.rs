@@ -176,6 +176,10 @@ pub enum CadAttributeKind {
     /// only (`assemblies`: `full`, `core`), and how it draws windows and doors
     /// (`window.display`, `door.display`: `detailed`, `simplified`, #589).
     ModelViewOptions,
+    /// Override-Regel, in `cad/override-rules.json` (#590): a name, a Criteria Set
+    /// (`criteriaSetRef`) and how the floor plan draws what it hits: `visibility` (`visible`,
+    /// `hidden`), `pen`, `color`, `fill` and `lineTypeRef`, each optional.
+    OverrideRule,
 }
 
 /// Something to choose: the value stored and its label.
@@ -636,6 +640,7 @@ impl From<project_kernel::CadAttributeKind> for CadAttributeKind {
             project_kernel::CadAttributeKind::DoorType => Self::DoorType,
             project_kernel::CadAttributeKind::RenovationFilter => Self::RenovationFilter,
             project_kernel::CadAttributeKind::ModelViewOptions => Self::ModelViewOptions,
+            project_kernel::CadAttributeKind::OverrideRule => Self::OverrideRule,
         }
     }
 }

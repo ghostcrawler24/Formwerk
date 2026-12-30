@@ -117,7 +117,7 @@ async function played(golden: GoldenFile, backend: MockBackendClient): Promise<G
               ? pullView(data as PullOutcome)
             : call === "history"
               ? historyView(data as HistoryCommit[])
-              : call === "chooseRenovationFilter"
+              : call === "chooseRenovationFilter" || call === "chooseOverrideRules"
                 ? looksView(data as ProjectState)
               : call === "chooseModelViewOptions"
                 ? openingLinesView(data as ProjectState)

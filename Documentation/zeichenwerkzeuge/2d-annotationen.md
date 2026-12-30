@@ -53,7 +53,7 @@ Jede Saved View legt ihr **Stiftset** fest (siehe [CAD-Attribute](cad-attribute.
 
 ## View Overrides
 
-**View Overrides** ändern nur die Darstellung in einer View: Stift, Farbe, Füllung, Linientyp, Sichtbarkeit. Seit 21.10.2026 auch als **Override-Regeln** nach Kriterien (siehe [Darstellung nach Archicad](../plaene/plaene-README.md#darstellung-nach-archicad)).
+**View Overrides** ändern nur die Darstellung in einer View: Stift, Farbe, Füllung, Linientyp, Sichtbarkeit. Seit 21.10.2026 auch als **Override-Regeln** nach Kriterien (gebaut, siehe [Override-Regeln](cad-attribute.md#override-regeln)).
 
 **Im MVP nur Darstellung** (beschlossen am 12.10.2026): Geometrische Overrides, die in einer View die Geometrie ändern, kommen später. So zeigt ein Plan immer das echte Modell. Das entspricht ADR [0006](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/docs/adr/0006-generated-view-geometry-is-not-directly-editable.md); ADR [0114](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/docs/adr/0114-mvp-view-overrides-support-graphical-and-limited-geometric-overrides.md), der eingeschränkte geometrische Overrides erlaubte, wird angepasst.
 

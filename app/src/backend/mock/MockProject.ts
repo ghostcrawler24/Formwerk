@@ -64,6 +64,12 @@ import {
   takeOver,
 } from "./Merge";
 import { mockModelViewOptions } from "./ModelViewOptions";
+import {
+  NO_RULES,
+  chosenOverrideRules,
+  mockRuleDisplay,
+  type MockRuleDisplay,
+} from "./OverrideRules";
 import { NO_PROJECT_INFO, type MockProjectInfo } from "./ProjectSettings";
 import { detachedErrors } from "./Openings";
 import { pocketErrors } from "./Pockets";
@@ -428,6 +434,8 @@ export class MockProject {
   readonly #planPenSets = new Map<string, string>();
   #renovationFilter: string | null = null;
   #modelViewOptions: string | null = null;
+  /** The Override-Regeln that draw, in their order (#590). */
+  #overrideRules: readonly string[] = [];
 
   constructor(
     folder: string,
@@ -545,6 +553,7 @@ export class MockProject {
       committed,
       this.#planPenSets,
       this.#renovationFilter,
+      this.ruleDisplay,
     );
   }
 
@@ -561,7 +570,13 @@ export class MockProject {
     if (typeof subject === "string") {
       return subject;
     }
-    return compareModelScene(subject, committed, this.#planPenSets, this.#renovationFilter);
+    return compareModelScene(
+      subject,
+      committed,
+      this.#planPenSets,
+      this.#renovationFilter,
+      this.ruleDisplay,
+    );
   }
 
   /**
@@ -1395,6 +1410,7 @@ export class MockProject {
       state,
       this.#planPenSets,
       this.#renovationFilter,
+      this.ruleDisplay,
       NO_HISTORY,
       mockModelViewOptions(this.#state, this.#modelViewOptions),
     ).scenes.find((candidate) => candidate.storeyId === storeyId);
@@ -1508,7 +1524,7 @@ export class MockProject {
     if (typeof state === "string") {
       return state;
     }
-    return derivedState(state, this.#planPenSets, this.#renovationFilter, {
+    return derivedState(state, this.#planPenSets, this.#renovationFilter, this.ruleDisplay, {
       undo: null,
       undoSteps: [],
       redo: null,
@@ -1746,8 +1762,13 @@ export class MockProject {
             outcome.after === undefined
               ? [...structuredClone(state.diagnostics), ...outcome.errors]
               : reportAfter(
-                  derivedState(outcome.after, this.#planPenSets, this.#renovationFilter, NO_HISTORY)
-                    .diagnostics,
+                  derivedState(
+                    outcome.after,
+                    this.#planPenSets,
+                    this.#renovationFilter,
+                    this.ruleDisplay,
+                    NO_HISTORY,
+                  ).diagnostics,
                   outcome.errors,
                 ),
           message: `${notDone}: ${outcome.errors.map((diagnostic) => diagnostic.message).join("; ")}.`,
@@ -1885,6 +1906,21 @@ export class MockProject {
   }
 
   /**
+   * Draws the plans with the Override-Regeln `ruleIds` in this order, each once, for the session
+   * only (#590).
+   */
+  chooseOverrideRules(ruleIds: readonly string[]): void {
+    this.#overrideRules = [...new Set(ruleIds)];
+  }
+
+  /** The Override-Regeln of the session as the open project has them, for every state drawn. */
+  get ruleDisplay(): MockRuleDisplay {
+    return this.#overrideRules.length === 0
+      ? NO_RULES
+      : mockRuleDisplay(this.#state.attributes, this.#overrideRules, this.idAliases());
+  }
+
+  /**
    * The state of the project for an answer: a copy with the names of its next Undo Steps and
    * the scenes derived from it (see `derivedState`).
    */
@@ -1894,6 +1930,7 @@ export class MockProject {
       this.#state,
       this.#planPenSets,
       this.#renovationFilter,
+      this.ruleDisplay,
       {
         undo: this.#undoSteps.at(-1)?.name ?? null,
         undoSteps: this.#undoSteps.map((step) => step.name).reverse(),
@@ -1902,6 +1939,10 @@ export class MockProject {
       options,
     );
     state.modelViewOptionsId = options?.id ?? "";
+    state.activeOverrideRules = chosenOverrideRules(
+      this.#state.attributes,
+      this.#overrideRules,
+    ).map(({ id }) => id);
     if (this.#currentBranch === "main") {
       state.diagnostics = [...state.diagnostics, ...branchIdsOnMain(state)];
     }

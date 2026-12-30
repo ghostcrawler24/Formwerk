@@ -9,7 +9,7 @@
 use serde_json::Value;
 
 use crate::ProjectSnapshot;
-use crate::appearance::{COLOR, PEN};
+use crate::appearance::{COLOR, FILL, PEN, VISIBILITIES, VISIBILITY};
 use crate::cad_attributes::{BUILTIN_TEXTURES, CadAttributeKind, LayerKind, use_label};
 use crate::component::renovation::STATUSES as RENOVATION_STATUSES;
 use crate::component::types::{read_type_value, type_fields, types_of_attribute, write_type_value};
@@ -23,6 +23,7 @@ use crate::object_parameters::{
     ParameterBound, ParameterCondition, ParameterDefinition, ParameterGroup, ParameterKind,
     ParameterOption, ParameterSetting, ParameterValue, TableGrid,
 };
+use crate::override_rules::CRITERIA_SET;
 use crate::parameter_schema::{InitialValue, ParameterSchema, SchemaField, copied_value};
 use crate::pen_sets::supplied_pen_sets;
 use crate::renovation_filters::{LINE_TYPE, VISIBLE};
@@ -47,7 +48,7 @@ pub(crate) struct CadAttributeTable {
 }
 
 /// The table of every kind, in the order of [`CadAttributeKind::ALL`].
-const TABLES: [CadAttributeTable; 13] = [
+const TABLES: [CadAttributeTable; 14] = [
     CadAttributeTable {
         kind: CadAttributeKind::Layer,
         record_path: "cad/layers.json",
@@ -167,6 +168,15 @@ const TABLES: [CadAttributeTable; 13] = [
         fields: model_view_options_fields,
         supplied: Vec::new,
     },
+    CadAttributeTable {
+        kind: CadAttributeKind::OverrideRule,
+        record_path: "cad/override-rules.json",
+        id_prefix: "override-rule",
+        label: "Override Rule",
+        new_name: "Neue Override-Regel",
+        fields: override_rule_fields,
+        supplied: Vec::new,
+    },
 ];
 
 impl CadAttributeKind {
@@ -212,7 +222,9 @@ impl CadAttributeTable {
             .initial(InitialValue::Value(ParameterValue::Switch(true)))
         });
         let owner = match self.kind {
-            CadAttributeKind::Assembly => format!("an {}", self.label),
+            CadAttributeKind::Assembly | CadAttributeKind::OverrideRule => {
+                format!("an {}", self.label)
+            }
             _ => format!("a {}", self.label),
         };
         let fields = code
@@ -821,6 +833,39 @@ fn model_view_options_fields() -> Vec<SchemaField> {
         .initial(value(standard))
     }));
     fields
+}
+
+/// The fields of an Override-Regel (#590): its Criteria Set, and how what the set hits is
+/// drawn, each optional: an empty one leaves what the Pen Set, the Umbau-Filter and the rules
+/// before it say.
+fn override_rule_fields() -> Vec<SchemaField> {
+    vec![
+        // Empty in a project without Criteria Sets: the rule hits nothing, with a warning.
+        SchemaField::new(optional(parameter(
+            CRITERIA_SET,
+            "Kriterien-Set",
+            ParameterKind::CadAttribute(CadAttributeKind::CriteriaSet),
+        )))
+        .initial(InitialValue::FromProject(first_entry)),
+        SchemaField::new(optional(parameter(
+            VISIBILITY,
+            "Sichtbarkeit",
+            ParameterKind::Choice(
+                VISIBILITIES
+                    .iter()
+                    .map(|(value, label)| ParameterOption::new(value, label))
+                    .collect(),
+            ),
+        ))),
+        SchemaField::new(optional(pen(PEN, "Stift"))),
+        SchemaField::new(optional(parameter(COLOR, "Farbe", ParameterKind::Color))),
+        SchemaField::new(optional(parameter(FILL, "Füllung", ParameterKind::Color))),
+        SchemaField::new(optional(parameter(
+            LINE_TYPE,
+            "Linientyp",
+            ParameterKind::CadAttribute(CadAttributeKind::LineType),
+        ))),
+    ]
 }
 
 /// The first entry of `snapshot` that the reference `parameter` offers, by its kind and

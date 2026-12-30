@@ -59,9 +59,10 @@ pub struct StoreyScene {
     /// scene without it has no slabs; the core always sends it.
     #[specta(optional)]
     pub slabs: Option<Vec<SceneSlab>>,
-    /// The colour of each component of the Storey that is not drawn in the colour of its pens:
-    /// from a Pen Set that colours by the Renovation Status (#327, „Umbau“) and from the
-    /// Umbau-Filter (#587), see `scene/appearance.rs`. The floor plan draws the contour, the
+    /// The colour and the fill of each component of the Storey that is not drawn in the colour of
+    /// its pens or whose cut is filled: from a Pen Set that colours by the Renovation Status
+    /// (#327, „Umbau“), from the Umbau-Filter (#587) and from the Override-Regeln (#590), see
+    /// `scene/appearance.rs`. The floor plan draws the contour, the
     /// lines and the foreground of the hatch of such a component in that colour (widths and
     /// Line Types stay). Another pen or Line Type of a component stands in its pieces
     /// themselves. Optional in TypeScript; left out (`None`) when there is no such component.
@@ -235,8 +236,15 @@ impl SceneOpening {
 pub struct SceneAppearance {
     /// ID of the component's 3D Object.
     pub entity_id: String,
-    /// Colour as `#rrggbb`.
-    pub color: String,
+    /// Colour as `#rrggbb`; left out, the colours are those of the pens.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[specta(optional)]
+    pub color: Option<String>,
+    /// Colour as `#rrggbb` that fills the areas of the component's `cutPolygons` in the place of
+    /// their hatch (#590); left out, they are hatched.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[specta(optional)]
+    pub fill: Option<String>,
 }
 
 /// A slab of a Storey's scene (#303): its outline and its heights, as the tools and, later,
@@ -554,6 +562,15 @@ pub struct AllStoreysScene {
     /// The Surfaces the meshes and their groups name, each once, in the order of their
     /// first mesh.
     pub surfaces: Vec<SceneSurface>,
+    /// The slabs among them that no Storey's scene has, since an Override-Regel hides them in
+    /// the floor plan (#590): their settings are open from 3D. Left out without any.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    #[specta(optional)]
+    pub plan_hidden_slabs: Vec<SceneSlab>,
+    /// The windows and doors that no Storey's scene has, likewise.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    #[specta(optional)]
+    pub plan_hidden_openings: Vec<SceneOpening>,
 }
 
 /// A Surface (CAD Attribute): how the layers of a Building Material look in 3D.

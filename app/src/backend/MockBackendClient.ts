@@ -111,9 +111,10 @@ import {
 import {
   criterionHolds,
   criterionProblem,
-  idProperties,
-  type CriterionProperties,
+  withRecordId,
 } from "./mock/Criteria";
+import { drawnComponentProperties } from "./mock/ComponentProperties";
+import { ruleLooks } from "./mock/OverrideRules";
 import {
   MOCK_AUTHOR,
   MockProject,
@@ -144,7 +145,6 @@ import { AliasedIds, MockGithub, type MockGithubIssue, type MockGithubState } fr
 import { MOCK_PROJECT_SETTINGS_PARAMETERS, projectSettingValues } from "./mock/ProjectSettings";
 import { MOCK_RENOVATION_STATUS, renovationStatusError } from "./mock/RenovationStatus";
 import { newProject } from "./mock/Scene";
-import { hiddenByRenovationFilter, hidesNew } from "./mock/RenovationFilter";
 import {
   MOCK_DESCRIPTION,
   MOCK_WALL_PARAMETERS,
@@ -152,10 +152,10 @@ import {
   MOCK_WALL_PRESETS,
   attributeUsages,
   wallParameters,
-  wallsOnLayers,
   type MockWallParameters,
 } from "./mock/WallParameters";
-import { undrawnHits } from "./mock/Undrawn";
+import { undrawnProperties } from "./mock/Undrawn";
+import { componentsOnLayers, shownComponents } from "./mock/Visibility";
 import { commitBlocked } from "./mock/WorkingChanges";
 import {
   AUTHOR_NAME_MISSING,
@@ -196,14 +196,12 @@ import {
   MOCK_WINDOW_PARAMETERS,
   MOCK_WINDOW_PRESET_PARAMETERS,
   MOCK_WINDOW_PRESETS,
-  openingsOf,
 } from "./mock/Openings";
 import {
   changeOpenings,
   isDoor,
   isOpening,
   openingParameters,
-  openingsOnLayers,
   sprayOpening,
 } from "./mock/OpeningSettings";
 import { createSlabCutout } from "./mock/changes/CreateSlabCutout";
@@ -1803,10 +1801,9 @@ export class MockBackendClient implements BackendClient {
   }
 
   /**
-   * „Nach Kriterien auswählen“ like the core, on what the mock knows of each wall: its type
-   * `wall`, Layer, Assembly, Building Material (`materialRef`; the mock Assemblies have
-   * none), Base Storey, height and thickness; the mock walls have no name, so `name` hits
-   * only with `isNot`. Invalid criteria are an error in the kernel's words. Changes nothing.
+   * „Nach Kriterien auswählen“ like the core, on what the mock knows of each component (see
+   * `ComponentProperties.ts`). Invalid criteria are an error in the kernel's words. Changes
+   * nothing.
    */
   selectByCriteria(
     criteria: Criterion[],
@@ -1820,134 +1817,25 @@ export class MockBackendClient implements BackendClient {
           return failure(`invalid criteria: criterion ${index + 1}: ${problem}`);
         }
       }
-      // `id` and `host` name an entity by its ID: either form finds it (#461), also in a branch
-      // that still has the Branch ID in its records.
       const aliases = project.idAliases();
-      criteria = criteria.map((criterion) => {
-        const alias =
-          (criterion.field === "id" || criterion.field === "host") &&
-          criterion.operator !== "contains" &&
-          typeof criterion.value === "string"
-            ? aliases.find(
-                ({ earlier, current }) => earlier === criterion.value || current === criterion.value,
-              )
-            : undefined;
-        return alias === undefined
-          ? criterion
-          : { ...criterion, value: alias.pending ? alias.earlier : alias.current };
-      });
-      // Like the core, nothing on a hidden or locked Layer (#171).
-      // And none the Umbau-Filter hides (#326).
-      const unselectable = new Set([
-        ...wallsOnLayers(
-          state,
-          (layer) => layer.values.visible === false || layer.values.locked === true,
-        ),
-        ...hiddenByRenovationFilter(state, project.renovationFilter),
-      ]);
-      const unselectableLayers = new Set(
-        state.attributes.layer
-          .filter(({ values }) => values.visible === false || values.locked === true)
-          .map(({ id }) => id),
-      );
-      const lockedOpenings = openingsOnLayers(
-        state,
-        (layer) => layer.values.visible === false || layer.values.locked === true,
-      );
-      return state.project.scenes
-        .filter((scene) => storey === null || scene.storeyId === storey)
-        .flatMap((scene) =>
-          scene.walls
-            .filter((wall) => !unselectable.has(wall.entityId))
-            .filter((wall) => {
-              const values = wallParameters(state, wall.entityId) ?? {};
-              const assembly = typeof values.assemblyRef === "string" ? values.assemblyRef : null;
-              const properties: CriterionProperties = {
-                ...idProperties(wall.entityId, aliases),
-                type: "wall",
-                layer: typeof values.layerRef === "string" ? values.layerRef : null,
-                assembly,
-                buildingMaterial:
-                  assembly === null && typeof values.materialRef === "string"
-                    ? values.materialRef
-                    : null,
-                storey: scene.storeyId,
-                height: typeof values.height === "number" ? values.height : null,
-                thickness: wall.thickness,
-                name: null,
-                renovationStatus:
-                  typeof values.renovationStatus === "string" ? values.renovationStatus : "new",
-                function: null,
-              };
-              return criteria.every((criterion) => criterionHolds(criterion, properties));
-            })
-            .map((wall) => wall.entityId)
-            .concat(
-              (scene.slabs ?? [])
-                .filter((slab) => !unselectable.has(slab.entityId))
-                .filter((slab) => {
-                  const values = slabParameters(state, slab.entityId) ?? {};
-                  const assembly =
-                    values.structure === "assembly" && typeof values.assemblyRef === "string"
-                      ? values.assemblyRef
-                      : null;
-                  const properties: CriterionProperties = {
-                    ...idProperties(slab.entityId, aliases),
-                    type: "slab",
-                    layer: typeof values.layerRef === "string" ? values.layerRef : null,
-                    assembly,
-                    buildingMaterial:
-                      assembly === null && typeof values.materialRef === "string"
-                        ? values.materialRef
-                        : null,
-                    storey: scene.storeyId,
-                    height: null,
-                    thickness: slab.thickness,
-                    name: null,
-                    renovationStatus:
-                      typeof values.renovationStatus === "string" ? values.renovationStatus : "new",
-                    function: typeof values.function === "string" ? values.function : "floor",
-                  };
-                  return criteria.every((criterion) => criterionHolds(criterion, properties));
-                })
-                .map((slab) => slab.entityId),
-            )
-            // Windows and doors (#346, #438): by the type they name and their wall; no height,
-            // thickness or name.
-            .concat(
-              openingsOf(scene)
-                .filter((opening) => !lockedOpenings.has(opening.entityId))
-                .filter((opening) => {
-                  const values = openingParameters(state, opening.entityId) ?? {};
-                  const type = typeof values.typeRef === "string" ? values.typeRef : null;
-                  const properties: CriterionProperties = {
-                    ...idProperties(opening.entityId, aliases),
-                    type: opening.kind,
-                    layer: typeof values.layerRef === "string" ? values.layerRef : null,
-                    assembly: null,
-                    buildingMaterial: null,
-                    storey: scene.storeyId,
-                    height: null,
-                    thickness: null,
-                    name: null,
-                    renovationStatus:
-                      typeof values.renovationStatus === "string" ? values.renovationStatus : "new",
-                    function: null,
-                    windowType: opening.kind === "window" ? type : null,
-                    doorType: opening.kind === "door" ? type : null,
-                    typeRef: type,
-                    host: opening.hostId,
-                  };
-                  return criteria.every((criterion) => criterionHolds(criterion, properties));
-                })
-                .map((opening) => opening.entityId),
-            ),
+      const components = [
+        ...drawnComponentProperties(state, aliases),
+        ...undrawnProperties(state.components, aliases),
+      ];
+      const known = new Set(components.map(({ entityId }) => entityId));
+      const resolved = criteria.map((criterion) => withRecordId(criterion, aliases, known));
+      // Like the core, only what the floor plan shows: nothing on a hidden Layer (#171) and
+      // nothing the Umbau-Filter (#326) or an Override-Regel (#590) hides; and nothing locked.
+      const looks = ruleLooks(state, project.ruleDisplay);
+      const { inPlan } = shownComponents(state, project.renovationFilter, looks);
+      const locked = componentsOnLayers(state, (layer) => layer.values.locked === true);
+      return components
+        .filter(({ storeyId }) => storey === null || storeyId === storey)
+        .filter(({ entityId }) => inPlan(entityId) && !locked.has(entityId))
+        .filter(({ properties }) =>
+          resolved.every((criterion) => criterionHolds(criterion, properties)),
         )
-        .concat(
-          hidesNew(state, project.renovationFilter)
-            ? []
-            : undrawnHits(criteria, project.components, storey, aliases, unselectableLayers),
-        );
+        .map(({ entityId }) => entityId);
     });
   }
 
@@ -2182,6 +2070,17 @@ export class MockBackendClient implements BackendClient {
   chooseModelViewOptions(optionsId: string): Promise<Result<ProjectState, ErrorMessage>> {
     return this.#query((project) => {
       project.chooseModelViewOptions(optionsId);
+      return project.answer();
+    });
+  }
+
+  /**
+   * Like the core (#590): the Override-Regeln that draw the floor plans, in their order, for the
+   * session only; no Working Change, no Undo Step.
+   */
+  chooseOverrideRules(ruleIds: string[]): Promise<Result<ProjectState, ErrorMessage>> {
+    return this.#query((project) => {
+      project.chooseOverrideRules(ruleIds);
       return project.answer();
     });
   }

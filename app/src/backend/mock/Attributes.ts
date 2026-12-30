@@ -18,6 +18,7 @@ import modelViewOptions from "../../../../crates/project-kernel/data/model-view-
 import surfaceCatalog from "../../../../crates/project-kernel/data/surface-catalog.json";
 import { criterionProblem } from "./Criteria";
 import { MOCK_DISPLAYED_KINDS } from "./ModelViewOptions";
+import { overrideRuleErrors } from "./OverrideRuleChecks";
 
 /** An entry of a CAD Attribute in the mock: its ID and its values by parameter key. */
 export interface MockAttributeEntry {
@@ -128,6 +129,12 @@ export const MOCK_ATTRIBUTE_KINDS: readonly {
     prefix: "model-view-options",
     label: "Model View Options",
     recordPath: "cad/model-view-options.json",
+  },
+  {
+    kind: "overrideRule",
+    prefix: "override-rule",
+    label: "Override Rule",
+    recordPath: "cad/override-rules.json",
   },
 ];
 
@@ -385,6 +392,13 @@ export function mockAttributeParameters(
                 ["height", "Höhe"],
                 ["thickness", "Dicke"],
                 ["name", "Name"],
+                ["renovationStatus", "Umbau-Status"],
+                ["function", "Funktion"],
+                ["windowType", "Fenstertyp"],
+                ["doorType", "Türtyp"],
+                ["typeRef", "Fenster-/Türtyp"],
+                ["host", "Wand"],
+                ["id", "ID"],
               ]),
             }),
             parameter("operator", "Vergleich", "choice", {
@@ -434,6 +448,22 @@ export function mockAttributeParameters(
             ],
           }),
         ),
+      ];
+    case "overrideRule":
+      return [
+        name,
+        { ...reference("criteriaSetRef", "Kriterien-Set", "criteriaSet"), optional: true },
+        parameter("visibility", "Sichtbarkeit", "choice", {
+          optional: true,
+          options: [
+            { value: "visible", label: "Sichtbar" },
+            { value: "hidden", label: "Ausgeblendet" },
+          ],
+        }),
+        pen("pen", "Stift", true),
+        parameter("color", "Farbe", "color", { optional: true }),
+        parameter("fill", "Füllung", "color", { optional: true }),
+        { ...reference("lineTypeRef", "Linientyp", "lineType"), optional: true },
       ];
     case "layerCombination":
       return [
@@ -800,6 +830,8 @@ export function mockNewAttributeValues(
         assemblies: "full",
         ...Object.fromEntries(MOCK_DISPLAYED_KINDS.map(([kind]) => [`${kind}.display`, "detailed"])),
       };
+    case "overrideRule":
+      return { name: "Neue Override-Regel", criteriaSetRef: first("criteriaSet") };
   }
 }
 
@@ -942,13 +974,16 @@ export const MOCK_ATTRIBUTES: MockAttributes = {
       ),
     },
   })),
+  // Like a project without `cad/override-rules.json` (#590).
+  overrideRule: [],
 };
 
 /**
  * The errors with which the kernel's validation blocks `attributes`: a priority outside 0 to
  * 999, an Assembly without a layer, no Pen Set, a pen number used twice, a criterion of a
  * Criteria Set that does not fit, an intersection group of a Layer that is no whole number of
- * at least 0, a Layer Combination naming a Layer twice.
+ * at least 0, a Layer Combination naming a Layer twice, an Override-Regel with a look that does
+ * not fit.
  */
 export function mockAttributeErrors(attributes: MockAttributes): ProjectDiagnostic[] {
   const errors: ProjectDiagnostic[] = [...mockLayerCombinationErrors(attributes)];
@@ -1046,6 +1081,7 @@ export function mockAttributeErrors(attributes: MockAttributes): ProjectDiagnost
       error("layer", entry.id, `Layer ${entry.id} folder must be a path like "Tragwerk/Wände"`);
     }
   }
+  errors.push(...overrideRuleErrors(attributes));
   errors.push(...mockUseWithErrors(attributes));
   return errors;
 }

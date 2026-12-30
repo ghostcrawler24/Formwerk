@@ -95,6 +95,7 @@ impl Orchestrator {
         self.plan_pen_sets.clear();
         self.renovation_filter = None;
         self.model_view_options = None;
+        self.override_rules.clear();
         self.clipboard = None;
     }
 

@@ -5,6 +5,7 @@ import type {
   ModelBranch,
   ProjectPenSet,
   ProjectModelViewOptions,
+  ProjectOverrideRule,
   ProjectRenovationFilter,
   ProjectState,
   ProjectStorey,
@@ -30,6 +31,7 @@ import { ContextMenu } from "./ContextMenu";
 import type { InputAids } from "./InputAids";
 import { marqueeOutline, useMarquee } from "./Marquee";
 import { OverlayChoice, overlayBranches, useOverlays } from "./Overlays";
+import { OverrideRulesChoice } from "./OverrideRulesChoice";
 import { paperScaleOptions } from "./PaperScales";
 import { PetPalette } from "./PetPalette";
 import { PointerInput } from "./PointerInput";
@@ -69,8 +71,9 @@ export function floorPlanTitle(storey: ProjectStorey): string {
  * „Stiftset“ lists `penSets` and shows the one `scene` is drawn with; another goes to
  * `onPenSetChange`, and the backend draws the scene with it for the session (#185). Beside it
  * the choice „Umbau-Filter“ shows `renovationFilter` and hands another to
- * `onRenovationFilterChange` (#326), and the choice „Modellansichtsoptionen“ `modelViewOptions`
- * with `onModelViewOptionsChange` (#588). Its tools hand the
+ * `onRenovationFilterChange` (#326), the choice „Modellansichtsoptionen“ `modelViewOptions`
+ * with `onModelViewOptionsChange` (#588), and the choice „Override-Regeln“ `overrideRules` with
+ * `onOverrideRulesChange` (#590, see {@link OverrideRulesChoice}). Its tools hand the
  * input aids `aids` (Eingabehilfen, e.g. the switch „Fang“, which the caller holds for every
  * tab) on unchanged to the drawing aid; it draws the construction grid of their working
  * environment while it is visible. The Eingabefeld
@@ -122,6 +125,9 @@ export function FloorPlan({
   modelViewOptions,
   modelViewOptionsId,
   onModelViewOptionsChange,
+  overrideRules,
+  activeOverrideRules,
+  onOverrideRulesChange,
   paperScale,
   onPaperScaleChange,
   compare,
@@ -161,6 +167,11 @@ export function FloorPlan({
   modelViewOptionsId: string;
   /** Takes the options chosen; the plans drawn with them come back. */
   onModelViewOptionsChange: (optionsId: string) => void;
+  /** The Override-Regeln of the project and the IDs of those that draw, in their order (#590). */
+  overrideRules: readonly ProjectOverrideRule[];
+  activeOverrideRules: readonly string[];
+  /** Takes the rules that draw from now on; the plans drawn with them come back. */
+  onOverrideRulesChange: (ruleIds: readonly string[]) => Promise<void>;
   /** The paper scale of the tab, 1:`paperScale`, which the caller keeps while it is open (#193). */
   paperScale: number;
   onPaperScaleChange: (paperScale: number) => void;
@@ -361,6 +372,11 @@ export function FloorPlan({
             entries={modelViewOptions}
             chosen={modelViewOptionsId}
             onChoose={onModelViewOptionsChange}
+          />
+          <OverrideRulesChoice
+            rules={overrideRules}
+            active={activeOverrideRules}
+            onChange={onOverrideRulesChange}
           />
           {marquee !== null && (
             <button type="button" className="btn" onClick={() => setMarquee(null)}>

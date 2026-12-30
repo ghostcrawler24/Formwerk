@@ -210,9 +210,16 @@ impl Orchestrator {
 
     /// Keeps `open` as the open project after a change that left its state, and gives this
     /// state. Only its ID aliases are looked up again: they also depend on the last commit of
-    /// `main`, which a Fetch may have moved.
+    /// `main`, which a Fetch may have moved. An Override-Regel may name an object by them, so its
+    /// scenes follow them.
     fn keep_open(&mut self, mut open: OpenProject) -> ProjectState {
-        open.id_aliases = self.aliases_of(&open.snapshot);
+        let id_aliases = self.aliases_of(&open.snapshot);
+        if id_aliases != open.id_aliases {
+            open.id_aliases = id_aliases;
+            if !self.override_rules.is_empty() {
+                open.scenes = self.drawn(&open);
+            }
+        }
         let state = self.state_of(&open);
         self.changed(&open);
         self.open_project = Some(open);

@@ -3,12 +3,11 @@
  * Objekt (`genericObject`): they stand only in the Bauteil-Liste of the project (#554).
  */
 
-import type { ComponentEntry, Criterion } from "../BackendClient";
-import {
-  criterionHolds,
-  idProperties,
-  type CriterionProperties,
-} from "./Criteria";
+import type { ComponentEntry } from "../BackendClient";
+import type { MockAttributeEntry } from "./Attributes";
+import type { MockComponentProperties } from "./ComponentProperties";
+import { idProperties } from "./Criteria";
+import type { MockProjectState } from "./MockProject";
 
 /** An entry of the Bauteil-Liste a folder of the mock gives, with what the list does not say. */
 export type MockListedComponent = ComponentEntry & {
@@ -27,30 +26,34 @@ export function undrawnAmong(
 }
 
 /**
- * The IDs of the components among `listed` of a kind no scene draws that every one of `criteria`
- * hits on the Storey `storey` (`null`: on all); like in the core, none on the Layers
- * `unselectable`. The list says their type, name, Storey and Layer; the mock knows no more of them.
+ * What a criterion compares of the components among `listed` of a kind no scene draws: the list
+ * says their type, name, Storey and Layer; the mock knows no more of them.
  */
-export function undrawnHits(
-  criteria: readonly Criterion[],
+export function undrawnProperties(
   listed: readonly MockListedComponent[] | undefined,
-  storey: string | null,
   aliases: Parameters<typeof idProperties>[1],
-  unselectable: ReadonlySet<string>,
+): (Omit<MockComponentProperties, "storeyId"> & { readonly storeyId: string | null })[] {
+  return undrawnAmong(listed).map((entry) => ({
+    entityId: entry.id,
+    storeyId: entry.storeyId ?? null,
+    properties: {
+      ...idProperties(entry.id, aliases),
+      type: entry.objectType,
+      layer: entry.layerRef ?? null,
+      storey: entry.storeyId ?? null,
+      name: entry.name ?? null,
+      renovationStatus: "new",
+    },
+  }));
+}
+
+/** The IDs of the components of `state` no scene draws on a Layer that `which` takes. */
+export function undrawnOnLayers(
+  state: MockProjectState,
+  which: (layer: MockAttributeEntry) => boolean,
 ): string[] {
-  return undrawnAmong(listed)
-    .filter((entry) => storey === null || entry.storeyId === storey)
-    .filter(({ layerRef }) => layerRef === undefined || !unselectable.has(layerRef))
-    .filter((entry) => {
-      const properties: CriterionProperties = {
-        ...idProperties(entry.id, aliases),
-        type: entry.objectType,
-        layer: entry.layerRef ?? null,
-        storey: entry.storeyId ?? null,
-        name: entry.name ?? null,
-        renovationStatus: "new",
-      };
-      return criteria.every((criterion) => criterionHolds(criterion, properties));
-    })
+  const layers = new Set(state.attributes.layer.filter(which).map(({ id }) => id));
+  return undrawnAmong(state.components)
+    .filter(({ layerRef }) => layerRef !== undefined && layers.has(layerRef))
     .map(({ id }) => id);
 }

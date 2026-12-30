@@ -539,6 +539,14 @@ export function attributeUsages(state: MockProjectState): Map<string, string[]> 
       }
     }
   }
+  // The Criteria Set and the Line Type of the Override-Regeln (#590).
+  for (const rule of state.attributes.overrideRule) {
+    for (const id of [rule.values.criteriaSetRef, rule.values.lineTypeRef]) {
+      if (typeof id === "string") {
+        usages.set(id, [...(usages.get(id) ?? []), rule.id]);
+      }
+    }
+  }
   return usages;
 }
 

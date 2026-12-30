@@ -1,7 +1,8 @@
 /*
  * How the floor plan draws each component beside what its pieces say, like the core
- * (`scene/appearance.rs`): its pen, colour and Line Type, stage by stage in the order Stiftset,
- * Umbau-Filter; a later stage goes before an earlier one, field by field.
+ * (`scene/appearance.rs`): its pen, colour, fill and Line Type, stage by stage in the order
+ * Stiftset, Umbau-Filter, Override-Regeln (#590); a later stage goes before an earlier one, field
+ * by field. What the stages hide is in `Visibility.ts`.
  */
 
 import type { ParameterValue, StoreyScene } from "../BackendClient";
@@ -12,6 +13,10 @@ export interface MockAppearance {
   readonly pen?: number;
   readonly color?: string;
   readonly lineType?: string;
+  /** What fills its cut areas in the place of the hatch (#590). */
+  readonly fill?: string;
+  /** Whether the floor plan shows it (#590). */
+  readonly visible?: boolean;
 }
 
 /** The colours of the floor plan drawn with „Umbau“ (#327), by status, as in the kernel. */
@@ -22,11 +27,13 @@ const STATUS_COLOURS: Record<string, string> = {
 };
 
 /** `lower` with what `upper` says; a pen of `upper` brings its own colour. */
-function over(lower: MockAppearance, upper: MockAppearance): MockAppearance {
+export function over(lower: MockAppearance, upper: MockAppearance): MockAppearance {
   return {
     pen: upper.pen ?? lower.pen,
     color: upper.pen === undefined ? (upper.color ?? lower.color) : upper.color,
     lineType: upper.lineType ?? lower.lineType,
+    fill: upper.fill ?? lower.fill,
+    visible: upper.visible ?? lower.visible,
   };
 }
 
@@ -48,9 +55,9 @@ function filterStage(
 
 /**
  * `scene` as the Pen Set with the values `penSet` and the Umbau-Filter with the values `filter`
- * draw its components `entityIds`, whose Renovation Status `statusOf` gives: another pen or a
- * Line Type of `lineTypes` in the pieces themselves, another colour in `appearances`. The
- * geometry stays.
+ * draw its components `entityIds`, whose Renovation Status `statusOf` gives, and as the
+ * Override-Regeln say of them, `looks`: another pen or a Line Type of `lineTypes` in the pieces
+ * themselves, another colour and a fill in `appearances`. The geometry stays.
  */
 export function withAppearances(
   scene: StoreyScene,
@@ -58,18 +65,25 @@ export function withAppearances(
   statusOf: (entityId: string) => string,
   penSet: MockAttributeEntry["values"],
   filter: MockAttributeEntry["values"] | undefined,
+  looks: ReadonlyMap<string, MockAppearance>,
   lineTypes: ReadonlySet<string>,
 ): StoreyScene {
   const appearances = new Map(
     entityIds.map((entityId) => {
       const status = statusOf(entityId);
       const stiftset = colorsByRenovationStatus(penSet) ? { color: STATUS_COLOURS[status] } : {};
-      return [entityId, over(stiftset, filterStage(filter, status))];
+      const filtered = over(stiftset, filterStage(filter, status));
+      return [entityId, over(filtered, looks.get(entityId) ?? {})];
     }),
   );
   const of = (entityId: string) => appearances.get(entityId);
-  const colours = [...appearances]
-    .flatMap(([entityId, { color }]) => (color === undefined ? [] : [{ entityId, color }]))
+  const drawn = [...appearances]
+    .filter(([, { color, fill }]) => color !== undefined || fill !== undefined)
+    .map(([entityId, { color, fill }]) => ({
+      entityId,
+      ...(color === undefined ? {} : { color }),
+      ...(fill === undefined ? {} : { fill }),
+    }))
     .sort((a, b) => a.entityId.localeCompare(b.entityId));
   return {
     ...scene,
@@ -89,6 +103,6 @@ export function withAppearances(
         ...(lineType !== undefined && lineTypes.has(lineType) ? { lineType } : {}),
       };
     }),
-    ...(colours.length === 0 ? {} : { appearances: colours }),
+    ...(drawn.length === 0 ? {} : { appearances: drawn }),
   };
 }

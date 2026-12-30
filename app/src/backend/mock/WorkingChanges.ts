@@ -311,6 +311,7 @@ const CAD_ATTRIBUTE_LABELS: Record<CadAttributeKind, string> = {
   criteriaSet: "Criteria Set",
   renovationFilter: "Umbau-Filter",
   modelViewOptions: "Modellansichtsoptionen",
+  overrideRule: "Override-Regel",
   layerCombination: "Layer-Kombination",
   windowType: "Fenstertyp",
   doorType: "Türtyp",

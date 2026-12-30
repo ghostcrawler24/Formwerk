@@ -280,19 +280,22 @@ export interface ViewportScene {
   /** The Line Types the lines name (#178); without them every line is solid. */
   readonly lineTypes?: readonly ViewportLineType[];
   /**
-   * The components drawn in a colour of their own, from a Pen Set that colours by the
-   * Renovation Status (#327, „Umbau“) or from the Umbau-Filter (#587): the plan draws the
-   * contour, the lines and the foreground of the hatch of each in that colour instead of in
-   * its pens; widths, Line Types and backgrounds stay.
+   * The components drawn in a colour or with a fill of their own, from a Pen Set that colours by
+   * the Renovation Status (#327, „Umbau“), from the Umbau-Filter (#587) or from the
+   * Override-Regeln (#590): the plan draws the contour, the lines and the foreground of the hatch
+   * of each in that colour instead of in its pens; widths, Line Types and backgrounds stay. A
+   * fill takes the place of the hatch and its background.
    */
   readonly appearances?: readonly ViewportAppearance[] | null;
 }
 
-/** A component with the colour it is drawn in instead of that of its pens (#587). */
+/** A component with how it is drawn instead of in its pens (#587) and hatches (#590). */
 export interface ViewportAppearance {
   readonly entityId: string;
-  /** Colour as `#rrggbb`. */
-  readonly color: string;
+  /** Colour as `#rrggbb`; left out, those of its pens. */
+  readonly color?: string | null;
+  /** Colour as `#rrggbb` that fills its `cutPolygons`; left out, they are hatched. */
+  readonly fill?: string | null;
 }
 
 /**

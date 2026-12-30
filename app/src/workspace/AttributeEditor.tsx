@@ -113,6 +113,12 @@ export const ATTRIBUTE_EDITORS: readonly {
     label: "Modellansichtsoptionen",
     title: "Modellansichtsoptionen mit Schraffuren, Aufbauten, Fenstern und Türen bearbeiten",
   },
+  {
+    kind: "overrideRule",
+    id: "attributes-override-rule",
+    label: "Override-Regeln",
+    title: "Override-Regeln anlegen: ein Kriterien-Set und wie der Grundriss zeichnet, was es trifft",
+  },
 ];
 
 /**

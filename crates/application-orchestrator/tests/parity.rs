@@ -3,7 +3,7 @@
 //! `app/tests/parity/`, which `app/tests/parity.test.ts` plays against the mock. Each test is
 //! one file; see `support::parity` for what it holds and how to write it anew.
 
-use serde_json::json;
+use serde_json::{Value, json};
 
 mod support;
 use support::parity::{call, check_parity};
@@ -5484,6 +5484,100 @@ fn saved_view_anlegen() {
             saved_view("view-002", "Oben", 200.0),
             call("changeStoreys", json!([[ground]])),
             call("undo", json!([])),
+        ],
+    );
+}
+
+#[test]
+fn override_regeln() {
+    let text = |key: &str, value: &str| json!({ "key": key, "value": value });
+    let set = |name: &str, field: &str, value: &str| {
+        let criterion = [
+            text("field", field),
+            text("operator", "is"),
+            text("value", value),
+        ];
+        json!({
+            "action": "create",
+            "kind": "criteriaSet",
+            "settings": [text("name", name), { "key": "criteria", "value": [criterion] }],
+        })
+    };
+    let rule = |name: &str, set: &str, look: [Value; 2]| {
+        let [first, second] = look;
+        json!({
+            "action": "create",
+            "kind": "overrideRule",
+            "settings": [text("name", name), text("criteriaSetRef", set), first, second],
+        })
+    };
+    check_parity(
+        "override-regeln",
+        "Override-Regeln (#590): zwei Wände, eine Regel für beide und eine für die erste, in \
+         beiden Reihenfolgen; das Kriterien-Set der zweiten trifft dann die andere Wand; eine \
+         Regel blendet sie aus; ohne ihr Kriterien-Set trifft sie nichts, mit einer Warnung.",
+        &[
+            call("createWall", json!([wall([0.0, 0.0], [4.0, 0.0])])),
+            call("createWall", json!([wall([0.0, 3.0], [4.0, 3.0])])),
+            call(
+                "changeCadAttributes",
+                json!([[
+                    set("Wände", "type", "wall"),
+                    set("Eine Wand", "id", "wall-001"),
+                ]]),
+            ),
+            call(
+                "changeCadAttributes",
+                json!([[
+                    rule(
+                        "Grau gestrichelt",
+                        "criteria-001",
+                        [
+                            text("color", "#999999"),
+                            text("lineTypeRef", "line-type-002")
+                        ],
+                    ),
+                    rule(
+                        "Schwarz gefüllt",
+                        "criteria-002",
+                        [text("color", "#000000"), text("fill", "#222222")],
+                    ),
+                ]]),
+            ),
+            call(
+                "chooseOverrideRules",
+                json!([["override-rule-001", "override-rule-002"]]),
+            ),
+            call(
+                "chooseOverrideRules",
+                json!([[
+                    "override-rule-002",
+                    "override-rule-001",
+                    "override-rule-099"
+                ]]),
+            ),
+            call(
+                "changeCadAttributes",
+                json!([[{
+                    "action": "change",
+                    "id": "criteria-002",
+                    "settings": [{ "key": "criteria", "value": [[
+                        text("field", "id"),
+                        text("operator", "is"),
+                        text("value", "wall-002"),
+                    ]] }],
+                }, {
+                    "action": "change",
+                    "id": "override-rule-002",
+                    "settings": [text("visibility", "hidden")],
+                }]]),
+            ),
+            call("chooseOverrideRules", json!([["override-rule-002"]])),
+            call(
+                "changeCadAttributes",
+                json!([[{ "action": "delete", "id": "criteria-002" }]]),
+            ),
+            call("chooseOverrideRules", json!([[]])),
         ],
     );
 }

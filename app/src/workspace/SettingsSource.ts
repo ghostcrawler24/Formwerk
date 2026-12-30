@@ -29,9 +29,12 @@ export interface SettingsSource {
   readonly values: (
     entityIds: readonly string[],
   ) => Promise<Result<ObjectParameter[], ErrorMessage>>;
-  /** The scenes that show the components, none on an error. */
-  readonly scenes: () => Promise<readonly StoreyScene[]>;
+  /** The slabs, windows and doors of the scenes that show the components, none on an error. */
+  readonly scenes: () => Promise<readonly SettingsScene[]>;
 }
+
+/** What the settings dialog reads of a scene. */
+export type SettingsScene = Pick<StoreyScene, "slabs" | "openings">;
 
 /** The Model Branch whose components the settings dialog shows only to look at (#472). */
 export interface SettingsBranch {
@@ -59,7 +62,12 @@ export function projectSource(
     values: (entityIds) => backend.objectParameters([...entityIds]),
     scenes: async () => {
       const state = await backend.projectState();
-      return state.status === "ok" ? state.data.scenes : [];
+      if (state.status === "error") {
+        return [];
+      }
+      // Those only 3D shows too, since an Override-Regel hides them in the plan (#590).
+      const { planHiddenSlabs: slabs, planHiddenOpenings: openings } = state.data.allStoreysScene;
+      return [...state.data.scenes, { slabs, openings }];
     },
   };
 }

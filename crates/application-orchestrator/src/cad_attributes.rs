@@ -220,6 +220,7 @@ impl From<CadAttributeKind> for project_kernel::CadAttributeKind {
             CadAttributeKind::DoorType => Self::DoorType,
             CadAttributeKind::RenovationFilter => Self::RenovationFilter,
             CadAttributeKind::ModelViewOptions => Self::ModelViewOptions,
+            CadAttributeKind::OverrideRule => Self::OverrideRule,
         }
     }
 }

@@ -11,6 +11,7 @@ import type {
   ProjectState,
   ProjectRenovationFilter,
   ProjectModelViewOptions,
+  ProjectOverrideRule,
   ProjectStorey,
   StoreyScene,
 } from "../backend/BackendClient";
@@ -95,6 +96,8 @@ import { ValidationPanel, shownDiagnostics } from "./ValidationPanel";
 const NO_BRANCHES: readonly string[] = [];
 const NO_RENOVATION_FILTERS: readonly ProjectRenovationFilter[] = [];
 const NO_MODEL_VIEW_OPTIONS: readonly ProjectModelViewOptions[] = [];
+const NO_OVERRIDE_RULES: readonly ProjectOverrideRule[] = [];
+const NO_ACTIVE_RULES: readonly string[] = [];
 
 /**
  * The open project: registers its components with the layout contract and leaves their
@@ -611,6 +614,20 @@ export function Workspace({
       }),
     [backend, onChanged, showToast],
   );
+  // The Override-Regeln of the project and those that draw, for the session too (#590).
+  const overrideRules = project.overrideRules ?? NO_OVERRIDE_RULES;
+  const activeOverrideRules = project.activeOverrideRules ?? NO_ACTIVE_RULES;
+  const chooseOverrideRules = useCallback(
+    async (ruleIds: readonly string[]) => {
+      const result = await backend.chooseOverrideRules([...ruleIds]);
+      if (result.status === "ok") {
+        onChanged(result.data);
+      } else {
+        showToast(result.error.message);
+      }
+    },
+    [backend, onChanged, showToast],
+  );
   const placeableRegistrations = useMemo(
     () =>
       workspaceRegistrations({
@@ -646,6 +663,9 @@ export function Workspace({
         modelViewOptions,
         modelViewOptionsId,
         chooseModelViewOptions,
+        overrideRules,
+        activeOverrideRules,
+        chooseOverrideRules,
         paperScales,
         setPaperScale,
         componentListPlacement,
@@ -710,6 +730,9 @@ export function Workspace({
       modelViewOptions,
       modelViewOptionsId,
       chooseModelViewOptions,
+      overrideRules,
+      activeOverrideRules,
+      chooseOverrideRules,
       paperScales,
       setPaperScale,
       componentListPlacement,
@@ -837,6 +860,9 @@ function workspaceRegistrations({
   modelViewOptions,
   modelViewOptionsId,
   chooseModelViewOptions,
+  overrideRules,
+  activeOverrideRules,
+  chooseOverrideRules,
   paperScales,
   setPaperScale,
   componentListPlacement,
@@ -904,6 +930,10 @@ function workspaceRegistrations({
   modelViewOptions: readonly ProjectModelViewOptions[];
   modelViewOptionsId: string;
   chooseModelViewOptions: (optionsId: string) => void;
+  /** The Override-Regeln and those that draw every floor plan, in their order (#590). */
+  overrideRules: readonly ProjectOverrideRule[];
+  activeOverrideRules: readonly string[];
+  chooseOverrideRules: (ruleIds: readonly string[]) => Promise<void>;
   paperScales: ReadonlyMap<string, number>;
   setPaperScale: (viewId: string, paperScale: number) => void;
   componentListPlacement: ComponentListPlacement;
@@ -995,6 +1025,9 @@ function workspaceRegistrations({
           modelViewOptions={modelViewOptions}
           modelViewOptionsId={modelViewOptionsId}
           onModelViewOptionsChange={chooseModelViewOptions}
+          overrideRules={overrideRules}
+          activeOverrideRules={activeOverrideRules}
+          onOverrideRulesChange={chooseOverrideRules}
           paperScale={paperScaleOf(project, paperScales, viewId)}
           onPaperScaleChange={(paperScale) => setPaperScale(viewId, paperScale)}
           compare={compareOf(viewId, comparisons)}

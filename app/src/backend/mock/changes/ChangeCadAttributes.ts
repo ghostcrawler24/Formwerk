@@ -70,6 +70,7 @@ export function changeCadAttributes(edits: CadAttributeEdit[]): MockChange {
       doorType: [...before.doorType],
       renovationFilter: [...before.renovationFilter],
       modelViewOptions: [...before.modelViewOptions],
+      overrideRule: [...before.overrideRule],
     };
     const counters = new Map(numbers.attributes);
     const kindOf = (id: string) =>
@@ -78,7 +79,7 @@ export function changeCadAttributes(edits: CadAttributeEdit[]): MockChange {
     const settingProblem = (kind: CadAttributeKind, settings: ParameterSetting[]) => {
       const list = mockKindParameters(kind, before);
       const label = MOCK_ATTRIBUTE_KINDS.find((entry) => entry.kind === kind)?.label ?? kind;
-      const owner = `${kind === "assembly" ? "an" : "a"} ${label}`;
+      const owner = `${kind === "assembly" || kind === "overrideRule" ? "an" : "a"} ${label}`;
       for (const setting of settings) {
         const problem = mockSettingProblem(list, setting, owner);
         if (problem !== null) {
@@ -138,8 +139,10 @@ export function changeCadAttributes(edits: CadAttributeEdit[]): MockChange {
     }
 
     const usages = attributeUsages(state);
+    // The slabs and the Override-Regeln (#590) have errors of their own, see below.
+    const isRule = (id: string) => before.overrideRule.some((rule) => rule.id === id);
     const errors: ProjectDiagnostic[] = deleted.flatMap((id) =>
-      (usages.get(id) ?? []).filter((entityId) => !isSlab(state, entityId)).map((entityId) => ({
+      (usages.get(id) ?? []).filter((entityId) => !isSlab(state, entityId) && !isRule(entityId)).map((entityId) => ({
         severity: "error" as const,
         entityId,
         recordPath: `objects/${entityId}/object.json`,

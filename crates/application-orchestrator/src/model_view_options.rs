@@ -7,8 +7,6 @@
 
 use project_kernel::ModelViewSettings;
 
-use crate::progress::Progress;
-use crate::state_scene::StatePainter;
 use crate::{Orchestrator, OrchestratorError, ProjectState};
 
 impl Orchestrator {
@@ -23,27 +21,7 @@ impl Orchestrator {
             return Err(OrchestratorError::NoOpenProject);
         }
         self.model_view_options = Some(options_id.to_string());
-        let renovation = self.renovation_display();
-        let options = self.model_view_settings();
-        let project = self
-            .open_project
-            .as_mut()
-            .ok_or(OrchestratorError::NoOpenProject)?;
-        project.scenes = self.mesh_cache.scenes(
-            &StatePainter {
-                engine: self.geometry_engine.as_ref(),
-                sources: &self.component_sources,
-                pen_sets: &self.plan_pen_sets,
-                renovation,
-                options,
-                view: None,
-                profiler: &self.profiler,
-            },
-            &project.snapshot,
-            &project.derived,
-            Progress::none(),
-        );
-        self.project_state()
+        self.redraw()
     }
 
     /// What the Modellansichtsoptionen of the session set, as the open project has the entry.

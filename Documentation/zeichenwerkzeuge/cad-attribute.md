@@ -377,7 +377,7 @@ Anders als der Profil-Manager von Archicad entsteht ein Profil aus dem einfachen
 
 - **Felder** je Status (`existing`, `demolish`, `new`): `visible` (Schalter; fehlt das Feld, wird gezeigt), `pen` (Stiftnummer 1–255), `color` (`#rrggbb`), `lineTypeRef` (Linientyp). Ein leeres Feld fehlt in der Datei und ändert nichts am Stiftset.
 - **Wirkung** auf Bauteile des Status, auch Fenster und Türen: `pen` zeichnet Kontur, Linien und Vordergrund der Schraffur mit diesem Stift des gewählten Stiftsets (Farbe und Dicke); `color` färbt dieselben; `lineTypeRef` gilt für alle Linien des Bauteils. Hintergrund der Schraffur, Geometrie und 3D bleiben. Ein Linientyp, den ein Filter nennt, gilt als verwendet und lässt sich nicht löschen.
-- **Reihenfolge der Darstellung** (`scene/appearance.rs` im Orchestrator): Stiftset (auch `colorBy`), Umbau-Filter, später Override-Regeln (#590) und View Override (#591). Eine spätere Stufe gilt Feld für Feld vor einer früheren; nennt sie einen Stift, zählt dessen Farbe statt der früheren.
+- **Reihenfolge der Darstellung** (`scene/appearance.rs` im Orchestrator): Stiftset (auch `colorBy`), Umbau-Filter, [Override-Regeln](#override-regeln), später View Override (#591). Eine spätere Stufe gilt Feld für Feld vor einer früheren; nennt sie einen Stift, zählt dessen Farbe statt der früheren.
 - **Mitgeliefert** (`data/renovation-filters.json`): „Alle“, „Neu und Bestand“, „Abbruch und Bestand“ in SIA-Farben (Bestand schwarz, Abbruch gelb, Neu rot), dieselben „· Graustufen“ (Abbruch gestrichelt) und „· Entwurf“ (`renovation-filter-001` bis `-009`). Ein neues Projekt bekommt sie in die Datei; „Alle“ ist der erste, also gilt ohne Wahl SIA. Ein Projekt ohne die Datei hat die ersten drei nur mit `visible` und sieht aus wie vorher; die erste Änderung eines Umbau-Filters schreibt diese drei mit.
 - **Prüfung:** mindestens ein Eintrag; je Status, wenn vorhanden, ein Objekt mit `visible` als Schalter, `pen` als Stiftnummer, `color` als Farbe, `lineTypeRef` auf einen Linientyp des Projekts.
 - **Wahl:** Die Liste „Umbau-Filter“ am Grundriss zeigt die Einträge des Projekts. Die Wahl gilt für die Sitzung; ohne Wahl, oder wenn der gewählte Eintrag fehlt, gilt der erste.
@@ -407,6 +407,24 @@ Anders als der Profil-Manager von Archicad entsteht ein Profil aus dem einfachen
 - **Prüfung:** mindestens ein Eintrag; `hatches` Schalter, `assemblies` `full` oder `core`; `window` und `door`, wenn vorhanden, je ein Objekt mit `display` `detailed` oder `simplified`.
 - **Wahl:** Die Liste „Modellansichtsoptionen“ am Grundriss zeigt die Einträge des Projekts. Die Wahl gilt für die Sitzung, bis die Saved View sie hält (#593); ohne Wahl gilt der erste Eintrag. Ein Merge zeigt immer alles.
 - **Editor:** *Attribute → Modellansichtsoptionen*.
+
+## Override-Regeln
+
+**Gebaut mit [#590](https://github.com/ghostcrawler24/Formwerk/issues/590) (M24).** Eine Override-Regel ist ein Eintrag in `cad/override-rules.json` (ID-Präfix `override-rule`). Sie verbindet ein Kriterien-Set mit einer Darstellung und ändert nur, wie der Grundriss die getroffenen Bauteile zeichnet, nie das Bauteil:
+
+```json
+{ "id": "override-rule-001", "name": "Tragende Wände schwarz", "criteriaSetRef": "criteria-001",
+  "color": "#000000", "fill": "#000000" }
+```
+
+- **Felder:** `criteriaSetRef` (Kriterien-Set), `visibility` (`visible` „Sichtbar“, `hidden` „Ausgeblendet“), `pen` (Stiftnummer 1–255), `color` (`#rrggbb`), `fill` (Füllung, `#rrggbb`), `lineTypeRef` (Linientyp). Ein leeres Feld fehlt in der Datei und lässt, was die Stufen darunter sagen.
+- **Wirkung:** `pen`, `color` und `lineTypeRef` wie beim [Umbau-Filter](#umbau-filter). `fill` füllt die Schnittflächen und Deckschraffuren des Bauteils einfarbig statt der Schraffur, auch wenn die Modellansichtsoptionen die Schraffuren weglassen; ein Bauteil ohne solche Fläche hat nichts zu füllen.
+- **Sichtbarkeit** gilt nur im Grundriss; 3D folgt den Layern und dem Umbau-Filter. `visible` zeigt auch, was der Umbau-Filter ausblendet, aber nie, was auf einem ausgeblendeten Layer liegt. Fenster und Türen gehen mit ihrer Wand, wenn keine Regel ihre eigene Sichtbarkeit nennt. Was der Grundriss nicht zeigt, trifft auch „nach Kriterien auswählen“ nicht.
+- **Reihenfolge:** Mehrere Regeln gelten in der Reihenfolge, in der sie eingeschaltet sind. Sagen zwei Verschiedenes über dasselbe Bauteil, gewinnt die spätere, Feld für Feld; nennt sie einen Stift, zählt dessen Farbe statt der früheren.
+- **Prüfung:** Jedes andere Feld, z. B. eines der Geometrie, ist ein Validation Error, ebenso ein falscher Wert und ein `lineTypeRef` ohne Linientyp. Ein fehlendes Kriterien-Set ist eine Warnung: Die Regel trifft nichts. Darum lässt sich ein Kriterien-Set löschen, das eine Regel nennt; ein Linientyp, den eine Regel nennt, nicht.
+- **Wahl:** Der Knopf „Override-Regeln“ am Grundriss öffnet die Liste der Regeln: Häkchen schalten sie ein, „nach oben“ und „nach unten“ ordnen sie, die untere gewinnt. Die Wahl gilt für die Sitzung, bis die Saved View sie hält (#593); ohne Wahl gilt keine Regel. Eine geänderte Regel oder ein geändertes Kriterien-Set wirkt sofort. Compare Mode und Views auf andere Branches zeichnen mit denselben Regeln, ein Merge ohne.
+- **Editor:** *Attribute → Override-Regeln*. Die Kriterien-Sets entstehen in *Suchen & Auswählen*. Ein Projekt ohne die Datei hat keine Regeln, mitgeliefert wird keine.
+- **Feldnamen:** Attributart `overrideRule` (`CadAttributeKind::OverrideRule`, `override_rules.rs` im Kernel und im Orchestrator), Command `choose_override_rules`, im Projektzustand `overrideRules` und `activeOverrideRules`, in der Szene `appearances` mit `color` und `fill`; Decken, Fenster und Türen, die nur 3D zeigt, stehen für ihre Einstellungen in `allStoreysScene.planHiddenSlabs` und `planHiddenOpenings`; die Sichtbarkeit steht in `scene/visibility.rs`.
 
 ## Node-Vorlagen
 

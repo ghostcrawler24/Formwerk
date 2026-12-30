@@ -324,9 +324,11 @@ function FieldInput({
     );
   }
   if (parameter.kind === "color") {
-    // The colour of a Renovation Status of an Umbau-Filter may be empty (#587): the input has
-    // no „none“, so a switch beside it sets or removes it.
-    const removable = parameter.optional && /^(existing|demolish|new)\.color$/.test(parameter.key);
+    // The colour of a Renovation Status of an Umbau-Filter (#587) and the colour and fill of an
+    // Override-Regel (#590) may be empty: the input has no „none“, so a switch beside it sets or
+    // removes it.
+    const removable =
+      parameter.optional && /^((existing|demolish|new)\.color|color|fill)$/.test(parameter.key);
     const input = (
       <input
         className="field-color"

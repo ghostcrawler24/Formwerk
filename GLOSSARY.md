@@ -250,7 +250,7 @@ Benannter Eintrag in `cad/model-view-options.json`, der nur die Darstellung im G
 _Avoid_: Detail Level, LOD, Detailgrad, Model View Settings
 
 **Override Rule (Override-Regel)**:
-View Override, der für alle Bauteile eines Criteria Set gilt; ändert nur die Darstellung. Eine Saved View wählt ihre Override-Regeln wie ihre Layer-Kombination.
+Eintrag in `cad/override-rules.json`, der ein Criteria Set (`criteriaSetRef`) mit einer Darstellung verbindet: Stift (`pen`), Farbe (`color`), Füllung (`fill`), Linientyp (`lineTypeRef`), Sichtbarkeit (`visibility`), je nur wenn genannt. Ändert nur die Darstellung im Grundriss, nie das Bauteil, seine Geometrie oder 3D. Mehrere gelten in fester Reihenfolge, die spätere gewinnt Feld für Feld; sie kommen nach Stiftset und Umbau-Filter und vor dem View Override. Die gewählten Regeln gelten für die Sitzung, die Saved View speichert sie, sobald sie sie hält.
 _Avoid_: Graphic Override Rule, Override-Kombination
 
 ## Ansichten und 2D

@@ -69,13 +69,16 @@ pub enum CadAttributeKind {
     /// Modellansichtsoptionen (#588), in `cad/model-view-options.json`; see
     /// `model_view_options.rs`.
     ModelViewOptions,
+    /// Override-Regel (#590), in `cad/override-rules.json`; see `override_rules.rs`. Not part of
+    /// the standard set, a project without the file has none.
+    OverrideRule,
 }
 
 impl CadAttributeKind {
     /// Every kind: those of the standard set in the order it gives out their IDs, then
-    /// Criteria Sets, Layer Combinations, Window Types, Door Types, Umbau-Filters and
-    /// Modellansichtsoptionen.
-    pub const ALL: [CadAttributeKind; 13] = [
+    /// Criteria Sets, Layer Combinations, Window Types, Door Types, Umbau-Filters,
+    /// Modellansichtsoptionen and Override-Regeln.
+    pub const ALL: [CadAttributeKind; 14] = [
         CadAttributeKind::Layer,
         CadAttributeKind::PenSet,
         CadAttributeKind::HatchPattern,
@@ -89,6 +92,7 @@ impl CadAttributeKind {
         CadAttributeKind::DoorType,
         CadAttributeKind::RenovationFilter,
         CadAttributeKind::ModelViewOptions,
+        CadAttributeKind::OverrideRule,
     ];
 
     /// The kinds of the standard set of a new project, in the order it gives out their

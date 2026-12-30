@@ -10,9 +10,9 @@ import {
 
 /*
  * The colours of components at Seam C, in the data of the viewport: a scene with
- * `appearances` (the Pen Set „Umbau“, #327, and the Umbau-Filter, #587) draws the contour, the
- * lines and the foreground of the hatch of each component it names in that colour instead of
- * in its pens.
+ * `appearances` (the Pen Set „Umbau“, #327, the Umbau-Filter, #587, and the Override-Regeln,
+ * #590) draws the contour, the lines and the foreground of the hatch of each component it names
+ * in that colour instead of in its pens, and fills its areas.
  */
 
 const opened: { viewport: Viewport; host: HTMLElement }[] = [];
@@ -139,5 +139,43 @@ test("a component without appearance keeps its pens, and a scene drawn again wit
     "#336699",
     "#336699",
     "#336699",
+  ]);
+});
+
+test("a fill takes the place of the hatch and its background, also where the pattern is missing", () => {
+  const { viewport, host } = openViewport();
+  const filled = [
+    { entityId: "wall-001", color: "#ff0000", fill: "#222222" },
+    { entityId: "wall-002", fill: "#dddddd" },
+  ];
+
+  viewport.setScene({ ...scene, appearances: filled });
+
+  const areasOf = () =>
+    viewportContent(host)!.plan!.areas.map(({ entityId, foreground, background, segments, width }) => [
+      entityId,
+      foreground,
+      background,
+      segments > 0,
+      width === null,
+    ]);
+  expect(areasOf()).toEqual([
+    ["wall-001", "#222222", null, false, true],
+    ["wall-002", "#dddddd", null, false, true],
+    ["wall-003", "#000000", "#ffffff", true, false],
+  ]);
+  // Only the areas: the lines keep the colour of the component or of its pens.
+  expect(viewportContent(host)!.plan!.lines.map((line) => line.color)).toEqual([
+    "#ff0000",
+    "#336699",
+    "#336699",
+  ]);
+
+  // Modellansichtsoptionen without hatches (#588) send no pattern; the fill stays.
+  viewport.setScene({ ...scene, hatchPatterns: [], appearances: filled });
+
+  expect(areasOf().map(([entityId, foreground]) => [entityId, foreground])).toEqual([
+    ["wall-001", "#222222"],
+    ["wall-002", "#dddddd"],
   ]);
 });

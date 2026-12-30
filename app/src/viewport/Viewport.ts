@@ -1437,9 +1437,9 @@ export class Viewport {
     const patterns = new Map(plan.hatchPatterns.map((pattern) => [pattern.id, pattern]));
     const lineTypes = new Map(plan.lineTypes.map((lineType) => [lineType.id, lineType]));
     const colourOf = (pen: number) => pens.get(pen)?.color ?? this.#penFallbackColour;
-    // A colour of its own, from „Umbau“ (#327) or from the Umbau-Filter (#587), goes before
-    // that of its pens.
-    const ownColours = new Map(plan.appearances.map(({ entityId, color }) => [entityId, color]));
+    // A colour of its own, from „Umbau“ (#327), the Umbau-Filter (#587) or an Override-Regel
+    // (#590), goes before that of its pens, and a fill of its own before its hatch.
+    const appearances = new Map(plan.appearances.map((of) => [of.entityId, of]));
     // In the Compare Mode (#386) the colour of a component is that of what was done to it.
     const comparison = this.#comparison;
     const compared = new Map(comparison?.marks.map(({ entityId, change }) => [entityId, change]));
@@ -1453,7 +1453,7 @@ export class Viewport {
             ? comparison.colours.added
             : comparison.colours.unchanged;
       }
-      return ownColours.get(entityId) ?? colourOf(pen);
+      return appearances.get(entityId)?.color ?? colourOf(pen);
     };
     // One width for every line: that of its pen, with thin lines 1 px.
     const widthOf = (pen: number) =>
@@ -1474,6 +1474,26 @@ export class Viewport {
 
     const areas: ViewportPlanArea[] = [];
     for (const polygon of plan.cutPolygons) {
+      const fill = appearances.get(polygon.entityId)?.fill ?? null;
+      if (fill !== null) {
+        const foreground =
+          comparison === null ? fill : colourOfEntity(polygon.entityId, polygon.foregroundPen);
+        objectOf(polygon.entityId).add(
+          planPart(new Mesh(shapeOf(polygon.points), planMaterial(foreground, 1)), "fill", 0.25),
+        );
+        areas.push({
+          entityId: polygon.entityId,
+          hatchPatternId: polygon.hatchPatternId,
+          background: null,
+          foreground,
+          opacity: 1,
+          spacings: [],
+          segments: 0,
+          width: null,
+          hatchLines: [],
+        });
+        continue;
+      }
       const pattern = patterns.get(polygon.hatchPatternId);
       if (pattern === undefined) {
         continue;

@@ -49,7 +49,8 @@ fn colors(colors: &[(&str, &str)]) -> Option<Vec<SceneAppearance>> {
             .iter()
             .map(|(entity_id, color)| SceneAppearance {
                 entity_id: entity_id.to_string(),
-                color: color.to_string(),
+                color: Some(color.to_string()),
+                fill: None,
             })
             .collect(),
     )
@@ -238,7 +239,7 @@ fn a_window_of_a_status_is_drawn_like_the_filter_says() {
     assert!(
         appearance
             .iter()
-            .any(|shown| shown.entity_id == id && shown.color == "#999999")
+            .any(|shown| shown.entity_id == id && shown.color.as_deref() == Some("#999999"))
     );
 }
 

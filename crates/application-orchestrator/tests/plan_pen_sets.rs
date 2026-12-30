@@ -249,7 +249,8 @@ fn wall_with_status(y: f64, status: Option<&str>) -> NewWall {
 fn color(entity_id: &str, color: &str) -> SceneAppearance {
     SceneAppearance {
         entity_id: entity_id.to_string(),
-        color: color.to_string(),
+        color: Some(color.to_string()),
+        fill: None,
     }
 }
 

@@ -22,6 +22,7 @@ use crate::connection::RecordEdits;
 use crate::id_counters::IdAssignment;
 use crate::model_view_options;
 use crate::object_parameters::{ParameterDefinition, ParameterSetting, ParameterValue};
+use crate::override_rules::CRITERIA_SET;
 use crate::parameter_schema::ParameterSchema;
 use crate::renovation_filters::{self, LINE_TYPE};
 use crate::representation::string_field;
@@ -124,7 +125,8 @@ pub fn supplied_cad_attribute_values(kind: CadAttributeKind) -> Vec<Vec<Paramete
 /// `parameters.cutContourLineTypeRef`, `parameters.boundaryLineTypeRef`, the Surfaces of
 /// `parameters.sideSurfaces` and `parameters.surface`) and of other entries (a Building Material's `cutHatchRef` and
 /// `surfaceRef`, the `materialRef`, `boundaryLineTypeRef` and `endLineTypeRef` of an
-/// Assembly's layers, the Line Types of an Umbau-Filter) that reference it, each counted once.
+/// Assembly's layers, the Line Types of an Umbau-Filter, the Criteria Set and the Line Type of
+/// an Override-Regel) that reference it, each counted once.
 /// An unused entry is missing.
 pub fn cad_attribute_usages(snapshot: &ProjectSnapshot) -> BTreeMap<String, usize> {
     let mut usages = BTreeMap::new();
@@ -191,6 +193,13 @@ pub fn cad_attribute_usages(snapshot: &ProjectSnapshot) -> BTreeMap<String, usiz
                 .iter()
                 .filter_map(|(status, _)| string_field(json.get(status)?, LINE_TYPE))
                 .collect(),
+            CadAttributeKind::OverrideRule => [
+                string_field(json, CRITERIA_SET),
+                string_field(json, LINE_TYPE),
+            ]
+            .into_iter()
+            .flatten()
+            .collect(),
             _ => BTreeSet::new(),
         };
         count(references);

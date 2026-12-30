@@ -470,6 +470,7 @@ pub(crate) fn cad_attribute_label(kind: CadAttributeKind) -> &'static str {
         CadAttributeKind::DoorType => "Türtyp",
         CadAttributeKind::RenovationFilter => "Umbau-Filter",
         CadAttributeKind::ModelViewOptions => "Modellansichtsoptionen",
+        CadAttributeKind::OverrideRule => "Override-Regel",
     }
 }
 

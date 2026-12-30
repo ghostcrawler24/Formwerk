@@ -5,7 +5,8 @@
 //! other Project Entities in `validation.rs`. A criterion of a Criteria Set that does not
 //! fit is an error; one naming a Layer, Assembly, Building Material or Storey that does not
 //! exist is only a warning, it hits nothing for it (#161). So is a Layer Combination naming
-//! a Layer that does not exist, which applying it passes over (#176).
+//! a Layer that does not exist, which applying it passes over (#176), and an Override-Regel
+//! without a Criteria Set that exists, which hits nothing (#590).
 //!
 //! Each file is checked entry by entry in file order, the files in the order of
 //! [`CadAttributeKind::ALL`]; for an entry first its format, then its references, then its
@@ -21,7 +22,7 @@ use std::collections::BTreeSet;
 use serde::Deserialize;
 use serde_json::Value;
 
-use crate::appearance::{COLOR, PEN};
+use crate::appearance::{COLOR, FILL, PEN, VISIBILITIES, VISIBILITY};
 use crate::cad_attribute_table::pen_number_definition;
 use crate::component::contour::CUT_CONTOUR_LINE_TYPE_REF;
 use crate::component::renovation::STATUSES as RENOVATION_STATUSES;
@@ -32,6 +33,7 @@ use crate::model_view_options::{
     ASSEMBLIES, ASSEMBLY_DISPLAYS, DISPLAY, HATCHES, kinds_with_plan_displays,
 };
 use crate::object_parameters::ParameterDefinition;
+use crate::override_rules::{CRITERIA_SET, FIELDS as OVERRIDE_RULE_FIELDS};
 use crate::parameter_schema::ParameterSchema;
 use crate::renovation_filters::{LINE_TYPE, VISIBLE};
 use crate::representation::{cad_entries, string_field};
@@ -114,6 +116,7 @@ pub(crate) fn validate_cad_records(
                 }
                 CadAttributeKind::RenovationFilter => check.renovation_filter(entry),
                 CadAttributeKind::ModelViewOptions => check.model_view_options(entry),
+                CadAttributeKind::OverrideRule => check.override_rule(entry),
             }
             check.use_with(entry, kind);
         }
@@ -552,6 +555,62 @@ impl<'a> EntryCheck<'a> {
             if shown.get(LINE_TYPE).is_some() {
                 self.reference(shown, LINE_TYPE, CadAttributeKind::LineType, &prefix);
             }
+        }
+    }
+
+    /// An Override-Regel (#590): only the fields of a rule, so none of the geometry; its
+    /// Criteria Set, whose lack is a warning; `visibility` one of its values, `pen` a pen
+    /// number, `color` and `fill` colours and `lineTypeRef` a Line Type, each if it has it.
+    fn override_rule(&mut self, entry: &Value) {
+        let foreign = entry
+            .as_object()
+            .into_iter()
+            .flatten()
+            .map(|(field, _)| field.as_str())
+            .filter(|field| !OVERRIDE_RULE_FIELDS.contains(field));
+        for field in foreign {
+            self.error(format_args!(
+                "{field} is no field of a rule, which changes only how components are drawn"
+            ));
+        }
+        let kind = CadAttributeKind::CriteriaSet;
+        match entry.get(CRITERIA_SET).map(Value::as_str) {
+            None => self.warning(format_args!(
+                "has no {CRITERIA_SET}, so it hits no component"
+            )),
+            Some(None) => self.error(format_args!(
+                "{CRITERIA_SET} must be the ID of a {}",
+                kind.label()
+            )),
+            Some(Some(target)) if !resolves(self.snapshot, target, kind) => {
+                self.warning(format_args!(
+                    "{CRITERIA_SET} references missing {} {target}, so it hits no component",
+                    kind.label()
+                ));
+            }
+            Some(Some(_)) => {}
+        }
+        let known = |value: &Value| {
+            VISIBILITIES
+                .iter()
+                .any(|(known, _)| value.as_str() == Some(known))
+        };
+        if entry.get(VISIBILITY).is_some_and(|value| !known(value)) {
+            let [(visible, _), (hidden, _)] = VISIBILITIES;
+            self.error(format_args!(
+                r#"{VISIBILITY} must be "{visible}" or "{hidden}""#
+            ));
+        }
+        if entry.get(PEN).is_some() {
+            self.pen(entry, PEN, false);
+        }
+        for field in [COLOR, FILL] {
+            if entry.get(field).is_some() {
+                self.color(entry, field, "");
+            }
+        }
+        if entry.get(LINE_TYPE).is_some() {
+            self.reference(entry, LINE_TYPE, CadAttributeKind::LineType, "");
         }
     }
 

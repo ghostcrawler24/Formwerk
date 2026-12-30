@@ -415,6 +415,13 @@ fn play(
             .map(|state| looks_view(&state))
             .map_err(ErrorMessage::from);
     }
+    // The Override-Regeln (#590) likewise.
+    if method == "chooseOverrideRules" {
+        return orchestrator
+            .choose_override_rules(&arg::<Vec<String>>(args, 0))
+            .map(|state| looks_view(&state))
+            .map_err(ErrorMessage::from);
+    }
     // The Branch Code (#455): the suggestion with its message and the check as a message or
     // `null`.
     if method == "suggestBranchCode" {

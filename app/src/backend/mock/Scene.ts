@@ -22,7 +22,7 @@ import { slopeArrowLines } from "../../plan/SlopeArrow";
 import { footprint, roundCoordinate } from "../../plan/WallPlan";
 import { trianglesOf } from "../../viewport/Triangulation";
 import { withAiAccess } from "../MockComponents";
-import { withAppearances } from "./Appearance";
+import { withAppearances, type MockAppearance } from "./Appearance";
 import type { MockAttributeEntry } from "./Attributes";
 import type { MockProjectState } from "./MockProject";
 import { withLegs } from "./Corner";
@@ -35,17 +35,19 @@ import {
   slideBeyondWallHints,
   openingOutline,
   openingParameters,
-  openingsOnLayers,
 } from "./OpeningSettings";
 import { MOCK_DEFAULT_UNITS } from "./ProjectSettings";
 import { slopeWarnings } from "./SlabSlopes";
 import { floorPlanView, viewWarnings } from "./Views";
-import { hiddenByRenovationFilter, mockRenovationFilter } from "./RenovationFilter";
+import { overrideRuleWarnings } from "./OverrideRuleChecks";
+import { ruleLooks, type MockRuleDisplay } from "./OverrideRules";
+import { mockRenovationFilter, mockRenovationStatus } from "./RenovationFilter";
 import { revealSides } from "./Reveal";
 import { atPlane } from "./WindowShape";
 import { slabContour, slabLayers, slabParameters, slabSurface } from "./SlabParameters";
-import { slabLayerMeshes, slabsOnLayers } from "./Slabs";
-import { wallParameters, wallsOnLayers } from "./WallParameters";
+import { slabLayerMeshes } from "./Slabs";
+import { componentsOnLayers, shownComponents } from "./Visibility";
+import { wallParameters } from "./WallParameters";
 
 /**
  * The state of a valid project named `name` in `folder`, with the one Storey of a new
@@ -659,60 +661,55 @@ function withLock<Part extends { entityId: string; locked?: boolean }>(
  * the plan of its wall). The meshes of walls on a Layer shown as wireframe are wireframe. The
  * diagnostics are those of the project, the warnings of the slopes (see `slopeWarnings`) and
  * those of the openings that no longer touch their walls (see `detachedErrors`, ADR 0018).
- * The state names the Umbau-Filter `renovationFilter`, like the core, and its floor plans are
- * drawn with the Modellansichtsoptionen `modelViewOptions` (#589), without any in detail.
+ * The state names the Umbau-Filter `renovationFilter`, like the core. The floor plans are drawn
+ * with the Modellansichtsoptionen `modelViewOptions` (#589), without any in detail, and with the
+ * Override-Regeln `rules`, which may show and hide components there but not in 3D (#590, see
+ * `Visibility.ts`).
  */
 export function derivedState(
   state: MockProjectState,
   planPenSets: ReadonlyMap<string, string>,
   renovationFilter: string | null,
+  rules: MockRuleDisplay,
   history: Pick<ProjectState, "undo" | "undoSteps" | "redo">,
   modelViewOptions?: MockAttributeEntry,
 ): ProjectState {
   const copy = structuredClone(state.project);
-  // Slabs lie on a Layer too (#306): on a hidden one they are left out, on a locked one marked;
-  // and so do windows and doors (#332), whose holes stay in their walls.
-  const onLayers = (which: (layer: MockAttributeEntry) => boolean) =>
-    new Set([
-      ...wallsOnLayers(state, which),
-      ...slabsOnLayers(state, which),
-      ...openingsOnLayers(state, which),
-    ]);
-  // Hidden by a Layer or by the Umbau-Filter of the session (#326).
-  const hidden = new Set([
-    ...onLayers((layer) => layer.values.visible === false),
-    ...hiddenByRenovationFilter(state, renovationFilter),
-  ]);
-  const wireframe = onLayers((layer) => layer.values.wireframe === true);
+  const looks = ruleLooks(state, rules);
+  // Hidden by a Layer, by the Umbau-Filter of the session (#326) or in the plan by a rule (#590).
+  const { inModel, inPlan } = shownComponents(state, renovationFilter, looks);
+  const wireframe = componentsOnLayers(state, (layer) => layer.values.wireframe === true);
   // Walls on a locked Layer stay, marked, like in the core (#171).
-  const locked = onLayers((layer) => layer.values.locked === true);
-  const shown = copy.scenes.map((scene) =>
-    withSurfaces(state, {
-      ...scene,
-      meshes: [...scene.meshes, ...windowMeshes(state, withOpenings(scene))]
-        .filter((mesh) => !hidden.has(mesh.entityId))
-        .flatMap((mesh) => slabMeshes(state, scene.slabs ?? [], mesh))
-        .map((mesh) => withLock({ ...mesh, wireframe: wireframe.has(mesh.entityId) }, locked))
-        .map((mesh) => withAiAccess(mesh, state.lockedForAi)),
-      walls: scene.walls
-        .filter((wall) => !hidden.has(wall.entityId))
-        .map((wall) => withAiAccess(withLock(wall, locked), state.lockedForAi)),
-      slabs: scene.slabs
-        ?.filter((slab) => !hidden.has(slab.entityId))
-        .map((slab) => withAiAccess(withLock(slab, locked), state.lockedForAi)),
-      // Each window and door where its wall puts it now, with where it reaches beyond it (#331,
-      // ADR 0018).
-      openings: withOpenings(scene, (opening) => pocketOf(state, opening))
-        .openings?.filter((opening) => !hidden.has(opening.entityId))
-        .map((opening) => withAiAccess(withLock(opening, locked), state.lockedForAi)),
-    }),
-  );
+  const locked = componentsOnLayers(state, (layer) => layer.values.locked === true);
+  const scenesOf = (shown: (entityId: string) => boolean) =>
+    copy.scenes.map((scene) =>
+      withSurfaces(state, {
+        ...scene,
+        meshes: [...scene.meshes, ...windowMeshes(state, withOpenings(scene))]
+          .filter((mesh) => shown(mesh.entityId))
+          .flatMap((mesh) => slabMeshes(state, scene.slabs ?? [], mesh))
+          .map((mesh) => withLock({ ...mesh, wireframe: wireframe.has(mesh.entityId) }, locked))
+          .map((mesh) => withAiAccess(mesh, state.lockedForAi)),
+        walls: scene.walls
+          .filter((wall) => shown(wall.entityId))
+          .map((wall) => withAiAccess(withLock(wall, locked), state.lockedForAi)),
+        slabs: scene.slabs
+          ?.filter((slab) => shown(slab.entityId))
+          .map((slab) => withAiAccess(withLock(slab, locked), state.lockedForAi)),
+        // Each window and door where its wall puts it now, with where it reaches beyond it (#331,
+        // ADR 0018).
+        openings: withOpenings(scene, (opening) => pocketOf(state, opening))
+          .openings?.filter((opening) => shown(opening.entityId))
+          .map((opening) => withAiAccess(withLock(opening, locked), state.lockedForAi)),
+      }),
+    );
+  const modelScenes = scenesOf(inModel);
   return {
     ...copy,
     // The warnings of the slopes of flat roofs (#314) follow from the slabs and the Project
     // Settings, like the kernel validates them anew after every change.
-    diagnostics: [...copy.diagnostics, ...slopeWarnings(state), ...detachedErrors(state), ...narrowDoorHints(state), ...slideBeyondWallHints(state), ...pocketErrors(state), ...viewWarnings(copy)],
-    scenes: shown
+    diagnostics: [...copy.diagnostics, ...slopeWarnings(state), ...detachedErrors(state), ...narrowDoorHints(state), ...slideBeyondWallHints(state), ...pocketErrors(state), ...viewWarnings(copy), ...overrideRuleWarnings(state.attributes)],
+    scenes: scenesOf(inPlan)
       .map((scene, index) =>
         withMockPlan(
           scene,
@@ -725,9 +722,9 @@ export function derivedState(
         withOpeningLines(state, scene, copy.scenes[index].walls, modelViewOptions),
       )
       .map((scene) =>
-        withPlanPens(state, planPenSets, renovationFilter, withLineTypes(state, scene)),
+        withPlanPens(state, planPenSets, renovationFilter, looks, withLineTypes(state, scene)),
       ),
-    allStoreysScene: mockAllStoreysScene(shown),
+    allStoreysScene: withPlanHidden(mockAllStoreysScene(modelScenes), modelScenes, inPlan),
     ...history,
     penSets: state.attributes.penSet.map(({ id, values }) => ({
       id,
@@ -744,6 +741,31 @@ export function derivedState(
       id,
       name: String(values.name ?? ""),
     })),
+    // None; the choice of the session likewise (#590).
+    activeOverrideRules: [],
+    overrideRules: state.attributes.overrideRule.map(({ id, values }) => ({
+      id,
+      name: String(values.name ?? ""),
+    })),
+  };
+}
+
+/**
+ * `scene`, the 3D view of the Storeys' `scenes`, with those of their slabs, windows and doors
+ * that no floor plan shows (`inPlan`, #590), like the core; as it is without any.
+ */
+function withPlanHidden(
+  scene: AllStoreysScene,
+  scenes: readonly StoreyScene[],
+  inPlan: (entityId: string) => boolean,
+): AllStoreysScene {
+  const hidden = ({ entityId }: { entityId: string }) => !inPlan(entityId);
+  const planHiddenSlabs = scenes.flatMap(({ slabs }) => slabs ?? []).filter(hidden);
+  const planHiddenOpenings = scenes.flatMap(openingsOf).filter(hidden);
+  return {
+    ...scene,
+    ...(planHiddenSlabs.length === 0 ? {} : { planHiddenSlabs }),
+    ...(planHiddenOpenings.length === 0 ? {} : { planHiddenOpenings }),
   };
 }
 
@@ -890,12 +912,14 @@ function windowMeshes(state: MockProjectState, scene: StoreyScene): SceneMesh[] 
  * `scene` drawn with the Pen Set of its floor plan, like the core (#185): the one
  * `planPenSets` chose for its Storey if `state` has it, else the first; its pens are those of
  * that Pen Set which its outlines and lines use. Its components are drawn as that Pen Set and
- * the Umbau-Filter `renovationFilter` say (#587, see `Appearance.ts`).
+ * the Umbau-Filter `renovationFilter` say (#587, see `Appearance.ts`), and as the Override-Regeln
+ * say of them, `looks` (#590).
  */
 function withPlanPens(
   state: MockProjectState,
   planPenSets: ReadonlyMap<string, string>,
   renovationFilter: string | null,
+  looks: ReadonlyMap<string, MockAppearance>,
   scene: StoreyScene,
 ): StoreyScene {
   const penSets = state.attributes.penSet;
@@ -907,19 +931,16 @@ function withPlanPens(
   const pens = Array.isArray(penSet.values.pens) ? penSet.values.pens : [];
   const cell = (pen: ParameterSetting[], key: string) =>
     pen.find((setting) => setting.key === key)?.value;
-  const statusOf = (entityId: string) => {
-    const status = state.parameters.get(entityId)?.renovationStatus;
-    return status === "demolish" || status === "existing" ? status : "new";
-  };
   const entityIds = [...scene.walls, ...(scene.slabs ?? []), ...openingsOf(scene)].map(
     (component) => component.entityId,
   );
   const drawn = withAppearances(
     scene,
     entityIds,
-    statusOf,
+    (entityId) => mockRenovationStatus(state, entityId),
     penSet.values,
     mockRenovationFilter(state, renovationFilter)?.values,
+    looks,
     new Set(state.attributes.lineType.map((entry) => entry.id)),
   );
   const used = new Set([...drawn.outlines, ...drawn.lines].map(({ pen }) => pen));

@@ -37,7 +37,7 @@ use super::provenance::{OrderRecord, lapsed_entries, log_failure, result_entries
 use crate::plan_pen_sets::PlanPenSets;
 use crate::profile::Profiler;
 use crate::progress::Progress;
-use crate::scene::{ComponentSources, MeshCache, ProjectScenes, RenovationDisplay};
+use crate::scene::{ComponentSources, MeshCache, ProjectScenes, RenovationDisplay, RuleDisplay};
 use crate::state_scene::StatePainter;
 use crate::{
     AllStoreysScene, ChangeEntry, ChangeResult, ChangeStatus, Orchestrator, OrchestratorError,
@@ -430,6 +430,7 @@ impl Orchestrator {
             &self.plan_pen_sets,
             self.renovation_filter.as_deref(),
             self.model_view_options.as_deref(),
+            (&self.override_rules, &project.id_aliases),
             &self.component_sources,
             &project.scenes,
             &undecided,
@@ -549,7 +550,7 @@ impl OpenSet {
 
     /// Builds the preview of the valid ones of the entries `undecided`, checked on the
     /// project with the scenes `scenes`, its components those of the walls and of the kinds
-    /// among `sources`.
+    /// among `sources`; the Override-Regeln come with the ID aliases of the project.
     // The profiler comes on top of everything the scenes are made of.
     #[allow(clippy::too_many_arguments)]
     fn build_preview(
@@ -558,6 +559,7 @@ impl OpenSet {
         pen_sets: &PlanPenSets,
         renovation_filter: Option<&str>,
         model_view_options: Option<&str>,
+        (override_rules, id_aliases): (&[String], &[project_kernel::IdAlias]),
         sources: &ComponentSources,
         scenes: &ProjectScenes,
         undecided: &[usize],
@@ -570,6 +572,7 @@ impl OpenSet {
             .expect("the set was just checked")
             .clone();
         let renovation = RenovationDisplay::of(&after, renovation_filter);
+        let rules = RuleDisplay::of(&after, override_rules, id_aliases);
         let options = project_kernel::model_view_settings(&after, model_view_options);
         let after = self.meshes.scenes(
             &StatePainter {
@@ -577,6 +580,7 @@ impl OpenSet {
                 sources,
                 pen_sets,
                 renovation,
+                rules,
                 options,
                 view: None,
                 profiler,
@@ -623,7 +627,11 @@ impl OpenSet {
                         surfaces.push(surface.clone());
                     }
                 }
-                AllStoreysScene { meshes, surfaces }
+                AllStoreysScene {
+                    meshes,
+                    surfaces,
+                    ..AllStoreysScene::default()
+                }
             },
         };
     }

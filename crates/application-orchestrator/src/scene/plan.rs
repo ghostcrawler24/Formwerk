@@ -87,9 +87,14 @@ impl PlanAttributes {
             outlines.extend(pieces.outlines);
             lines.extend(pieces.lines);
         }
-        // The outlines stay: they are what a click hits.
+        // The outlines stay: they are what a click hits. So does the fill of an Override-Regel
+        // (#590), which is no hatch.
         if !self.options.hatches {
-            cut_polygons.clear();
+            cut_polygons.retain(|polygon: &SceneCutPolygon| {
+                appearances
+                    .get(&polygon.entity_id)
+                    .is_some_and(|appearance| appearance.fill.is_some())
+            });
         }
         self.draw_with(appearances, &mut cut_polygons, &mut outlines, &mut lines);
 

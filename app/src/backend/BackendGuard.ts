@@ -203,6 +203,7 @@ const STATES: Record<AnswersWith<ProjectState>, "locked" | "free"> = {
   choosePlanPenSet: "locked",
   chooseRenovationFilter: "locked",
   chooseModelViewOptions: "locked",
+  chooseOverrideRules: "locked",
   createBranchAt: "locked",
   switchBranch: "locked",
   migrateCurrentBranch: "locked",

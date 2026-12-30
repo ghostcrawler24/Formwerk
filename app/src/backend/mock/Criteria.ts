@@ -108,6 +108,28 @@ export function criterionHolds(
 }
 
 /**
+ * `criterion` with the ID the components have: `id` and `host` name one by its ID, and either
+ * form of `aliases` finds it (#461), also in a branch that still has the Branch ID in its
+ * records; `known` are the IDs of the components.
+ */
+export function withRecordId(
+  criterion: Criterion,
+  aliases: readonly { readonly earlier: string; readonly current: string }[],
+  known: ReadonlySet<string>,
+): Criterion {
+  const { field, operator, value } = criterion;
+  const alias =
+    (field === "id" || field === "host") && operator !== "contains"
+      ? aliases.find(({ earlier, current }) => earlier === value || current === value)
+      : undefined;
+  const id =
+    alias === undefined
+      ? undefined
+      : [alias.current, alias.earlier].find((candidate) => known.has(candidate));
+  return id === undefined ? criterion : { ...criterion, value: id };
+}
+
+/**
  * The properties `id` and `branchId` of the entity `entityId` for a criterion on its ID (#461):
  * `branchId` is the Branch ID it had before it got its Main ID, when `aliases` give one.
  */

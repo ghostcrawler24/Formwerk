@@ -55,8 +55,8 @@ projekt/                                = Git-Repository
 │   ├── profiles.json                   Profile aus dem Node Profil (21.10.2026)     Beschlossen
 │   ├── zone-categories.json            Zonenkategorien mit Flächenart SIA 416       Beschlossen
 │   ├── criteria.json                   Kriterien-Sets für Suchen, Regeln, Listen    Gebaut
-│   ├── model-view-options.json         Modellansichtsoptionen (21.10.2026)          Beschlossen
-│   ├── override-rules.json             Override-Regeln                              Beschlossen
+│   ├── model-view-options.json         Modellansichtsoptionen (21.10.2026)          Gebaut
+│   ├── override-rules.json             Override-Regeln                              Gebaut
 │   ├── properties.json                 Definitionen eigener Eigenschaften           Beschlossen
 │   ├── classifications.json            Klassifizierungssysteme (eBKP-H, eigene)     Beschlossen
 │   ├── node-templates/                 eigene Node-Vorlagen (Standardvorlagen liefert die App)  Beschlossen

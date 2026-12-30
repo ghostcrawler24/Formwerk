@@ -1734,6 +1734,21 @@ async chooseModelViewOptions(optionsId: string) : Promise<Result<ProjectState, E
 }
 },
 /**
+ * Draws every floor plan with the Override-Regeln `rule_ids` of the project (#590), in this
+ * order: where two rules say something different of the same component, the later one wins.
+ * None draws without rules; an ID the project does not have is passed over. The choice holds
+ * for the session, like the Umbau-Filter; nothing is written, so there is neither a Working
+ * Change nor an Undo Step. An error without an open project.
+ */
+async chooseOverrideRules(ruleIds: string[]) : Promise<Result<ProjectState, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("choose_override_rules", { ruleIds }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
  * Whether presets of the tool `tool` are saved in the user-local folder, e.g. by an earlier
  * session; without, `tool_presets` gives the standard values. An error for a tool without a
  * list.
@@ -3287,7 +3302,16 @@ meshes: SceneMesh[];
  * The Surfaces the meshes and their groups name, each once, in the order of their
  * first mesh.
  */
-surfaces: SceneSurface[] }
+surfaces: SceneSurface[]; 
+/**
+ * The slabs among them that no Storey's scene has, since an Override-Regel hides them in
+ * the floor plan (#590): their settings are open from 3D. Left out without any.
+ */
+planHiddenSlabs?: SceneSlab[]; 
+/**
+ * The windows and doors that no Storey's scene has, likewise.
+ */
+planHiddenOpenings?: SceneOpening[] }
 /**
  * The unit of angles: degrees.
  */
@@ -3415,7 +3439,13 @@ export type CadAttributeKind = "layer" | "penSet" | "hatchPattern" | "surface" |
  * only (`assemblies`: `full`, `core`), and how it draws windows and doors
  * (`window.display`, `door.display`: `detailed`, `simplified`, #589).
  */
-"modelViewOptions"
+"modelViewOptions" | 
+/**
+ * Override-Regel, in `cad/override-rules.json` (#590): a name, a Criteria Set
+ * (`criteriaSetRef`) and how the floor plan draws what it hits: `visibility` (`visible`,
+ * `hidden`), `pen`, `color`, `fill` and `lineTypeRef`, each optional.
+ */
+"overrideRule"
 /**
  * The entries of one kind of CAD Attribute, for its editor.
  */
@@ -5013,6 +5043,18 @@ id: string;
  */
 name: string }
 /**
+ * An Override-Regel of the open project, to switch on for the session.
+ */
+export type ProjectOverrideRule = { 
+/**
+ * ID of the rule, e.g. `override-rule-001`.
+ */
+id: string; 
+/**
+ * Name of the rule, e.g. „Tragende Wände schwarz“.
+ */
+name: string }
+/**
  * A Pen Set of the open project, to choose for a floor plan.
  */
 export type ProjectPenSet = { 
@@ -5131,6 +5173,15 @@ modelViewOptionsId?: string;
  * The project's Modellansichtsoptionen, like `renovation_filters`.
  */
 modelViewOptions?: ProjectModelViewOptions[]; 
+/**
+ * IDs of the Override-Regeln that draw the floor plans (#590), in their order: those chosen
+ * for the session that the project has. A later one goes before an earlier one.
+ */
+activeOverrideRules?: string[]; 
+/**
+ * The project's Override-Regeln in the order of `cad/override-rules.json`.
+ */
+overrideRules?: ProjectOverrideRule[]; 
 /**
  * The current branch, from before the ID system of ADR 0019, that opening did not migrate
  * because it has Working Changes (#465): the UI asks as before a switch (*Erst
@@ -5296,9 +5347,14 @@ export type SceneAppearance = {
  */
 entityId: string; 
 /**
- * Colour as `#rrggbb`.
+ * Colour as `#rrggbb`; left out, the colours are those of the pens.
  */
-color: string }
+color?: string | null; 
+/**
+ * Colour as `#rrggbb` that fills the areas of the component's `cutPolygons` in the place of
+ * their hatch (#590); left out, they are hatched.
+ */
+fill?: string | null }
 /**
  * The corner of a corner window of the scene (#440), for its tool and its settings: the
  * partner wall, computed from the L corner at `end`, and the second leg in it.
@@ -6100,9 +6156,10 @@ penSetId?: string | null;
  */
 slabs?: SceneSlab[] | null; 
 /**
- * The colour of each component of the Storey that is not drawn in the colour of its pens:
- * from a Pen Set that colours by the Renovation Status (#327, „Umbau“) and from the
- * Umbau-Filter (#587), see `scene/appearance.rs`. The floor plan draws the contour, the
+ * The colour and the fill of each component of the Storey that is not drawn in the colour of
+ * its pens or whose cut is filled: from a Pen Set that colours by the Renovation Status
+ * (#327, „Umbau“), from the Umbau-Filter (#587) and from the Override-Regeln (#590), see
+ * `scene/appearance.rs`. The floor plan draws the contour, the
  * lines and the foreground of the hatch of such a component in that colour (widths and
  * Line Types stay). Another pen or Line Type of a component stands in its pieces
  * themselves. Optional in TypeScript; left out (`None`) when there is no such component.
