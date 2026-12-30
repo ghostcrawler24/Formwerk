@@ -11,7 +11,7 @@ const renders = vi.hoisted((): number[] => []);
 
 // jsdom kann nicht mit WebGL zeichnen; der Ersatz merkt sich nur, wann er gezeichnet hätte.
 vi.mock("three", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("three")>()),
+  ...(await importOriginal<object>()),
   WebGLRenderer: class {
     shadowMap = { enabled: false, type: 0 };
     toneMapping = 0;
