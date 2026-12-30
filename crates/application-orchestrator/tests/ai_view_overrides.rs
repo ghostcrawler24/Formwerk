@@ -454,7 +454,8 @@ fn lock_wall_003(orchestrator: &mut Orchestrator) {
     assert_accepted(&locked);
 }
 
-/// Accepted alone, the colour of a wall not yet there would name nothing.
+/// Accepted alone, the colour of a wall not yet there would name nothing. Resetting it needs the
+/// entry that sets it and the one that creates the wall.
 #[test]
 fn the_colour_of_a_wall_proposed_before_depends_on_it() {
     let user_data = UserDataFolder::new();
@@ -480,5 +481,5 @@ fn the_colour_of_a_wall_proposed_before_depends_on_it() {
         .iter()
         .map(|entry| entry.depends_on.clone())
         .collect();
-    assert_eq!(depends_on, [vec![], vec![1], vec![2]]);
+    assert_eq!(depends_on, [vec![], vec![1], vec![1, 2]]);
 }
