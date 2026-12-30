@@ -1,5 +1,6 @@
 import { defaultRangeExtractor, useVirtualizer, type Range } from "@tanstack/react-virtual";
 import {
+  memo,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -13,6 +14,8 @@ import {
 import type { ComponentEntry, ProjectState } from "../backend/BackendClient";
 import { useBackend } from "../backend/BackendContext";
 import type { Registration } from "../layout/contract";
+import { useAnswerEffect, useProject } from "../project/ProjectContext";
+import { useKeptState } from "../project/useKeptState";
 import { AI_CHAT_PANEL } from "./AiChatPanel";
 import {
   listRows,
@@ -69,7 +72,7 @@ export function placedNextToChat(
 
 /**
  * The panel „Bauteile“ (#224): the components of the open project by name, else by ID, as
- * the orchestrator lists them (`componentList`, loaded anew for every new state of the project), no
+ * the orchestrator lists them (`componentList`, loaded anew whenever it may have changed), no
  * parameters. Without a selection they stand by Storey, each Subblock (window, door)
  * indented under its host; with one, the components selected in the view shown (read from
  * `targets`) stand at the top with their Subblocks, under „Auswahl“. A click on a row selects
@@ -91,13 +94,11 @@ export function placedNextToChat(
  * Its switch „Bauteile“ stands in the title bar with those of the other panels (#235), without
  * a key.
  */
-export function ComponentListPanel({
-  project,
+export const ComponentListPanel = memo(function ComponentListPanel({
   targets,
   placement,
   handleChange,
 }: {
-  project: ProjectState;
   targets: SelectionTargets;
   placement: ComponentListPlacement;
   handleChange: ChangeHandler;
@@ -105,10 +106,14 @@ export function ComponentListPanel({
   const backend = useBackend();
   const target = useCurrentSelectionTarget(targets);
   const entries = useComponentList();
+  const { storeys, aliases } = useProject((project) => ({
+    storeys: project.storeys,
+    aliases: project.idAliases,
+  }));
   const selected = target?.ids;
   const groups = useMemo(
-    () => groupComponents(entries, project.storeys, selected ?? NOTHING),
-    [entries, project.storeys, selected],
+    () => groupComponents(entries, storeys, selected ?? NOTHING),
+    [entries, storeys, selected],
   );
   const rows = useMemo(() => listRows(groups), [groups]);
 
@@ -196,7 +201,7 @@ export function ComponentListPanel({
     selected: selected ?? NOTHING,
     select,
     lock,
-    aliases: project.idAliases,
+    aliases,
     open,
     toggle,
   };
@@ -275,7 +280,7 @@ export function ComponentListPanel({
       </div>
     </div>
   );
-}
+});
 
 const NOTHING: ReadonlySet<string> = new Set();
 
@@ -506,22 +511,26 @@ function formatQuantity(value: number): string {
 }
 
 /**
- * The components of the open project, loaded anew whenever it has a new state: after every
- * change, which can add, delete or rename components.
+ * The components of the open project, loaded anew after every change that can add, delete or
+ * rename components or change what the list says of them; the same list as long as it is equal.
  */
 export function useComponentList(): readonly ComponentEntry[] {
   const loadComponents = useComponentListLoader();
-  const [entries, setEntries] = useState<readonly ComponentEntry[]>([]);
-  useEffect(() => {
-    let current = true;
-    void loadComponents().then((loaded) => {
-      if (current) {
-        setEntries(loaded.status === "ok" ? loaded.data : []);
-      }
-    });
-    return () => {
-      current = false;
-    };
-  }, [loadComponents]);
+  const [entries, setEntries] = useKeptState<readonly ComponentEntry[]>([]);
+  useAnswerEffect(
+    ["components"],
+    () => {
+      let current = true;
+      void loadComponents().then((loaded) => {
+        if (current) {
+          setEntries(loaded.status === "ok" ? loaded.data : []);
+        }
+      });
+      return () => {
+        current = false;
+      };
+    },
+    [loadComponents],
+  );
   return entries;
 }

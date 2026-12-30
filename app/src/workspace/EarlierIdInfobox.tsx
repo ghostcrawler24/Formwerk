@@ -1,5 +1,6 @@
 import type { ProjectIdAlias } from "../backend/BackendClient";
 import { useInfobox, type InfoboxField } from "../layout/contract";
+import { useProject } from "../project/ProjectContext";
 import { earlierTooltip, findAlias } from "./IdAliases";
 import { useCurrentSelectionTarget, type SelectionTarget, type SelectionTargets } from "./SelectionTarget";
 
@@ -53,13 +54,8 @@ function isBranchIdOf({ earlier, current }: ProjectIdAlias): boolean {
  * `targets`; the workspace puts it where it is mounted as long as the project is open, the
  * statusbar.
  */
-export function EarlierIdInfoboxHost({
-  targets,
-  aliases,
-}: {
-  targets: SelectionTargets;
-  aliases: readonly ProjectIdAlias[] | undefined;
-}) {
+export function EarlierIdInfoboxHost({ targets }: { targets: SelectionTargets }) {
+  const aliases = useProject((project) => project.idAliases);
   useEarlierIdInfobox(useCurrentSelectionTarget(targets), aliases);
   return null;
 }

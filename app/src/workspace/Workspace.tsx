@@ -1,4 +1,13 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import {
+  memo,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ComponentProps,
+  type ReactNode,
+} from "react";
 
 import type {
   CompareModelScene,
@@ -18,9 +27,10 @@ import type { Registration } from "../layout/contract";
 import { Shell } from "../layout/Shell";
 import { useProject, useProjectEffect, wholeProject } from "../project/ProjectContext";
 import { useToast } from "../toast/useToast";
+import type { ActiveLayerMarking } from "./ActiveLayer";
 import { AI_CHAT_PANEL, AI_CHAT_TITLE, AiChatPanel } from "./AiChatPanel";
 import { BranchFloorPlan } from "./BranchFloorPlan";
-import { currentBranch, useModelBranches } from "./BranchFollow";
+import { currentBranch, useFollowModelCommits, useModelBranches } from "./BranchFollow";
 import {
   branchColour,
   branchThreeDId,
@@ -87,6 +97,7 @@ import { ShownView, type ShownHandler, type ShownViewInfo, type ViewKind } from 
 import { FloorPlanTab, THREE_D_TITLE, THREE_D_VIEW, ThreeDView } from "./ThreeDView";
 import { UnitsProvider } from "./Units";
 import { ValidationPanel, shownDiagnostics } from "./ValidationPanel";
+import type { HintEnvironment } from "./WorkEnvironment";
 
 /** For a view without overlaid branches: the same empty list every render. */
 const NO_BRANCHES: readonly string[] = [];
@@ -97,9 +108,10 @@ const unitsOf = (project: ProjectState) => project.units;
 const nameOf = (project: ProjectState): string => project.name;
 
 /**
- * Shows `children` of the state of the open project, with every new one: for the panels that take
- * the whole state, so that they follow it although the workspace around them does not render. A
- * panel that reads its part with `useProject` needs it no more (#628).
+ * Shows `children` of the state of the open project, with every new one: for a panel that takes
+ * the whole state, so that it follows it although the workspace around it does not render. It
+ * renders with every change. A panel that reads its part with `useProject` needs none of it and
+ * renders only when that part changed (#628); that is the way for a new one.
  */
 function WithProject({ children }: { children: (project: ProjectState) => ReactNode }) {
   return children(useProject(wholeProject));
@@ -160,6 +172,19 @@ export function Workspace({
   // The input aids (Eingabehilfen), e.g. the switch „Fang“, for every tab and the session;
   // not in the project, nor stored.
   const [inputAids, setInputAids] = useState<InputAids>(DEFAULT_INPUT_AIDS);
+  // The marking of the active Layer in the panel „Ebenen“ (#177), `null` while it is off.
+  const { newOnActiveLayer } = inputAids.environment.layers;
+  const chosenLayer = inputAids.activeLayer;
+  const activeLayer = useMemo(
+    (): ActiveLayerMarking | null =>
+      newOnActiveLayer
+        ? {
+            chosen: chosenLayer,
+            choose: (activeLayer) => setInputAids((aids) => ({ ...aids, activeLayer })),
+          }
+        : null,
+    [newOnActiveLayer, chosenLayer],
+  );
   // The settings of the tools for the session, e.g. the Konstruktionsmethode of the wall tool
   // and the Markierungsbereich of each floor plan; not in the project.
   const sessionSettings = useSessionSettings();
@@ -306,7 +331,8 @@ export function Workspace({
     [],
   );
   // The Model Branches, for every view: which is the current one, which a view overlays (#392)
-  // and compares with (#394); anew with every new state and every Model Commit.
+  // and compares with (#394); anew whenever they may have changed, also with every Model Commit.
+  useFollowModelCommits();
   const branches = useModelBranches();
   // The current branch, which every view not fixed on another one shows, with its colour.
   const currentName = currentBranch(branches);
@@ -517,6 +543,7 @@ export function Workspace({
         setLineWeight,
         inputAids,
         setInputAids,
+        activeLayer,
         selectionTargets,
         lastMarquee,
         lastStoreyId,
@@ -574,6 +601,7 @@ export function Workspace({
       lineWeights,
       setLineWeight,
       inputAids,
+      activeLayer,
       selectionTargets,
       setSessionSetting,
       lastMarquee,
@@ -630,9 +658,9 @@ export function Workspace({
 /**
  * Every component of the open project, with its preferred place. A new panel or tab gets its
  * entry here; a dialog does not, it registers itself with the component that opens it
- * (`useDialog`, #251) and keeps what it is opened for. A view reads what it shows of the
- * project from the project store, a panel gets the whole state through {@link WithProject};
- * only the `storeys`, which make the tabs, come from the workspace. Each gets
+ * (`useDialog`, #251) and keeps what it is opened for. Views and panels read what they show of
+ * the project from the project store (only the panel „Git“ still gets the whole state through
+ * {@link WithProject}); only the `storeys`, which make the tabs, come from the workspace. Each gets
  * `handleChange` (or `onChanged`, if it shows the messages itself) if it changes the
  * project, and `showToast` for a short message. `inputCancelling` tells the
  * floor plans to drop a begun input. `lastFloorPlan` gives
@@ -641,8 +669,8 @@ export function Workspace({
  * each floor plan by Storey ID, which it changes with `setLineWeight`; `inputAids` the input
  * aids (Eingabehilfen) of all floor plans, whose switch „Fang“ the snap palette, whose working
  * environment (Arbeitsumgebung) the dialog of that name, whose user origin the floor plans
- * and whose active Layer the panel „Ebenen“ (#177) change with `setInputAids`. The view shown
- * hands its selection to the panel *Suchen & Auswählen* through `selectionTargets`. The
+ * and whose active Layer the panel „Ebenen“ (#177, `activeLayer`) change with `setInputAids`. The view
+ * shown hands its selection to the panel *Suchen & Auswählen* through `selectionTargets`. The
  * settings of the tools for the session do not come through here, but with
  * `useSessionSetting`. `lastMarquee` is
  * the Markierungsbereich of the floor plan shown last (`null` without one), and the tab 3D shows
@@ -689,6 +717,7 @@ function workspaceRegistrations({
   setLineWeight,
   inputAids,
   setInputAids,
+  activeLayer,
   selectionTargets,
   lastMarquee,
   lastStoreyId,
@@ -744,6 +773,8 @@ function workspaceRegistrations({
   setLineWeight: (storeyId: string, lineWeight: ViewportLineWeight) => void;
   inputAids: InputAids;
   setInputAids: (update: (aids: InputAids) => InputAids) => void;
+  /** The marking of the active Layer in the panel „Ebenen“ (#177); `null` while it is off. */
+  activeLayer: ActiveLayerMarking | null;
   selectionTargets: SelectionTargets;
   lastMarquee: Marquee | null;
   /** The Storey of the floor plan shown last; `null` before one was shown. */
@@ -865,28 +896,19 @@ function workspaceRegistrations({
       title: "Topbar",
       place: "topbar",
       component: (
-        <WithProject>
-          {(project) => (
-            <>
-              <ProjectActions
-                undo={project.undo}
-                undoSteps={project.undoSteps}
-                redo={project.redo}
-                onHistoryStep={inputCancelling.cancel}
-                handleChange={handleChange}
-                onChanged={onChanged}
-                notify={showToast}
-                storeys={project.storeys}
-                aids={inputAids}
-                onAidsChange={setInputAids}
-                onCloseProject={closeProject}
-                onOpened={onOpened}
-                idMigrationPending={project.idMigrationPending}
-              />
-              <StoreySwitching targets={selectionTargets} scenes={project.scenes} />
-            </>
-          )}
-        </WithProject>
+        <>
+          <ProjectActionsOfProject
+            onHistoryStep={inputCancelling.cancel}
+            handleChange={handleChange}
+            onChanged={onChanged}
+            notify={showToast}
+            aids={inputAids}
+            onAidsChange={setInputAids}
+            onCloseProject={closeProject}
+            onOpened={onOpened}
+          />
+          <StoreySwitching targets={selectionTargets} />
+        </>
       ),
     },
     ...storeys.map(
@@ -1019,16 +1041,11 @@ function workspaceRegistrations({
       place: "right",
       icon: "validation",
       component: (
-        <WithProject>
-          {(project) => (
-            <ValidationPanel
-              diagnostics={shownDiagnostics(project.diagnostics, inputAids.environment.hints)}
-              geometryHints={project.geometryHints}
-              targets={selectionTargets}
-              handleChange={handleChange}
-            />
-          )}
-        </WithProject>
+        <ValidationPanel
+          hints={inputAids.environment.hints}
+          targets={selectionTargets}
+          handleChange={handleChange}
+        />
       ),
     },
     {
@@ -1038,24 +1055,18 @@ function workspaceRegistrations({
       // From the project state, so the counters stay whether the panel „Prüfung“ is shown
       // or not; like the panel without the hints the working environment leaves out (#314).
       component: (
-        <WithProject>
-          {(project) => (
-            <Statusbar
-              counters={countersText(
-                shownDiagnostics(project.diagnostics, inputAids.environment.hints),
-              )}
-              branch={
-                <>
-                  <CurrentBranchButton panel={GIT_PANEL} />
-                  <IssueDialogHost project={project} onCreated={onIssueCreated} />
-                  {/* The row „Früher“ of the infobox for the selected entity that changed its ID
-                      (#461). */}
-                  <EarlierIdInfoboxHost targets={selectionTargets} aliases={project.idAliases} />
-                </>
-              }
-            />
-          )}
-        </WithProject>
+        <CountingStatusbar
+          hints={inputAids.environment.hints}
+          branch={
+            <>
+              <CurrentBranchButton panel={GIT_PANEL} />
+              <IssueDialogHost onCreated={onIssueCreated} />
+              {/* The row „Früher“ of the infobox for the selected entity that changed its ID
+                  (#461). */}
+              <EarlierIdInfoboxHost targets={selectionTargets} />
+            </>
+          }
+        />
       ),
     },
     {
@@ -1064,15 +1075,7 @@ function workspaceRegistrations({
       place: "right",
       icon: "find-select",
       component: (
-        <WithProject>
-          {(project) => (
-            <FindSelectPanel
-              project={project}
-              targets={selectionTargets}
-              handleChange={handleChange}
-            />
-          )}
-        </WithProject>
+        <FindSelectPanel targets={selectionTargets} handleChange={handleChange} />
       ),
     },
     {
@@ -1082,17 +1085,12 @@ function workspaceRegistrations({
       place: "right",
       icon: "comments",
       component: (
-        <WithProject>
-          {(project) => (
-            <CommentsPanel
-              project={project}
-              targets={selectionTargets}
-              handleChange={handleChange}
-              shown={shownThread}
-              branch={shownBranch}
-            />
-          )}
-        </WithProject>
+        <CommentsPanel
+          targets={selectionTargets}
+          handleChange={handleChange}
+          shown={shownThread}
+          branch={shownBranch}
+        />
       ),
     },
     {
@@ -1101,13 +1099,7 @@ function workspaceRegistrations({
       title: NOTES_TITLE,
       place: "right",
       icon: "notes",
-      component: (
-        <WithProject>
-          {(project) => (
-            <NotesPanel project={project} targets={selectionTargets} handleChange={handleChange} />
-          )}
-        </WithProject>
-      ),
+      component: <NotesPanel targets={selectionTargets} handleChange={handleChange} />,
     },
     {
       id: GIT_PANEL,
@@ -1142,16 +1134,11 @@ function workspaceRegistrations({
             icon: "git",
             tab: ISSUES_TAB,
             component: (
-              <WithProject>
-                {(project) => (
-                  <IssuesPanel
-                    project={project}
-                    targets={selectionTargets}
-                    onNotice={showToast}
-                    created={issuesCreated}
-                  />
-                )}
-              </WithProject>
+              <IssuesPanel
+                targets={selectionTargets}
+                onNotice={showToast}
+                created={issuesCreated}
+              />
             ),
           } satisfies Registration,
         ]
@@ -1194,35 +1181,14 @@ function workspaceRegistrations({
       title: LAYERS_TITLE,
       place: "left",
       icon: "layers",
-      component: (
-        <WithProject>
-          {(project) => (
-            <LayersPanel
-              project={project}
-              handleChange={handleChange}
-              activeLayer={
-                inputAids.environment.layers.newOnActiveLayer
-                  ? {
-                      chosen: inputAids.activeLayer,
-                      choose: (activeLayer) => setInputAids((aids) => ({ ...aids, activeLayer })),
-                    }
-                  : null
-              }
-            />
-          )}
-        </WithProject>
-      ),
+      component: <LayersPanel handleChange={handleChange} activeLayer={activeLayer} />,
     },
     {
       id: SURFACE_CATALOG_PANEL,
       title: SURFACE_CATALOG_TITLE,
       place: "right",
       icon: "surface-catalog",
-      component: (
-        <WithProject>
-          {(project) => <SurfaceCatalogPanel project={project} handleChange={handleChange} />}
-        </WithProject>
-      ),
+      component: <SurfaceCatalogPanel handleChange={handleChange} />,
     },
     {
       id: COMPONENT_LIST_PANEL,
@@ -1233,16 +1199,11 @@ function workspaceRegistrations({
       tab: AI_TAB,
       with: AI_CHAT_PANEL,
       component: (
-        <WithProject>
-          {(project) => (
-            <ComponentListPanel
-              project={project}
-              targets={selectionTargets}
-              placement={componentListPlacement}
-              handleChange={handleChange}
-            />
-          )}
-        </WithProject>
+        <ComponentListPanel
+          targets={selectionTargets}
+          placement={componentListPlacement}
+          handleChange={handleChange}
+        />
       ),
     },
     {
@@ -1251,16 +1212,41 @@ function workspaceRegistrations({
       place: "right",
       icon: "ai-chat",
       tab: AI_TAB,
-      component: (
-        <WithProject>
-          {(project) => (
-            <AiChatPanel project={project} targets={selectionTargets} onChanged={onChanged} />
-          )}
-        </WithProject>
-      ),
+      component: <AiChatPanel targets={selectionTargets} onChanged={onChanged} />,
     },
   ];
 }
+
+/** The actions of the project ({@link ProjectActions}) with its history and its Storeys. */
+const ProjectActionsOfProject = memo(function ProjectActionsOfProject(
+  props: Omit<ComponentProps<typeof ProjectActions>, keyof ReturnType<typeof actionsOf>>,
+) {
+  return <ProjectActions {...useProject(actionsOf)} {...props} />;
+});
+
+const actionsOf = ({ undo, undoSteps, redo, storeys, idMigrationPending }: ProjectState) => ({
+  undo,
+  undoSteps,
+  redo,
+  storeys,
+  idMigrationPending,
+});
+
+/** The {@link Statusbar} with the counters of the project, which follow the `hints` (#314). */
+const CountingStatusbar = memo(function CountingStatusbar({
+  hints,
+  branch,
+}: {
+  hints: HintEnvironment;
+  branch: ReactNode;
+}) {
+  const diagnostics = useProject((project) => project.diagnostics);
+  const counters = useMemo(
+    () => countersText(shownDiagnostics(diagnostics, hints)),
+    [diagnostics, hints],
+  );
+  return <Statusbar counters={counters} branch={branch} />;
+});
 
 /** The tab of the right side with the KI-Chat and the Bauteil-Liste (#235). */
 const AI_TAB = "KI";

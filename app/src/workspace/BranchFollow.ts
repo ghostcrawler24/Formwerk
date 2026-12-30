@@ -1,8 +1,8 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 
 import type { ModelBranch } from "../backend/BackendClient";
 import { useLayoutContract } from "../layout/contract";
-import { useProject, wholeProject } from "../project/ProjectContext";
+import { useProjectStore, useRevision } from "../project/ProjectContext";
 import { useBranches } from "./Branches";
 import { onBranchDeleted } from "./GitBranches";
 import { onModelCommitted } from "./ModelCommitDialog";
@@ -18,24 +18,30 @@ export function useModelCommits(): number {
 }
 
 /**
- * What a view only to look at on a Model Branch loads anew with (#393): a token that changes
- * with every new state of the project (which every switch, change and merge
- * brings) and with every Model Commit (see {@link useModelCommits}).
+ * While the calling component is mounted, all that shows the branches or their last commits asks
+ * for them anew after every Model Commit, which brings no new state. For the workspace, once.
  */
-export function useBranchReload(): unknown {
-  const reload = useProject(wholeProject);
-  const commits = useModelCommits();
-  return useMemo(() => ({ reload, commits }), [reload, commits]);
+export function useFollowModelCommits(): void {
+  const { outdate } = useProjectStore();
+  useEffect(() => onModelCommitted(() => outdate(["repository"])), [outdate]);
 }
 
 /**
- * The Model Branches of the open project (see {@link useBranches}), loaded anew with every new
- * state and every Model Commit; empty until the core answered. The one query of the workspace for
- * its views: which branch is the current one (see {@link currentBranch}), which a view can
- * overlay and which a comparison can take as its base.
+ * What a view only to look at on a Model Branch loads anew with (#393): a token that changes
+ * whenever a branch may have another last commit, with every switch, Pull, merge and
+ * „Aktualisieren“ and with every Model Commit (see {@link useFollowModelCommits}).
+ */
+export function useBranchReload(): unknown {
+  return useRevision("repository");
+}
+
+/**
+ * The Model Branches of the open project (see {@link useBranches}); empty until the core answered.
+ * The one query of the workspace for its views: which branch is the current one (see
+ * {@link currentBranch}), which a view can overlay and which a comparison can take as its base.
  */
 export function useModelBranches(): readonly ModelBranch[] {
-  const { loaded } = useBranches(useModelCommits());
+  const { loaded } = useBranches();
   return loaded.kind === "loaded" ? loaded.branches : NO_BRANCHES;
 }
 

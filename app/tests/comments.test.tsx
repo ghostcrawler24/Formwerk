@@ -10,7 +10,7 @@ import {
   type MockBackendState,
 } from "../src/backend/MockBackendClient";
 import { viewportContent } from "../src/viewport";
-import { createBranch, expectCurrentBranch } from "./branchSupport";
+import { createBranch, expectCurrentBranch, gitPanel } from "./branchSupport";
 import { clientPoint, type Metres } from "./planSupport";
 import { findToolButton, showOtherPanels } from "./shellButtons";
 
@@ -65,6 +65,13 @@ async function openPlan(backend: MockBackendClient): Promise<HTMLElement> {
 
 function at(plan: HTMLElement, point: Metres): { clientX: number; clientY: number } {
   return clientPoint(plan, point, CENTRE);
+}
+
+/** „Aktualisieren“ in the panel Git: the app takes what changed without it. */
+async function refresh(): Promise<void> {
+  const button = within(gitPanel()).getByRole("button", { name: "Aktualisieren" });
+  await waitFor(() => expect(button).toBeEnabled());
+  fireEvent.click(button);
 }
 
 /** „Kommentar…“ in the context menu of the component at `point`: the dialog it opens. */
@@ -343,6 +350,7 @@ test("in a branch a # reference to a Branch ID is a button that selects its comp
   expect(created.status === "ok" && created.data.entries.map(({ entityId }) => entityId)).toEqual([
     "wall~DA-m23ynw",
   ]);
+  await refresh();
   await commentOn(plan, ON_WALL_001, "Gleiche Höhe wie #wall~DA-m23ynw.");
   const item = await thread(await commentsPanel(), "comment~DA-02smkj");
 
@@ -359,8 +367,7 @@ test("a thread whose wall is deleted stays and says „Bauteil gelöscht“", as
   expect(within(item).queryByText(/Bauteil gelöscht/)).toBeNull();
 
   await backend.deleteObjects(["wall-001"]);
-  // Another change gives the panel a new project state.
-  fireEvent.click(within(item).getByRole("button", { name: "Erledigt" }));
+  await refresh();
 
   expect(await within(item).findByText(/wall-001: Bauteil gelöscht/)).toBeVisible();
   expect(within(item).getByRole("textbox", { name: "Antwort" })).toBeVisible();

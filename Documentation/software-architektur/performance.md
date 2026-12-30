@@ -996,7 +996,7 @@ flowchart TD
 `useSyncExternalStore`, ohne neue Abhängigkeit. Er hält den ganzen Zustand, nicht nur die Szene:
 Ansichten und Panels lesen aus derselben Quelle und zeigen so nie verschiedene Stände. Grundriss
 und 3D-View lesen ihre Szene selbst; der Rahmen (`Workspace`) rendert nach einer Änderung an
-Bauteilen nicht. Die Panels stellt #628 um.
+Bauteilen nicht.
 
 Weil jeder Zustand neu aus JSON kommt, ersetzt der Store gleich gebliebene Teile durch die Objekte
 von vorher. Schnittflächen, Umrisse und Linien nimmt er dabei nach dem Plan Key. Gemessen am
@@ -1009,6 +1009,42 @@ und zehn Linien; 16,5 MB JSON; Vitest unter Node, Median aus sieben Läufen, neb
 | nichts geändert | 65 ms | 239 ms |
 
 Zum Vergleich: `JSON.parse` desselben Zustands brauchte 191 bis 212 ms.
+
+**Gebaut ([#628](https://github.com/ghostcrawler24/Formwerk/issues/628)): Panels lesen nur, was sie
+zeigen, und fragen nur, was anders sein kann.** Der `BackendGuard` leitet aus den Change Entries ab,
+welche Antworten des Kerns eine Änderung betrifft; ohne diese Angabe (Branch-Wechsel, Pull, Merge,
+„Aktualisieren“) gelten alle. Fragen mehrere Panels dasselbe, geht ein Aufruf hinaus. Regeln in
+[app/README.md](../../app/README.md#projekt-store).
+
+Gezählt am 30.12.2026 im Test (`app/tests/panel-renders.test.tsx`, Mock, alle Panels eingehängt)
+nach dem Verschieben **einer Wand**, die einen Kommentar trägt:
+
+| Frage an den Kern | vorher | nachher | gefragt von |
+|---|---|---|---|
+| `componentList` | 1 | 1 | Bauteile, KI-Chat, Kommentare, Notizblock, 3D-View (geteilt) |
+| `parameterList` | 3 | 0 | KI-Chat, Kommentare, Notizblock |
+| `cadAttributes` | 3 | 0 | Suchen & Auswählen, Ebenen, Oberflächen-Katalog |
+| `commentThreads` | 2 | 0 | Kommentare, Kommentar-Blasen |
+| `notes` | 1 | 0 | Notizblock |
+| `aiOpenSet` | 1 | 0 | KI-Chat (1, solange Vorschläge offen sind) |
+| `remoteOnGithub` | 2 | 0 | Workspace, Kommentare |
+| `branches` | 5 | 1 | nachher nur noch der Verlauf im Panel *Git* |
+| `remote`, `history`, `workingChanges` | 3 | 3 | Panel *Git* (#629) |
+| **Summe** | **21** | **5** | |
+| zusätzlich bei ausgewählter Wand | 3 | 1 | Infobox: `objectParameters` |
+| zusätzlich mit Remote auf GitHub: `knownGithubIssues` | 1 | 0 | Issues |
+
+| Panel | gerendert vorher | nachher |
+|---|---|---|
+| Topbar (Rückgängig) | 1 | 1 |
+| Kommentar-Blasen (die Blase wandert mit) | 4 | 1 |
+| Bauteile | 3 | 0 |
+| Suchen & Auswählen, Ebenen, Oberflächen-Katalog, Kommentare, Notizblock, KI-Chat, Statusleiste | je 2 | 0 |
+| Prüfung | 1 | 0 |
+
+Eine **gelöschte** Wand rendert jedes Panel, das Bauteile nennt, einmal; die Bauteil-Liste ein
+zweites Mal, weil die Virtualisierung danach andere Zeilen zeigt. Neue `parameterList`-Aufrufe
+bringt nur eine Änderung an Attributen oder Geschossen, deren Namen in den Listen stehen.
 
 **Umgesetzt (#626)** mit `@tanstack/react-virtual` 3.15.5 und dessen `@tanstack/virtual-core` 3.22.3
 (beide MIT, ohne weitere Abhängigkeiten):

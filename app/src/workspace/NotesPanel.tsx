@@ -1,9 +1,10 @@
-import { useEffect, useReducer, useRef, useState } from "react";
+import { memo, useReducer, useRef, useState } from "react";
 
-import type { Note, ProjectState } from "../backend/BackendClient";
+import type { Note } from "../backend/BackendClient";
 import { useBackend } from "../backend/BackendContext";
 import { usePanelToggle } from "../layout/PanelSwitches";
 import { SymbolButton } from "../layout/SymbolButton";
+import { useAnswerEffect, useProject } from "../project/ProjectContext";
 import { parseReferences, useReferenceIndex, type ReferenceIndex } from "./AiReferences";
 import { createdIds, type ChangeHandler } from "./Changes";
 import {
@@ -51,35 +52,33 @@ export function NotesSwitch() {
 
 /**
  * The panel „Notizblock“ (#384): the notes of the project as a list and an editor for the
- * title and the text of the one chosen. It loads the notes anew with every new `project`,
+ * title and the text of the one chosen. It loads the notes anew whenever they may have changed,
  * e.g. after „Notiz anlegen“ or Rückgängig. What is typed is kept as the draft of the note
  * (see `NoteDrafts.ts`) and saved when the field is left, so one change of a note is one Undo
  * Step, not one per letter. „Neue Notiz“ creates a note and chooses it, „Löschen“ removes the
  * chosen one. A `#` reference in the text (#396) is a button that selects its component in the view shown
  * (`targets`), and `@` in the field of the text opens the list of the components.
  */
-export function NotesPanel({
-  project,
+export const NotesPanel = memo(function NotesPanel({
   targets,
   handleChange,
 }: {
-  project: ProjectState;
   targets: SelectionTargets;
   handleChange: ChangeHandler;
 }) {
   const backend = useBackend();
-  const index = useReferenceIndex(project);
+  const index = useReferenceIndex();
   const target = useCurrentSelectionTarget(targets);
   // `null` until loaded; a failed load shows nothing.
   const [notes, setNotes] = useState<readonly Note[] | null>(null);
   const [chosen, setChosen] = useState<string | null>(null);
-  const { folder } = project;
+  const folder = useProject((project) => project.folder);
   const drafts = draftsOf(backend);
   const [, showDrafts] = useReducer((count: number) => count + 1, 0);
   // The note typed into whose field is not left yet.
   const typing = useRef<Note | null>(null);
 
-  useEffect(() => {
+  useAnswerEffect(["notes"], () => {
     let current = true;
     void backend.notes().then((result) => {
       if (current && result.status === "ok") {
@@ -92,7 +91,7 @@ export function NotesPanel({
     return () => {
       current = false;
     };
-  }, [backend, project, folder, drafts]);
+  }, [backend, folder, drafts]);
 
   function type(note: Note, typed: Partial<NoteFields>) {
     typing.current = note;
@@ -206,7 +205,7 @@ export function NotesPanel({
       )}
     </div>
   );
-}
+});
 
 /**
  * The editor of `note`: a field for the title and one for the text, which show `fields`, its

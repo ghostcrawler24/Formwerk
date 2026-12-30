@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
 
 import type {
   BackendClient,
@@ -130,12 +130,7 @@ export function ObjectSettingsDialog({
   const backend = useBackend();
   const contract = useLayoutContract();
   const units = useUnits();
-  // The one of the state shown now: a new state must not load the fields anew under the user.
   const loadComponents = useComponentListLoader();
-  const currentLoadComponents = useRef(loadComponents);
-  useEffect(() => {
-    currentLoadComponents.current = loadComponents;
-  }, [loadComponents]);
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [form, setForm] = useState<ParameterForm>({});
   // Why the core did not change the settings, until the next try.
@@ -150,9 +145,9 @@ export function ObjectSettingsDialog({
   const source = useMemo(
     () =>
       branch === undefined
-        ? projectSource(backend, () => currentLoadComponents.current())
+        ? projectSource(backend, loadComponents)
         : branchSource(backend, branch),
-    [backend, branch],
+    [backend, branch, loadComponents],
   );
   const { readOnly } = source;
   const edges = loaded?.edges ?? [];
