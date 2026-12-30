@@ -420,7 +420,7 @@ fn the_choice_holds_through_a_change_and_ends_with_the_project() {
     // Twice the same rule counts once, one the project does not have is passed over.
     let unknown = "override-rule-099".to_string();
     let state = choose(&mut orchestrator, &[&rule, &unknown, &rule]);
-    assert_eq!(state.active_override_rules, [rule.clone()]);
+    assert_eq!(state.active_override_rules, [rule.as_str()]);
 
     let undone = orchestrator.undo().unwrap();
     assert_eq!(undone.state.active_override_rules, [""; 0]);
