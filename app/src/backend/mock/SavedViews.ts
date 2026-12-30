@@ -902,40 +902,38 @@ export class MockViewSessions {
   #open: readonly string[] = [];
 
   /**
-   * Shows the view `id` of `state` with `settings`, all or, with one it cannot have, none; the
-   * core's message then.
+   * Shows the view `id` of `state` with the settings `given`, one after the other, all or, with one
+   * it cannot have, none; the core's message then.
    */
   set(state: MockProjectState, id: string, given: readonly SavedViewSetting[]): string | null {
     const saved = savedSettings(state.project, id);
-    const settings: SavedViewSetting[] = [];
-    for (const setting of given) {
-      if (saved === null || setting.setting !== "own") {
-        settings.push(setting);
-        continue;
-      }
-      const { kind, entries } = setting;
-      const own = editedOwn(ownOf(this.#shown(id, saved), kind), kind, entries, state.attributes);
-      if (typeof own === "string") {
-        return own;
-      }
-      settings.push({ setting: "own", ...own });
-    }
     const isSavedView = savedViews(state.project).some((savedView) => savedView.id === id);
     // Only a Saved View has a scale and a region.
-    const ofSavedViewOnly = settings.some(
+    const ofSavedViewOnly = given.some(
       ({ setting }) => setting === "scale" || setting === "region",
     );
     if (saved === null || (ofSavedViewOnly && !isSavedView)) {
       return `invalid change: ${id} is no Saved View`;
     }
-    const refusal = settingsRefusal(state, settings);
-    if (refusal !== null) {
-      return refusal;
+    let shown = this.#shown(id, saved);
+    let settings = this.#unsavedOf(id);
+    for (const one of given) {
+      let setting = one;
+      if (one.setting === "own") {
+        const own = editedOwn(ownOf(shown, one.kind), one.kind, one.entries, state.attributes);
+        if (typeof own === "string") {
+          return own;
+        }
+        setting = { setting: "own", ...own };
+      }
+      const refusal = settingRefusal(state, setting);
+      if (refusal !== null) {
+        return refusal;
+      }
+      shown = withSetting(shown, setting);
+      settings = [...settings.filter((other) => keyOf(other) !== keyOf(setting)), setting];
     }
-    const others = this.#unsavedOf(id).filter(
-      (other) => !settings.some((given) => keyOf(given) === keyOf(other)),
-    );
-    this.#unsaved.set(id, [...others, ...settings]);
+    this.#unsaved.set(id, settings);
     return null;
   }
 

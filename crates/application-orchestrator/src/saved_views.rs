@@ -302,14 +302,16 @@ pub enum SavedViewSetting {
 
 impl SavedViewSetting {
     /// The setting of the kernel for a view shown with `shown`; an invalid change for own values
-    /// it does not have or that are no values of the kind.
+    /// it does not have or that are no values of the kind, and for a value no Saved View of
+    /// `snapshot` can have.
     pub(crate) fn on(
         &self,
         shown: &project_kernel::SavedViewSettings,
+        snapshot: &ProjectSnapshot,
     ) -> Result<project_kernel::SavedViewSetting, ProjectKernelError> {
         use project_kernel::SavedViewSetting as Setting;
 
-        Ok(match self {
+        let setting = match self {
             Self::Scale { value } => Setting::Scale(*value),
             Self::Region { value } => Setting::Region(value.map(Into::into)),
             Self::Combination { kind, id } => Setting::Combination((*kind).into(), id.clone()),
@@ -322,7 +324,55 @@ impl SavedViewSetting {
                 shown.edited_own((*kind).into(), &entries)?
             }
             Self::Style { value } => Setting::Style((*value).into()),
-        })
+        };
+        setting.check(snapshot)?;
+        Ok(setting)
+    }
+}
+
+/// Settings on a view, one after the other: each goes by what the view is shown with after those
+/// before it, so that two on own values of the same kind both count.
+pub(crate) struct AppliedSettings<E> {
+    /// Those that change something, as the kernel takes them, up to the first refused.
+    pub(crate) settings: Vec<project_kernel::SavedViewSetting>,
+    /// What the view is shown with after them.
+    pub(crate) shown: project_kernel::SavedViewSettings,
+    /// Why the next one is refused.
+    pub(crate) refused: Option<E>,
+}
+
+impl<E> AppliedSettings<E> {
+    /// `settings` on a view shown with `shown`; `for_kernel` gives each as the kernel takes it for
+    /// a view shown with the settings given, or why it is refused.
+    pub(crate) fn of(
+        settings: &[SavedViewSetting],
+        shown: project_kernel::SavedViewSettings,
+        for_kernel: impl Fn(
+            &SavedViewSetting,
+            &project_kernel::SavedViewSettings,
+        ) -> Result<project_kernel::SavedViewSetting, E>,
+    ) -> Self {
+        let mut applied = Self {
+            settings: Vec::new(),
+            shown,
+            refused: None,
+        };
+        for setting in settings {
+            match for_kernel(setting, &applied.shown) {
+                Ok(setting) => {
+                    let shown = applied.shown.with(&setting);
+                    if shown != applied.shown {
+                        applied.shown = shown;
+                        applied.settings.push(setting);
+                    }
+                }
+                Err(reason) => {
+                    applied.refused = Some(reason);
+                    break;
+                }
+            }
+        }
+        applied
     }
 }
 
@@ -770,8 +820,8 @@ impl Orchestrator {
         self.project_state()
     }
 
-    /// Shows the Saved View `id` with `settings` instead of the saved ones (#581), all or, with
-    /// one it cannot have, none; the saved value again takes the one set back. It holds for the
+    /// Shows the Saved View `id` with `settings` instead of the saved ones (#581), one after the
+    /// other, all or, with one it cannot have, none; the saved value again takes the one set back. It holds for the
     /// session through every other change of the project, until [`Self::save_saved_view`],
     /// [`Self::reset_saved_view`] or [`Self::close_saved_view`], or until the project no longer
     /// has the Saved View; nothing is written, so there is neither a Working Change nor an Undo
@@ -789,27 +839,24 @@ impl Orchestrator {
         let snapshot = &self.current_project()?.snapshot;
         let refused = |error| kernel_error(snapshot.root(), error);
         let saved = saved_settings(snapshot, id).map_err(refused)?;
-        let shown = self.view_sessions.shown(id, saved.clone());
-        let settings = settings
-            .iter()
-            .map(|setting| setting.on(&shown))
-            .collect::<Result<Vec<_>, _>>()
-            .map_err(refused)?;
         let of_saved_view_only = settings.iter().any(|setting| {
             matches!(
                 setting,
-                project_kernel::SavedViewSetting::Scale(_)
-                    | project_kernel::SavedViewSetting::Region(_)
+                SavedViewSetting::Scale { .. } | SavedViewSetting::Region { .. }
             )
         });
         if of_saved_view_only {
             // Only a Saved View has a scale and a region.
             saved_view_of(snapshot, id).map_err(refused)?;
         }
-        for setting in &settings {
-            setting.check(snapshot).map_err(refused)?;
+        let shown = self.view_sessions.shown(id, saved.clone());
+        let applied = AppliedSettings::of(settings, shown, |setting, shown| {
+            setting.on(shown, snapshot)
+        });
+        if let Some(error) = applied.refused {
+            return Err(refused(error));
         }
-        for setting in settings {
+        for setting in applied.settings {
             self.view_sessions.set(id, &saved, setting);
         }
         self.redraw()

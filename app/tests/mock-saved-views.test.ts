@@ -6,6 +6,7 @@ import type {
   ProjectSavedView,
   ProjectState,
   Result,
+  SavedViewSetting,
 } from "../src/backend/BackendClient";
 import { MockBackendClient, mockProject } from "../src/backend/MockBackendClient";
 import { MOCK_ATTRIBUTES, MOCK_NEW_PROJECT_PEN_SETS } from "../src/backend/mock/Attributes";
@@ -370,6 +371,38 @@ test("own values change only their Saved View, a copy has them too, and both way
   await ok(backend.undo());
   expect(await names()).toEqual(supplied);
   expect((await shown(0))?.own).toHaveLength(1);
+});
+
+test("several settings of one call build on each other, all or none", async () => {
+  const backend = await withUmbau();
+  const id = "saved-view-001";
+  const hide = (key: string): SavedViewSetting => ({
+    setting: "own",
+    kind: "renovationFilter",
+    entries: [[{ key, value: false }]],
+  });
+  await ok(backend.useOwnSettings(id, "renovationFilter"));
+
+  await ok(backend.changeSavedView(id, [hide("existing.visible"), hide("new.visible")]));
+
+  const shown = async () => (await savedViewsOf(backend))?.[0].shown;
+  const hidden = await shown();
+  expect(hidden?.own?.[0].entries[0]).toEqual(
+    expect.arrayContaining([
+      { key: "existing.visible", value: false },
+      { key: "new.visible", value: false },
+    ]),
+  );
+  // The filter takes the place of the own values, so there are none to edit after it.
+  const named: SavedViewSetting = {
+    setting: "combination",
+    kind: "renovationFilter",
+    id: "renovation-filter-002",
+  };
+  expect(await refusal(backend.changeSavedView(id, [named, hide("demolish.visible")]))).toBe(
+    "invalid change: the Saved View has no own values of the Renovation Filter",
+  );
+  expect(await shown()).toEqual(hidden);
 });
 
 test("own values the kernel refuses stay unsaved, and what no entry can have is an error (#594)", async () => {

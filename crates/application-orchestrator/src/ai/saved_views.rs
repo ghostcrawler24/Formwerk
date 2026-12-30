@@ -17,6 +17,7 @@ use serde_json::{Map, Value, json};
 use super::catalogues::entries_of;
 use super::change_set::label;
 use crate::SavedViewSetting;
+use crate::saved_views::AppliedSettings;
 use crate::working_changes::cad_attribute_label;
 
 /// A new Saved View as the AI proposes it.
@@ -62,12 +63,12 @@ impl ProposedSavedView {
         unknown_view(snapshot, &self.view_id).or_else(|| self.applied(snapshot).refused)
     }
 
-    fn applied(&self, snapshot: &ProjectSnapshot) -> Applied {
+    fn applied(&self, snapshot: &ProjectSnapshot) -> AppliedSettings<String> {
         let start = SavedViewSettings {
             scale: self.scale,
             ..SavedViewSettings::default()
         };
-        Applied::of(&self.settings, start, snapshot)
+        applied(&self.settings, start, snapshot)
     }
 }
 
@@ -75,7 +76,7 @@ impl ProposedSavedViewEdit {
     /// The change of the kernel for it, with the settings up to the first that is refused.
     pub(super) fn for_kernel(&self, snapshot: &ProjectSnapshot) -> ProjectChange {
         let settings = saved_view_of(snapshot, &self.saved_view_id)
-            .map(|saved_view| Applied::of(&self.settings, saved_view.settings(), snapshot).settings)
+            .map(|saved_view| applied(&self.settings, saved_view.settings(), snapshot).settings)
             .unwrap_or_default();
         ProjectChange::ChangeSavedView(SavedViewEdit {
             id: self.saved_view_id.clone(),
@@ -94,7 +95,7 @@ impl ProposedSavedViewEdit {
             return Some(missing("Saved View", id, saved_views));
         };
         let saved = saved_view.settings();
-        let applied = Applied::of(&self.settings, saved.clone(), snapshot);
+        let applied = applied(&self.settings, saved.clone(), snapshot);
         applied.refused.or_else(|| {
             (applied.shown == saved)
                 .then(|| format!("{} hat diese Einstellungen schon", label(id, &[snapshot])))
@@ -133,45 +134,15 @@ pub(super) fn floor_plan_view_refusal(
     ))
 }
 
-/// What the settings of the AI do to a Saved View, one after the other.
-struct Applied {
-    /// Those that change something, as the kernel takes them, up to the first refused.
-    settings: Vec<project_kernel::SavedViewSetting>,
-    /// What the Saved View is shown with after them.
+/// The settings of the AI on a Saved View shown with `shown` in the project `snapshot`.
+fn applied(
+    settings: &[SavedViewSetting],
     shown: SavedViewSettings,
-    /// Why the next one is refused.
-    refused: Option<String>,
-}
-
-impl Applied {
-    /// `settings` on a Saved View shown with `shown` in the project `snapshot`.
-    fn of(
-        settings: &[SavedViewSetting],
-        shown: SavedViewSettings,
-        snapshot: &ProjectSnapshot,
-    ) -> Self {
-        let mut applied = Self {
-            settings: Vec::new(),
-            shown,
-            refused: None,
-        };
-        for setting in settings {
-            match for_kernel(setting, &applied.shown, snapshot) {
-                Ok(setting) => {
-                    let shown = applied.shown.with(&setting);
-                    if shown != applied.shown {
-                        applied.shown = shown;
-                        applied.settings.push(setting);
-                    }
-                }
-                Err(reason) => {
-                    applied.refused = Some(reason);
-                    break;
-                }
-            }
-        }
-        applied
-    }
+    snapshot: &ProjectSnapshot,
+) -> AppliedSettings<String> {
+    AppliedSettings::of(settings, shown, |setting, shown| {
+        for_kernel(setting, shown, snapshot)
+    })
 }
 
 /// `setting` as the kernel takes it for a Saved View shown with `shown`, or why the project
@@ -183,15 +154,13 @@ fn for_kernel(
     snapshot: &ProjectSnapshot,
 ) -> Result<project_kernel::SavedViewSetting, String> {
     let checked = || -> Result<project_kernel::SavedViewSetting, ProjectKernelError> {
-        let checked = match setting {
+        match setting {
             SavedViewSetting::Own { kind, .. } if shown.own_values((*kind).into()).is_none() => {
                 let made_own = shown.made_own(snapshot, (*kind).into())?;
-                setting.on(&shown.with(&made_own))?
+                setting.on(&shown.with(&made_own), snapshot)
             }
-            _ => setting.on(shown)?,
-        };
-        checked.check(snapshot)?;
-        Ok(checked)
+            _ => setting.on(shown, snapshot),
+        }
     };
     checked().map_err(|error| unknown_entry(setting, snapshot).unwrap_or_else(|| error.to_string()))
 }

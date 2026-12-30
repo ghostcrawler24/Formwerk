@@ -331,6 +331,39 @@ fn own_values_change_only_their_saved_view_until_they_become_a_combination() {
     );
 }
 
+/// Several settings in one call go one after the other, so two on own values both count; with one
+/// the view cannot have, none does.
+#[test]
+fn settings_of_one_call_build_on_each_other() {
+    let user_data = UserDataFolder::new();
+    let folder = ProjectFixture::empty_folder("Musterhaus");
+    let mut orchestrator = with_saved_views(&user_data, &folder);
+    let kind = CadAttributeKind::RenovationFilter;
+    orchestrator.open_saved_view(UMBAU).unwrap();
+    change(&mut orchestrator, UMBAU, filter(NEW_AND_EXISTING));
+    assert_accepted(&orchestrator.use_own_settings(UMBAU, kind).unwrap());
+    let hide = |key: &str| SavedViewSetting::Own {
+        kind,
+        entries: vec![vec![ParameterSetting {
+            key: key.to_string(),
+            value: Some(ParameterValue::Switch(false)),
+        }]],
+    };
+
+    let hidden = orchestrator
+        .change_saved_view(UMBAU, &[hide("existing.visible"), hide("new.visible")])
+        .unwrap();
+
+    assert_eq!(walls(&hidden.view_scenes[0].scene), NONE);
+    // The filter takes the place of the own values, so there are none to edit after it.
+    let refused = orchestrator.change_saved_view(
+        UMBAU,
+        &[filter(DEMOLITION_AND_EXISTING), hide("demolish.visible")],
+    );
+    assert!(refused.is_err());
+    assert_eq!(orchestrator.project_state().unwrap(), hidden);
+}
+
 /// The preview of an open AI Change Set shows in each view what the view would show of it, also
 /// after the view is shown otherwise, opened or closed.
 #[test]
