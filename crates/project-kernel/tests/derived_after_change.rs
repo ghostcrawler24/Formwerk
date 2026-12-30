@@ -323,6 +323,8 @@ fn a_stair_is_derived_again_with_its_storeys_and_materials_and_with_nothing_else
     let storeys = on_other_storeys.get_mut("storeys.json").unwrap()["storeys"]
         .as_array_mut()
         .unwrap();
+    // With a height of its own, `storey-upper` stays as it is when `storey-top` moves.
+    storeys[1]["height"] = json!(3.0);
     storeys.push(json!({ "id": "storey-top", "name": "DG", "elevation": 6.0 }));
     let references = &mut on_other_storeys.get_mut(STAIR).unwrap()["references"];
     *references = json!({ "baseStorey": "storey-upper", "topStorey": "storey-top" });

@@ -335,6 +335,61 @@ impl Computers {
         finished
     }
 
+    /// The other branches than `current`, the first of them at random.
+    fn others_than(&mut self, current: &str) -> Vec<String> {
+        let branches = self.mine().branches().unwrap();
+        let mut others: Vec<_> = branches
+            .into_iter()
+            .map(|branch| branch.name)
+            .filter(|name| name != current)
+            .collect();
+        if !others.is_empty() {
+            let first = self.random.below(others.len());
+            others.rotate_left(first);
+        }
+        others
+    }
+
+    /// Merges the first other branch with something new into `main`, where its objects get
+    /// their Main IDs. A merge needs a state without Working Changes.
+    fn merge_into_main(&mut self) -> (String, Option<ProjectState>) {
+        let _ = self.mine().model_commit("Vor dem Merge", "");
+        let _ = self.mine().switch_branch("main", None);
+        for source in self.others_than("main") {
+            if let Ok(MergeIntoMain::Merging { .. }) = merge_into_main_start(&self.mine, &source) {
+                let mine = self.mine();
+                let _ = mine.merge_keep_all();
+                let _ = mine.merge_take_all_without_conflict();
+                if let Ok(MergeIntoMain::Finished { project }) = merge_into_main_finish(&self.mine)
+                {
+                    return (format!("{source} merged into main"), Some(*project));
+                }
+            }
+            self.mine().merge_abort();
+        }
+        ("nothing merged into main".into(), None)
+    }
+
+    /// Merges the first other branch with something new into a Model Branch: the current one,
+    /// or some other on `main`.
+    fn merge_into_a_branch(&mut self) -> (String, Option<ProjectState>) {
+        let _ = self.mine().model_commit("Vor dem Merge", "");
+        if self.current_branch() == "main" {
+            let Some(branch) = self.others_than("main").into_iter().next() else {
+                return ("nothing".into(), None);
+            };
+            let _ = self.mine().switch_branch(&branch, None);
+        }
+        let current = self.current_branch();
+        for source in self.others_than(&current) {
+            if self.mine().merge_start(&source).is_ok() {
+                let state = self.finish_merge();
+                return (format!("the merge of {source} into {current}"), state);
+            }
+        }
+        (format!("nothing to merge into {current}"), None)
+    }
+
     /// Does something at random and says what, with the state it gave; `None` if it gives none.
     fn step(&mut self) -> (String, Option<ProjectState>) {
         let discard = Some(SwitchChoice::Discard);
@@ -397,42 +452,8 @@ impl Computers {
                 let result = self.mine().switch_branch(&name, choice);
                 (format!("the switch to {name}"), result.ok())
             }
-            // A merge of another branch into this one; into `main` its objects get Main IDs.
-            14 | 15 => {
-                // A merge needs a state without Working Changes.
-                let _ = self.mine().model_commit("Vor dem Merge", "");
-                if self.random.below(2) == 0 {
-                    let _ = self.mine().switch_branch("main", None);
-                }
-                let current = self.current_branch();
-                let branches = self.mine().branches().unwrap();
-                let others: Vec<_> = branches
-                    .into_iter()
-                    .filter(|branch| branch.name != current)
-                    .collect();
-                if others.is_empty() {
-                    return ("nothing".into(), None);
-                }
-                let source = others[self.random.below(others.len())].name.clone();
-                if current == "main" {
-                    let started = merge_into_main_start(&self.mine, &source);
-                    if let Ok(MergeIntoMain::Merging { .. }) = started {
-                        let mine = self.mine();
-                        let _ = mine.merge_keep_all();
-                        let _ = mine.merge_take_all_without_conflict();
-                        if let Ok(MergeIntoMain::Finished { project }) =
-                            merge_into_main_finish(&self.mine)
-                        {
-                            return (format!("{source} merged into main"), Some(*project));
-                        }
-                    }
-                    self.mine().merge_abort();
-                    return (format!("{source} not merged into main"), None);
-                }
-                let started = self.mine().merge_start(&source).is_ok();
-                let state = if started { self.finish_merge() } else { None };
-                (format!("the merge of {source} ({started})"), state)
-            }
+            14 => self.merge_into_main(),
+            15 => self.merge_into_a_branch(),
             // The other computer pushes a wall, and this one pulls.
             16 => {
                 let pulled = pull_remote(&self.other, discard.clone());
