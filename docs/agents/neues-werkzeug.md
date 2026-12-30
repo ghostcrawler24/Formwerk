@@ -128,7 +128,7 @@ Ob die Art Typen hat ([ADR 0015](../adr/0015-typen-mit-ueberschreibung.md)), ent
 
 ## Darstellung und Views
 
-Für neue Arten und Optionen der Darstellung (M6, M11, M13, M14, M25). Die Darstellung liegt in der Saved View, nie in `view.json` und nie im Bauteil ([ADR 0023](../adr/0023-darstellung-in-der-saved-view.md)). Gezeichnet wird in fester Reihenfolge: Stiftset, Umbau-Filter, Override-Regeln, View Override (`crates/application-orchestrator/src/scene/appearance.rs`; was ausgeblendet ist, in `crates/application-orchestrator/src/scene/visibility.rs`).
+Für neue Arten und Optionen der Darstellung (M6, M11, M13, M14, M25). Die Darstellung liegt in der Saved View, nie in `views/<view-id>/view.json` und nie im Bauteil ([ADR 0023](../adr/0023-darstellung-in-der-saved-view.md)). Gezeichnet wird in fester Reihenfolge: Stiftset, Umbau-Filter, Override-Regeln, View Override (`crates/application-orchestrator/src/scene/appearance.rs`; was ausgeblendet ist, in `crates/application-orchestrator/src/scene/visibility.rs`).
 
 | Was dazukommt | Stellen |
 | --- | --- |

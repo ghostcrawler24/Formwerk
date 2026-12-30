@@ -444,7 +444,7 @@ fn a_saved_view_with_another_id_after_a_merge_stays_open_with_what_is_unsaved_of
     assert_eq!(on_branches(&orchestrator), ["saved-view-002"]);
     let back = orchestrator.switch_branch("variante", None).unwrap();
     assert_eq!(shown(&back), as_open(&branch_id));
-    assert_eq!(on_branches(&orchestrator), [branch_id.clone()]);
+    assert_eq!(on_branches(&orchestrator), std::slice::from_ref(&branch_id));
 
     merge_all(&mut orchestrator, "main");
 
@@ -475,7 +475,10 @@ fn what_a_switch_would_lose_is_unsaved_in_a_saved_view_the_other_state_lacks() {
     orchestrator
         .change_saved_view(&branch_id, &[scale(10.0)])
         .unwrap();
-    assert_eq!(lost_on_main(&mut orchestrator), [branch_id.clone()]);
+    assert_eq!(
+        lost_on_main(&mut orchestrator),
+        std::slice::from_ref(&branch_id)
+    );
 
     let on_main = orchestrator.switch_branch("main", None).unwrap();
     assert_eq!(settings(&on_main), (50.0, 20.0, true));
