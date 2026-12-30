@@ -450,7 +450,9 @@ fn existing_view<'s>(
     id: &str,
 ) -> Result<&'s View, ProjectKernelError> {
     snapshot
-        .view(id)
+        .views()
+        .iter()
+        .find(|view| view.id() == id)
         .ok_or_else(|| ProjectKernelError::invalid_change(format!("{id} is no View")))
 }
 
