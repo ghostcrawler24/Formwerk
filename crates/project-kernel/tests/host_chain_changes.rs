@@ -325,11 +325,14 @@ fn a_mirrored_copy_of_a_wall_has_the_whole_chain_with_new_ids() {
     assert_valid(&fixture);
 }
 
+/// A change of the listed components.
+type ChangeOf = dyn Fn(&[&str]) -> ProjectChange;
+
 #[test]
 fn a_selection_of_a_wall_and_what_sits_in_it_at_any_depth_goes_as_the_wall() {
     // The window between them is not listed.
     let selection = ["freeform-002", "wall-001", "freeform-001"];
-    let changes: [&dyn Fn(&[&str]) -> ProjectChange; 4] = [
+    let changes: [&ChangeOf; 4] = [
         &|entity_ids| ProjectChange::MoveObjects {
             entity_ids: ids(entity_ids),
             offset: [0.0, 1.0],
