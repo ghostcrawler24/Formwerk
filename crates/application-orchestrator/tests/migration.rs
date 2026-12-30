@@ -287,6 +287,51 @@ fn after_an_aborted_question_a_switch_and_back_migrates_the_branch() {
     assert!(!folder.path().join("objects/wall-002/object.json").exists());
 }
 
+/// „Neuer Branch“ from a branch whose question was aborted: the new branch takes the Working
+/// Changes along and waits in its place, also after opening again; the answer migrates it to the
+/// code it was given.
+#[test]
+fn a_new_branch_from_one_that_waits_is_migrated_too() {
+    let user_data = UserDataFolder::new();
+    let folder = ProjectFixture::empty_folder("Musterhaus");
+    let mut orchestrator = old_project_with_a_branch(&user_data, &folder);
+    orchestrator.close_project();
+    check_out_by_git(folder.path(), "variante");
+    rename_wall(&folder);
+    orchestrator.open_project(folder.path()).unwrap();
+
+    orchestrator.create_branch("neu", Some("NB")).unwrap();
+
+    let state = orchestrator.project_state().unwrap();
+    assert_eq!(state.id_migration_pending.as_deref(), Some("neu"));
+    orchestrator.close_project();
+    let state = orchestrator.open_project(folder.path()).unwrap();
+    assert_eq!(state.id_migration_pending.as_deref(), Some("neu"));
+    // `variante` has no Working Changes any more.
+    assert!(message_on(folder.path(), "variante").starts_with("ID-System umgestellt\n"));
+
+    let state = orchestrator
+        .migrate_current_branch(Some(SwitchChoice::Commit {
+            title: "Wand umbenannt".to_string(),
+            description: String::new(),
+        }))
+        .unwrap();
+
+    assert_eq!(state.id_migration_pending, None);
+    assert!(state.diagnostics.is_empty(), "{:?}", state.diagnostics);
+    let message = message_on(folder.path(), "neu");
+    assert!(
+        message.contains("- wall-002 heißt jetzt wall~NB-"),
+        "{message}"
+    );
+    assert_eq!(walls(folder.path()).len(), 2);
+    assert!(walls(folder.path())[1].starts_with("objects/wall~NB-"));
+    assert_eq!(
+        orchestrator.current_branch_code().unwrap().as_deref(),
+        Some("NB")
+    );
+}
+
 /// „Branch hier anlegen“ at a commit of a branch from before the ID system: what only this commit
 /// has gets a Branch ID with the code of the new branch, after the commit that adds the code.
 #[test]

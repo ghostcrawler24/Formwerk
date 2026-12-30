@@ -107,7 +107,7 @@ fn provenance_record(
         snapshot,
         stamp.record_path(),
         Some(format_project_record(&ArrivalProvenance {
-            head: ProvenanceHead::without_source(kind, stamp, target),
+            head: ProvenanceHead::without_commits(kind, target, stamp),
             main_ids,
         })),
     )

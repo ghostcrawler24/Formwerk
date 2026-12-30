@@ -109,10 +109,10 @@ impl<'a> ProvenanceHead<'a> {
 
     /// Of an arrival in `main` or the migration of the old Freeforms, which have no source and
     /// no commits.
-    pub(super) fn without_source(
+    pub(super) fn without_commits(
         kind: MergeLogKind,
-        stamp: ProvenanceStamp<'a>,
         target: &'a str,
+        stamp: ProvenanceStamp<'a>,
     ) -> Self {
         Self {
             kind,
