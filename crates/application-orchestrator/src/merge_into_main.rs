@@ -237,7 +237,7 @@ impl Orchestrator {
     }
 
     /// The own new objects of `main` that moved up when the merge that runs started (#463).
-    fn moved_ids(&self) -> Vec<MovedId> {
+    pub(crate) fn moved_ids(&self) -> Vec<MovedId> {
         self.merge
             .as_ref()
             .map(|session| {

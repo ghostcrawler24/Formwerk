@@ -407,6 +407,113 @@ fn deleted_on_a_branch_a_saved_view_stays_on_the_other() {
     assert_eq!(names(&switched), ["saved-view-001 Umbau"]);
 }
 
+/// A Saved View of a branch gets its Main ID when `main` gets it, and the branch when it is updated
+/// (#579): open, it stays open, and what is unsaved of it stays unsaved, there and back.
+#[test]
+fn a_saved_view_with_another_id_after_a_merge_stays_open_with_what_is_unsaved_of_it() {
+    let user_data = UserDataFolder::new();
+    let folder = ProjectFixture::empty_folder("Musterhaus");
+    let mut orchestrator = with_saved_view(&user_data, &folder);
+    let branch_id = saved_view_on_a_branch(&mut orchestrator);
+    orchestrator.switch_branch("main", None).unwrap();
+    merge_all(&mut orchestrator, "variante");
+    let on_branch = orchestrator.switch_branch("variante", None).unwrap();
+    assert_eq!(on_branch.saved_views[1].id, branch_id, "not updated yet");
+    orchestrator.open_saved_view(&branch_id).unwrap();
+    orchestrator
+        .change_saved_view(&branch_id, &[scale(10.0)])
+        .unwrap();
+    orchestrator.remember_view_branch(&branch_id, "main");
+
+    let on_branches = |orchestrator: &Orchestrator| -> Vec<String> {
+        orchestrator.view_branches().into_keys().collect()
+    };
+    let shown = |state: &ProjectState| {
+        let open: Vec<_> = state
+            .view_scenes
+            .iter()
+            .map(|s| s.view_id.clone())
+            .collect();
+        let unsaved = state.saved_views.iter().filter(|view| view.unsaved);
+        let unsaved: Vec<_> = unsaved.map(|v| (v.id.clone(), v.shown.scale)).collect();
+        (open, unsaved)
+    };
+    let as_open = |id: &str| (vec![id.to_string()], vec![(id.to_string(), 10.0)]);
+    let on_main = orchestrator.switch_branch("main", None).unwrap();
+    assert_eq!(shown(&on_main), as_open("saved-view-002"));
+    assert_eq!(on_branches(&orchestrator), ["saved-view-002"]);
+    let back = orchestrator.switch_branch("variante", None).unwrap();
+    assert_eq!(shown(&back), as_open(&branch_id));
+    assert_eq!(on_branches(&orchestrator), [branch_id.clone()]);
+
+    merge_all(&mut orchestrator, "main");
+
+    let updated = orchestrator.project_state().unwrap();
+    assert_eq!(shown(&updated), as_open("saved-view-002"));
+    assert_eq!(on_branches(&orchestrator), ["saved-view-002"]);
+    assert_eq!(updated.moved_ids, [], "an alias tells it");
+}
+
+/// Before a switch (#579): only a Saved View with something unsaved counts, and only if the other
+/// state does not have it under another ID either.
+#[test]
+fn what_a_switch_would_lose_is_unsaved_in_a_saved_view_the_other_state_lacks() {
+    let user_data = UserDataFolder::new();
+    let folder = ProjectFixture::empty_folder("Musterhaus");
+    let mut orchestrator = with_saved_view(&user_data, &folder);
+    let branch_id = saved_view_on_a_branch(&mut orchestrator);
+    let lost_on_main = |orchestrator: &mut Orchestrator| {
+        let branches = orchestrator.branches().unwrap();
+        let main = branches.iter().find(|branch| branch.name == "main");
+        let commit_id = main.unwrap().commit_id.clone().unwrap();
+        orchestrator.unsaved_lost_at_commit(&commit_id).unwrap()
+    };
+    orchestrator
+        .change_saved_view("saved-view-001", &[scale(20.0)])
+        .unwrap();
+    assert_eq!(lost_on_main(&mut orchestrator), NONE);
+    orchestrator
+        .change_saved_view(&branch_id, &[scale(10.0)])
+        .unwrap();
+    assert_eq!(lost_on_main(&mut orchestrator), [branch_id.clone()]);
+
+    let on_main = orchestrator.switch_branch("main", None).unwrap();
+    assert_eq!(settings(&on_main), (50.0, 20.0, true));
+    merge_all(&mut orchestrator, "variante");
+    orchestrator.switch_branch("variante", None).unwrap();
+    orchestrator
+        .change_saved_view(&branch_id, &[scale(10.0)])
+        .unwrap();
+
+    assert_eq!(
+        lost_on_main(&mut orchestrator),
+        NONE,
+        "there it has its Main ID"
+    );
+}
+
+/// The branch `variante` of the open project with a Saved View „Variante“ of its own in its last
+/// commit; gives the ID of that.
+fn saved_view_on_a_branch(orchestrator: &mut Orchestrator) -> String {
+    orchestrator.create_branch("variante", Some("VA")).unwrap();
+    let created = orchestrator
+        .create_saved_view(&saved_view("view-001", "Variante", 100.0))
+        .unwrap();
+    assert_accepted(&created);
+    orchestrator.model_commit("Variante", "").unwrap();
+    let id = created.state.saved_views[1].id.clone();
+    assert!(id.starts_with("saved-view~VA-"), "{id}");
+    id
+}
+
+/// Merges `source` into the current branch, every entry kept and taken.
+fn merge_all(orchestrator: &mut Orchestrator, source: &str) {
+    orchestrator.merge_start(source).unwrap();
+    orchestrator.merge_keep_all().unwrap();
+    orchestrator.merge_take_all_without_conflict().unwrap();
+    orchestrator.merge_finish().unwrap();
+}
+
 #[test]
 fn a_view_is_neither_renamed_nor_duplicated_nor_deleted_as_a_saved_view() {
     let user_data = UserDataFolder::new();

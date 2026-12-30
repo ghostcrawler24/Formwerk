@@ -181,6 +181,7 @@ import {
   deleteSavedView,
   duplicateSavedView,
   renameSavedView,
+  viewIdIn,
 } from "./mock/SavedViews";
 import { adjustWalls } from "./mock/changes/AdjustWalls";
 import { changeAiAccess } from "./mock/changes/ChangeAiAccess";
@@ -541,7 +542,7 @@ export class MockBackendClient implements BackendClient {
     }
     const existing = new Set(project.branches().map((branch) => branch.name));
     const chosen: Record<string, string[]> = {};
-    for (const [viewId, branches] of this.#viewBranches.get(project.folder) ?? []) {
+    for (const [viewId, branches] of this.#viewBranchesOf(project)) {
       const names = [...branches].filter((branch) => existing.has(branch));
       if (names.length > 0) {
         chosen[viewId] = names;
@@ -552,18 +553,39 @@ export class MockBackendClient implements BackendClient {
 
   rememberViewBranch(viewId: string, branch: string): Promise<void> {
     if (this.#project !== null) {
-      const views = this.#viewBranches.get(this.#project.folder) ?? new Map<string, Set<string>>();
+      const views = this.#viewBranchesOf(this.#project);
       views.set(viewId, (views.get(viewId) ?? new Set()).add(branch));
-      this.#viewBranches.set(this.#project.folder, views);
     }
     return Promise.resolve();
   }
 
   forgetViewBranch(viewId: string, branch: string): Promise<void> {
     if (this.#project !== null) {
-      this.#viewBranches.get(this.#project.folder)?.get(viewId)?.delete(branch);
+      this.#viewBranchesOf(this.#project).get(viewId)?.delete(branch);
     }
     return Promise.resolve();
+  }
+
+  /**
+   * The branches each view of `project` stands on, under the IDs its Views have now (#579), as the
+   * core moves them after a merge, a switch and the migration.
+   */
+  #viewBranchesOf(project: MockProject): Map<string, Set<string>> {
+    const aliases = project.idAliases();
+    return this.#renameViewBranches(project, (id) => viewIdIn(project.state.project, aliases, id));
+  }
+
+  /** Keeps the branches of every view of `project` under the ID `idNow` names for its ID. */
+  #renameViewBranches(
+    project: MockProject,
+    idNow: (id: string) => string,
+  ): Map<string, Set<string>> {
+    const views = new Map<string, Set<string>>();
+    for (const [id, branches] of this.#viewBranches.get(project.folder) ?? []) {
+      views.set(idNow(id), new Set([...(views.get(idNow(id)) ?? []), ...branches]));
+    }
+    this.#viewBranches.set(project.folder, views);
+    return views;
   }
 
   closeProject(): Promise<void> {
@@ -1288,8 +1310,8 @@ export class MockBackendClient implements BackendClient {
   /**
    * For tests (#405): a second computer pushes a Model Commit `title` by `author` to the branch
    * `branch` of the repository at `address`, with the state of the commit before it and the
-   * `walls` it drew on top, each as „Wand anlegen“ does with the numbers of that commit (#463);
-   * a Fetch of a project connected with it brings it. Returns the ID of the commit.
+   * `walls` it drew and the `savedViews` it made (#579) on top, each as „Wand anlegen“ and „Saved
+   * View anlegen“ do with the numbers of that commit (#463); a Fetch of a project connected with it brings it. Returns the ID of the commit.
    */
   commitOnRemote(
     address: string,
@@ -1297,6 +1319,7 @@ export class MockBackendClient implements BackendClient {
     title: string,
     author: string,
     walls: NewWall[] = [],
+    savedViews: NewSavedView[] = [],
   ): string {
     const repository = this.#remotes.get(address);
     const tip = repository?.branches.get(branch);
@@ -1311,10 +1334,14 @@ export class MockBackendClient implements BackendClient {
       storey: 0,
       attributes: new Map(),
     };
-    for (const wall of walls) {
-      const outcome = createWall(wall)(state, numbers);
+    const changes = [
+      ...walls.map((wall) => createWall(wall)),
+      ...savedViews.map((savedView) => createSavedView(savedView)),
+    ];
+    for (const change of changes) {
+      const outcome = change(state, numbers);
       if (outcome.status !== "changed") {
-        throw new Error(`The wall of „${title}“ is not drawn in the mock.`);
+        throw new Error(`A change of „${title}“ is not made in the mock.`);
       }
       state = outcome.state;
       numbers = { ...numbers, ...outcome.numbers, attributes: numbers.attributes };
@@ -1568,6 +1595,8 @@ export class MockBackendClient implements BackendClient {
       return state;
     }
     this.#commitCount += 1;
+    const moved = project.movedIds;
+    this.#renameViewBranches(project, (id) => moved.find(({ from }) => from === id)?.to ?? id);
     return state;
   }
 
@@ -1738,6 +1767,14 @@ export class MockBackendClient implements BackendClient {
       "Saved View speichern",
       "Die Saved View wurde nicht gespeichert",
     );
+  }
+
+  /** The Saved Views a switch loses something of, see {@link MockProject.unsavedLostAtCommit}. */
+  unsavedLostAtCommit(commitId: string): Promise<Result<string[], ErrorMessage>> {
+    return this.#query((project) => {
+      const lost = project.unsavedLostAtCommit(commitId);
+      return typeof lost === "string" ? failure(lost) : lost;
+    });
   }
 
   /** „Eigene Einstellungen“ of a Saved View (#594). */

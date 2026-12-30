@@ -34,11 +34,12 @@ export interface Registration {
   /** Unique among all registrations; dialogs and tabs are opened by it. */
   readonly id: string;
   /**
-   * For a tab: the id it was registered with before, if it got another one (#579, the floor plan
-   * of a Storey that gets its View). A tab open, active or closed under it stays so under the
-   * new one, with its component mounted.
+   * For a tab: the ids it may have been registered with before, if it got another one (#579, a
+   * view after a merge or whose Storey got its View). A tab active or closed under one of them
+   * when it is first registered with it stays so under the new id, with its component mounted;
+   * another tab may have the old id from then on.
    */
-  readonly formerId?: string;
+  readonly formerIds?: readonly string[];
   /**
    * Shown by the shell, not by the component: as the tab, as the head of a panel or
    * dialog; in the topbar and the status bar it names the component for screen readers.

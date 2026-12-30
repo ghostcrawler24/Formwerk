@@ -870,6 +870,28 @@ type Answer = Result<ChangeResult, ErrorMessage>;
 type Apply = (change: MockChange) => Answer;
 
 /**
+ * The ID the view `id`, a View or a Saved View, has in `project`, whose entities are also known by
+ * `aliases`, like the core's `view_id_in`: the Main ID it got in a merge, or the Branch ID it still
+ * has in a branch not updated since; for a Storey that has its View meanwhile (#579), that View.
+ */
+export function viewIdIn(
+  project: ProjectState,
+  aliases: readonly ProjectIdAlias[],
+  id: string,
+): string {
+  const isView = (id: string) =>
+    [...views(project), ...savedViews(project)].some((view) => view.id === id);
+  if (isView(id)) {
+    return id;
+  }
+  const other = aliases
+    .filter(({ earlier, current }) => earlier === id || current === id)
+    .flatMap(({ earlier, current }) => [current, earlier])
+    .find(isView);
+  return other ?? views(project).find(({ storeyId }) => storeyId === id)?.id ?? id;
+}
+
+/**
  * The views of the open project in the session, like `ViewSessions` of the orchestrator: which
  * Saved Views are open (#583), and what was set of a view and is not saved (#581), by its ID: at
  * most one value per setting, each another than the saved one. A floor plan View has the
@@ -993,19 +1015,44 @@ export class MockViewSessions {
   }
 
   /**
+   * Gives every view the ID `idNow` names for its ID, with what is unsaved of it; an open Saved
+   * View stays open. What is set under the new ID already counts.
+   */
+  rename(idNow: (id: string) => string): void {
+    const renamed = [...this.#unsaved].filter(([id]) => idNow(id) !== id);
+    renamed.forEach(([id]) => this.#unsaved.delete(id));
+    for (const [id, settings] of renamed) {
+      this.#unsaved.set(idNow(id), this.#unsaved.get(idNow(id)) ?? settings);
+    }
+    this.#open = [...new Set(this.#open.map(idNow))];
+  }
+
+  /**
+   * The Saved Views of `project` with something unsaved that `other`, whose entities are also
+   * known by `aliases`, does not have, by ID, like `unsaved_lost_at_commit` of the core.
+   */
+  lostIn(
+    project: ProjectState,
+    other: ProjectState,
+    aliases: readonly ProjectIdAlias[],
+  ): string[] {
+    const has = ({ id }: ProjectSavedView) =>
+      savedViews(other).some((savedView) => savedView.id === viewIdIn(other, aliases, id));
+    return savedViews(project)
+      .filter((savedView) => this.#unsavedOf(savedView.id).length > 0 && !has(savedView))
+      .map(({ id }) => id)
+      .sort();
+  }
+
+  /**
    * Goes over to `state`: forgets what was set of a view it no longer has, every value that is
    * the saved one now or that it cannot have any more, and closes a Saved View whose floor plan
-   * is gone. What was set under the ID of a Storey goes to the View it has since (#579).
+   * is gone. A view that has another ID in `state`, by `aliases` or because its Storey got its
+   * View, keeps all of it ({@link viewIdIn}, #579).
    */
-  settle(state: MockProjectState): void {
+  settle(state: MockProjectState, aliases: readonly ProjectIdAlias[]): void {
     const { project } = state;
-    for (const { id, storeyId } of views(project)) {
-      const settings = storeyId === null ? undefined : this.#unsaved.get(storeyId);
-      if (storeyId !== null && settings !== undefined) {
-        this.#unsaved.delete(storeyId);
-        this.#unsaved.set(id, this.#unsaved.get(id) ?? settings);
-      }
-    }
+    this.rename((id) => viewIdIn(project, aliases, id));
     for (const [id, settings] of [...this.#unsaved]) {
       const saved = savedSettings(project, id);
       const left =

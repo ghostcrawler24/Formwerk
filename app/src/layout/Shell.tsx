@@ -1,4 +1,5 @@
 import {
+  useCallback,
   useEffect,
   useId,
   useLayoutEffect,
@@ -30,6 +31,12 @@ import "./Shell.css";
 const LEFT_WIDTH = { initial: 240, min: 180, max: 480 };
 const RIGHT_WIDTH = { initial: 300, min: 220, max: 560 };
 const CENTER_MIN_WIDTH = 320;
+
+/** The tab shown and the key of its component. */
+interface ActiveTab {
+  readonly id: string | null;
+  readonly key: number;
+}
 
 /**
  * The shell of M4L (Minimal-Shell), which replaces the fixed shell of M1: fulfils the
@@ -91,7 +98,15 @@ export function Shell({
 }) {
   const byId = useMemo(() => registrationsById(registrations), [registrations]);
   const [openDialogId, setOpenDialogId] = useState<string | null>(null);
-  const [activeTabId, setActiveTabId] = useState<string | null>(null);
+  // The tab shown, with the key of its component: the same as long as only its id changes.
+  const [{ id: activeTabId, key: activeKey }, setActive] = useState<ActiveTab>({ id: null, key: 0 });
+  const setActiveTabId = useCallback(
+    (id: string | null) =>
+      setActive((active) => (active.id === id ? active : { id, key: active.key + 1 })),
+    [],
+  );
+  // Which ids gave way to which (`Registration.formerIds`), as of the last render.
+  const [knownFormerIds, setKnownFormerIds] = useState<ReadonlySet<string>>(() => new Set());
   // The ids of the tabs closed with their ×, as long as they are registered.
   const [closedTabIds, setClosedTabIds] = useState<ReadonlySet<string>>(() => new Set());
   const panels = usePanelVisibility(byId);
@@ -147,23 +162,31 @@ export function Shell({
         hidePanel(id);
       },
     };
-  }, [dialogs, showPanel, hidePanel]);
+  }, [dialogs, showPanel, hidePanel, setActiveTabId]);
 
   const at = (place: Place) => registrations.filter((registration) => registration.place === place);
   const centre = at("center");
-  // A tab that got another id stays open, active or closed (`Registration.formerId`).
-  const newIds = new Map(
-    centre.flatMap(({ id, formerId }) =>
-      formerId !== undefined &&
-      !byId.has(formerId) &&
-      (formerId === activeTabId || closedTabIds.has(formerId))
-        ? [[formerId, id] as const]
-        : [],
+  // A tab that got another id stays open, active or closed (`Registration.formerIds`), once: the
+  // old id may be that of another tab.
+  const formerIds = new Map(
+    centre.flatMap(({ id, formerIds = [] }) =>
+      formerIds
+        .filter((former) => former !== id)
+        .map((former) => [JSON.stringify([former, id]), [former, id] as const] as const),
     ),
+  );
+  const added = [...formerIds].filter(([key]) => !knownFormerIds.has(key));
+  if (added.length > 0 || formerIds.size !== knownFormerIds.size) {
+    setKnownFormerIds(new Set(formerIds.keys()));
+  }
+  const newIds = new Map(
+    added
+      .map(([, ids]) => ids)
+      .filter(([former]) => former === activeTabId || closedTabIds.has(former)),
   );
   const renamed = newIds.size > 0;
   if (renamed) {
-    setActiveTabId((active) => newIds.get(active ?? "") ?? active);
+    setActive((active) => ({ ...active, id: newIds.get(active.id ?? "") ?? active.id }));
     setClosedTabIds((closed) => new Set([...closed].map((id) => newIds.get(id) ?? id)));
   }
   // A closed tab whose registration is gone is forgotten: registered again, it is open.
@@ -254,6 +277,7 @@ export function Shell({
               <Tabs
                 tabs={tabs}
                 active={activeTab}
+                activeKey={activeKey}
                 onSelect={setActiveTabId}
                 onClose={closeTab}
                 closed={centre.filter((tab) => closedTabIds.has(tab.id))}
@@ -476,6 +500,7 @@ function PanelSection({
 function Tabs({
   tabs,
   active,
+  activeKey,
   onSelect,
   onClose,
   closed,
@@ -483,6 +508,8 @@ function Tabs({
 }: {
   tabs: readonly Registration[];
   active: Registration | undefined;
+  /** The key of the component of `active`. */
+  activeKey: number;
   onSelect: (id: string) => void;
   onClose: (id: string) => void;
   closed: readonly Registration[];
@@ -506,7 +533,7 @@ function Tabs({
         <div className="shell-tabs" role="tablist">
           {tabs.map((tab) => (
             <div
-              key={tab.formerId ?? tab.id}
+              key={tab.id}
               className={tab === active ? "shell-tab-item shell-tab-item--active" : "shell-tab-item"}
               role="presentation"
             >
@@ -553,7 +580,7 @@ function Tabs({
         <ClosedViews closed={closed} onOpen={onReopen} />
       </div>
       <div
-        key={active.formerId ?? active.id}
+        key={activeKey}
         id={panelId}
         className="shell-tabpanel"
         role="tabpanel"

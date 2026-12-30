@@ -63,6 +63,102 @@ test("a new Saved View on each branch are both there after the merge, the one of
   expect((await savedViewsOf(backend))?.at(-1)?.id).toBe("saved-view-004");
 });
 
+/** Merges `source` into the current branch, every entry kept and taken; the state after. */
+async function merged(backend: MockBackendClient, source: string): Promise<ProjectState> {
+  await ok(backend.mergeStart(source));
+  return answered(backend);
+}
+
+/** Finishes the merge that runs, every entry kept and taken; the state after. */
+async function answered(backend: MockBackendClient): Promise<ProjectState> {
+  await ok(backend.mergeKeepAll());
+  await ok(backend.mergeTakeAllWithoutConflict());
+  return ok(backend.mergeFinish());
+}
+
+/** The Saved Views open in `state`, and those with something unsaved with the scale shown. */
+function sessionsOf(state: ProjectState) {
+  return {
+    open: state.viewScenes?.map(({ viewId }) => viewId),
+    unsaved: state.savedViews
+      ?.filter(({ unsaved }) => unsaved)
+      .map(({ id, shown }) => `${id} 1:${shown.scale}`),
+  };
+}
+
+/** {@link withUmbau} with the branch `variante` that has a Saved View of its own, by its ID. */
+async function withVariante(): Promise<{ backend: MockBackendClient; branchId: string }> {
+  const backend = await withUmbau();
+  await ok(backend.createBranch("variante", "VA"));
+  await ok(backend.createSavedView({ viewId: "view-001", name: "Variante", scale: 100 }));
+  await ok(backend.modelCommit("Variante", ""));
+  return { backend, branchId: (await savedViewsOf(backend))![1].id };
+}
+
+test("a Saved View with another ID after a merge stays open with what is unsaved of it, there and back, and so does its branch (#579)", async () => {
+  const { backend, branchId } = await withVariante();
+  await ok(backend.switchBranch("main", null));
+  await merged(backend, "variante");
+  await ok(backend.switchBranch("variante", null));
+  await ok(backend.openSavedView(branchId));
+  await ok(backend.changeSavedView(branchId, [{ setting: "scale", value: 10 }]));
+  await backend.rememberViewBranch(branchId, "main");
+  const as = (id: string) => ({ open: [id], unsaved: [`${id} 1:10`] });
+
+  expect(sessionsOf(await ok(backend.switchBranch("main", null)))).toEqual(as("saved-view-002"));
+  expect(await backend.viewBranches()).toEqual({ "saved-view-002": ["main"] });
+  expect(sessionsOf(await ok(backend.switchBranch("variante", null)))).toEqual(as(branchId));
+  expect(await backend.viewBranches()).toEqual({ [branchId]: ["main"] });
+
+  const updated = await merged(backend, "main");
+  expect(sessionsOf(updated)).toEqual(as("saved-view-002"));
+  expect(updated.movedIds).toBeUndefined();
+  expect(await backend.viewBranches()).toEqual({ "saved-view-002": ["main"] });
+});
+
+test("an own Saved View that moves up on a Pull stays open with what is unsaved of it, and the state says so once (#579)", async () => {
+  const address = "https://github.com/erika/musterhaus.git";
+  const backend = new MockBackendClient({ folders: { [FOLDER]: { files: [] } } });
+  await ok(backend.createProject(FOLDER));
+  await ok(backend.modelCommit("Start", ""));
+  await ok(backend.connectRemote(address));
+  const savedView = (name: string) => ({ viewId: "view-001", name, scale: 50 });
+  backend.commitOnRemote(address, "main", "Von Max", "Max Muster", [], [savedView("Von Max")]);
+  await ok(backend.createSavedView(savedView("Meine")));
+  await ok(backend.modelCommit("Meine", ""));
+  await ok(backend.openSavedView("saved-view-001"));
+  await ok(backend.changeSavedView("saved-view-001", [{ setting: "scale", value: 10 }]));
+  await backend.rememberViewBranch("saved-view-001", "main");
+
+  await ok(backend.pullRemote(null));
+  const pulled = await answered(backend);
+
+  expect(pulled.movedIds).toEqual([{ from: "saved-view-001", to: "saved-view-002" }]);
+  expect(pulled.savedViews?.map(({ name }) => name)).toEqual(["Von Max", "Meine"]);
+  expect(sessionsOf(pulled)).toEqual({ open: ["saved-view-002"], unsaved: ["saved-view-002 1:10"] });
+  expect(await backend.viewBranches()).toEqual({ "saved-view-002": ["main"] });
+  const next = await ok(backend.createSavedView(savedView("Danach")));
+  expect(next.state.movedIds).toBeUndefined();
+});
+
+test("a switch loses what is unsaved in a Saved View the other branch lacks, also under another ID (#579)", async () => {
+  const { backend, branchId } = await withVariante();
+  const lostOnMain = async () => {
+    const main = (await ok(backend.branches())).find(({ name }) => name === "main");
+    return ok(backend.unsavedLostAtCommit(main!.commitId!));
+  };
+  await ok(backend.changeSavedView("saved-view-001", [{ setting: "scale", value: 20 }]));
+  expect(await lostOnMain()).toEqual([]);
+  await ok(backend.changeSavedView(branchId, [{ setting: "scale", value: 10 }]));
+  expect(await lostOnMain()).toEqual([branchId]);
+
+  await ok(backend.switchBranch("main", null));
+  await merged(backend, "variante");
+  await ok(backend.switchBranch("variante", null));
+  await ok(backend.changeSavedView(branchId, [{ setting: "scale", value: 10 }]));
+  expect(await lostOnMain()).toEqual([]);
+});
+
 /** A project with the Saved View „Umbau“ at 1:50 in its last Model Commit. */
 async function withUmbau(): Promise<MockBackendClient> {
   const backend = new MockBackendClient({ folders: { [FOLDER]: { files: [] } } });
@@ -205,7 +301,7 @@ test("until a Storey has its View, its ID takes the Pen Set, which goes to the V
   const sessions = new MockViewSessions();
   expect(sessions.set(stateOf(project), "storey-ground", [penSet])).toBeNull();
   const migrated = stateOf({ ...project, views: [floorPlanView("view-001", project.storeys[0])] });
-  sessions.settle(migrated);
+  sessions.settle(migrated, []);
   expect(sessions.plans(migrated, []).storeys.get("storey-ground")?.penSetId).toBe("pen-set-003");
   sessions.reset("view-001");
   expect(sessions.plans(migrated, []).storeys.get("storey-ground")?.penSetId).toBeNull();

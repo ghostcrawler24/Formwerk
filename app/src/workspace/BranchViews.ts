@@ -1,5 +1,6 @@
-import type { ProjectState, ProjectStorey } from "../backend/BackendClient";
+import type { MovedId, ProjectState, ProjectStorey } from "../backend/BackendClient";
 import { floorPlanTitle } from "./FloorPlan";
+import { savedViewTabId } from "./SavedViews";
 import { floorPlanId, floorPlanViewId } from "./StoreySwitcher";
 import { THREE_D_TITLE, THREE_D_VIEW } from "./ThreeDView";
 
@@ -22,18 +23,72 @@ export function branchViewStorey(
   return project.storeys.find((storey) => floorPlanViewId(project.views, storey.id) === view.viewId);
 }
 
+/** What the ID a view has now is found by (#579). */
+type ViewIds = Pick<ProjectState, "storeys" | "views" | "savedViews" | "idAliases">;
+
+/** Whether `project` has a View or a Saved View `id`. */
+function hasView({ views = [], savedViews = [] }: ViewIds, id: string): boolean {
+  return views.some((view) => view.id === id) || savedViews.some((view) => view.id === id);
+}
+
+/** The other ID the view `id` of `project` is known by, before or after a merge (#461). */
+function otherViewIds({ idAliases = [] }: ViewIds, id: string): string[] {
+  return idAliases
+    .filter(({ earlier, current }) => earlier === id || current === id)
+    .map(({ earlier, current }) => (earlier === id ? current : earlier));
+}
+
 /**
- * `views` after a new state `project`: one opened under the ID of its Storey, in a project from
- * before the Views, stands under the ID of its View once the migration made it (#579), as the core
- * keeps it. The same array if nothing changes.
+ * The ID the view `id`, a View or a Saved View, has in `project`, as the core keeps it (#579): after
+ * the merge that moved the IDs `moved`, the one it moved to; else the Main ID it got in a merge, or
+ * the Branch ID it still has in a branch not updated since; for a Storey of a project from before
+ * the Views, the View it has since the migration. Any other ID stays.
+ */
+export function currentViewId(project: ViewIds, moved: readonly MovedId[], id: string): string {
+  const now = moved.find(({ from }) => from === id)?.to ?? id;
+  if (hasView(project, now)) {
+    return now;
+  }
+  return (
+    otherViewIds(project, now).find((other) => hasView(project, other)) ??
+    (project.storeys.some((storey) => storey.id === now)
+      ? floorPlanViewId(project.views, now)
+      : now)
+  );
+}
+
+/**
+ * The IDs the view `id` of `project` may have had before (#579), for the tab that stays open under
+ * the new one: before the merge that moved the IDs `moved`, and its other ones.
+ */
+export function formerViewIds(
+  project: ViewIds,
+  moved: readonly MovedId[],
+  id: string,
+): string[] {
+  const before = moved.filter(({ to }) => to === id).map(({ from }) => from);
+  return [...before, ...otherViewIds(project, id)];
+}
+
+/** Whether `left` and `right` are the IDs the same merge moved. */
+export function sameMoves(left: readonly MovedId[], right: readonly MovedId[]): boolean {
+  return (
+    left.length === right.length &&
+    left.every(({ from, to }, index) => from === right[index].from && to === right[index].to)
+  );
+}
+
+/**
+ * `views` after a new state `project`, each under the ID its View has now ({@link currentViewId}).
+ * The same array if nothing changes.
  */
 export function withViewIds(
-  project: Pick<ProjectState, "storeys" | "views">,
+  project: ViewIds,
+  moved: readonly MovedId[],
   views: readonly BranchView[],
 ): readonly BranchView[] {
   const named = views.map((view) => {
-    const isStorey = project.storeys.some((storey) => storey.id === view.viewId);
-    const viewId = isStorey ? floorPlanViewId(project.views, view.viewId) : view.viewId;
+    const viewId = currentViewId(project, moved, view.viewId);
     return viewId === view.viewId ? view : { ...view, viewId };
   });
   if (named.every((view, index) => view === views[index])) {
@@ -53,17 +108,19 @@ export function branchViewId(view: BranchView): string {
 }
 
 /**
- * The ID the tab `tabId` of a floor plan, also one on a branch, has now: once its Storey got its
- * View (#579), that of the View instead of that of the Storey; every other tab keeps its ID.
+ * The ID the tab `tabId` of a floor plan, also one on a branch, or of a Saved View has now, with the
+ * ID its View has ({@link currentViewId}); every other tab keeps its ID.
  */
 export function currentTabId(
-  project: Pick<ProjectState, "storeys" | "views">,
+  project: ViewIds,
+  moved: readonly MovedId[],
   tabId: string,
 ): string {
-  for (const { id } of project.storeys) {
-    const former = floorPlanId(id);
-    if (tabId === former || tabId.startsWith(`${former}:`)) {
-      return floorPlanId(floorPlanViewId(project.views, id)) + tabId.slice(former.length);
+  for (const prefix of [floorPlanId(""), savedViewTabId("")]) {
+    if (tabId.startsWith(prefix)) {
+      // Neither the ID of a view nor a branch name has a colon.
+      const [viewId, ...branch] = tabId.slice(prefix.length).split(":");
+      return prefix + [currentViewId(project, moved, viewId), ...branch].join(":");
     }
   }
   return tabId;
@@ -74,13 +131,14 @@ export function currentTabId(
  * map if nothing changes.
  */
 export function withTabIds<T>(
-  project: Pick<ProjectState, "storeys" | "views">,
+  project: ViewIds,
+  moved: readonly MovedId[],
   kept: ReadonlyMap<string, T>,
 ): ReadonlyMap<string, T> {
   const ids = [...kept.keys()];
-  return ids.every((id) => currentTabId(project, id) === id)
+  return ids.every((id) => currentTabId(project, moved, id) === id)
     ? kept
-    : new Map([...kept].map(([id, value]) => [currentTabId(project, id), value]));
+    : new Map([...kept].map(([id, value]) => [currentTabId(project, moved, id), value]));
 }
 
 /** Title of the floor plan of `storey` on the branch `branch`, e.g. „Grundriss Erdgeschoss · variante“. */

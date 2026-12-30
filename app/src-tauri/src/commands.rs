@@ -680,6 +680,12 @@ backend_commands! {
     /// without an open project, for an ID that is no Saved View and with nothing unsaved.
     fn save_saved_view(id: String) -> Result<ChangeResult, ErrorMessage> => save_saved_view(&id);
 
+    /// The Saved Views with something unsaved that the state of the commit `commit_id` does not
+    /// have, by ID (#579): a switch to a branch at that commit loses it, for the question before.
+    /// An error without an open project and for a commit that cannot be read.
+    fn unsaved_lost_at_commit(commit_id: String) -> Result<Vec<String>, ErrorMessage>
+        => unsaved_lost_at_commit(&commit_id);
+
     /// „Eigene Einstellungen“ (#594): gives the Saved View `id` values of its own of `kind`, a
     /// Pen Set, Layer Combination, Umbau-Filter, Modellansichtsoptionen or the Override-Regeln,
     /// starting with those it is shown with now; it no longer follows the entry it named then.

@@ -97,6 +97,13 @@ pub struct ProjectState {
     // `default` as for `id_aliases`.
     #[serde(skip_serializing_if = "Vec::is_empty", default)]
     pub arrived_in_main: Vec<MovedId>,
+    /// What has another ID since the merge that gave this state and is no longer found by the old
+    /// one (#463, #579): an own new object of the local `main` that moved up on a Pull, or a View
+    /// whose Storey got another one from the other branch. The UI moves the tabs of views with
+    /// them. Left out when there is none and from the next change on.
+    // `default` as for `id_aliases`.
+    #[serde(skip_serializing_if = "Vec::is_empty", default)]
+    pub moved_ids: Vec<MovedId>,
     /// The entities that have a Main ID and had a Branch ID before (#461, ADR 0019), by Branch
     /// ID: how to show the current ID for an old one in texts, search and the Infobox. Left
     /// out while there are none.
@@ -362,6 +369,7 @@ impl ProjectState {
                 .collect(),
             id_migration_pending: project.id_migration_pending.clone(),
             arrived_in_main: project.arrival.main_ids.clone(),
+            moved_ids: project.moved_ids.clone(),
             id_aliases: project
                 .id_aliases
                 .iter()

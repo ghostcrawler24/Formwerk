@@ -1113,6 +1113,19 @@ async saveSavedView(id: string) : Promise<Result<ChangeResult, ErrorMessage>> {
 }
 },
 /**
+ * The Saved Views with something unsaved that the state of the commit `commit_id` does not
+ * have, by ID (#579): a switch to a branch at that commit loses it, for the question before.
+ * An error without an open project and for a commit that cannot be read.
+ */
+async unsavedLostAtCommit(commitId: string) : Promise<Result<string[], ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("unsaved_lost_at_commit", { commitId }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
  * „Eigene Einstellungen“ (#594): gives the Saved View `id` values of its own of `kind`, a
  * Pen Set, Layer Combination, Umbau-Filter, Modellansichtsoptionen or the Override-Regeln,
  * starting with those it is shown with now; it no longer follows the entry it named then.
@@ -5454,6 +5467,13 @@ idMigrationPending?: string | null;
  * until the project is opened again or loaded after a checkout. Left out when none did.
  */
 arrivedInMain?: MovedId[]; 
+/**
+ * What has another ID since the merge that gave this state and is no longer found by the old
+ * one (#463, #579): an own new object of the local `main` that moved up on a Pull, or a View
+ * whose Storey got another one from the other branch. The UI moves the tabs of views with
+ * them. Left out when there is none and from the next change on.
+ */
+movedIds?: MovedId[]; 
 /**
  * The entities that have a Main ID and had a Branch ID before (#461, ADR 0019), by Branch
  * ID: how to show the current ID for an old one in texts, search and the Infobox. Left

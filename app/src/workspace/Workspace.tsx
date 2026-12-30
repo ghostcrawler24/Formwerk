@@ -34,6 +34,8 @@ import {
   branchViewStorey,
   branchViewTitle,
   currentTabId,
+  formerViewIds,
+  sameMoves,
   viewStorey,
   withTabIds,
   withViewIds,
@@ -112,6 +114,7 @@ import { ViewAppearanceDialogHost } from "./ViewAppearanceDialog";
 
 /** For a view without overlaid branches: the same empty list every render. */
 const NO_BRANCHES: readonly string[] = [];
+const NOTHING_MOVED: readonly MovedId[] = [];
 const NO_RENOVATION_FILTERS: readonly ProjectRenovationFilter[] = [];
 const NO_MODEL_VIEW_OPTIONS: readonly ProjectModelViewOptions[] = [];
 const NO_OVERRIDE_RULES: readonly ProjectOverrideRule[] = [];
@@ -482,9 +485,18 @@ export function Workspace({
     },
     [seeBranches],
   );
-  // A Storey that gets its View while the project is open (#579) gives its tabs another ID: what
-  // is kept for them goes along.
-  const namedBranchViews = withViewIds(project, branchViews);
+  // A view that gets another ID while the project is open (#579), in a merge, a switch of the
+  // branch or when its Storey gets its View, gives its tabs another ID: what is kept for them goes
+  // along. The IDs a merge moved count once: a view may have an old one again afterwards.
+  const [movedIds, setMovedIds] = useState<readonly MovedId[]>(() => project.movedIds ?? []);
+  const justMoved =
+    project.movedIds !== undefined && !sameMoves(project.movedIds, movedIds)
+      ? project.movedIds
+      : NOTHING_MOVED;
+  if (justMoved !== NOTHING_MOVED) {
+    setMovedIds(justMoved);
+  }
+  const namedBranchViews = withViewIds(project, justMoved, branchViews);
   if (namedBranchViews !== branchViews) {
     setBranchViews(namedBranchViews);
   }
@@ -492,7 +504,7 @@ export function Workspace({
     kept: ReadonlyMap<string, T>,
     set: (kept: ReadonlyMap<string, T>) => void,
   ) => {
-    const named = withTabIds(project, kept);
+    const named = withTabIds(project, justMoved, kept);
     if (named !== kept) {
       set(named);
     }
@@ -501,11 +513,12 @@ export function Workspace({
   keepForTabs(compareBases, setCompareBases);
   keepForTabs(changedOverlays, setChangedOverlays);
   keepForTabs(overlaid, setOverlaid);
-  if ([...comparing].some((id) => currentTabId(project, id) !== id)) {
-    setComparingViews(new Set([...comparing].map((id) => currentTabId(project, id))));
+  const tabIdNow = (id: string) => currentTabId(project, justMoved, id);
+  if ([...comparing].some((id) => tabIdNow(id) !== id)) {
+    setComparingViews(new Set([...comparing].map(tabIdNow)));
   }
-  if (lastFloorPlan !== null && currentTabId(project, lastFloorPlan.id) !== lastFloorPlan.id) {
-    setLastFloorPlan({ ...lastFloorPlan, id: currentTabId(project, lastFloorPlan.id) });
+  if (lastFloorPlan !== null && tabIdNow(lastFloorPlan.id) !== lastFloorPlan.id) {
+    setLastFloorPlan({ ...lastFloorPlan, id: tabIdNow(lastFloorPlan.id) });
   }
   // Closing the tab of a view drops all that is kept for it: its paper scale, its Compare Mode
   // and what its head chose for it, its overlaid branches, and a view on a branch itself.
@@ -731,6 +744,7 @@ export function Workspace({
         setMerge,
         abortMerge,
         movedInMerge,
+        movedIds,
         setMovedInMerge,
         branchViews,
         branchThreeDs,
@@ -918,6 +932,7 @@ function workspaceRegistrations({
   setMerge,
   abortMerge,
   movedInMerge,
+  movedIds,
   setMovedInMerge,
   branchViews,
   branchThreeDs,
@@ -988,6 +1003,8 @@ function workspaceRegistrations({
   abortMerge: () => void;
   /** The own objects of `main` that moved up when „In main mergen“ pulled first (#464). */
   movedInMerge: readonly MovedId[];
+  /** What the last merge gave another ID (#579), for the tabs of its views. */
+  movedIds: readonly MovedId[];
   setMovedInMerge: (moved: readonly MovedId[]) => void;
   branchViews: readonly BranchView[];
   branchThreeDs: readonly string[];
@@ -1028,6 +1045,8 @@ function workspaceRegistrations({
   setCompareSettings: (viewId: string, settings: CompareSettings) => void;
   compareWithCommit: (commitId: string) => string | null;
 }): Registration[] {
+  // The IDs the view `id` may have had before (#579), so that its tab stays open.
+  const former = (id: string) => formerViewIds(project, movedIds, id);
   // The Compare Mode of the view of the tab `viewId`, with its comparison in `of`.
   const compareOf = <Comparison,>(
     viewId: string,
@@ -1181,10 +1200,11 @@ function workspaceRegistrations({
     },
     // The floor plan of each Storey: the tab of its View (#577).
     ...project.storeys.map((storey): Registration => {
-      const id = floorPlanId(floorPlanViewId(project.views, storey.id));
+      const viewId = floorPlanViewId(project.views, storey.id);
+      const id = floorPlanId(viewId);
       return {
         id,
-        formerId: floorPlanId(storey.id),
+        formerIds: [...former(viewId), storey.id].map(floorPlanId),
         // With the current branch and its colour (Story 18), once the core named it.
         title: current === null ? floorPlanTitle(storey) : branchViewTitle(storey, current),
         place: "center",
@@ -1205,7 +1225,9 @@ function workspaceRegistrations({
       return [
         {
           id,
-          formerId: branchViewId({ viewId: storey.id, branch: view.branch }),
+          formerIds: [...former(view.viewId), storey.id].map((viewId) =>
+            branchViewId({ viewId, branch: view.branch }),
+          ),
           title,
           place: "center",
           ...accentOf(view.branch),
@@ -1253,6 +1275,7 @@ function workspaceRegistrations({
       return [
         {
           id,
+          formerIds: former(savedViewId).map(savedViewTabId),
           title: current === null ? name : `${name} · ${current}`,
           place: "center",
           ...accentOf(current),

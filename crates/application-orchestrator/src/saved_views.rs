@@ -440,18 +440,10 @@ impl ViewSessions {
     /// every value that is the saved one now, e.g. after „Speichern“, or that it cannot have any
     /// more, e.g. a Pen Set that is gone or own values after „Eigene Einstellungen“ was undone
     /// (#594); of the Override-Regeln the others stay. A Saved View
-    /// whose floor plan is gone is closed. What was set under the ID of a Storey goes to the View
-    /// it has since (#579).
-    pub(crate) fn settle(&mut self, snapshot: &ProjectSnapshot) {
-        for storey in snapshot.storeys() {
-            if let Some(view) = snapshot.floor_plan_view(storey.id())
-                && let Some(settings) = self.unsaved.remove(storey.id())
-            {
-                self.unsaved
-                    .entry(view.id().to_string())
-                    .or_insert(settings);
-            }
-        }
+    /// whose floor plan is gone is closed. A view that has another ID in `snapshot`, by `aliases`
+    /// or because its Storey got its View, keeps all of it ([`view_id_in`], #579).
+    pub(crate) fn settle(&mut self, snapshot: &ProjectSnapshot, aliases: &[IdAlias]) {
+        self.rename(|id| view_id_in(snapshot, aliases, id));
         self.unsaved.retain(|id, settings| {
             let Ok(saved) = saved_settings(snapshot, id) else {
                 return false;
@@ -467,6 +459,25 @@ impl ViewSessions {
             saved_view_of(snapshot, id)
                 .is_ok_and(|saved_view| storey_of(snapshot, saved_view).is_some())
         });
+    }
+
+    /// Gives every view the ID `id_now` names for its ID, with what is unsaved of it, and a
+    /// Saved View that is open stays so. What is set under the new ID already counts.
+    pub(crate) fn rename(&mut self, id_now: impl Fn(&str) -> String) {
+        let (mut unsaved, renamed): (HashMap<_, _>, HashMap<_, _>) =
+            std::mem::take(&mut self.unsaved)
+                .into_iter()
+                .partition(|(id, _)| id_now(id) == *id);
+        for (id, settings) in renamed {
+            unsaved.entry(id_now(&id)).or_insert(settings);
+        }
+        self.unsaved = unsaved;
+        for id in std::mem::take(&mut self.open) {
+            let id = id_now(&id);
+            if !self.open.contains(&id) {
+                self.open.push(id);
+            }
+        }
     }
 
     /// Closes every view and forgets everything set, e.g. when a project is opened.
@@ -524,6 +535,27 @@ fn saved_settings(
         return Ok(Default::default());
     }
     saved_view_of(snapshot, id).map(SavedView::settings)
+}
+
+/// The ID the view `id`, a View or a Saved View, has in `snapshot`, whose entities are also known by
+/// `aliases`: the Main ID it got in a merge, or the Branch ID it still has in a branch that is not
+/// updated since; for a Storey that has its View meanwhile (#579), that View. An ID `snapshot` has,
+/// and one it has under no other, stays.
+pub(crate) fn view_id_in(snapshot: &ProjectSnapshot, aliases: &[IdAlias], id: &str) -> String {
+    let is_view = |id: &str| {
+        snapshot.views().iter().any(|view| view.id() == id) || saved_view_of(snapshot, id).is_ok()
+    };
+    if is_view(id) {
+        return id.to_string();
+    }
+    aliases
+        .iter()
+        .filter(|alias| [alias.earlier(), alias.current()].contains(&id))
+        .flat_map(|alias| [alias.current(), alias.earlier()])
+        .find(|other| is_view(other))
+        .or_else(|| snapshot.floor_plan_view(id).map(|view| view.id()))
+        .unwrap_or(id)
+        .to_string()
 }
 
 /// The Storey of `snapshot` whose floor plan `saved_view` shows, through its View; `None` if the
@@ -697,6 +729,32 @@ impl Orchestrator {
         }
         self.view_sessions.open.push(id.to_string());
         self.redraw()
+    }
+
+    /// The Saved Views with something unsaved that the state of the commit `commit_id` does not
+    /// have, under whatever ID, by ID (#579): a switch to a branch at that commit loses it, so the
+    /// UI asks first. An error means there is no open project or its state could not be read.
+    pub fn unsaved_lost_at_commit(
+        &mut self,
+        commit_id: &str,
+    ) -> Result<Vec<String>, OrchestratorError> {
+        let snapshot = &self.current_project()?.snapshot;
+        let mut unsaved: Vec<String> = self
+            .view_sessions
+            .unsaved
+            .keys()
+            .filter(|id| saved_view_of(snapshot, id).is_ok())
+            .cloned()
+            .collect();
+        // Without any, the state of the commit is not even read.
+        if unsaved.is_empty() {
+            return Ok(unsaved);
+        }
+        let there = self.commit_snapshot(commit_id)?;
+        let aliases = self.aliases_in_branch(&there);
+        unsaved.retain(|id| saved_view_of(&there, &view_id_in(&there, &aliases, id)).is_err());
+        unsaved.sort();
+        Ok(unsaved)
     }
 
     /// Closes the Saved View `id`: its scene goes, and what is unsaved of it is forgotten, so

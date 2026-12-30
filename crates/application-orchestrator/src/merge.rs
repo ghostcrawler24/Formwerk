@@ -25,7 +25,7 @@ use crate::working_changes::{
     cad_attribute_label, record_without_host_label, saved_view_name, view_override_name,
 };
 use crate::{
-    Orchestrator, OrchestratorError, ParameterChange, ParameterKind, ParameterState,
+    MovedId, Orchestrator, OrchestratorError, ParameterChange, ParameterKind, ParameterState,
     ProgressAction, ProjectDiagnostic, ProjectState,
 };
 
@@ -477,8 +477,29 @@ impl Orchestrator {
             let _ = revert_merge_outcome(&folder, &outcome);
             return Err(version_control_error(error));
         }
+        let moved = self.moved_ids();
         self.merge = None;
-        self.reload_after_checkout(action)
+        self.move_views(&moved);
+        let mut state = self.reload_after_checkout(action)?;
+        if let Some(project) = &mut self.open_project {
+            project.moved_ids.clone_from(&moved);
+        }
+        state.moved_ids = moved;
+        Ok(state)
+    }
+
+    /// Gives the views of the session and the branches views stand on the IDs of `moved`, whose
+    /// old ones may belong to other views in the state after the merge (#579).
+    fn move_views(&mut self, moved: &[MovedId]) {
+        if moved.is_empty() {
+            return;
+        }
+        let id_now = |id: &str| {
+            let moved = moved.iter().find(|moved| moved.from == id);
+            moved.map_or(id, |moved| moved.to.as_str()).to_string()
+        };
+        self.view_sessions.rename(id_now);
+        self.rename_view_branches(id_now);
     }
 
     /// „Abbrechen“: forgets the merge, and what „In main mergen“ kept for its tries (#464);

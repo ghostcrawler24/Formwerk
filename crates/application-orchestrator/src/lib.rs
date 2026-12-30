@@ -332,6 +332,9 @@ struct OpenProject {
     /// What became of the Branch IDs in a `main` without a commit when the project was opened
     /// (#544, `arrival_in_main.rs`).
     arrival: Arrival,
+    /// What has another ID since the merge that gave this state (#463, #579); empty again with the
+    /// next state.
+    moved_ids: Vec<MovedId>,
     /// The IDs the open state also knows under another one (#461, `id_resolution.rs`).
     id_aliases: Vec<project_kernel::IdAlias>,
 }
@@ -432,7 +435,8 @@ impl Orchestrator {
         action: Option<ProgressAction>,
     ) -> OpenProject {
         let CheckedSnapshot { snapshot, report } = checked;
-        self.view_sessions.settle(&snapshot);
+        let id_aliases = self.aliases_of(&snapshot);
+        self.view_sessions.settle(&snapshot, &id_aliases);
         // After a change the project keeps the failure of the project that is open.
         let same = self
             .open_project
@@ -443,12 +447,12 @@ impl Orchestrator {
         let arrival = same.map(|open| open.arrival.clone()).unwrap_or_default();
         let derived = self.profiler.derived(&snapshot);
         let renovation = RenovationDisplay::of(&snapshot, self.renovation_filter.as_deref());
-        let id_aliases = self.aliases_of(&snapshot);
         let views = self.view_sessions.plans(&snapshot, &id_aliases);
         OpenProject {
             agent_guide_failure,
             id_migration_pending,
             arrival,
+            moved_ids: Vec::new(),
             id_aliases,
             report,
             rechecked: RefCell::default(),

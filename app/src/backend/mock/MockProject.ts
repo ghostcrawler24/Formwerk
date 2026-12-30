@@ -24,6 +24,7 @@ import type {
   MergeScenes,
   MergeState,
   ModelBranch,
+  MovedId,
   ProjectDiagnostic,
   ProjectIdAlias,
   ProjectRemote,
@@ -446,6 +447,8 @@ export class MockProject {
   #renovationFilter: string | null = null;
   /** The open Saved Views and what was set of a view and is not saved, for the session (#581, #583). */
   readonly viewSessions = new MockViewSessions();
+  /** What has another ID since the merge that gave the state `state` (#463, #579). */
+  #moved: { readonly state: MockProjectState; readonly ids: MovedId[] } | null = null;
 
   constructor(
     folder: string,
@@ -1685,6 +1688,9 @@ export class MockProject {
       workingChanges: false,
       components: this.components === undefined ? undefined : [...this.components],
     });
+    const ids = merge.moved.map(([from, to]): MovedId => ({ from, to }));
+    this.#moved = { state: result, ids };
+    this.viewSessions.rename((id) => ids.find(({ from }) => from === id)?.to ?? id);
     return this.answer();
   }
 
@@ -1948,7 +1954,7 @@ export class MockProject {
    * the scenes derived from it (see `derivedState`).
    */
   answer(): ProjectState {
-    this.viewSessions.settle(this.#state);
+    this.viewSessions.settle(this.#state, this.idAliases());
     const state = derivedState(this.#state, this.plans(), this.renovation, {
       undo: this.#undoSteps.at(-1)?.name ?? null,
       undoSteps: this.#undoSteps.map((step) => step.name).reverse(),
@@ -1964,7 +1970,30 @@ export class MockProject {
     if (idAliases.length > 0) {
       state.idAliases = idAliases;
     }
+    if (this.movedIds.length > 0) {
+      state.movedIds = [...this.movedIds];
+    }
     return this.viewSessions.shownIn(state);
+  }
+
+  /**
+   * The Saved Views with something unsaved that the state of the commit `commitId` does not have
+   * (#579), like the core; its message for an unknown commit.
+   */
+  unsavedLostAtCommit(commitId: string): string[] | string {
+    const commit = this.#commits.get(commitId);
+    return commit === undefined
+      ? `Es gibt keinen Commit „${commitId}“.`
+      : this.viewSessions.lostIn(
+          this.#state.project,
+          commit.state.project,
+          this.#idAliasesOf(commit.state, commit.mainIds ?? [], false),
+        );
+  }
+
+  /** What has another ID since the merge that gave the state (#463, #579), else nothing. */
+  get movedIds(): readonly MovedId[] {
+    return this.#moved?.state === this.#state ? this.#moved.ids : [];
   }
 
   /**
@@ -1974,7 +2003,19 @@ export class MockProject {
    * a branch not updated since, but whose Main ID `main` (or `origin/main`) knows, is pending.
    */
   idAliases(): ProjectIdAlias[] {
-    const state = this.#state;
+    return this.#idAliasesOf(
+      this.#state,
+      this.#branches.get(this.#currentBranch)?.mainIds ?? [],
+      this.#currentBranch === MAIN_BRANCH,
+    );
+  }
+
+  /** {@link idAliases} of `state`, whose Zuordnungstabelle is `own`; `isMain` for one of `main`. */
+  #idAliasesOf(
+    state: MockProjectState,
+    own: readonly (readonly [string, string])[],
+    isMain: boolean,
+  ): ProjectIdAlias[] {
     const ids = new Set([
       ...entityIdsOf(state.project),
       ...state.project.storeys.map(({ id }) => id),
@@ -1984,14 +2025,13 @@ export class MockProject {
       ...commentThreads(state).map(({ id }) => id),
       ...notes(state).map(({ id }) => id),
     ]);
-    const own = this.#branches.get(this.#currentBranch)?.mainIds ?? [];
     const aliases = new Map<string, ProjectIdAlias>();
     for (const [earlier, current] of own) {
       if (ids.has(current)) {
         aliases.set(earlier, { earlier, current, pending: false });
       }
     }
-    if (this.#currentBranch !== MAIN_BRANCH) {
+    if (!isMain) {
       const main = [
         ...(this.#branches.get(MAIN_BRANCH)?.mainIds ?? []),
         ...(this.#commits.get(this.#tracking.get(MAIN_BRANCH) ?? "")?.mainIds ?? []),

@@ -4,7 +4,8 @@
 //! The file holds per project folder the branches each view stands on, by the ID of its View,
 //! in the order they were opened; the 3D view, which has no record, has the key `3d`. A view
 //! can stand on several branches, each in a tab of its own. While a Storey has no View yet, the ID
-//! of the Storey stands for it; once the migration gave it one (#579), the entry moves there:
+//! of the Storey stands for it; once the migration gave it one (#579), the entry moves there. So
+//! it does when a View gets another ID in a merge:
 //!
 //! ```json
 //! {
@@ -30,6 +31,7 @@ use std::path::PathBuf;
 use serde::{Deserialize, Serialize};
 
 use crate::Orchestrator;
+use crate::saved_views::view_id_in;
 
 /// Name of the file in the user-local folder.
 const VIEW_BRANCHES_FILE: &str = "view-branches.json";
@@ -77,25 +79,32 @@ impl Orchestrator {
         });
     }
 
-    /// Moves what was kept under the ID of a Storey to its floor plan View, which it has since the
-    /// migration (#579), beside what is kept there.
+    /// Moves what was kept under another ID to the one its View has in the open project
+    /// ([`view_id_in`]): the Main ID since a merge, or the View its Storey has since the migration
+    /// (#579).
     pub(crate) fn move_view_branches_to_views(&self) {
         let Ok(project) = self.current_project() else {
             return;
         };
-        let snapshot = &project.snapshot;
+        self.rename_view_branches(|id| view_id_in(&project.snapshot, &project.id_aliases, id));
+    }
+
+    /// Keeps the branches of every view under the ID `id_now` names for its ID, beside what is
+    /// kept there.
+    pub(crate) fn rename_view_branches(&self, id_now: impl Fn(&str) -> String) {
         self.change_view_branches(|views| {
-            for storey in snapshot.storeys() {
-                let Some(view) = snapshot.floor_plan_view(storey.id()) else {
-                    continue;
-                };
-                for branch in views.remove(storey.id()).unwrap_or_default() {
-                    let branches = views.entry(view.id().to_string()).or_default();
-                    if !branches.contains(&branch) {
-                        branches.push(branch);
+            let (mut now, renamed): (ViewBranches, ViewBranches) = std::mem::take(views)
+                .into_iter()
+                .partition(|(id, _)| id_now(id) == *id);
+            for (id, branches) in renamed {
+                let kept = now.entry(id_now(&id)).or_default();
+                for branch in branches {
+                    if !kept.contains(&branch) {
+                        kept.push(branch);
                     }
                 }
             }
+            *views = now;
         });
     }
 

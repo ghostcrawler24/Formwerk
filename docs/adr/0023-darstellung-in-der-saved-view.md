@@ -26,5 +26,5 @@ Im alten Format stand die Darstellung als `display` in der View. Ein zweiter Pla
 
 - Eine neue Einstellung der Darstellung gehört in die Saved View bzw. in eine Kombination, nie in `view.json`. Die Stellen nennt das [Rezept](../agents/neues-werkzeug.md#darstellung-und-views).
 - Eine neue Art von View (M25) ist ein weiterer `viewType` und nutzt dieselben Saved Views, View Overrides und Annotationen.
-- Weil die ID auf allen Branches dieselbe ist, gelten die Wahl der Sitzung und `view-branches.json` nach einem Branch-Wechsel weiter.
+- Weil die ID auf allen Branches dieselbe ist, gelten die Wahl der Sitzung und `view-branches.json` nach einem Branch-Wechsel weiter. Eine View, die erst auf einem Branch entstand, bekommt in `main` ihre Main ID; beides zieht dann mit um.
 - Wer den Rechner wechselt, nimmt die Wahl der Branches nicht mit.

@@ -51,6 +51,17 @@ impl Orchestrator {
     /// The aliases of `snapshot` (see [`project_kernel::id_aliases`]), with the merge logs of
     /// `main` where `snapshot` is a branch that has Branch IDs left.
     pub(crate) fn aliases_of(&mut self, snapshot: &ProjectSnapshot) -> Vec<IdAlias> {
+        let folder = snapshot.root();
+        let current = self.version_control.current_branch(folder);
+        if current.ok().flatten().as_deref() == Some(MAIN) {
+            return id_aliases(snapshot, &[]);
+        }
+        self.aliases_in_branch(snapshot)
+    }
+
+    /// [`Self::aliases_of`] for the state `snapshot` of any branch, also one that is not the
+    /// current one.
+    pub(crate) fn aliases_in_branch(&mut self, snapshot: &ProjectSnapshot) -> Vec<IdAlias> {
         let has_branch_ids = snapshot
             .index()
             .entities()
@@ -63,14 +74,11 @@ impl Orchestrator {
         id_aliases(snapshot, &main_logs)
     }
 
-    /// The merge logs of the last commit of `main` and of its Upstream, if the project in
-    /// `snapshot` is in another branch; none on `main` and where they cannot be read.
+    /// The merge logs of the last commit of `main` and of its Upstream in the project of
+    /// `snapshot`; none where they cannot be read.
     fn main_logs(&mut self, snapshot: &ProjectSnapshot) -> Vec<MergeLog> {
         let folder = snapshot.root().to_path_buf();
         let vc = self.version_control.clone();
-        if vc.current_branch(&folder).ok().flatten().as_deref() == Some(MAIN) {
-            return Vec::new();
-        }
         let tips = [
             branch_tip(vc.as_ref(), &folder, MAIN).ok().flatten(),
             vc.upstream_commit(&folder, MAIN).ok().flatten(),

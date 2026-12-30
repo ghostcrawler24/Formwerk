@@ -203,7 +203,12 @@ impl Orchestrator {
         let project = self.load_checked(checked, action);
         let state = self.state_of(&project);
         self.changed(&project);
-        self.open_project = Some(project);
+        let before = self.open_project.replace(project);
+        // A merge beside the app gives new IDs too; any other change costs no look at the file.
+        let aliases = |open: &OpenProject| open.id_aliases.clone();
+        if before.as_ref().map(aliases) != self.open_project.as_ref().map(aliases) {
+            self.move_view_branches_to_views();
+        }
         self.recheck_ai_set();
         state
     }
