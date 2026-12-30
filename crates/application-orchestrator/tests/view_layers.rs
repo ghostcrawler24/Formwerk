@@ -459,7 +459,7 @@ fn a_saved_view_renamed_while_open_keeps_its_scene_and_one_deleted_loses_it() {
 /// (4, 0) and `wall-002` (`layer-002`) from there along y, connected at that L corner.
 fn project_with_corner() -> ProjectFixture {
     let project = ProjectFixture::empty_folder("Musterhaus");
-    project_kernel::create_project(project.path(), "Musterhaus").unwrap();
+    project_kernel::create_project(project.path()).unwrap();
     let write = |path: &str, json: Value| {
         project.write(path, serde_json::to_string_pretty(&json).unwrap());
     };
