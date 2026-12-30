@@ -439,7 +439,7 @@ impl Orchestrator {
         let agent_guide_failure = same.and_then(|open| open.agent_guide_failure.clone());
         let id_migration_pending = same.and_then(|open| open.id_migration_pending.clone());
         let arrival = same.map(|open| open.arrival.clone()).unwrap_or_default();
-        let derived = self.profiler.derived(&snapshot);
+        let derived = self.profiler.derived(&snapshot, same);
         OpenProject {
             agent_guide_failure,
             id_migration_pending,

@@ -1,0 +1,269 @@
+//! A project with something of everything the derivation of a component depends on, for the
+//! tests that go through all of it: the cache keys (#549) and the model after a change (#631).
+
+use std::collections::BTreeMap;
+
+use serde_json::{Value, json};
+
+/// The Project Records of a project by their path.
+pub type Records = BTreeMap<String, Value>;
+
+/// A project with something of everything a key depends on: `wall-001` with an Assembly up to
+/// the upper Storey, in a corner with `wall-002`, and that in one with `wall-003`; `wall-004`
+/// by itself on the upper Storey; `slab-001`, in which the foot of `wall-001` lies, and
+/// `slab-002` by itself; in `wall-001` the window `window-001` with a type, the corner window
+/// `window-002` over the corner into `wall-002` and the pocket door `door-001` with a type,
+/// measured from the top of `slab-001`; a freeform and a generic object of the Asset
+/// `asset-001`. The entries named `…-009` nothing refers to.
+pub fn records() -> Records {
+    let object = |kind: &str, id: &str, storey: &str| {
+        json!({
+            "id": id,
+            "recordSchemaVersion": 1,
+            "type": kind,
+            "role": "block",
+            "name": id,
+            "layerRef": "layer-001",
+            "references": { "baseStorey": storey }
+        })
+    };
+    let wall = |id: &str, storey: &str, axis: Value, connections: Value, parameters: Value| {
+        let mut wall = object("wall", id, storey);
+        wall["references"]["connections"] = connections;
+        wall["placement"] = json!({ "coordinateFrame": "project", "axis": axis });
+        wall["parameters"] = parameters;
+        wall
+    };
+    let slab = |id: &str, x: f64| {
+        let mut slab = object("slab", id, "storey-ground");
+        let outline: Vec<Value> = [[0.0, -1.0], [5.0, -1.0], [5.0, 1.0], [0.0, 1.0]]
+            .iter()
+            .map(|[along, y]| json!({ "point": [x + along, y], "bulge": 0.0 }))
+            .collect();
+        slab["placement"] = json!({ "outline": outline });
+        slab["parameters"] =
+            json!({ "thickness": 0.3, "baseOffset": 0.1, "materialRef": "material-002" });
+        slab
+    };
+    let opening = |kind: &str, id: &str, type_ref: Option<&str>, parameters: Value| {
+        let mut opening = object(kind, id, "");
+        opening["role"] = json!("subblock");
+        opening["references"] = json!({ "hostRef": "wall-001" });
+        if let Some(type_ref) = type_ref {
+            opening["references"]["typeRef"] = json!(type_ref);
+        }
+        opening["placement"] = json!({ "coordinateFrame": "host" });
+        opening["parameters"] = parameters;
+        opening
+    };
+    let mut generic = object("genericObject", "generic-001", "storey-ground");
+    generic["parameters"] = json!({ "kind": "assetReference", "assetRef": "asset-001" });
+    let mut freeform = object("freeform", "freeform-001", "storey-ground");
+    freeform["parameters"] = json!({ "size": [1.0, 1.0, 1.0] });
+    let entries = |entries: Value| json!({ "recordSchemaVersion": 1, "entries": entries });
+    let surface = |id: &str| {
+        json!({
+            "id": id, "name": id, "color": "#cccccc", "texture": null, "textureSize": [1.0, 1.0],
+            "roughness": 1.0, "metalness": 0.0, "transparency": 0.0
+        })
+    };
+    let material = |id: &str, surface: &str| {
+        json!({
+            "id": id, "name": id, "cutHatchRef": "hatch-001", "cutForegroundPen": 1,
+            "cutBackgroundPen": null, "surfaceRef": surface, "priority": 500
+        })
+    };
+    let layer = |id: &str| json!({ "id": id, "name": id, "visible": true });
+
+    let mut upper = wall(
+        "wall-004",
+        "storey-upper",
+        json!([[50.0, 0.0, 3.0], [54.0, 0.0, 3.0]]),
+        json!({}),
+        json!({ "height": 2.5, "thickness": 0.2 }),
+    );
+    upper["layerRef"] = json!("layer-002");
+    let mut first = wall(
+        "wall-001",
+        "storey-ground",
+        json!([[0.0, 0.0, 0.0], [6.0, 0.0, 0.0]]),
+        json!({ "end": [{ "wallRef": "wall-002", "end": "start" }] }),
+        json!({
+            "assemblyRef": "assembly-001",
+            "sideSurfaces": { "left": "surface-003" }
+        }),
+    );
+    first["references"]["topStorey"] = json!("storey-upper");
+
+    let files = [
+        (
+            "project.json",
+            json!({
+                "id": "project-001",
+                "recordSchemaVersion": 1,
+                "type": "formwerkProject",
+                "name": "Keys"
+            }),
+        ),
+        (
+            "storeys.json",
+            json!({
+                "recordSchemaVersion": 1,
+                "type": "storeyCollection",
+                "storeys": [
+                    { "id": "storey-ground", "name": "EG", "elevation": 0.0 },
+                    { "id": "storey-upper", "name": "OG", "elevation": 3.0 }
+                ]
+            }),
+        ),
+        (
+            "cad/layers.json",
+            entries(json!([
+                layer("layer-001"),
+                layer("layer-002"),
+                layer("layer-009")
+            ])),
+        ),
+        (
+            "cad/surfaces.json",
+            entries(json!([
+                surface("surface-001"),
+                surface("surface-002"),
+                surface("surface-003"),
+                surface("surface-009")
+            ])),
+        ),
+        (
+            "cad/hatch-patterns.json",
+            entries(json!([{
+                "id": "hatch-001", "name": "Voll", "kind": "solid", "scale": "paper",
+                "foregroundPen": 1, "backgroundPen": null, "opacity": 100,
+                "useWith": ["drafting", "cut", "cover"]
+            }])),
+        ),
+        (
+            "cad/building-materials.json",
+            entries(json!([
+                material("material-001", "surface-001"),
+                material("material-002", "surface-002"),
+                material("material-003", "surface-002"),
+                material("material-009", "surface-009")
+            ])),
+        ),
+        (
+            "cad/assemblies.json",
+            entries(json!([{
+                "id": "assembly-001", "name": "Aussenwand", "useWith": ["wall"],
+                "layers": [{ "materialRef": "material-001", "thickness": 0.4, "kind": "core" }]
+            }])),
+        ),
+        (
+            "cad/window-types.json",
+            entries(json!([
+                {
+                    "id": "window-type-001", "code": "F01", "name": "Holz",
+                    "values": {
+                        "frame": { "width": 0.08, "materialRef": "material-003" },
+                        "sillExterior": { "projection": 0.05 }
+                    }
+                },
+                { "id": "window-type-009", "code": "F09", "name": "Alu", "values": {} }
+            ])),
+        ),
+        (
+            "cad/door-types.json",
+            entries(json!([
+                {
+                    "id": "door-type-001", "code": "T01", "name": "Schiebe",
+                    "values": {
+                        "doorKind": "sliding", "slidingKind": "pocket",
+                        "leaf": { "thickness": 0.04, "materialRef": "material-003" }
+                    }
+                },
+                { "id": "door-type-009", "code": "T09", "name": "Glas", "values": {} }
+            ])),
+        ),
+        ("objects/wall-001/object.json", first),
+        (
+            "objects/wall-002/object.json",
+            wall(
+                "wall-002",
+                "storey-ground",
+                json!([[6.0, 0.0, 0.0], [6.0, 4.0, 0.0]]),
+                json!({
+                    "start": [{ "wallRef": "wall-001", "end": "end" }],
+                    "end": [{ "wallRef": "wall-003", "end": "start" }]
+                }),
+                json!({ "height": 2.8, "thickness": 0.24, "materialRef": "material-002" }),
+            ),
+        ),
+        (
+            "objects/wall-003/object.json",
+            wall(
+                "wall-003",
+                "storey-ground",
+                json!([[6.0, 4.0, 0.0], [12.0, 4.0, 0.0]]),
+                json!({ "start": [{ "wallRef": "wall-002", "end": "end" }] }),
+                json!({ "height": 2.8, "thickness": 0.24 }),
+            ),
+        ),
+        ("objects/wall-004/object.json", upper),
+        ("objects/slab-001/object.json", slab("slab-001", 0.0)),
+        ("objects/slab-002/object.json", slab("slab-002", 100.0)),
+        (
+            "objects/wall-001/window-001.json",
+            opening(
+                "window",
+                "window-001",
+                Some("window-type-001"),
+                json!({
+                    "opening": { "centerDistanceAlongHost": 4.0, "width": 1.0, "height": 1.25 },
+                    "sillHeight": 0.9
+                }),
+            ),
+        ),
+        (
+            "objects/wall-001/window-002.json",
+            opening(
+                "window",
+                "window-002",
+                None,
+                json!({
+                    "opening": { "centerDistanceAlongHost": 5.5, "width": 1.0, "height": 1.25 },
+                    "sillHeight": 0.9,
+                    "exteriorSide": "right",
+                    "corner": { "end": "end", "legWidth": 0.8, "post": { "width": 0.1 } }
+                }),
+            ),
+        ),
+        (
+            "objects/wall-001/door-001.json",
+            opening(
+                "door",
+                "door-001",
+                Some("door-type-001"),
+                json!({
+                    "opening": { "centerDistanceAlongHost": 2.5, "width": 0.9, "height": 2.1 },
+                    "thresholdHeight": 0.0,
+                    "heightReference": "slabTop",
+                    "slideTo": "left"
+                }),
+            ),
+        ),
+        (
+            "assets/asset-001/asset.json",
+            json!({
+                "id": "asset-001",
+                "recordSchemaVersion": 1,
+                "type": "importedAsset",
+                "name": "Stuhl"
+            }),
+        ),
+        ("objects/freeform-001/object.json", freeform),
+        ("objects/generic-001/object.json", generic),
+    ];
+    files
+        .into_iter()
+        .map(|(path, json)| (path.to_string(), json))
+        .collect()
+}

@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 
 use serde_json::Value;
 
-use super::super::cache_inputs::input_text;
+use super::super::cache_inputs::{CacheInput, input_text};
 use super::super::component_module;
 use super::super::contour::CUT_CONTOUR_LINE_TYPE_REF;
 use super::cover_hatch::{CoverHatch, read_cover_hatch};
@@ -24,7 +24,7 @@ use crate::intersection_group::JoinBodies;
 use crate::numerical_interpretation::{number_field, round_coordinate};
 use crate::plane::Point;
 use crate::polygon::{Vertex, encloses_point, holds};
-use crate::representation::{ProjectSnapshot, Storey, string_field};
+use crate::representation::{ProjectRecord, ProjectSnapshot, Storey, string_field};
 
 /// Typed slab parameters of every slab whose values are readable, in the order of the
 /// snapshot's 3D Objects. Readable means: a `references.baseStorey`, an outline (see
@@ -47,53 +47,63 @@ pub(crate) fn slab_parameters(
         .enumerate()
         .filter(|(_, object)| object.kind() == &ComponentKind::Slab)
         .filter_map(|(position, object)| {
-            let record = snapshot.record(object.record_path())?;
-            let json = record.json()?;
-            let base_storey = json
-                .get("references")
-                .and_then(|references| string_field(references, "baseStorey"))?;
-            let layers = wall_layers(snapshot, json)?;
-            let outline = slab_outline(json)?;
-            let intersected_walls = join_bodies.partners(position, &ComponentKind::Wall);
-            let inputs = component_module(object.kind())?.cache_inputs(
-                snapshot,
-                json,
-                &join_bodies.all_partners(position),
-            );
-            let thicknesses: Vec<f64> = layers.iter().map(WallLayer::thickness).collect();
-            let (slopes, flat_areas) = typed_slopes(
-                json,
-                &vertices(&outline),
-                slab_top(snapshot, json),
-                &thicknesses,
-            );
-            Some(SlabParameters {
-                slopes,
-                flat_areas,
-                slope_dividers: slab_dividers(json).unwrap_or_default(),
-                entity_id: object.id().to_string(),
-                base_storey: base_storey.to_string(),
-                height: slab_height(snapshot, json),
-                reference_offset: slab_reference_offset(snapshot, json).unwrap_or(0.0),
-                cover_hatch: read_cover_hatch(json, &outline),
-                cut_contour_pen: json
-                    .get("parameters")
-                    .map_or(DEFAULT_CUT_CONTOUR_PEN, cut_contour_pen),
-                cut_contour_line_type: line_type_reference(json, CUT_CONTOUR_LINE_TYPE_REF),
-                side_surfaces: side_surfaces(snapshot, json),
-                outline,
-                cutouts: slab_cutouts(json)?,
-                thickness: total_thickness(layers.iter().map(WallLayer::thickness)),
-                layers,
-                metadata: DerivedOutputMetadata::new(
-                    object.id(),
-                    DerivedOutputKind::SlabParameters,
-                    &input_text(&text_without_ai_access(record), &inputs),
-                ),
-                intersected_walls,
-            })
+            let (record, json) = snapshot.object_record(object)?;
+            let partners = join_bodies.all_partners(position);
+            let inputs = component_module(object.kind())?.cache_inputs(snapshot, json, &partners);
+            let walls = join_bodies.partners(position, &ComponentKind::Wall);
+            slab_with_inputs(snapshot, record, json, walls, &inputs)
         })
         .collect()
+}
+
+/// The [`derive_slab_parameters`] of the slab with the Project Record `record`, whose JSON is
+/// `json`; `None` for one whose values are not readable. It is cut against
+/// `intersected_walls`, and `inputs` are those of its cache key.
+pub(crate) fn slab_with_inputs(
+    snapshot: &ProjectSnapshot,
+    record: &ProjectRecord,
+    json: &Value,
+    intersected_walls: Vec<String>,
+    inputs: &[CacheInput],
+) -> Option<SlabParameters> {
+    let id = string_field(json, "id")?;
+    let base_storey = json
+        .get("references")
+        .and_then(|references| string_field(references, "baseStorey"))?;
+    let layers = wall_layers(snapshot, json)?;
+    let outline = slab_outline(json)?;
+    let thicknesses: Vec<f64> = layers.iter().map(WallLayer::thickness).collect();
+    let (slopes, flat_areas) = typed_slopes(
+        json,
+        &vertices(&outline),
+        slab_top(snapshot, json),
+        &thicknesses,
+    );
+    Some(SlabParameters {
+        slopes,
+        flat_areas,
+        slope_dividers: slab_dividers(json).unwrap_or_default(),
+        entity_id: id.to_string(),
+        base_storey: base_storey.to_string(),
+        height: slab_height(snapshot, json),
+        reference_offset: slab_reference_offset(snapshot, json).unwrap_or(0.0),
+        cover_hatch: read_cover_hatch(json, &outline),
+        cut_contour_pen: json
+            .get("parameters")
+            .map_or(DEFAULT_CUT_CONTOUR_PEN, cut_contour_pen),
+        cut_contour_line_type: line_type_reference(json, CUT_CONTOUR_LINE_TYPE_REF),
+        side_surfaces: side_surfaces(snapshot, json),
+        outline,
+        cutouts: slab_cutouts(json)?,
+        thickness: total_thickness(layers.iter().map(WallLayer::thickness)),
+        layers,
+        metadata: DerivedOutputMetadata::new(
+            id,
+            DerivedOutputKind::SlabParameters,
+            &input_text(&text_without_ai_access(record), inputs),
+        ),
+        intersected_walls,
+    })
 }
 
 /// The height of the reference line of the slab `json`: the elevation of its Base Storey

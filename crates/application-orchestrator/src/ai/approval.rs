@@ -42,8 +42,8 @@ use crate::renovation_filter::RenovationFilter;
 use crate::scene::{ComponentSources, MeshCache, MeshStore, ProjectScenes, SceneGeometry};
 use crate::state_scene::StatePainter;
 use crate::{
-    AllStoreysScene, ChangeEntry, ChangeResult, ChangeStatus, Orchestrator, OrchestratorError,
-    StoreyScene,
+    AllStoreysScene, ChangeEntry, ChangeResult, ChangeStatus, OpenProject, Orchestrator,
+    OrchestratorError, StoreyScene,
 };
 
 /// The open AI Change Set of the project, as the chat and the views show it.
@@ -436,7 +436,7 @@ impl Orchestrator {
             &self.plan_pen_sets,
             self.renovation_filter,
             &self.component_sources,
-            &project.scenes,
+            project,
             &undecided,
             &self.mesh_store,
             &self.profiler,
@@ -554,7 +554,7 @@ impl OpenSet {
     }
 
     /// Builds the preview of the valid ones of the entries `undecided`, checked on the
-    /// project with the scenes `scenes`, its components those of the walls and of the kinds
+    /// open project `project`, its components those of the walls and of the kinds
     /// among `sources`.
     // The Mesh-Store and the profiler come on top of everything the scenes are made of.
     #[allow(clippy::too_many_arguments)]
@@ -564,11 +564,12 @@ impl OpenSet {
         pen_sets: &PlanPenSets,
         renovation_filter: RenovationFilter,
         sources: &ComponentSources,
-        scenes: &ProjectScenes,
+        project: &OpenProject,
         undecided: &[usize],
         mesh_store: &MeshStore,
         profiler: &Profiler,
     ) {
+        let scenes = &project.scenes;
         let mut proposed = proposed(self.set.entries(), undecided);
         let after: ProjectSnapshot = self
             .set
@@ -586,7 +587,7 @@ impl OpenSet {
                 profiler,
             },
             &after,
-            &profiler.derived(&after),
+            &profiler.derived(&after, Some(project)),
             Progress::none(),
         );
         mark_hosts(&mut proposed, [&after, scenes]);

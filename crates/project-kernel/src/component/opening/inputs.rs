@@ -11,11 +11,11 @@ use crate::ai_access::text_without_ai_access;
 use crate::component::cache_inputs::{
     CacheInput, cad_inputs, material_inputs, met_inputs, storey_inputs,
 };
-use crate::component::component_module;
 use crate::component::door::pocket;
 use crate::component::types::type_input;
+use crate::component::{ComponentModule, component_module};
 use crate::component_kind::ComponentRole;
-use crate::representation::object_host_reference;
+use crate::representation::{Object3d, object_host_reference};
 
 /// What the hole of the opening `json` depends on beside its record and its wall: its type
 /// (#344), the slab below one measured from its top (#348) and the clearance of the pocket of
@@ -97,12 +97,7 @@ pub(in crate::component) fn hosted_inputs(
     wall_id: &str,
 ) -> Vec<CacheInput> {
     let mut inputs = Vec::new();
-    for object in snapshot.objects_hosted_by([wall_id]) {
-        let Some(module) = component_module(object.kind())
-            .filter(|module| module.role() == ComponentRole::Subblock)
-        else {
-            continue;
-        };
+    for (object, module) in hosted_by(snapshot, wall_id) {
         let Some((record, json)) = snapshot
             .record(object.record_path())
             .and_then(|record| Some((record, record.json()?)))
@@ -137,4 +132,24 @@ pub(in crate::component) fn hosted_inputs(
         inputs.extend(type_input(snapshot, json));
     }
     inputs
+}
+
+/// The Subblocks of a known kind the wall `wall_id` hosts, each with the module of its kind.
+fn hosted_by<'s>(
+    snapshot: &'s ProjectSnapshot,
+    wall_id: &str,
+) -> impl Iterator<Item = (&'s Object3d, &'static dyn ComponentModule)> {
+    snapshot.objects_hosted_by([wall_id]).filter_map(|object| {
+        let module = component_module(object.kind())?;
+        (module.role() == ComponentRole::Subblock).then_some((object, module))
+    })
+}
+
+/// The IDs of the components [`hosted_inputs`] finds, in their order: those the wall `wall_id`
+/// hosts, an empty one, and the corner windows whose second leg lies in it.
+pub(in crate::component) fn hosted_ids(snapshot: &ProjectSnapshot, wall_id: &str) -> Vec<String> {
+    let hosted = hosted_by(snapshot, wall_id).map(|(object, _)| object.id().to_string());
+    let legs = legs_in(snapshot, wall_id);
+    let legs = legs.iter().map(|(object, _)| object.id().to_string());
+    hosted.chain([String::new()]).chain(legs).collect()
 }

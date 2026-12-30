@@ -132,6 +132,7 @@ Der Schlüssel hält alles, wovon das Ergebnis abhängt ([ADR 0004](../adr/0004-
 
 - `shape_inputs`: was die Form bestimmt, auch für Bauteile, die ihr folgen (z. B. verbundene Wände);
 - `cache_inputs`: dazu, was nur dieses Bauteil betrifft (z. B. Öffnungen in der Wand);
+- `searched_components`: die IDs der Bauteile darunter, die kein Record nennt, sondern eine Suche findet (z. B. die Öffnungen einer Wand, die Decke unter einer Tür); sonst bemerkt `DerivedModel::after` nach einer Änderung kein neues Suchergebnis. **Test:** `crates/project-kernel/tests/derived_after_change.rs`;
 - `output_inputs`: was Hüllquader und Mengen bestimmt. Die Vorgabe kennt nur die CAD-Attribute und den Host, die der Record nennt; lesen `bounding_box` oder `quantities` auch das Geschoss, den Typ oder andere Bauteile, überschreibe sie (Vorbild `crates/project-kernel/src/component/wall/mod.rs`), sonst bleibt nach deren Änderung ein alter Wert im Cache.
 
 **Test:** `crates/project-kernel/tests/cache_keys.rs`, das Golden aller Schlüssel. Ergänze ein Bauteil der Art; die Schlüssel der übrigen Arten bleiben gleich. Texte und Reihenfolge der Eingaben gehören zum Schlüssel.

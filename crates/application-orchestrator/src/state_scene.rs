@@ -117,7 +117,7 @@ impl StatePainter<'_> {
         let state = states.of(key.clone());
         let derived = match &state.derived {
             Some(derived) => Arc::clone(derived),
-            None => self.profiler.derived(snapshot),
+            None => self.profiler.derived(snapshot, None),
         };
         if of_commit {
             state.derived = Some(Arc::clone(&derived));

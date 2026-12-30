@@ -177,7 +177,7 @@ flowchart TD
     C --> D[change_summary<br/>lineare Suche pro Objekt]
     D --> E[schreiben]
     E --> F["Stand der Änderung übernehmen<br/>(#499, vorher laden + prüfen)"]
-    F --> G[DerivedModel::of<br/>für alle Elemente]
+    F --> G["DerivedModel::after<br/>nur Betroffene (#631),<br/>vorher alle Elemente"]
     G --> H{Cache-Key<br/>bekannt?}
     H -- ja: fast alle --> I[Mesh aus Cache]
     H -- nein: Wand + Partner + Decken --> J[OCCT]
@@ -495,7 +495,7 @@ flowchart TD
   einmal nach Wand. `derive_wall_parameters`, `derive_slab_parameters` und
   `derive_opening_parameters` bleiben für Aufrufer mit nur einem Bedarf.
 - **Wer es hält:** das offene Projekt neben seinem Snapshot (Pen Set und Umbau-Filter wechseln
-  leitet nicht neu ab), jeder gemerkte Commit (Vergleich und Ansicht eines Branches), und je
+  leitet nicht neu ab; nach einer Änderung entsteht es aus dem vorigen, siehe unten #631), jeder gemerkte Commit (Vergleich und Ansicht eines Branches), und je
   Vorschau eines AI Change Set und je Seite eines Merges eines beim Zeichnen. Der Snapshot
   selbst merkt sich nichts.
 - **Im Profil** ist das Bauen des Modells ein Lauf der Stufe `derive`: einer statt sechs beim
@@ -528,6 +528,48 @@ flowchart TD
   `ComponentSources`. Wird sie mit anderen verschnitten, gibt ihr Modul die Fläche dafür
   (`ComponentModule::join_plan`), und das der Art, deren Fuß oder Kopf in der anderen liegt,
   nennt die andere (`cut_against`, [#549](https://github.com/ghostcrawler24/Formwerk/issues/549)).
+  Der Trait hält auch das Ableiten nach einer Änderung richtig: Was der Schlüssel der Art nennt,
+  löst es neu aus; findet sie ein Bauteil durch Suchen statt über einen Verweis, nennt sie es in
+  `searched_components`.
+- **Nach einer Änderung nur Betroffene, gebaut (#631).** `DerivedModel::after(vorher, nachher)`
+  macht das Modell eines Stands aus dem des Stands davor. Das Ergebnis ist dasselbe wie
+  `DerivedModel::of(nachher)`; neu abgeleitet werden nur Bauteile, für die sich etwas geändert
+  hat. Es gibt dazu keine eigene Liste von Regeln: Die Eingaben des Cache-Key (`CacheInput`)
+  nennen die Entity, von der sie kommen, und das Modell merkt sich diese Namen je Bauteil
+  ([changed_entities.rs](../../crates/project-kernel/src/changed_entities.rs)).
+  - **Geändert** (`ChangedEntities`) ist jede Entity, die in den beiden Ständen nicht gleich ist:
+    3D Objects, Geschosse und CAD-Attribute einzeln, die Projekteinstellungen als Ganzes. Nur
+    Records mit anderem Text werden dafür angesehen; der übrige Inhalt ist geteilt und wird nicht
+    verglichen.
+  - **Ein Verweis, der ins Leere führte,** steht in keinem Schlüssel. Kommt eine Entity dazu, gilt
+    darum auch alles als geändert, dessen Record ihre ID nennt.
+  - **Suchen ohne Verweis** werden nach jeder Änderung wiederholt: die Öffnungen einer Wand samt
+    Eckfenstern aus der Nachbarwand und die Decke unter einer Öffnung mit `slabTop`. Findet die
+    Suche andere, wird das Bauteil neu abgeleitet.
+  - **Verschneidung:** Nur Körper betroffener Wände und Decken entstehen neu, und nur Paare mit
+    ihnen werden geprüft. Wer danach andere Partner hat, wird auch neu abgeleitet, ebenso jede
+    Wand, in der eine neu abgeleitete oder weggefallene Öffnung liegt.
+  - **Im Zweifel alles:** bei zwei 3D Objects mit derselben ID, bei geänderten
+    Projekteinstellungen ohne Projekt-ID und nach einem Modell, dem Wände fehlen (`with_walls`).
+  - **Wer es nutzt:** das offene Projekt nach jeder Änderung, auch nach Rückgängig und einem Laden
+    im selben Ordner, und die Vorschau eines AI Change Set. Stände von Commits leiten weiter ganz
+    ab. Das Profil zählt die abgeleiteten Bauteile (`components` an der Stufe `derive`).
+  - **Test:** `crates/project-kernel/tests/derived_after_change.rs` vergleicht Stand und Modell nach
+    jedem Schritt zufälliger Folgen (fester Startwert, alle Fixtures) mit frisch gebauten; der
+    Orchestrator der Tests vergleicht das Modell nach jeder Änderung in allen Testprogrammen.
+  - **Zeiten** (Release, Median aus 9, erzeugte Projekte, ohne OCCT; daneben liefen Builds anderer
+    Tickets, darum zwei Durchgänge). Höhe einer Wand geändert, 11 Bauteile neu abgeleitet:
+
+    | Bauteile | Stand vorher | Stand nachher | Ableiten vorher | Ableiten nachher |
+    |---|---|---|---|---|
+    | 1000 | 12,9 / 22,2 ms | 0,08 / 0,12 ms | 50 / 80 ms | 11 / 16 ms |
+    | 2500 | 45,6 / 56,9 ms | 0,14 / 0,17 ms | 200 / 251 ms | 29 / 34 ms |
+    | 5000 | 84,6 / 96,8 ms | 0,16 / 0,24 ms | 400 / 505 ms | 45 / 61 ms |
+
+    Eine Änderung an allen Baustoffen betrifft bei 5000 fast alles (4674 Bauteile) und dauert so
+    lange wie ganz ableiten. Ohne jede Änderung kostete das Übernehmen bei 5000 noch 31–36 ms;
+    seitdem teilen die Modelle die übernommenen Werte, statt sie zu kopieren. Danach ist nicht
+    neu gemessen.
 - **Die Prüfung** nutzt das Modell nicht: `validate_project` leitet nichts ab, sondern liest die
   Records selbst, weil es auch meldet, was nicht lesbar ist und im Modell fehlt.
 - **Richtwert zu #497** (Release, erzeugte Projekte, ohne OCCT): `component_list` bei 1000
@@ -565,7 +607,7 @@ flowchart TD
   - Weiter geladen wird, wo nicht der Kernel geschrieben hat: Branch-Wechsel, Merge, Pull,
     Migration der IDs, neues Kürzel (`branch-codes.json`).
   - Dass der Stand im Speicher der auf der Platte ist (Records mit Text und Reihenfolge,
-    Projektionen, Project Index, ID-Schema, Diagnosen), prüft der Orchestrator der Tests nach
+    Projektionen, Project Index, ID-Schema, Diagnosen, seit #631 das `DerivedModel`), prüft der Orchestrator der Tests nach
     **jeder** Änderung in allen Testprogrammen (`set_after_change`, `assert_as_on_disk` in
     `tests/support`).
   - **Richtwert** (Release, erzeugte Projekte, ohne OCCT, andere Läufe daneben; Median aus zehn
@@ -582,6 +624,11 @@ flowchart TD
   den `load_project` gibt. Es nennt dazu die Pfade der geänderten, neuen und fehlenden Records
   (`LoadedRecords::changed`) und die Zahl der gelesenen Dateien (`files_read`, im Profil
   `filesRead` an der Stufe `load`).
+  - **Auch im Speicher nur Geändertes (#631):** Ein Stand teilt mit dem davor den Inhalt jedes
+    unveränderten Records und jede Liste (3D Objects, Geschosse, CAD-Attribute …), die gleich
+    bleibt. Gelesen werden nur die geänderten Records, ihre Einträge kommen an ihren Platz in der
+    Reihenfolge der Pfade. Project Index und Positionen entstehen nur neu, wenn sich eine Liste
+    ändert, beim Verschieben einer Wand also nicht.
   - **Woran eine unveränderte Datei erkannt wird** (`Stamp` in
     [file_stamp.rs](../../crates/project-kernel/src/file_stamp.rs)): Größe, Zeit des letzten
     Schreibens, Zeit der letzten Änderung an der Datei (`ctime`, unter Windows `ChangeTime`) und
@@ -1558,7 +1605,7 @@ als *Korrektur* markiert.
 | 3.1 Build | `opt-level = 2` im Dev-Profil für alle Fremd-Crates **und** `geometry` + `project-kernel`; Release mit `lto = "thin"`, `codegen-units = 1`. *Korrektur:* OpenCascade in `C:/Users/pswaa/occt-7.8.1` ist schon ein Release-Build; schneller wird nur der Rust-Anteil, nicht die Booleans/Tessellierung. |
 | 3.2 Thread | **Ein eigener Backend-Thread mit Warteschlange (FIFO)** statt `spawn_blocking` pro Command. *Korrektur:* Mit `spawn_blocking` entscheidet der `Mutex` die Reihenfolge; schnelle Folgen (Verschieben → Undo) könnten vertauscht ankommen. Im UI ein **Fortschrittsbalken** („120 / 501 Bauteile“) per Tauri-Event; Modelländerungen während einer laufenden Aktion gesperrt, Navigation bleibt möglich. |
 | 3.3 Index | `HashMap`-Index im `ProjectSnapshot` (Pfad, Objekt-ID, CAD-Attribut-ID → Position); die Liste bleibt für die Reihenfolge. Alle linearen Suchen im Kernel umstellen. |
-| 3.4 Ableiten | Explizites `DerivedModel` (Wände, Decken, Öffnungen nach Wand gruppiert, `JoinBody`), einmal pro Snapshot, per `Arc` an Wand-, Decken-, Öffnungsquellen und Validierung. Kein Lazy-Cache im Snapshot, kein inkrementelles Ableiten in Stufe 1. |
+| 3.4 Ableiten | Explizites `DerivedModel` (Wände, Decken, Öffnungen nach Wand gruppiert, `JoinBody`), einmal pro Snapshot, per `Arc` an Wand-, Decken-, Öffnungsquellen und Validierung. Kein Lazy-Cache im Snapshot, kein inkrementelles Ableiten in Stufe 1 (seit M27 leitet #631 nach einer Änderung nur Betroffene ab). |
 | 3.5 Laden | Alle drei Teile: (a) Snapshot des Kernels nach einer Änderung übernehmen statt `reload()` von der Platte, abgesichert durch einen Test „Speicher == frisch geladen“; (b) `complete_cad_attributes` beim Öffnen nur, wenn etwas fehlt; (c) Commit-Stand geparst im Orchestrator halten. Die **Working Changes kommen mit jedem Zustand mit**, das UI ruft `workingChanges()` nicht mehr separat auf. |
 | 3.6 Fang | Exakter Achsen-Filter: nur Wände, deren verlängerte Achse durch den Fangkreis läuft, paarweise schneiden. Gleiches Ergebnis wie heute. *Korrektur:* Vorberechnen aller Schnittpunkte pro Szene bleibt O(n²) pro Änderung (5000 Wände → 12,5 Mio. Punkte) und entfällt. |
 | 7.2 Zoom | Übergang: beim Zoomen nur die Kamera pro Frame bewegen, `#drawPlan()` einmal 150 ms nach dem letzten Event. Die Shader-Lösung bleibt im 2D-Block. |

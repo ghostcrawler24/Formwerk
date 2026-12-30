@@ -21,8 +21,8 @@ use std::path::Path;
 use std::sync::Arc;
 
 use project_kernel::{
-    ChangeOutcome, ChangeSource, IdRandom, ProjectChange, ProjectKernelError, ProjectSnapshot,
-    ProvenanceEntry, ValidationReport, apply_change_to, write_ai_provenance_to,
+    ChangeOutcome, ChangeSource, DerivedModel, IdRandom, ProjectChange, ProjectKernelError,
+    ProjectSnapshot, ProvenanceEntry, ValidationReport, apply_change_to, write_ai_provenance_to,
 };
 
 use crate::id_scheme::{replaying, same_id_scheme};
@@ -31,8 +31,10 @@ use crate::{
     CheckedSnapshot, OpenProject, Orchestrator, OrchestratorError, ProgressAction, ProjectState,
 };
 
-/// What [`Orchestrator::set_after_change`] is told: the open state and its validation.
-pub(crate) type AfterChange = Arc<dyn Fn(&ProjectSnapshot, &ValidationReport) + Send + Sync>;
+/// What [`Orchestrator::set_after_change`] is told: the open state, its validation and its
+/// derived model.
+pub(crate) type AfterChange =
+    Arc<dyn Fn(&ProjectSnapshot, &ValidationReport, &DerivedModel) + Send + Sync>;
 
 /// The project as it is on disk: loaded, or after a change the kernel wrote.
 pub(crate) struct StateOnDisk {
@@ -72,8 +74,8 @@ impl StateOnDisk {
 }
 
 impl Orchestrator {
-    /// Calls `hook` with the open state and its validation each time a change left one, also a
-    /// blocked one: in tests (Seam B) it compares them with the project folder.
+    /// Calls `hook` with the open state, its validation and its derived model each time a change
+    /// left one, also a blocked one: in tests (Seam B) it compares them with the project folder.
     pub fn set_after_change(&mut self, hook: AfterChange) {
         self.after_change = Some(hook);
     }
@@ -227,7 +229,7 @@ impl Orchestrator {
     /// Tells the hook of [`Self::set_after_change`] about `project`.
     fn changed(&self, project: &OpenProject) {
         if let Some(hook) = &self.after_change {
-            hook(&project.snapshot, &project.report);
+            hook(&project.snapshot, &project.report, &project.derived);
         }
     }
 }

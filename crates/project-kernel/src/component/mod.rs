@@ -268,7 +268,22 @@ pub trait ComponentModule: Sync {
         inputs
     }
 
-    /// The same for the cache keys of its bounding box and its quantities
+    /// The IDs of the components among the [`ComponentModule::cache_inputs`] of the component
+    /// `json` that no record names, but a search in the project finds, e.g. the openings a wall
+    /// hosts: after a change of any record the search may find others, so the derived model
+    /// asks again and derives the component where the answer is another one (#631,
+    /// [`crate::DerivedModel::after`]). `None`, the default, for a component nothing is
+    /// searched for, as its own values and its type tell.
+    fn searched_components(
+        &self,
+        _snapshot: &ProjectSnapshot,
+        _json: &Value,
+    ) -> Option<Vec<String>> {
+        None
+    }
+
+    /// What [`ComponentModule::cache_inputs`] is for the typed parameters, for the cache keys of
+    /// its bounding box and its quantities
     /// ([`crate::derive_project_outputs`]): by default its CAD Attributes and its host.
     fn output_inputs(&self, snapshot: &ProjectSnapshot, json: &Value) -> Vec<CacheInput> {
         cache_inputs::output_inputs(snapshot, json)

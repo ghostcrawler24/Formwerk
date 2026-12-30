@@ -83,6 +83,7 @@ pub struct ActionProfile {
     stages: [StageRuns; Stage::ALL.len()],
     cache_hits: u32,
     files_read: usize,
+    derived_components: usize,
     answer_bytes: Option<usize>,
 }
 
@@ -94,6 +95,7 @@ impl ActionProfile {
             stages: Default::default(),
             cache_hits: 0,
             files_read: 0,
+            derived_components: 0,
             answer_bytes: None,
         }
     }
@@ -138,6 +140,12 @@ impl ActionProfile {
         self.files_read
     }
 
+    /// How many walls, slabs, windows and doors the runs of [`Stage::Derive`] derived: after a
+    /// change only those it concerns, the others are as before (#631).
+    pub fn derived_components(&self) -> usize {
+        self.derived_components
+    }
+
     /// The size of the serialized answer; `None` as long as nobody measured it.
     pub fn answer_bytes(&self) -> Option<usize> {
         self.answer_bytes
@@ -167,6 +175,7 @@ impl ActionProfile {
                         count: runs.count,
                         ms: milliseconds(runs.duration),
                         files_read: (stage == Stage::Load).then_some(self.files_read()),
+                        components: (stage == Stage::Derive).then_some(self.derived_components()),
                         cache_hits: of_cache(self.cache_hits()),
                         cache_misses: of_cache(self.cache_misses()),
                     }
@@ -203,6 +212,8 @@ struct LogStage {
     #[serde(skip_serializing_if = "Option::is_none")]
     files_read: Option<usize>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    components: Option<usize>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     cache_hits: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
     cache_misses: Option<u32>,
@@ -238,9 +249,21 @@ impl Profiler {
     }
 
     /// The derived model of `snapshot`, a run of [`Stage::Derive`]: once per snapshot, shared
-    /// by all that need it.
-    pub(crate) fn derived(&self, snapshot: &ProjectSnapshot) -> Arc<DerivedModel> {
-        self.time(Stage::Derive, || Arc::new(DerivedModel::of(snapshot)))
+    /// by all that need it. From the state of `open` only what differs is derived (#631); of
+    /// another project that is all of it.
+    pub(crate) fn derived(
+        &self,
+        snapshot: &ProjectSnapshot,
+        open: Option<&OpenProject>,
+    ) -> Arc<DerivedModel> {
+        let derived = self.time(Stage::Derive, || match open {
+            Some(open) => open.derived.after(&open.snapshot, snapshot),
+            None => DerivedModel::default().after(&ProjectSnapshot::empty(""), snapshot),
+        });
+        if let Some(profile) = self.running.borrow_mut().as_mut() {
+            profile.derived_components += derived.components().len();
+        }
+        Arc::new(derived.into_model())
     }
 
     /// Adds the checks the kernel made inside one of its operations.

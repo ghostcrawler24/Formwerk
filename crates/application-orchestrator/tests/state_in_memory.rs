@@ -223,8 +223,8 @@ fn after_every_change_rueckgaengig_and_wiederholen_the_state_is_the_one_on_disk(
     let mut orchestrator = committed_project(&user_data, &folder);
     let checked = Arc::new(AtomicUsize::new(0));
     let count = checked.clone();
-    orchestrator.set_after_change(Arc::new(move |snapshot, report| {
-        assert_as_on_disk(snapshot, report);
+    orchestrator.set_after_change(Arc::new(move |snapshot, report, derived| {
+        assert_as_on_disk(snapshot, report, derived);
         count.fetch_add(1, Ordering::Relaxed);
     }));
 
