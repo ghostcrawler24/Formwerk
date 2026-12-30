@@ -1386,7 +1386,7 @@ fn own_values_are_edited_by_the_parameters_of_their_kind_and_count_as_uses() {
     let settings = project.saved_views()[0].settings();
     assert_eq!(
         settings
-            .edited_own(filter, &[hidden.clone()])
+            .edited_own(filter, std::slice::from_ref(&hidden))
             .unwrap_err()
             .to_string(),
         "invalid change: the Saved View has no own values of the Umbau-Filter"
