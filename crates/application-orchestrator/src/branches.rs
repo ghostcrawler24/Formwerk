@@ -148,8 +148,9 @@ impl Orchestrator {
     /// and makes it the current one, with the Branch Code `code` (the suggestion for `name`
     /// without one, #455). The project folder stays as it is, so the Working Changes and the
     /// Undo Steps come along. The branch gets a first commit „Branch <Name> angelegt (Kürzel
-    /// <Code>)“ that adds its entry to `branch-codes.json` and nothing else. Returns the Model
-    /// Branches after it. Nothing is created if the name breaks a rule of Git or a branch of
+    /// <Code>)“ that adds its entry to `branch-codes.json` and nothing else. Made from a branch
+    /// whose migration to the ID system still waits for the question (#465), it waits in its
+    /// place, with its code listed on `main` until then. Returns the Model Branches after it. Nothing is created if the name breaks a rule of Git or a branch of
     /// that name exists, or the code is of the wrong form or another branch has it (the error
     /// says which), or before the first Model Commit.
     pub fn create_branch(
@@ -164,16 +165,30 @@ impl Orchestrator {
             .version_control
             .current_branch(&folder)
             .map_err(version_control_error)?;
+        let from_before = match &previous {
+            Some(previous) => self.branches_from_before(&folder)?.contains(previous),
+            None => false,
+        };
         self.version_control
             .create_branch(&folder, name, None)
             .map_err(version_control_error)?;
         self.version_control
             .switch_branch(&folder, name)
             .map_err(version_control_error)?;
-        self.commit_branch_code(&folder, name, &code, &created_title(name, &code))
+        let coded = if from_before {
+            // A code of its own would make it count as migrated, with the Main IDs of before.
+            self.list_code_on_main(&folder, name, &code)
+        } else {
+            self.commit_branch_code(&folder, name, &code, &created_title(name, &code))
+        };
+        coded
             .and_then(|()| self.load_branch_code(&folder, Some(ProgressAction::CreateBranch)))
             .inspect_err(|_| self.withdraw_new_branch(&folder, previous.as_deref(), name))?;
-        if self.current_project()?.id_migration_pending.is_some() {
+        if from_before {
+            if let Some(project) = &mut self.open_project {
+                project.id_migration_pending = Some(name.to_string());
+            }
+        } else if self.current_project()?.id_migration_pending.is_some() {
             // The Working Changes came along: the question is about the new branch now.
             let pending =
                 self.freeforms_waiting_in_working_changes(&self.current_project()?.snapshot);
