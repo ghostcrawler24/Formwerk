@@ -287,7 +287,8 @@ impl MeshCache {
             .filter_map(|layered| {
                 let layers = &layered.layers;
                 // The Layers of the state a view shows are as the combination says too.
-                let view_as_shown = view.and_then(|view| view.with_layer_states(layers));
+                let view_as_shown =
+                    view.and_then(|view| painter.profiler.with_layer_states(view, layers));
                 let (snapshot, derived) = match &layered.state {
                     Some((snapshot, derived)) => (snapshot, derived),
                     None if view_as_shown.is_some() => (snapshot, derived),
@@ -388,10 +389,13 @@ impl MeshCache {
                 None => LayeredState {
                     layers: layers.clone(),
                     base: Arc::clone(derived),
-                    state: snapshot.with_layer_states(layers).map(|state| {
-                        let derived = painter.profiler.derived(&state);
-                        (state, derived)
-                    }),
+                    state: painter
+                        .profiler
+                        .with_layer_states(snapshot, layers)
+                        .map(|state| {
+                            let derived = painter.profiler.derived(&state);
+                            (state, derived)
+                        }),
                     keys: HashSet::new(),
                 },
             };

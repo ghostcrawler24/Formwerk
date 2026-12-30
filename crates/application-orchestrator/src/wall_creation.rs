@@ -2,10 +2,11 @@
 //! ([`Orchestrator::apply`] in `changes.rs`): the walls of one Polywand or Rechteck of the
 //! wall tool in one change and one Undo Step.
 
-use project_kernel::{CadAttributeKind, ProjectChange};
+use project_kernel::{CadAttributeKind, LayerStates, ProjectChange, ProjectSnapshot};
 use serde::Deserialize;
 use serde_json::Value;
 
+use crate::plan_views::PlanViews;
 use crate::{ChangeEntry, ChangeOperation, ChangeResult, NewWall, Orchestrator, OrchestratorError};
 
 /// How the walls of „Wände anlegen“ hang together, as the UI sends it.
@@ -110,20 +111,32 @@ impl Orchestrator {
         saved_view: Option<&str>,
     ) -> Result<Option<String>, OrchestratorError> {
         let snapshot = &self.current_project()?.snapshot;
-        let views = self.storey_views(None)?;
-        let of_view = match saved_view {
-            Some(id) => Some(self.saved_view_display(id)?),
-            None => None,
+        let views = match saved_view {
+            Some(id) => PlanViews {
+                standard: self.saved_view_display(id)?,
+                ..PlanViews::default()
+            },
+            None => self.storey_views(None)?,
         };
+        // The state each Layer Combination shows, made once however many walls there are.
+        let mut layered: Vec<(&LayerStates, Option<ProjectSnapshot>)> = Vec::new();
         let hidden_layer = |entry: &ChangeEntry| {
             let wall = snapshot.record(&entry.record_path)?.json()?;
             let layer = wall.get("layerRef")?.as_str()?;
             let storey = wall.get("references")?.get("baseStorey")?.as_str()?;
-            let display = of_view.as_ref().unwrap_or(views.of_storey(storey));
-            let states = display.layers.as_ref();
-            let as_in_view = states.and_then(|states| snapshot.with_layer_states(states));
+            let as_in_view = match &views.of_storey(storey).layers {
+                Some(states) => {
+                    let known = layered.iter().position(|(known, _)| *known == states);
+                    let index = known.unwrap_or(layered.len());
+                    if known.is_none() {
+                        let state = self.profiler.with_layer_states(snapshot, states);
+                        layered.push((states, state));
+                    }
+                    layered[index].1.as_ref()
+                }
+                None => None,
+            };
             as_in_view
-                .as_ref()
                 .unwrap_or(snapshot)
                 .cad_attributes()
                 .iter()

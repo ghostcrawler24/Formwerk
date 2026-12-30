@@ -158,6 +158,30 @@ fn a_search_in_a_saved_view_hits_what_that_shows_and_the_lock_of_the_project_cou
     );
 }
 
+/// A Layer Combination makes a state with all records of the project: a search on one Storey
+/// makes only the one its floor plan shows, and none without a hit.
+#[test]
+fn a_search_on_one_storey_makes_only_the_state_its_floor_plan_shows() {
+    let (user_data, engine) = (UserDataFolder::new(), FakeEngine::new());
+    let project = project_with_corner();
+    let mut orchestrator = with_saved_views(&engine, &user_data, &project);
+    let state = add_upper_storey(&mut orchestrator);
+    let upper = state.storeys[1].id.clone();
+    choose(&mut orchestrator, &state.views[0].id, Some(STRUCTURE));
+    choose(&mut orchestrator, &state.views[1].id, Some(APART));
+    let mut search = |storey: &str| {
+        let hits = orchestrator.profiled("select_by_criteria", |orchestrator| {
+            orchestrator
+                .select_by_criteria(&[], Some(storey), None)
+                .unwrap()
+        });
+        (hits, orchestrator.last_profile().unwrap().layer_states())
+    };
+
+    assert_eq!(search("storey-ground"), (vec!["wall-001".to_string()], 1));
+    assert_eq!(search(&upper), (Vec::new(), 0));
+}
+
 #[test]
 fn a_changed_combination_changes_every_saved_view_that_names_it() {
     let (user_data, engine) = (UserDataFolder::new(), FakeEngine::new());
@@ -341,26 +365,46 @@ fn a_new_wall_is_said_to_be_hidden_where_the_view_it_is_drawn_in_hides_its_layer
     assert_eq!(orchestrator.project_state().unwrap(), created.state);
 }
 
+/// However many walls there are, the state the view shows is made once.
+#[test]
+fn several_new_walls_make_the_state_of_the_view_once() {
+    let (user_data, engine) = (UserDataFolder::new(), FakeEngine::new());
+    let project = project_with_corner();
+    let mut orchestrator = with_saved_views(&engine, &user_data, &project);
+    choose(&mut orchestrator, UMBAU, Some(STRUCTURE));
+    let walls = [10.0, 12.0, 14.0].map(|y| {
+        let mut wall = wall_from([0.0, y], [4.0, y]);
+        wall.parameters.push(ParameterSetting {
+            key: "layerRef".to_string(),
+            value: Some(ParameterValue::Text("layer-002".to_string())),
+        });
+        wall
+    });
+
+    let created = orchestrator
+        .profiled("create_walls", |orchestrator| {
+            orchestrator.create_walls_in(&walls, WallChain::Unchained, Some(UMBAU))
+        })
+        .unwrap();
+
+    assert_eq!(
+        created.notice.as_deref(),
+        Some(
+            "Die neuen Wände liegen auf dem ausgeblendeten Layer „Vorsatzschale“ und sind nicht \
+             zu sehen."
+        )
+    );
+    assert_eq!(orchestrator.last_profile().unwrap().layer_states(), 1);
+}
+
 #[test]
 fn what_shows_through_from_the_storey_below_goes_by_the_combination_too() {
     let (user_data, engine) = (UserDataFolder::new(), FakeEngine::new());
     let project = project_with_corner();
     let mut orchestrator = with_saved_views(&engine, &user_data, &project);
-    let storey = |id: Option<&str>, name: &str, elevation: f64| StoreyEntry {
-        id: id.map(str::to_string),
-        name: name.to_string(),
-        elevation,
-        height: 3.0,
-    };
-    let two = orchestrator
-        .change_storeys(&[
-            storey(Some("storey-ground"), "Erdgeschoss", 0.0),
-            storey(None, "Obergeschoss", 3.0),
-        ])
-        .unwrap();
-    assert_accepted(&two);
+    let two = add_upper_storey(&mut orchestrator);
     let upper = NewSavedView {
-        view_id: two.state.views[1].id.clone(),
+        view_id: two.views[1].id.clone(),
         ..saved_view("Oben")
     };
     assert_accepted(&orchestrator.create_saved_view(&upper).unwrap());
@@ -574,6 +618,24 @@ fn with_saved_views(
     }
     orchestrator.model_commit("Start", "").unwrap();
     orchestrator
+}
+
+/// Adds the Storey „Obergeschoss“, with its View, above the one there is.
+fn add_upper_storey(orchestrator: &mut Orchestrator) -> ProjectState {
+    let storey = |id: Option<&str>, name: &str, elevation: f64| StoreyEntry {
+        id: id.map(str::to_string),
+        name: name.to_string(),
+        elevation,
+        height: 3.0,
+    };
+    let two = orchestrator
+        .change_storeys(&[
+            storey(Some("storey-ground"), "Erdgeschoss", 0.0),
+            storey(None, "Obergeschoss", 3.0),
+        ])
+        .unwrap();
+    assert_accepted(&two);
+    two.state
 }
 
 fn saved_view(name: &str) -> NewSavedView {

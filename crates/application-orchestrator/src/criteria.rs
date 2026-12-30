@@ -99,28 +99,32 @@ impl Orchestrator {
         // Only what a selection may take: shown there, so not on a hidden Layer nor hidden by the
         // Umbau-Filter (#326) or an override (#590, #591), and on no locked Layer.
         let shown: HashSet<String> = match seen_in {
-            SeenIn::View(display) => shown_in_plan(snapshot, display, &hits),
+            SeenIn::View(display) => self.shown_in_plan(snapshot, display, &hits),
             SeenIn::FloorPlans => {
                 let views = self.storey_views(None)?;
-                let mut shown = HashSet::new();
-                let mut elsewhere: HashSet<String> = hits.iter().cloned().collect();
-                for of in snapshot.storeys() {
-                    let on_storey =
-                        project_kernel::select_by_criteria(snapshot, &[], Some(of.id()))
-                            .map_err(|error| kernel_error(snapshot.root(), error))?;
-                    for id in &on_storey {
-                        elsewhere.remove(id);
+                match storey {
+                    // Every hit is on this Storey.
+                    Some(storey) => self.shown_in_plan(snapshot, views.of_storey(storey), &hits),
+                    None => {
+                        let mut shown = HashSet::new();
+                        let mut left = hits.clone();
+                        for of in snapshot.storeys() {
+                            let on_storey: HashSet<String> =
+                                project_kernel::select_by_criteria(snapshot, &[], Some(of.id()))
+                                    .map_err(|error| kernel_error(snapshot.root(), error))?
+                                    .into_iter()
+                                    .collect();
+                            let (here, elsewhere): (Vec<String>, Vec<String>) =
+                                left.into_iter().partition(|id| on_storey.contains(id));
+                            let display = views.of_storey(of.id());
+                            shown.extend(self.shown_in_plan(snapshot, display, &here));
+                            left = elsewhere;
+                        }
+                        // On no Storey of the project, so in no floor plan.
+                        shown.extend(self.shown_in_plan(snapshot, &views.standard, &left));
+                        shown
                     }
-                    shown.extend(shown_in_plan(
-                        snapshot,
-                        views.of_storey(of.id()),
-                        &on_storey,
-                    ));
                 }
-                // On no Storey of the project, so in no floor plan.
-                let elsewhere: Vec<String> = elsewhere.into_iter().collect();
-                shown.extend(shown_in_plan(snapshot, &views.standard, &elsewhere));
-                shown
             }
             SeenIn::Model => {
                 let hidden = self.renovation_display().hidden;
@@ -135,6 +139,25 @@ impl Orchestrator {
             .filter(|id| shown.contains(id) && !locked.contains(id))
             .collect())
     }
+
+    /// Those of `ids` that a floor plan of `snapshot` with `display` shows.
+    fn shown_in_plan(
+        &self,
+        snapshot: &ProjectSnapshot,
+        display: &PlanDisplay,
+        ids: &[String],
+    ) -> HashSet<String> {
+        if ids.is_empty() {
+            return HashSet::new();
+        }
+        let looks = display.overrides.looks(snapshot);
+        let layers = display.layers.as_ref();
+        let as_in_view =
+            layers.and_then(|layers| self.profiler.with_layer_states(snapshot, layers));
+        let hidden = &display.renovation.hidden;
+        let shown = ShownComponents::of(snapshot, as_in_view.as_ref(), hidden, &looks);
+        ids.iter().filter(|id| shown.in_plan(id)).cloned().collect()
+    }
 }
 
 /// The views whose components „nach Kriterien auswählen“ may take: each shows others (#593).
@@ -146,20 +169,6 @@ pub(crate) enum SeenIn {
     FloorPlans,
     /// The 3D view.
     Model,
-}
-
-/// Those of `ids` that a floor plan of `snapshot` with `display` shows.
-fn shown_in_plan(
-    snapshot: &ProjectSnapshot,
-    display: &PlanDisplay,
-    ids: &[String],
-) -> HashSet<String> {
-    let looks = display.overrides.looks(snapshot);
-    let layers = display.layers.as_ref();
-    let as_in_view = layers.and_then(|layers| snapshot.with_layer_states(layers));
-    let hidden = &display.renovation.hidden;
-    let shown = ShownComponents::of(snapshot, as_in_view.as_ref(), hidden, &looks);
-    ids.iter().filter(|id| shown.in_plan(id)).cloned().collect()
 }
 
 /// `criterion` with the ID that the records of `snapshot` have: `id`, `host` and `connectedTo`
