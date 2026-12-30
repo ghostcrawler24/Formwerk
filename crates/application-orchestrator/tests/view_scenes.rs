@@ -215,7 +215,7 @@ fn filter_options_and_rules_act_in_a_saved_view_as_in_the_floor_plan() {
         vec![
             text("name", "Wände grau"),
             text("criteriaSetRef", &set),
-            text("fill", "#999999"),
+            text("color", "#999999"),
         ],
     );
     let before = orchestrator.open_saved_view(OVERVIEW).unwrap();
@@ -239,9 +239,11 @@ fn filter_options_and_rules_act_in_a_saved_view_as_in_the_floor_plan() {
     ));
 
     let looks = ruled.view_scenes[0].scene.appearances.as_ref().unwrap();
-    assert_eq!(looks[0].fill.as_deref(), Some("#999999"));
-    assert_ne!(
-        without_hatches.view_scenes[0].scene, ruled.view_scenes[0].scene,
+    assert_eq!(looks[0].color.as_deref(), Some("#999999"));
+    assert!(!ruled.view_scenes[0].scene.cut_polygons.is_empty());
+    assert_eq!(
+        without_hatches.view_scenes[0].scene.cut_polygons,
+        [],
         "„Übersicht“ has no hatches"
     );
     assert_eq!(before.view_scenes[0].scene.walls.len(), 1);
