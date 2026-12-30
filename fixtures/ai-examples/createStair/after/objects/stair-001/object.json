@@ -30,6 +30,10 @@
     "form": "landing",
     "walkingLineSide": "center",
     "width": 1.0,
+    "spiral": {
+      "turn": "left",
+      "angle": 360.0
+    },
     "baseOffset": 0.0,
     "topOffset": 0.0,
     "riserMode": "targetRiser",

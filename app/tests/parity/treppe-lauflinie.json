@@ -1,0 +1,4558 @@
+{
+  "about": "„Lauflinie bearbeiten“ (#610): Knick einfügen, Punkte verschieben, bis die Treppe um eine Ecke führt, Breite ändern bei liegender Lauflinie; ungültig: ein Punkt und ein Stück, die es nicht gibt, eine Wand; blockiert: zurück auf sich selbst, zwei gleiche Punkte, kein Platz für das Podest. Dann den Knick und den Antritt löschen, die letzten zwei Punkte bleiben; Rückgängig und Wiederholen, auf einem gesperrten Layer blockiert.",
+  "folder": "treppe-lauflinie",
+  "start": {
+    "status": "ok",
+    "data": {
+      "name": "treppe-lauflinie",
+      "units": {
+        "length": "m",
+        "lengthDecimals": 2,
+        "area": "m2",
+        "areaDecimals": 2,
+        "volume": "m3",
+        "volumeDecimals": 2,
+        "angle": "deg",
+        "angleDecimals": 1
+      },
+      "storeys": [
+        {
+          "id": "storey-ground",
+          "name": "Erdgeschoss",
+          "elevation": 0.0,
+          "height": 3.0
+        }
+      ],
+      "diagnostics": [],
+      "geometryHints": [],
+      "undo": null,
+      "undoSteps": [],
+      "redo": null,
+      "scenes": [
+        {
+          "storeyId": "storey-ground",
+          "walls": [],
+          "outlines": []
+        }
+      ]
+    }
+  },
+  "steps": [
+    {
+      "call": "changeStoreys",
+      "args": [
+        [
+          {
+            "id": "storey-ground",
+            "name": "Erdgeschoss",
+            "elevation": 0.0,
+            "height": 2.8
+          },
+          {
+            "id": null,
+            "name": "Obergeschoss",
+            "elevation": 2.8,
+            "height": 2.8
+          },
+          {
+            "id": null,
+            "name": "Dachgeschoss",
+            "elevation": 5.6,
+            "height": 2.8
+          }
+        ]
+      ],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "status": "accepted",
+          "report": [],
+          "message": null,
+          "entries": [
+            {
+              "entityId": "storey-ground",
+              "operation": "updated",
+              "recordPath": "storeys.json"
+            },
+            {
+              "entityId": "storey-001",
+              "operation": "created",
+              "recordPath": "storeys.json"
+            },
+            {
+              "entityId": "storey-002",
+              "operation": "created",
+              "recordPath": "storeys.json"
+            }
+          ],
+          "state": {
+            "name": "treppe-lauflinie",
+            "units": {
+              "length": "m",
+              "lengthDecimals": 2,
+              "area": "m2",
+              "areaDecimals": 2,
+              "volume": "m3",
+              "volumeDecimals": 2,
+              "angle": "deg",
+              "angleDecimals": 1
+            },
+            "storeys": [
+              {
+                "id": "storey-ground",
+                "name": "Erdgeschoss",
+                "elevation": 0.0,
+                "height": 2.8
+              },
+              {
+                "id": "storey-001",
+                "name": "Obergeschoss",
+                "elevation": 2.8,
+                "height": 2.8
+              },
+              {
+                "id": "storey-002",
+                "name": "Dachgeschoss",
+                "elevation": 5.6,
+                "height": 2.8
+              }
+            ],
+            "diagnostics": [],
+            "geometryHints": [],
+            "undo": "Geschosse ändern",
+            "undoSteps": [
+              "Geschosse ändern"
+            ],
+            "redo": null,
+            "scenes": [
+              {
+                "storeyId": "storey-ground",
+                "walls": [],
+                "outlines": []
+              },
+              {
+                "storeyId": "storey-001",
+                "walls": [],
+                "outlines": []
+              },
+              {
+                "storeyId": "storey-002",
+                "walls": [],
+                "outlines": []
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "call": "createWall",
+      "args": [
+        {
+          "baseStorey": "storey-ground",
+          "start": [
+            0.0,
+            9.0
+          ],
+          "end": [
+            4.0,
+            9.0
+          ],
+          "parameters": [
+            {
+              "key": "height",
+              "value": 2.8
+            },
+            {
+              "key": "thickness",
+              "value": 0.24
+            }
+          ]
+        }
+      ],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "status": "accepted",
+          "report": [],
+          "message": null,
+          "entries": [
+            {
+              "entityId": "wall-001",
+              "operation": "created",
+              "recordPath": "objects/wall-001/object.json"
+            }
+          ],
+          "state": {
+            "name": "treppe-lauflinie",
+            "units": {
+              "length": "m",
+              "lengthDecimals": 2,
+              "area": "m2",
+              "areaDecimals": 2,
+              "volume": "m3",
+              "volumeDecimals": 2,
+              "angle": "deg",
+              "angleDecimals": 1
+            },
+            "storeys": [
+              {
+                "id": "storey-ground",
+                "name": "Erdgeschoss",
+                "elevation": 0.0,
+                "height": 2.8
+              },
+              {
+                "id": "storey-001",
+                "name": "Obergeschoss",
+                "elevation": 2.8,
+                "height": 2.8
+              },
+              {
+                "id": "storey-002",
+                "name": "Dachgeschoss",
+                "elevation": 5.6,
+                "height": 2.8
+              }
+            ],
+            "diagnostics": [],
+            "geometryHints": [],
+            "undo": "Wand anlegen",
+            "undoSteps": [
+              "Wand anlegen",
+              "Geschosse ändern"
+            ],
+            "redo": null,
+            "scenes": [
+              {
+                "storeyId": "storey-ground",
+                "walls": [
+                  {
+                    "entityId": "wall-001",
+                    "axis": [
+                      [
+                        0.0,
+                        9.0
+                      ],
+                      [
+                        4.0,
+                        9.0
+                      ]
+                    ],
+                    "arcAngle": 0.0,
+                    "thickness": 0.24,
+                    "height": 2.8,
+                    "referenceOffset": 0.12,
+                    "connections": {
+                      "start": [],
+                      "end": []
+                    }
+                  }
+                ],
+                "outlines": [
+                  {
+                    "entityId": "wall-001",
+                    "points": [
+                      [
+                        0.0,
+                        8.88
+                      ],
+                      [
+                        4.0,
+                        8.88
+                      ],
+                      [
+                        4.0,
+                        9.12
+                      ],
+                      [
+                        0.0,
+                        9.12
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  }
+                ]
+              },
+              {
+                "storeyId": "storey-001",
+                "walls": [],
+                "outlines": []
+              },
+              {
+                "storeyId": "storey-002",
+                "walls": [],
+                "outlines": []
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "call": "createStair",
+      "args": [
+        {
+          "baseStorey": "storey-ground",
+          "topStorey": "storey-001",
+          "walkingLine": [
+            [
+              1.0,
+              2.0
+            ],
+            [
+              5.2,
+              2.0
+            ]
+          ],
+          "parameters": []
+        }
+      ],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "status": "accepted",
+          "report": [],
+          "message": null,
+          "entries": [
+            {
+              "entityId": "stair-001",
+              "operation": "created",
+              "recordPath": "objects/stair-001/object.json"
+            }
+          ],
+          "state": {
+            "name": "treppe-lauflinie",
+            "units": {
+              "length": "m",
+              "lengthDecimals": 2,
+              "area": "m2",
+              "areaDecimals": 2,
+              "volume": "m3",
+              "volumeDecimals": 2,
+              "angle": "deg",
+              "angleDecimals": 1
+            },
+            "storeys": [
+              {
+                "id": "storey-ground",
+                "name": "Erdgeschoss",
+                "elevation": 0.0,
+                "height": 2.8
+              },
+              {
+                "id": "storey-001",
+                "name": "Obergeschoss",
+                "elevation": 2.8,
+                "height": 2.8
+              },
+              {
+                "id": "storey-002",
+                "name": "Dachgeschoss",
+                "elevation": 5.6,
+                "height": 2.8
+              }
+            ],
+            "diagnostics": [],
+            "geometryHints": [],
+            "undo": "Treppe anlegen",
+            "undoSteps": [
+              "Treppe anlegen",
+              "Wand anlegen",
+              "Geschosse ändern"
+            ],
+            "redo": null,
+            "scenes": [
+              {
+                "storeyId": "storey-ground",
+                "walls": [
+                  {
+                    "entityId": "wall-001",
+                    "axis": [
+                      [
+                        0.0,
+                        9.0
+                      ],
+                      [
+                        4.0,
+                        9.0
+                      ]
+                    ],
+                    "arcAngle": 0.0,
+                    "thickness": 0.24,
+                    "height": 2.8,
+                    "referenceOffset": 0.12,
+                    "connections": {
+                      "start": [],
+                      "end": []
+                    }
+                  }
+                ],
+                "outlines": [
+                  {
+                    "entityId": "wall-001",
+                    "points": [
+                      [
+                        0.0,
+                        8.88
+                      ],
+                      [
+                        4.0,
+                        8.88
+                      ],
+                      [
+                        4.0,
+                        9.12
+                      ],
+                      [
+                        0.0,
+                        9.12
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  },
+                  {
+                    "entityId": "stair-001",
+                    "points": [
+                      [
+                        1.0,
+                        1.5
+                      ],
+                      [
+                        5.2,
+                        1.5
+                      ],
+                      [
+                        5.2,
+                        2.5
+                      ],
+                      [
+                        1.0,
+                        2.5
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  }
+                ],
+                "stairs": [
+                  {
+                    "entityId": "stair-001",
+                    "walkingLine": [
+                      [
+                        1.0,
+                        2.0
+                      ],
+                      [
+                        5.2,
+                        2.0
+                      ]
+                    ],
+                    "shape": {
+                      "form": "landing",
+                      "spiral": null,
+                      "walkingLineSide": "center",
+                      "width": 1.0,
+                      "base": 0.0,
+                      "top": 2.8,
+                      "landingLength": null,
+                      "rise": {
+                        "kind": "targetRiser",
+                        "length": 0.175
+                      },
+                      "riserCount": null,
+                      "going": null
+                    }
+                  }
+                ]
+              },
+              {
+                "storeyId": "storey-001",
+                "walls": [],
+                "outlines": []
+              },
+              {
+                "storeyId": "storey-002",
+                "walls": [],
+                "outlines": []
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "call": "editWalkingLine",
+      "args": [
+        {
+          "stairId": "stair-001",
+          "operation": {
+            "kind": "insertPoint",
+            "segment": 0,
+            "point": [
+              3.5,
+              2.0
+            ]
+          }
+        }
+      ],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "status": "accepted",
+          "report": [],
+          "message": null,
+          "entries": [
+            {
+              "entityId": "stair-001",
+              "operation": "updated",
+              "recordPath": "objects/stair-001/object.json"
+            }
+          ],
+          "state": {
+            "name": "treppe-lauflinie",
+            "units": {
+              "length": "m",
+              "lengthDecimals": 2,
+              "area": "m2",
+              "areaDecimals": 2,
+              "volume": "m3",
+              "volumeDecimals": 2,
+              "angle": "deg",
+              "angleDecimals": 1
+            },
+            "storeys": [
+              {
+                "id": "storey-ground",
+                "name": "Erdgeschoss",
+                "elevation": 0.0,
+                "height": 2.8
+              },
+              {
+                "id": "storey-001",
+                "name": "Obergeschoss",
+                "elevation": 2.8,
+                "height": 2.8
+              },
+              {
+                "id": "storey-002",
+                "name": "Dachgeschoss",
+                "elevation": 5.6,
+                "height": 2.8
+              }
+            ],
+            "diagnostics": [],
+            "geometryHints": [],
+            "undo": "Knick einfügen",
+            "undoSteps": [
+              "Knick einfügen",
+              "Treppe anlegen",
+              "Wand anlegen",
+              "Geschosse ändern"
+            ],
+            "redo": null,
+            "scenes": [
+              {
+                "storeyId": "storey-ground",
+                "walls": [
+                  {
+                    "entityId": "wall-001",
+                    "axis": [
+                      [
+                        0.0,
+                        9.0
+                      ],
+                      [
+                        4.0,
+                        9.0
+                      ]
+                    ],
+                    "arcAngle": 0.0,
+                    "thickness": 0.24,
+                    "height": 2.8,
+                    "referenceOffset": 0.12,
+                    "connections": {
+                      "start": [],
+                      "end": []
+                    }
+                  }
+                ],
+                "outlines": [
+                  {
+                    "entityId": "wall-001",
+                    "points": [
+                      [
+                        0.0,
+                        8.88
+                      ],
+                      [
+                        4.0,
+                        8.88
+                      ],
+                      [
+                        4.0,
+                        9.12
+                      ],
+                      [
+                        0.0,
+                        9.12
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  },
+                  {
+                    "entityId": "stair-001",
+                    "points": [
+                      [
+                        1.0,
+                        1.5
+                      ],
+                      [
+                        5.2,
+                        1.5
+                      ],
+                      [
+                        5.2,
+                        2.5
+                      ],
+                      [
+                        1.0,
+                        2.5
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  }
+                ],
+                "stairs": [
+                  {
+                    "entityId": "stair-001",
+                    "walkingLine": [
+                      [
+                        1.0,
+                        2.0
+                      ],
+                      [
+                        3.5,
+                        2.0
+                      ],
+                      [
+                        5.2,
+                        2.0
+                      ]
+                    ],
+                    "shape": {
+                      "form": "landing",
+                      "spiral": null,
+                      "walkingLineSide": "center",
+                      "width": 1.0,
+                      "base": 0.0,
+                      "top": 2.8,
+                      "landingLength": null,
+                      "rise": {
+                        "kind": "targetRiser",
+                        "length": 0.175
+                      },
+                      "riserCount": null,
+                      "going": null
+                    }
+                  }
+                ]
+              },
+              {
+                "storeyId": "storey-001",
+                "walls": [],
+                "outlines": []
+              },
+              {
+                "storeyId": "storey-002",
+                "walls": [],
+                "outlines": []
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "call": "objectParameters",
+      "args": [
+        [
+          "stair-001"
+        ]
+      ],
+      "answer": {
+        "status": "ok",
+        "data": [
+          {
+            "key": "form",
+            "value": "landing",
+            "varied": false
+          },
+          {
+            "key": "walkingLineSide",
+            "value": "center",
+            "varied": false
+          },
+          {
+            "key": "width",
+            "value": 1.0,
+            "varied": false
+          },
+          {
+            "key": "spiral.turn",
+            "value": "left",
+            "varied": false
+          },
+          {
+            "key": "spiral.angle",
+            "value": 360.0,
+            "varied": false
+          },
+          {
+            "key": "baseStorey",
+            "value": "storey-ground",
+            "varied": false
+          },
+          {
+            "key": "baseOffset",
+            "value": 0.0,
+            "varied": false
+          },
+          {
+            "key": "topStorey",
+            "value": "storey-001",
+            "varied": false
+          },
+          {
+            "key": "topOffset",
+            "value": 0.0,
+            "varied": false
+          },
+          {
+            "key": "riserMode",
+            "value": "targetRiser",
+            "varied": false
+          },
+          {
+            "key": "targetRiser",
+            "value": 0.175,
+            "varied": false
+          },
+          {
+            "key": "stepRule",
+            "value": 0.63,
+            "varied": false
+          },
+          {
+            "key": "riserCountOverride",
+            "value": null,
+            "varied": false
+          },
+          {
+            "key": "goingOverride",
+            "value": null,
+            "varied": false
+          },
+          {
+            "key": "totalHeight",
+            "value": 2.8,
+            "varied": false
+          },
+          {
+            "key": "riserCount",
+            "value": 16.0,
+            "varied": false
+          },
+          {
+            "key": "riserHeight",
+            "value": 0.175,
+            "varied": false
+          },
+          {
+            "key": "going",
+            "value": 0.28,
+            "varied": false
+          },
+          {
+            "key": "runLength",
+            "value": 4.2,
+            "varied": false
+          },
+          {
+            "key": "construction",
+            "value": "solid",
+            "varied": false
+          },
+          {
+            "key": "waist.thickness",
+            "value": 0.18,
+            "varied": false
+          },
+          {
+            "key": "stringer.side",
+            "value": "both",
+            "varied": false
+          },
+          {
+            "key": "stringer.height",
+            "value": 0.3,
+            "varied": false
+          },
+          {
+            "key": "stringer.thickness",
+            "value": 0.05,
+            "varied": false
+          },
+          {
+            "key": "tread.thickness",
+            "value": 0.04,
+            "varied": false
+          },
+          {
+            "key": "tread.nosing",
+            "value": 0.03,
+            "varied": false
+          },
+          {
+            "key": "riser.closed",
+            "value": true,
+            "varied": false
+          },
+          {
+            "key": "riser.thickness",
+            "value": 0.02,
+            "varied": false
+          },
+          {
+            "key": "landing.length",
+            "value": null,
+            "varied": false
+          },
+          {
+            "key": "landing.thickness",
+            "value": 0.2,
+            "varied": false
+          },
+          {
+            "key": "handrail.enabled",
+            "value": false,
+            "varied": false
+          },
+          {
+            "key": "handrail.side",
+            "value": "both",
+            "varied": false
+          },
+          {
+            "key": "handrail.height",
+            "value": 0.9,
+            "varied": false
+          },
+          {
+            "key": "handrail.wallOffset",
+            "value": 0.05,
+            "varied": false
+          },
+          {
+            "key": "plan.numbers",
+            "value": false,
+            "varied": false
+          },
+          {
+            "key": "cutContourPen",
+            "value": 1.0,
+            "varied": false
+          },
+          {
+            "key": "renovationStatus",
+            "value": "new",
+            "varied": false
+          },
+          {
+            "key": "description",
+            "value": null,
+            "varied": false
+          }
+        ]
+      }
+    },
+    {
+      "call": "editWalkingLine",
+      "args": [
+        {
+          "stairId": "stair-001",
+          "operation": {
+            "kind": "movePoint",
+            "index": 2,
+            "to": [
+              3.5,
+              5.0
+            ]
+          }
+        }
+      ],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "status": "accepted",
+          "report": [],
+          "message": null,
+          "entries": [
+            {
+              "entityId": "stair-001",
+              "operation": "updated",
+              "recordPath": "objects/stair-001/object.json"
+            }
+          ],
+          "state": {
+            "name": "treppe-lauflinie",
+            "units": {
+              "length": "m",
+              "lengthDecimals": 2,
+              "area": "m2",
+              "areaDecimals": 2,
+              "volume": "m3",
+              "volumeDecimals": 2,
+              "angle": "deg",
+              "angleDecimals": 1
+            },
+            "storeys": [
+              {
+                "id": "storey-ground",
+                "name": "Erdgeschoss",
+                "elevation": 0.0,
+                "height": 2.8
+              },
+              {
+                "id": "storey-001",
+                "name": "Obergeschoss",
+                "elevation": 2.8,
+                "height": 2.8
+              },
+              {
+                "id": "storey-002",
+                "name": "Dachgeschoss",
+                "elevation": 5.6,
+                "height": 2.8
+              }
+            ],
+            "diagnostics": [],
+            "geometryHints": [],
+            "undo": "Punkt der Lauflinie verschieben",
+            "undoSteps": [
+              "Punkt der Lauflinie verschieben",
+              "Knick einfügen",
+              "Treppe anlegen",
+              "Wand anlegen",
+              "Geschosse ändern"
+            ],
+            "redo": null,
+            "scenes": [
+              {
+                "storeyId": "storey-ground",
+                "walls": [
+                  {
+                    "entityId": "wall-001",
+                    "axis": [
+                      [
+                        0.0,
+                        9.0
+                      ],
+                      [
+                        4.0,
+                        9.0
+                      ]
+                    ],
+                    "arcAngle": 0.0,
+                    "thickness": 0.24,
+                    "height": 2.8,
+                    "referenceOffset": 0.12,
+                    "connections": {
+                      "start": [],
+                      "end": []
+                    }
+                  }
+                ],
+                "outlines": [
+                  {
+                    "entityId": "wall-001",
+                    "points": [
+                      [
+                        0.0,
+                        8.88
+                      ],
+                      [
+                        4.0,
+                        8.88
+                      ],
+                      [
+                        4.0,
+                        9.12
+                      ],
+                      [
+                        0.0,
+                        9.12
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  },
+                  {
+                    "entityId": "stair-001",
+                    "points": [
+                      [
+                        1.0,
+                        1.5
+                      ],
+                      [
+                        2.875,
+                        1.5
+                      ],
+                      [
+                        2.875,
+                        2.5
+                      ],
+                      [
+                        1.0,
+                        2.5
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  },
+                  {
+                    "entityId": "stair-001",
+                    "points": [
+                      [
+                        3.0,
+                        2.5
+                      ],
+                      [
+                        4.0,
+                        2.5
+                      ],
+                      [
+                        4.0,
+                        5.0
+                      ],
+                      [
+                        3.0,
+                        5.0
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  },
+                  {
+                    "entityId": "stair-001",
+                    "points": [
+                      [
+                        2.875,
+                        1.5
+                      ],
+                      [
+                        4.0,
+                        1.5
+                      ],
+                      [
+                        4.0,
+                        2.5
+                      ],
+                      [
+                        3.0,
+                        2.5
+                      ],
+                      [
+                        2.875,
+                        2.5
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  }
+                ],
+                "stairs": [
+                  {
+                    "entityId": "stair-001",
+                    "walkingLine": [
+                      [
+                        1.0,
+                        2.0
+                      ],
+                      [
+                        3.5,
+                        2.0
+                      ],
+                      [
+                        3.5,
+                        5.0
+                      ]
+                    ],
+                    "shape": {
+                      "form": "landing",
+                      "spiral": null,
+                      "walkingLineSide": "center",
+                      "width": 1.0,
+                      "base": 0.0,
+                      "top": 2.8,
+                      "landingLength": null,
+                      "rise": {
+                        "kind": "targetRiser",
+                        "length": 0.175
+                      },
+                      "riserCount": null,
+                      "going": null
+                    }
+                  }
+                ]
+              },
+              {
+                "storeyId": "storey-001",
+                "walls": [],
+                "outlines": []
+              },
+              {
+                "storeyId": "storey-002",
+                "walls": [],
+                "outlines": []
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "call": "objectParameters",
+      "args": [
+        [
+          "stair-001"
+        ]
+      ],
+      "answer": {
+        "status": "ok",
+        "data": [
+          {
+            "key": "form",
+            "value": "landing",
+            "varied": false
+          },
+          {
+            "key": "walkingLineSide",
+            "value": "center",
+            "varied": false
+          },
+          {
+            "key": "width",
+            "value": 1.0,
+            "varied": false
+          },
+          {
+            "key": "spiral.turn",
+            "value": "left",
+            "varied": false
+          },
+          {
+            "key": "spiral.angle",
+            "value": 360.0,
+            "varied": false
+          },
+          {
+            "key": "baseStorey",
+            "value": "storey-ground",
+            "varied": false
+          },
+          {
+            "key": "baseOffset",
+            "value": 0.0,
+            "varied": false
+          },
+          {
+            "key": "topStorey",
+            "value": "storey-001",
+            "varied": false
+          },
+          {
+            "key": "topOffset",
+            "value": 0.0,
+            "varied": false
+          },
+          {
+            "key": "riserMode",
+            "value": "targetRiser",
+            "varied": false
+          },
+          {
+            "key": "targetRiser",
+            "value": 0.175,
+            "varied": false
+          },
+          {
+            "key": "stepRule",
+            "value": 0.63,
+            "varied": false
+          },
+          {
+            "key": "riserCountOverride",
+            "value": null,
+            "varied": false
+          },
+          {
+            "key": "goingOverride",
+            "value": null,
+            "varied": false
+          },
+          {
+            "key": "totalHeight",
+            "value": 2.8,
+            "varied": false
+          },
+          {
+            "key": "riserCount",
+            "value": 16.0,
+            "varied": false
+          },
+          {
+            "key": "riserHeight",
+            "value": 0.175,
+            "varied": false
+          },
+          {
+            "key": "going",
+            "value": 0.3125,
+            "varied": false
+          },
+          {
+            "key": "runLength",
+            "value": 4.375,
+            "varied": false
+          },
+          {
+            "key": "construction",
+            "value": "solid",
+            "varied": false
+          },
+          {
+            "key": "waist.thickness",
+            "value": 0.18,
+            "varied": false
+          },
+          {
+            "key": "stringer.side",
+            "value": "both",
+            "varied": false
+          },
+          {
+            "key": "stringer.height",
+            "value": 0.3,
+            "varied": false
+          },
+          {
+            "key": "stringer.thickness",
+            "value": 0.05,
+            "varied": false
+          },
+          {
+            "key": "tread.thickness",
+            "value": 0.04,
+            "varied": false
+          },
+          {
+            "key": "tread.nosing",
+            "value": 0.03,
+            "varied": false
+          },
+          {
+            "key": "riser.closed",
+            "value": true,
+            "varied": false
+          },
+          {
+            "key": "riser.thickness",
+            "value": 0.02,
+            "varied": false
+          },
+          {
+            "key": "landing.length",
+            "value": null,
+            "varied": false
+          },
+          {
+            "key": "landing.thickness",
+            "value": 0.2,
+            "varied": false
+          },
+          {
+            "key": "handrail.enabled",
+            "value": false,
+            "varied": false
+          },
+          {
+            "key": "handrail.side",
+            "value": "both",
+            "varied": false
+          },
+          {
+            "key": "handrail.height",
+            "value": 0.9,
+            "varied": false
+          },
+          {
+            "key": "handrail.wallOffset",
+            "value": 0.05,
+            "varied": false
+          },
+          {
+            "key": "plan.numbers",
+            "value": false,
+            "varied": false
+          },
+          {
+            "key": "cutContourPen",
+            "value": 1.0,
+            "varied": false
+          },
+          {
+            "key": "renovationStatus",
+            "value": "new",
+            "varied": false
+          },
+          {
+            "key": "description",
+            "value": null,
+            "varied": false
+          }
+        ]
+      }
+    },
+    {
+      "call": "changeObjectParameters",
+      "args": [
+        [
+          "stair-001"
+        ],
+        [
+          {
+            "key": "width",
+            "value": 1.2
+          }
+        ]
+      ],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "status": "accepted",
+          "report": [],
+          "message": null,
+          "entries": [
+            {
+              "entityId": "stair-001",
+              "operation": "updated",
+              "recordPath": "objects/stair-001/object.json"
+            }
+          ],
+          "state": {
+            "name": "treppe-lauflinie",
+            "units": {
+              "length": "m",
+              "lengthDecimals": 2,
+              "area": "m2",
+              "areaDecimals": 2,
+              "volume": "m3",
+              "volumeDecimals": 2,
+              "angle": "deg",
+              "angleDecimals": 1
+            },
+            "storeys": [
+              {
+                "id": "storey-ground",
+                "name": "Erdgeschoss",
+                "elevation": 0.0,
+                "height": 2.8
+              },
+              {
+                "id": "storey-001",
+                "name": "Obergeschoss",
+                "elevation": 2.8,
+                "height": 2.8
+              },
+              {
+                "id": "storey-002",
+                "name": "Dachgeschoss",
+                "elevation": 5.6,
+                "height": 2.8
+              }
+            ],
+            "diagnostics": [],
+            "geometryHints": [],
+            "undo": "Einstellungen ändern",
+            "undoSteps": [
+              "Einstellungen ändern",
+              "Punkt der Lauflinie verschieben",
+              "Knick einfügen",
+              "Treppe anlegen",
+              "Wand anlegen",
+              "Geschosse ändern"
+            ],
+            "redo": null,
+            "scenes": [
+              {
+                "storeyId": "storey-ground",
+                "walls": [
+                  {
+                    "entityId": "wall-001",
+                    "axis": [
+                      [
+                        0.0,
+                        9.0
+                      ],
+                      [
+                        4.0,
+                        9.0
+                      ]
+                    ],
+                    "arcAngle": 0.0,
+                    "thickness": 0.24,
+                    "height": 2.8,
+                    "referenceOffset": 0.12,
+                    "connections": {
+                      "start": [],
+                      "end": []
+                    }
+                  }
+                ],
+                "outlines": [
+                  {
+                    "entityId": "wall-001",
+                    "points": [
+                      [
+                        0.0,
+                        8.88
+                      ],
+                      [
+                        4.0,
+                        8.88
+                      ],
+                      [
+                        4.0,
+                        9.12
+                      ],
+                      [
+                        0.0,
+                        9.12
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  },
+                  {
+                    "entityId": "stair-001",
+                    "points": [
+                      [
+                        1.0,
+                        1.4
+                      ],
+                      [
+                        2.8,
+                        1.4
+                      ],
+                      [
+                        2.8,
+                        2.6
+                      ],
+                      [
+                        1.0,
+                        2.6
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  },
+                  {
+                    "entityId": "stair-001",
+                    "points": [
+                      [
+                        2.9,
+                        2.6
+                      ],
+                      [
+                        4.1,
+                        2.6
+                      ],
+                      [
+                        4.1,
+                        5.0
+                      ],
+                      [
+                        2.9,
+                        5.0
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  },
+                  {
+                    "entityId": "stair-001",
+                    "points": [
+                      [
+                        2.8,
+                        1.4
+                      ],
+                      [
+                        4.1,
+                        1.4
+                      ],
+                      [
+                        4.1,
+                        2.6
+                      ],
+                      [
+                        2.9,
+                        2.6
+                      ],
+                      [
+                        2.8,
+                        2.6
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  }
+                ],
+                "stairs": [
+                  {
+                    "entityId": "stair-001",
+                    "walkingLine": [
+                      [
+                        1.0,
+                        2.0
+                      ],
+                      [
+                        3.5,
+                        2.0
+                      ],
+                      [
+                        3.5,
+                        5.0
+                      ]
+                    ],
+                    "shape": {
+                      "form": "landing",
+                      "spiral": null,
+                      "walkingLineSide": "center",
+                      "width": 1.2,
+                      "base": 0.0,
+                      "top": 2.8,
+                      "landingLength": null,
+                      "rise": {
+                        "kind": "targetRiser",
+                        "length": 0.175
+                      },
+                      "riserCount": null,
+                      "going": null
+                    }
+                  }
+                ]
+              },
+              {
+                "storeyId": "storey-001",
+                "walls": [],
+                "outlines": []
+              },
+              {
+                "storeyId": "storey-002",
+                "walls": [],
+                "outlines": []
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "call": "objectParameters",
+      "args": [
+        [
+          "stair-001"
+        ]
+      ],
+      "answer": {
+        "status": "ok",
+        "data": [
+          {
+            "key": "form",
+            "value": "landing",
+            "varied": false
+          },
+          {
+            "key": "walkingLineSide",
+            "value": "center",
+            "varied": false
+          },
+          {
+            "key": "width",
+            "value": 1.2,
+            "varied": false
+          },
+          {
+            "key": "spiral.turn",
+            "value": "left",
+            "varied": false
+          },
+          {
+            "key": "spiral.angle",
+            "value": 360.0,
+            "varied": false
+          },
+          {
+            "key": "baseStorey",
+            "value": "storey-ground",
+            "varied": false
+          },
+          {
+            "key": "baseOffset",
+            "value": 0.0,
+            "varied": false
+          },
+          {
+            "key": "topStorey",
+            "value": "storey-001",
+            "varied": false
+          },
+          {
+            "key": "topOffset",
+            "value": 0.0,
+            "varied": false
+          },
+          {
+            "key": "riserMode",
+            "value": "targetRiser",
+            "varied": false
+          },
+          {
+            "key": "targetRiser",
+            "value": 0.175,
+            "varied": false
+          },
+          {
+            "key": "stepRule",
+            "value": 0.63,
+            "varied": false
+          },
+          {
+            "key": "riserCountOverride",
+            "value": null,
+            "varied": false
+          },
+          {
+            "key": "goingOverride",
+            "value": null,
+            "varied": false
+          },
+          {
+            "key": "totalHeight",
+            "value": 2.8,
+            "varied": false
+          },
+          {
+            "key": "riserCount",
+            "value": 16.0,
+            "varied": false
+          },
+          {
+            "key": "riserHeight",
+            "value": 0.175,
+            "varied": false
+          },
+          {
+            "key": "going",
+            "value": 0.3,
+            "varied": false
+          },
+          {
+            "key": "runLength",
+            "value": 4.2,
+            "varied": false
+          },
+          {
+            "key": "construction",
+            "value": "solid",
+            "varied": false
+          },
+          {
+            "key": "waist.thickness",
+            "value": 0.18,
+            "varied": false
+          },
+          {
+            "key": "stringer.side",
+            "value": "both",
+            "varied": false
+          },
+          {
+            "key": "stringer.height",
+            "value": 0.3,
+            "varied": false
+          },
+          {
+            "key": "stringer.thickness",
+            "value": 0.05,
+            "varied": false
+          },
+          {
+            "key": "tread.thickness",
+            "value": 0.04,
+            "varied": false
+          },
+          {
+            "key": "tread.nosing",
+            "value": 0.03,
+            "varied": false
+          },
+          {
+            "key": "riser.closed",
+            "value": true,
+            "varied": false
+          },
+          {
+            "key": "riser.thickness",
+            "value": 0.02,
+            "varied": false
+          },
+          {
+            "key": "landing.length",
+            "value": null,
+            "varied": false
+          },
+          {
+            "key": "landing.thickness",
+            "value": 0.2,
+            "varied": false
+          },
+          {
+            "key": "handrail.enabled",
+            "value": false,
+            "varied": false
+          },
+          {
+            "key": "handrail.side",
+            "value": "both",
+            "varied": false
+          },
+          {
+            "key": "handrail.height",
+            "value": 0.9,
+            "varied": false
+          },
+          {
+            "key": "handrail.wallOffset",
+            "value": 0.05,
+            "varied": false
+          },
+          {
+            "key": "plan.numbers",
+            "value": false,
+            "varied": false
+          },
+          {
+            "key": "cutContourPen",
+            "value": 1.0,
+            "varied": false
+          },
+          {
+            "key": "renovationStatus",
+            "value": "new",
+            "varied": false
+          },
+          {
+            "key": "description",
+            "value": null,
+            "varied": false
+          }
+        ]
+      }
+    },
+    {
+      "call": "editWalkingLine",
+      "args": [
+        {
+          "stairId": "stair-001",
+          "operation": {
+            "kind": "movePoint",
+            "index": 3,
+            "to": [
+              0.0,
+              0.0
+            ]
+          }
+        }
+      ],
+      "answer": {
+        "status": "error",
+        "error": {
+          "message": "invalid change: stair-001 has no point 3 in its Walking Line"
+        }
+      }
+    },
+    {
+      "call": "editWalkingLine",
+      "args": [
+        {
+          "stairId": "stair-001",
+          "operation": {
+            "kind": "deletePoint",
+            "index": 3
+          }
+        }
+      ],
+      "answer": {
+        "status": "error",
+        "error": {
+          "message": "invalid change: stair-001 has no point 3 in its Walking Line"
+        }
+      }
+    },
+    {
+      "call": "editWalkingLine",
+      "args": [
+        {
+          "stairId": "stair-001",
+          "operation": {
+            "kind": "insertPoint",
+            "segment": 2,
+            "point": [
+              0.0,
+              0.0
+            ]
+          }
+        }
+      ],
+      "answer": {
+        "status": "error",
+        "error": {
+          "message": "invalid change: stair-001 has no piece 2 in its Walking Line"
+        }
+      }
+    },
+    {
+      "call": "editWalkingLine",
+      "args": [
+        {
+          "stairId": "wall-001",
+          "operation": {
+            "kind": "deletePoint",
+            "index": 0
+          }
+        }
+      ],
+      "answer": {
+        "status": "error",
+        "error": {
+          "message": "invalid change: wall-001 is no stair"
+        }
+      }
+    },
+    {
+      "call": "editWalkingLine",
+      "args": [
+        {
+          "stairId": "stair-009",
+          "operation": {
+            "kind": "deletePoint",
+            "index": 0
+          }
+        }
+      ],
+      "answer": {
+        "status": "error",
+        "error": {
+          "message": "invalid change: stair-009 is no stair"
+        }
+      }
+    },
+    {
+      "call": "editWalkingLine",
+      "args": [
+        {
+          "stairId": "stair-001",
+          "operation": {
+            "kind": "movePoint",
+            "index": 2,
+            "to": [
+              2.0,
+              2.0
+            ]
+          }
+        }
+      ],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "status": "blocked",
+          "report": [
+            {
+              "severity": "error",
+              "entityId": "stair-001",
+              "recordPath": "objects/stair-001/object.json",
+              "message": "stair stair-001 placement.walkingLine must not run back on itself at point 2"
+            }
+          ],
+          "message": "Der Punkt der Lauflinie wurde nicht verschoben: stair stair-001 placement.walkingLine must not run back on itself at point 2.",
+          "entries": [],
+          "state": {
+            "name": "treppe-lauflinie",
+            "units": {
+              "length": "m",
+              "lengthDecimals": 2,
+              "area": "m2",
+              "areaDecimals": 2,
+              "volume": "m3",
+              "volumeDecimals": 2,
+              "angle": "deg",
+              "angleDecimals": 1
+            },
+            "storeys": [
+              {
+                "id": "storey-ground",
+                "name": "Erdgeschoss",
+                "elevation": 0.0,
+                "height": 2.8
+              },
+              {
+                "id": "storey-001",
+                "name": "Obergeschoss",
+                "elevation": 2.8,
+                "height": 2.8
+              },
+              {
+                "id": "storey-002",
+                "name": "Dachgeschoss",
+                "elevation": 5.6,
+                "height": 2.8
+              }
+            ],
+            "diagnostics": [],
+            "geometryHints": [],
+            "undo": "Einstellungen ändern",
+            "undoSteps": [
+              "Einstellungen ändern",
+              "Punkt der Lauflinie verschieben",
+              "Knick einfügen",
+              "Treppe anlegen",
+              "Wand anlegen",
+              "Geschosse ändern"
+            ],
+            "redo": null,
+            "scenes": [
+              {
+                "storeyId": "storey-ground",
+                "walls": [
+                  {
+                    "entityId": "wall-001",
+                    "axis": [
+                      [
+                        0.0,
+                        9.0
+                      ],
+                      [
+                        4.0,
+                        9.0
+                      ]
+                    ],
+                    "arcAngle": 0.0,
+                    "thickness": 0.24,
+                    "height": 2.8,
+                    "referenceOffset": 0.12,
+                    "connections": {
+                      "start": [],
+                      "end": []
+                    }
+                  }
+                ],
+                "outlines": [
+                  {
+                    "entityId": "wall-001",
+                    "points": [
+                      [
+                        0.0,
+                        8.88
+                      ],
+                      [
+                        4.0,
+                        8.88
+                      ],
+                      [
+                        4.0,
+                        9.12
+                      ],
+                      [
+                        0.0,
+                        9.12
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  },
+                  {
+                    "entityId": "stair-001",
+                    "points": [
+                      [
+                        1.0,
+                        1.4
+                      ],
+                      [
+                        2.8,
+                        1.4
+                      ],
+                      [
+                        2.8,
+                        2.6
+                      ],
+                      [
+                        1.0,
+                        2.6
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  },
+                  {
+                    "entityId": "stair-001",
+                    "points": [
+                      [
+                        2.9,
+                        2.6
+                      ],
+                      [
+                        4.1,
+                        2.6
+                      ],
+                      [
+                        4.1,
+                        5.0
+                      ],
+                      [
+                        2.9,
+                        5.0
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  },
+                  {
+                    "entityId": "stair-001",
+                    "points": [
+                      [
+                        2.8,
+                        1.4
+                      ],
+                      [
+                        4.1,
+                        1.4
+                      ],
+                      [
+                        4.1,
+                        2.6
+                      ],
+                      [
+                        2.9,
+                        2.6
+                      ],
+                      [
+                        2.8,
+                        2.6
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  }
+                ],
+                "stairs": [
+                  {
+                    "entityId": "stair-001",
+                    "walkingLine": [
+                      [
+                        1.0,
+                        2.0
+                      ],
+                      [
+                        3.5,
+                        2.0
+                      ],
+                      [
+                        3.5,
+                        5.0
+                      ]
+                    ],
+                    "shape": {
+                      "form": "landing",
+                      "spiral": null,
+                      "walkingLineSide": "center",
+                      "width": 1.2,
+                      "base": 0.0,
+                      "top": 2.8,
+                      "landingLength": null,
+                      "rise": {
+                        "kind": "targetRiser",
+                        "length": 0.175
+                      },
+                      "riserCount": null,
+                      "going": null
+                    }
+                  }
+                ]
+              },
+              {
+                "storeyId": "storey-001",
+                "walls": [],
+                "outlines": []
+              },
+              {
+                "storeyId": "storey-002",
+                "walls": [],
+                "outlines": []
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "call": "editWalkingLine",
+      "args": [
+        {
+          "stairId": "stair-001",
+          "operation": {
+            "kind": "movePoint",
+            "index": 1,
+            "to": [
+              1.0,
+              2.0
+            ]
+          }
+        }
+      ],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "status": "blocked",
+          "report": [
+            {
+              "severity": "error",
+              "entityId": "stair-001",
+              "recordPath": "objects/stair-001/object.json",
+              "message": "stair stair-001 placement.walkingLine point 2 must not lie on the point before it"
+            }
+          ],
+          "message": "Der Punkt der Lauflinie wurde nicht verschoben: stair stair-001 placement.walkingLine point 2 must not lie on the point before it.",
+          "entries": [],
+          "state": {
+            "name": "treppe-lauflinie",
+            "units": {
+              "length": "m",
+              "lengthDecimals": 2,
+              "area": "m2",
+              "areaDecimals": 2,
+              "volume": "m3",
+              "volumeDecimals": 2,
+              "angle": "deg",
+              "angleDecimals": 1
+            },
+            "storeys": [
+              {
+                "id": "storey-ground",
+                "name": "Erdgeschoss",
+                "elevation": 0.0,
+                "height": 2.8
+              },
+              {
+                "id": "storey-001",
+                "name": "Obergeschoss",
+                "elevation": 2.8,
+                "height": 2.8
+              },
+              {
+                "id": "storey-002",
+                "name": "Dachgeschoss",
+                "elevation": 5.6,
+                "height": 2.8
+              }
+            ],
+            "diagnostics": [],
+            "geometryHints": [],
+            "undo": "Einstellungen ändern",
+            "undoSteps": [
+              "Einstellungen ändern",
+              "Punkt der Lauflinie verschieben",
+              "Knick einfügen",
+              "Treppe anlegen",
+              "Wand anlegen",
+              "Geschosse ändern"
+            ],
+            "redo": null,
+            "scenes": [
+              {
+                "storeyId": "storey-ground",
+                "walls": [
+                  {
+                    "entityId": "wall-001",
+                    "axis": [
+                      [
+                        0.0,
+                        9.0
+                      ],
+                      [
+                        4.0,
+                        9.0
+                      ]
+                    ],
+                    "arcAngle": 0.0,
+                    "thickness": 0.24,
+                    "height": 2.8,
+                    "referenceOffset": 0.12,
+                    "connections": {
+                      "start": [],
+                      "end": []
+                    }
+                  }
+                ],
+                "outlines": [
+                  {
+                    "entityId": "wall-001",
+                    "points": [
+                      [
+                        0.0,
+                        8.88
+                      ],
+                      [
+                        4.0,
+                        8.88
+                      ],
+                      [
+                        4.0,
+                        9.12
+                      ],
+                      [
+                        0.0,
+                        9.12
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  },
+                  {
+                    "entityId": "stair-001",
+                    "points": [
+                      [
+                        1.0,
+                        1.4
+                      ],
+                      [
+                        2.8,
+                        1.4
+                      ],
+                      [
+                        2.8,
+                        2.6
+                      ],
+                      [
+                        1.0,
+                        2.6
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  },
+                  {
+                    "entityId": "stair-001",
+                    "points": [
+                      [
+                        2.9,
+                        2.6
+                      ],
+                      [
+                        4.1,
+                        2.6
+                      ],
+                      [
+                        4.1,
+                        5.0
+                      ],
+                      [
+                        2.9,
+                        5.0
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  },
+                  {
+                    "entityId": "stair-001",
+                    "points": [
+                      [
+                        2.8,
+                        1.4
+                      ],
+                      [
+                        4.1,
+                        1.4
+                      ],
+                      [
+                        4.1,
+                        2.6
+                      ],
+                      [
+                        2.9,
+                        2.6
+                      ],
+                      [
+                        2.8,
+                        2.6
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  }
+                ],
+                "stairs": [
+                  {
+                    "entityId": "stair-001",
+                    "walkingLine": [
+                      [
+                        1.0,
+                        2.0
+                      ],
+                      [
+                        3.5,
+                        2.0
+                      ],
+                      [
+                        3.5,
+                        5.0
+                      ]
+                    ],
+                    "shape": {
+                      "form": "landing",
+                      "spiral": null,
+                      "walkingLineSide": "center",
+                      "width": 1.2,
+                      "base": 0.0,
+                      "top": 2.8,
+                      "landingLength": null,
+                      "rise": {
+                        "kind": "targetRiser",
+                        "length": 0.175
+                      },
+                      "riserCount": null,
+                      "going": null
+                    }
+                  }
+                ]
+              },
+              {
+                "storeyId": "storey-001",
+                "walls": [],
+                "outlines": []
+              },
+              {
+                "storeyId": "storey-002",
+                "walls": [],
+                "outlines": []
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "call": "editWalkingLine",
+      "args": [
+        {
+          "stairId": "stair-001",
+          "operation": {
+            "kind": "insertPoint",
+            "segment": 0,
+            "point": [
+              1.2,
+              2.2
+            ]
+          }
+        }
+      ],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "status": "blocked",
+          "report": [
+            {
+              "severity": "error",
+              "entityId": "stair-001",
+              "recordPath": "objects/stair-001/object.json",
+              "message": "stair stair-001 placement.walkingLine is too short after point 1 for the landings of its width"
+            }
+          ],
+          "message": "Der Knick wurde nicht eingefügt: stair stair-001 placement.walkingLine is too short after point 1 for the landings of its width.",
+          "entries": [],
+          "state": {
+            "name": "treppe-lauflinie",
+            "units": {
+              "length": "m",
+              "lengthDecimals": 2,
+              "area": "m2",
+              "areaDecimals": 2,
+              "volume": "m3",
+              "volumeDecimals": 2,
+              "angle": "deg",
+              "angleDecimals": 1
+            },
+            "storeys": [
+              {
+                "id": "storey-ground",
+                "name": "Erdgeschoss",
+                "elevation": 0.0,
+                "height": 2.8
+              },
+              {
+                "id": "storey-001",
+                "name": "Obergeschoss",
+                "elevation": 2.8,
+                "height": 2.8
+              },
+              {
+                "id": "storey-002",
+                "name": "Dachgeschoss",
+                "elevation": 5.6,
+                "height": 2.8
+              }
+            ],
+            "diagnostics": [],
+            "geometryHints": [],
+            "undo": "Einstellungen ändern",
+            "undoSteps": [
+              "Einstellungen ändern",
+              "Punkt der Lauflinie verschieben",
+              "Knick einfügen",
+              "Treppe anlegen",
+              "Wand anlegen",
+              "Geschosse ändern"
+            ],
+            "redo": null,
+            "scenes": [
+              {
+                "storeyId": "storey-ground",
+                "walls": [
+                  {
+                    "entityId": "wall-001",
+                    "axis": [
+                      [
+                        0.0,
+                        9.0
+                      ],
+                      [
+                        4.0,
+                        9.0
+                      ]
+                    ],
+                    "arcAngle": 0.0,
+                    "thickness": 0.24,
+                    "height": 2.8,
+                    "referenceOffset": 0.12,
+                    "connections": {
+                      "start": [],
+                      "end": []
+                    }
+                  }
+                ],
+                "outlines": [
+                  {
+                    "entityId": "wall-001",
+                    "points": [
+                      [
+                        0.0,
+                        8.88
+                      ],
+                      [
+                        4.0,
+                        8.88
+                      ],
+                      [
+                        4.0,
+                        9.12
+                      ],
+                      [
+                        0.0,
+                        9.12
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  },
+                  {
+                    "entityId": "stair-001",
+                    "points": [
+                      [
+                        1.0,
+                        1.4
+                      ],
+                      [
+                        2.8,
+                        1.4
+                      ],
+                      [
+                        2.8,
+                        2.6
+                      ],
+                      [
+                        1.0,
+                        2.6
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  },
+                  {
+                    "entityId": "stair-001",
+                    "points": [
+                      [
+                        2.9,
+                        2.6
+                      ],
+                      [
+                        4.1,
+                        2.6
+                      ],
+                      [
+                        4.1,
+                        5.0
+                      ],
+                      [
+                        2.9,
+                        5.0
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  },
+                  {
+                    "entityId": "stair-001",
+                    "points": [
+                      [
+                        2.8,
+                        1.4
+                      ],
+                      [
+                        4.1,
+                        1.4
+                      ],
+                      [
+                        4.1,
+                        2.6
+                      ],
+                      [
+                        2.9,
+                        2.6
+                      ],
+                      [
+                        2.8,
+                        2.6
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  }
+                ],
+                "stairs": [
+                  {
+                    "entityId": "stair-001",
+                    "walkingLine": [
+                      [
+                        1.0,
+                        2.0
+                      ],
+                      [
+                        3.5,
+                        2.0
+                      ],
+                      [
+                        3.5,
+                        5.0
+                      ]
+                    ],
+                    "shape": {
+                      "form": "landing",
+                      "spiral": null,
+                      "walkingLineSide": "center",
+                      "width": 1.2,
+                      "base": 0.0,
+                      "top": 2.8,
+                      "landingLength": null,
+                      "rise": {
+                        "kind": "targetRiser",
+                        "length": 0.175
+                      },
+                      "riserCount": null,
+                      "going": null
+                    }
+                  }
+                ]
+              },
+              {
+                "storeyId": "storey-001",
+                "walls": [],
+                "outlines": []
+              },
+              {
+                "storeyId": "storey-002",
+                "walls": [],
+                "outlines": []
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "call": "editWalkingLine",
+      "args": [
+        {
+          "stairId": "stair-001",
+          "operation": {
+            "kind": "insertPoint",
+            "segment": 1,
+            "point": [
+              3.5,
+              6.0
+            ]
+          }
+        }
+      ],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "status": "blocked",
+          "report": [
+            {
+              "severity": "error",
+              "entityId": "stair-001",
+              "recordPath": "objects/stair-001/object.json",
+              "message": "stair stair-001 placement.walkingLine must not run back on itself at point 3"
+            }
+          ],
+          "message": "Der Knick wurde nicht eingefügt: stair stair-001 placement.walkingLine must not run back on itself at point 3.",
+          "entries": [],
+          "state": {
+            "name": "treppe-lauflinie",
+            "units": {
+              "length": "m",
+              "lengthDecimals": 2,
+              "area": "m2",
+              "areaDecimals": 2,
+              "volume": "m3",
+              "volumeDecimals": 2,
+              "angle": "deg",
+              "angleDecimals": 1
+            },
+            "storeys": [
+              {
+                "id": "storey-ground",
+                "name": "Erdgeschoss",
+                "elevation": 0.0,
+                "height": 2.8
+              },
+              {
+                "id": "storey-001",
+                "name": "Obergeschoss",
+                "elevation": 2.8,
+                "height": 2.8
+              },
+              {
+                "id": "storey-002",
+                "name": "Dachgeschoss",
+                "elevation": 5.6,
+                "height": 2.8
+              }
+            ],
+            "diagnostics": [],
+            "geometryHints": [],
+            "undo": "Einstellungen ändern",
+            "undoSteps": [
+              "Einstellungen ändern",
+              "Punkt der Lauflinie verschieben",
+              "Knick einfügen",
+              "Treppe anlegen",
+              "Wand anlegen",
+              "Geschosse ändern"
+            ],
+            "redo": null,
+            "scenes": [
+              {
+                "storeyId": "storey-ground",
+                "walls": [
+                  {
+                    "entityId": "wall-001",
+                    "axis": [
+                      [
+                        0.0,
+                        9.0
+                      ],
+                      [
+                        4.0,
+                        9.0
+                      ]
+                    ],
+                    "arcAngle": 0.0,
+                    "thickness": 0.24,
+                    "height": 2.8,
+                    "referenceOffset": 0.12,
+                    "connections": {
+                      "start": [],
+                      "end": []
+                    }
+                  }
+                ],
+                "outlines": [
+                  {
+                    "entityId": "wall-001",
+                    "points": [
+                      [
+                        0.0,
+                        8.88
+                      ],
+                      [
+                        4.0,
+                        8.88
+                      ],
+                      [
+                        4.0,
+                        9.12
+                      ],
+                      [
+                        0.0,
+                        9.12
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  },
+                  {
+                    "entityId": "stair-001",
+                    "points": [
+                      [
+                        1.0,
+                        1.4
+                      ],
+                      [
+                        2.8,
+                        1.4
+                      ],
+                      [
+                        2.8,
+                        2.6
+                      ],
+                      [
+                        1.0,
+                        2.6
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  },
+                  {
+                    "entityId": "stair-001",
+                    "points": [
+                      [
+                        2.9,
+                        2.6
+                      ],
+                      [
+                        4.1,
+                        2.6
+                      ],
+                      [
+                        4.1,
+                        5.0
+                      ],
+                      [
+                        2.9,
+                        5.0
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  },
+                  {
+                    "entityId": "stair-001",
+                    "points": [
+                      [
+                        2.8,
+                        1.4
+                      ],
+                      [
+                        4.1,
+                        1.4
+                      ],
+                      [
+                        4.1,
+                        2.6
+                      ],
+                      [
+                        2.9,
+                        2.6
+                      ],
+                      [
+                        2.8,
+                        2.6
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  }
+                ],
+                "stairs": [
+                  {
+                    "entityId": "stair-001",
+                    "walkingLine": [
+                      [
+                        1.0,
+                        2.0
+                      ],
+                      [
+                        3.5,
+                        2.0
+                      ],
+                      [
+                        3.5,
+                        5.0
+                      ]
+                    ],
+                    "shape": {
+                      "form": "landing",
+                      "spiral": null,
+                      "walkingLineSide": "center",
+                      "width": 1.2,
+                      "base": 0.0,
+                      "top": 2.8,
+                      "landingLength": null,
+                      "rise": {
+                        "kind": "targetRiser",
+                        "length": 0.175
+                      },
+                      "riserCount": null,
+                      "going": null
+                    }
+                  }
+                ]
+              },
+              {
+                "storeyId": "storey-001",
+                "walls": [],
+                "outlines": []
+              },
+              {
+                "storeyId": "storey-002",
+                "walls": [],
+                "outlines": []
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "call": "editWalkingLine",
+      "args": [
+        {
+          "stairId": "stair-001",
+          "operation": {
+            "kind": "deletePoint",
+            "index": 1
+          }
+        }
+      ],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "status": "accepted",
+          "report": [],
+          "message": null,
+          "entries": [
+            {
+              "entityId": "stair-001",
+              "operation": "updated",
+              "recordPath": "objects/stair-001/object.json"
+            }
+          ],
+          "state": {
+            "name": "treppe-lauflinie",
+            "units": {
+              "length": "m",
+              "lengthDecimals": 2,
+              "area": "m2",
+              "areaDecimals": 2,
+              "volume": "m3",
+              "volumeDecimals": 2,
+              "angle": "deg",
+              "angleDecimals": 1
+            },
+            "storeys": [
+              {
+                "id": "storey-ground",
+                "name": "Erdgeschoss",
+                "elevation": 0.0,
+                "height": 2.8
+              },
+              {
+                "id": "storey-001",
+                "name": "Obergeschoss",
+                "elevation": 2.8,
+                "height": 2.8
+              },
+              {
+                "id": "storey-002",
+                "name": "Dachgeschoss",
+                "elevation": 5.6,
+                "height": 2.8
+              }
+            ],
+            "diagnostics": [],
+            "geometryHints": [],
+            "undo": "Knick löschen",
+            "undoSteps": [
+              "Knick löschen",
+              "Einstellungen ändern",
+              "Punkt der Lauflinie verschieben",
+              "Knick einfügen",
+              "Treppe anlegen",
+              "Wand anlegen",
+              "Geschosse ändern"
+            ],
+            "redo": null,
+            "scenes": [
+              {
+                "storeyId": "storey-ground",
+                "walls": [
+                  {
+                    "entityId": "wall-001",
+                    "axis": [
+                      [
+                        0.0,
+                        9.0
+                      ],
+                      [
+                        4.0,
+                        9.0
+                      ]
+                    ],
+                    "arcAngle": 0.0,
+                    "thickness": 0.24,
+                    "height": 2.8,
+                    "referenceOffset": 0.12,
+                    "connections": {
+                      "start": [],
+                      "end": []
+                    }
+                  }
+                ],
+                "outlines": [
+                  {
+                    "entityId": "wall-001",
+                    "points": [
+                      [
+                        0.0,
+                        8.88
+                      ],
+                      [
+                        4.0,
+                        8.88
+                      ],
+                      [
+                        4.0,
+                        9.12
+                      ],
+                      [
+                        0.0,
+                        9.12
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  },
+                  {
+                    "entityId": "stair-001",
+                    "points": [
+                      [
+                        0.539067232,
+                        2.38411064
+                      ],
+                      [
+                        1.460932768,
+                        1.61588936
+                      ],
+                      [
+                        3.960932768,
+                        4.61588936
+                      ],
+                      [
+                        3.039067232,
+                        5.38411064
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  }
+                ],
+                "stairs": [
+                  {
+                    "entityId": "stair-001",
+                    "walkingLine": [
+                      [
+                        1.0,
+                        2.0
+                      ],
+                      [
+                        3.5,
+                        5.0
+                      ]
+                    ],
+                    "shape": {
+                      "form": "landing",
+                      "spiral": null,
+                      "walkingLineSide": "center",
+                      "width": 1.2,
+                      "base": 0.0,
+                      "top": 2.8,
+                      "landingLength": null,
+                      "rise": {
+                        "kind": "targetRiser",
+                        "length": 0.175
+                      },
+                      "riserCount": null,
+                      "going": null
+                    }
+                  }
+                ]
+              },
+              {
+                "storeyId": "storey-001",
+                "walls": [],
+                "outlines": []
+              },
+              {
+                "storeyId": "storey-002",
+                "walls": [],
+                "outlines": []
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "call": "editWalkingLine",
+      "args": [
+        {
+          "stairId": "stair-001",
+          "operation": {
+            "kind": "insertPoint",
+            "segment": 0,
+            "point": [
+              2.0,
+              3.0
+            ]
+          }
+        }
+      ],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "status": "accepted",
+          "report": [],
+          "message": null,
+          "entries": [
+            {
+              "entityId": "stair-001",
+              "operation": "updated",
+              "recordPath": "objects/stair-001/object.json"
+            }
+          ],
+          "state": {
+            "name": "treppe-lauflinie",
+            "units": {
+              "length": "m",
+              "lengthDecimals": 2,
+              "area": "m2",
+              "areaDecimals": 2,
+              "volume": "m3",
+              "volumeDecimals": 2,
+              "angle": "deg",
+              "angleDecimals": 1
+            },
+            "storeys": [
+              {
+                "id": "storey-ground",
+                "name": "Erdgeschoss",
+                "elevation": 0.0,
+                "height": 2.8
+              },
+              {
+                "id": "storey-001",
+                "name": "Obergeschoss",
+                "elevation": 2.8,
+                "height": 2.8
+              },
+              {
+                "id": "storey-002",
+                "name": "Dachgeschoss",
+                "elevation": 5.6,
+                "height": 2.8
+              }
+            ],
+            "diagnostics": [],
+            "geometryHints": [],
+            "undo": "Knick einfügen",
+            "undoSteps": [
+              "Knick einfügen",
+              "Knick löschen",
+              "Einstellungen ändern",
+              "Punkt der Lauflinie verschieben",
+              "Knick einfügen",
+              "Treppe anlegen",
+              "Wand anlegen",
+              "Geschosse ändern"
+            ],
+            "redo": null,
+            "scenes": [
+              {
+                "storeyId": "storey-ground",
+                "walls": [
+                  {
+                    "entityId": "wall-001",
+                    "axis": [
+                      [
+                        0.0,
+                        9.0
+                      ],
+                      [
+                        4.0,
+                        9.0
+                      ]
+                    ],
+                    "arcAngle": 0.0,
+                    "thickness": 0.24,
+                    "height": 2.8,
+                    "referenceOffset": 0.12,
+                    "connections": {
+                      "start": [],
+                      "end": []
+                    }
+                  }
+                ],
+                "outlines": [
+                  {
+                    "entityId": "wall-001",
+                    "points": [
+                      [
+                        0.0,
+                        8.88
+                      ],
+                      [
+                        4.0,
+                        8.88
+                      ],
+                      [
+                        4.0,
+                        9.12
+                      ],
+                      [
+                        0.0,
+                        9.12
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  },
+                  {
+                    "entityId": "stair-001",
+                    "points": [
+                      [
+                        0.575735931,
+                        2.424264069
+                      ],
+                      [
+                        1.424264069,
+                        1.575735931
+                      ],
+                      [
+                        1.582495791,
+                        1.733967654
+                      ],
+                      [
+                        0.733967654,
+                        2.582495791
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  },
+                  {
+                    "entityId": "stair-001",
+                    "points": [
+                      [
+                        2.214415588,
+                        4.28588745
+                      ],
+                      [
+                        3.174415588,
+                        3.56588745
+                      ],
+                      [
+                        3.98,
+                        4.64
+                      ],
+                      [
+                        3.02,
+                        5.36
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  },
+                  {
+                    "entityId": "stair-001",
+                    "points": [
+                      [
+                        0.733967654,
+                        2.582495791
+                      ],
+                      [
+                        1.582495791,
+                        1.733967654
+                      ],
+                      [
+                        2.454415588,
+                        2.60588745
+                      ],
+                      [
+                        3.174415588,
+                        3.56588745
+                      ],
+                      [
+                        2.214415588,
+                        4.28588745
+                      ],
+                      [
+                        1.545584412,
+                        3.39411255
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  }
+                ],
+                "stairs": [
+                  {
+                    "entityId": "stair-001",
+                    "walkingLine": [
+                      [
+                        1.0,
+                        2.0
+                      ],
+                      [
+                        2.0,
+                        3.0
+                      ],
+                      [
+                        3.5,
+                        5.0
+                      ]
+                    ],
+                    "shape": {
+                      "form": "landing",
+                      "spiral": null,
+                      "walkingLineSide": "center",
+                      "width": 1.2,
+                      "base": 0.0,
+                      "top": 2.8,
+                      "landingLength": null,
+                      "rise": {
+                        "kind": "targetRiser",
+                        "length": 0.175
+                      },
+                      "riserCount": null,
+                      "going": null
+                    }
+                  }
+                ]
+              },
+              {
+                "storeyId": "storey-001",
+                "walls": [],
+                "outlines": []
+              },
+              {
+                "storeyId": "storey-002",
+                "walls": [],
+                "outlines": []
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "call": "editWalkingLine",
+      "args": [
+        {
+          "stairId": "stair-001",
+          "operation": {
+            "kind": "deletePoint",
+            "index": 0
+          }
+        }
+      ],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "status": "accepted",
+          "report": [],
+          "message": null,
+          "entries": [
+            {
+              "entityId": "stair-001",
+              "operation": "updated",
+              "recordPath": "objects/stair-001/object.json"
+            }
+          ],
+          "state": {
+            "name": "treppe-lauflinie",
+            "units": {
+              "length": "m",
+              "lengthDecimals": 2,
+              "area": "m2",
+              "areaDecimals": 2,
+              "volume": "m3",
+              "volumeDecimals": 2,
+              "angle": "deg",
+              "angleDecimals": 1
+            },
+            "storeys": [
+              {
+                "id": "storey-ground",
+                "name": "Erdgeschoss",
+                "elevation": 0.0,
+                "height": 2.8
+              },
+              {
+                "id": "storey-001",
+                "name": "Obergeschoss",
+                "elevation": 2.8,
+                "height": 2.8
+              },
+              {
+                "id": "storey-002",
+                "name": "Dachgeschoss",
+                "elevation": 5.6,
+                "height": 2.8
+              }
+            ],
+            "diagnostics": [],
+            "geometryHints": [],
+            "undo": "Knick löschen",
+            "undoSteps": [
+              "Knick löschen",
+              "Knick einfügen",
+              "Knick löschen",
+              "Einstellungen ändern",
+              "Punkt der Lauflinie verschieben",
+              "Knick einfügen",
+              "Treppe anlegen",
+              "Wand anlegen",
+              "Geschosse ändern"
+            ],
+            "redo": null,
+            "scenes": [
+              {
+                "storeyId": "storey-ground",
+                "walls": [
+                  {
+                    "entityId": "wall-001",
+                    "axis": [
+                      [
+                        0.0,
+                        9.0
+                      ],
+                      [
+                        4.0,
+                        9.0
+                      ]
+                    ],
+                    "arcAngle": 0.0,
+                    "thickness": 0.24,
+                    "height": 2.8,
+                    "referenceOffset": 0.12,
+                    "connections": {
+                      "start": [],
+                      "end": []
+                    }
+                  }
+                ],
+                "outlines": [
+                  {
+                    "entityId": "wall-001",
+                    "points": [
+                      [
+                        0.0,
+                        8.88
+                      ],
+                      [
+                        4.0,
+                        8.88
+                      ],
+                      [
+                        4.0,
+                        9.12
+                      ],
+                      [
+                        0.0,
+                        9.12
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  },
+                  {
+                    "entityId": "stair-001",
+                    "points": [
+                      [
+                        1.52,
+                        3.36
+                      ],
+                      [
+                        2.48,
+                        2.64
+                      ],
+                      [
+                        3.98,
+                        4.64
+                      ],
+                      [
+                        3.02,
+                        5.36
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  }
+                ],
+                "stairs": [
+                  {
+                    "entityId": "stair-001",
+                    "walkingLine": [
+                      [
+                        2.0,
+                        3.0
+                      ],
+                      [
+                        3.5,
+                        5.0
+                      ]
+                    ],
+                    "shape": {
+                      "form": "landing",
+                      "spiral": null,
+                      "walkingLineSide": "center",
+                      "width": 1.2,
+                      "base": 0.0,
+                      "top": 2.8,
+                      "landingLength": null,
+                      "rise": {
+                        "kind": "targetRiser",
+                        "length": 0.175
+                      },
+                      "riserCount": null,
+                      "going": null
+                    }
+                  }
+                ]
+              },
+              {
+                "storeyId": "storey-001",
+                "walls": [],
+                "outlines": []
+              },
+              {
+                "storeyId": "storey-002",
+                "walls": [],
+                "outlines": []
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "call": "editWalkingLine",
+      "args": [
+        {
+          "stairId": "stair-001",
+          "operation": {
+            "kind": "deletePoint",
+            "index": 0
+          }
+        }
+      ],
+      "answer": {
+        "status": "error",
+        "error": {
+          "message": "invalid change: at least 2 points must stay in the Walking Line of stair-001"
+        }
+      }
+    },
+    {
+      "call": "editWalkingLine",
+      "args": [
+        {
+          "stairId": "stair-001",
+          "operation": {
+            "kind": "deletePoint",
+            "index": 1
+          }
+        }
+      ],
+      "answer": {
+        "status": "error",
+        "error": {
+          "message": "invalid change: at least 2 points must stay in the Walking Line of stair-001"
+        }
+      }
+    },
+    {
+      "call": "objectParameters",
+      "args": [
+        [
+          "stair-001"
+        ]
+      ],
+      "answer": {
+        "status": "ok",
+        "data": [
+          {
+            "key": "form",
+            "value": "landing",
+            "varied": false
+          },
+          {
+            "key": "walkingLineSide",
+            "value": "center",
+            "varied": false
+          },
+          {
+            "key": "width",
+            "value": 1.2,
+            "varied": false
+          },
+          {
+            "key": "spiral.turn",
+            "value": "left",
+            "varied": false
+          },
+          {
+            "key": "spiral.angle",
+            "value": 360.0,
+            "varied": false
+          },
+          {
+            "key": "baseStorey",
+            "value": "storey-ground",
+            "varied": false
+          },
+          {
+            "key": "baseOffset",
+            "value": 0.0,
+            "varied": false
+          },
+          {
+            "key": "topStorey",
+            "value": "storey-001",
+            "varied": false
+          },
+          {
+            "key": "topOffset",
+            "value": 0.0,
+            "varied": false
+          },
+          {
+            "key": "riserMode",
+            "value": "targetRiser",
+            "varied": false
+          },
+          {
+            "key": "targetRiser",
+            "value": 0.175,
+            "varied": false
+          },
+          {
+            "key": "stepRule",
+            "value": 0.63,
+            "varied": false
+          },
+          {
+            "key": "riserCountOverride",
+            "value": null,
+            "varied": false
+          },
+          {
+            "key": "goingOverride",
+            "value": null,
+            "varied": false
+          },
+          {
+            "key": "totalHeight",
+            "value": 2.8,
+            "varied": false
+          },
+          {
+            "key": "riserCount",
+            "value": 16.0,
+            "varied": false
+          },
+          {
+            "key": "riserHeight",
+            "value": 0.175,
+            "varied": false
+          },
+          {
+            "key": "going",
+            "value": 0.166666667,
+            "varied": false
+          },
+          {
+            "key": "runLength",
+            "value": 2.5,
+            "varied": false
+          },
+          {
+            "key": "construction",
+            "value": "solid",
+            "varied": false
+          },
+          {
+            "key": "waist.thickness",
+            "value": 0.18,
+            "varied": false
+          },
+          {
+            "key": "stringer.side",
+            "value": "both",
+            "varied": false
+          },
+          {
+            "key": "stringer.height",
+            "value": 0.3,
+            "varied": false
+          },
+          {
+            "key": "stringer.thickness",
+            "value": 0.05,
+            "varied": false
+          },
+          {
+            "key": "tread.thickness",
+            "value": 0.04,
+            "varied": false
+          },
+          {
+            "key": "tread.nosing",
+            "value": 0.03,
+            "varied": false
+          },
+          {
+            "key": "riser.closed",
+            "value": true,
+            "varied": false
+          },
+          {
+            "key": "riser.thickness",
+            "value": 0.02,
+            "varied": false
+          },
+          {
+            "key": "landing.length",
+            "value": null,
+            "varied": false
+          },
+          {
+            "key": "landing.thickness",
+            "value": 0.2,
+            "varied": false
+          },
+          {
+            "key": "handrail.enabled",
+            "value": false,
+            "varied": false
+          },
+          {
+            "key": "handrail.side",
+            "value": "both",
+            "varied": false
+          },
+          {
+            "key": "handrail.height",
+            "value": 0.9,
+            "varied": false
+          },
+          {
+            "key": "handrail.wallOffset",
+            "value": 0.05,
+            "varied": false
+          },
+          {
+            "key": "plan.numbers",
+            "value": false,
+            "varied": false
+          },
+          {
+            "key": "cutContourPen",
+            "value": 1.0,
+            "varied": false
+          },
+          {
+            "key": "renovationStatus",
+            "value": "new",
+            "varied": false
+          },
+          {
+            "key": "description",
+            "value": null,
+            "varied": false
+          }
+        ]
+      }
+    },
+    {
+      "call": "undo",
+      "args": [],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "status": "accepted",
+          "report": [],
+          "message": null,
+          "entries": [
+            {
+              "entityId": "stair-001",
+              "operation": "updated",
+              "recordPath": "objects/stair-001/object.json"
+            }
+          ],
+          "state": {
+            "name": "treppe-lauflinie",
+            "units": {
+              "length": "m",
+              "lengthDecimals": 2,
+              "area": "m2",
+              "areaDecimals": 2,
+              "volume": "m3",
+              "volumeDecimals": 2,
+              "angle": "deg",
+              "angleDecimals": 1
+            },
+            "storeys": [
+              {
+                "id": "storey-ground",
+                "name": "Erdgeschoss",
+                "elevation": 0.0,
+                "height": 2.8
+              },
+              {
+                "id": "storey-001",
+                "name": "Obergeschoss",
+                "elevation": 2.8,
+                "height": 2.8
+              },
+              {
+                "id": "storey-002",
+                "name": "Dachgeschoss",
+                "elevation": 5.6,
+                "height": 2.8
+              }
+            ],
+            "diagnostics": [],
+            "geometryHints": [],
+            "undo": "Knick einfügen",
+            "undoSteps": [
+              "Knick einfügen",
+              "Knick löschen",
+              "Einstellungen ändern",
+              "Punkt der Lauflinie verschieben",
+              "Knick einfügen",
+              "Treppe anlegen",
+              "Wand anlegen",
+              "Geschosse ändern"
+            ],
+            "redo": "Knick löschen",
+            "scenes": [
+              {
+                "storeyId": "storey-ground",
+                "walls": [
+                  {
+                    "entityId": "wall-001",
+                    "axis": [
+                      [
+                        0.0,
+                        9.0
+                      ],
+                      [
+                        4.0,
+                        9.0
+                      ]
+                    ],
+                    "arcAngle": 0.0,
+                    "thickness": 0.24,
+                    "height": 2.8,
+                    "referenceOffset": 0.12,
+                    "connections": {
+                      "start": [],
+                      "end": []
+                    }
+                  }
+                ],
+                "outlines": [
+                  {
+                    "entityId": "wall-001",
+                    "points": [
+                      [
+                        0.0,
+                        8.88
+                      ],
+                      [
+                        4.0,
+                        8.88
+                      ],
+                      [
+                        4.0,
+                        9.12
+                      ],
+                      [
+                        0.0,
+                        9.12
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  },
+                  {
+                    "entityId": "stair-001",
+                    "points": [
+                      [
+                        0.575735931,
+                        2.424264069
+                      ],
+                      [
+                        1.424264069,
+                        1.575735931
+                      ],
+                      [
+                        1.582495791,
+                        1.733967654
+                      ],
+                      [
+                        0.733967654,
+                        2.582495791
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  },
+                  {
+                    "entityId": "stair-001",
+                    "points": [
+                      [
+                        2.214415588,
+                        4.28588745
+                      ],
+                      [
+                        3.174415588,
+                        3.56588745
+                      ],
+                      [
+                        3.98,
+                        4.64
+                      ],
+                      [
+                        3.02,
+                        5.36
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  },
+                  {
+                    "entityId": "stair-001",
+                    "points": [
+                      [
+                        0.733967654,
+                        2.582495791
+                      ],
+                      [
+                        1.582495791,
+                        1.733967654
+                      ],
+                      [
+                        2.454415588,
+                        2.60588745
+                      ],
+                      [
+                        3.174415588,
+                        3.56588745
+                      ],
+                      [
+                        2.214415588,
+                        4.28588745
+                      ],
+                      [
+                        1.545584412,
+                        3.39411255
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  }
+                ],
+                "stairs": [
+                  {
+                    "entityId": "stair-001",
+                    "walkingLine": [
+                      [
+                        1.0,
+                        2.0
+                      ],
+                      [
+                        2.0,
+                        3.0
+                      ],
+                      [
+                        3.5,
+                        5.0
+                      ]
+                    ],
+                    "shape": {
+                      "form": "landing",
+                      "spiral": null,
+                      "walkingLineSide": "center",
+                      "width": 1.2,
+                      "base": 0.0,
+                      "top": 2.8,
+                      "landingLength": null,
+                      "rise": {
+                        "kind": "targetRiser",
+                        "length": 0.175
+                      },
+                      "riserCount": null,
+                      "going": null
+                    }
+                  }
+                ]
+              },
+              {
+                "storeyId": "storey-001",
+                "walls": [],
+                "outlines": []
+              },
+              {
+                "storeyId": "storey-002",
+                "walls": [],
+                "outlines": []
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "call": "redo",
+      "args": [],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "status": "accepted",
+          "report": [],
+          "message": null,
+          "entries": [
+            {
+              "entityId": "stair-001",
+              "operation": "updated",
+              "recordPath": "objects/stair-001/object.json"
+            }
+          ],
+          "state": {
+            "name": "treppe-lauflinie",
+            "units": {
+              "length": "m",
+              "lengthDecimals": 2,
+              "area": "m2",
+              "areaDecimals": 2,
+              "volume": "m3",
+              "volumeDecimals": 2,
+              "angle": "deg",
+              "angleDecimals": 1
+            },
+            "storeys": [
+              {
+                "id": "storey-ground",
+                "name": "Erdgeschoss",
+                "elevation": 0.0,
+                "height": 2.8
+              },
+              {
+                "id": "storey-001",
+                "name": "Obergeschoss",
+                "elevation": 2.8,
+                "height": 2.8
+              },
+              {
+                "id": "storey-002",
+                "name": "Dachgeschoss",
+                "elevation": 5.6,
+                "height": 2.8
+              }
+            ],
+            "diagnostics": [],
+            "geometryHints": [],
+            "undo": "Knick löschen",
+            "undoSteps": [
+              "Knick löschen",
+              "Knick einfügen",
+              "Knick löschen",
+              "Einstellungen ändern",
+              "Punkt der Lauflinie verschieben",
+              "Knick einfügen",
+              "Treppe anlegen",
+              "Wand anlegen",
+              "Geschosse ändern"
+            ],
+            "redo": null,
+            "scenes": [
+              {
+                "storeyId": "storey-ground",
+                "walls": [
+                  {
+                    "entityId": "wall-001",
+                    "axis": [
+                      [
+                        0.0,
+                        9.0
+                      ],
+                      [
+                        4.0,
+                        9.0
+                      ]
+                    ],
+                    "arcAngle": 0.0,
+                    "thickness": 0.24,
+                    "height": 2.8,
+                    "referenceOffset": 0.12,
+                    "connections": {
+                      "start": [],
+                      "end": []
+                    }
+                  }
+                ],
+                "outlines": [
+                  {
+                    "entityId": "wall-001",
+                    "points": [
+                      [
+                        0.0,
+                        8.88
+                      ],
+                      [
+                        4.0,
+                        8.88
+                      ],
+                      [
+                        4.0,
+                        9.12
+                      ],
+                      [
+                        0.0,
+                        9.12
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  },
+                  {
+                    "entityId": "stair-001",
+                    "points": [
+                      [
+                        1.52,
+                        3.36
+                      ],
+                      [
+                        2.48,
+                        2.64
+                      ],
+                      [
+                        3.98,
+                        4.64
+                      ],
+                      [
+                        3.02,
+                        5.36
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  }
+                ],
+                "stairs": [
+                  {
+                    "entityId": "stair-001",
+                    "walkingLine": [
+                      [
+                        2.0,
+                        3.0
+                      ],
+                      [
+                        3.5,
+                        5.0
+                      ]
+                    ],
+                    "shape": {
+                      "form": "landing",
+                      "spiral": null,
+                      "walkingLineSide": "center",
+                      "width": 1.2,
+                      "base": 0.0,
+                      "top": 2.8,
+                      "landingLength": null,
+                      "rise": {
+                        "kind": "targetRiser",
+                        "length": 0.175
+                      },
+                      "riserCount": null,
+                      "going": null
+                    }
+                  }
+                ]
+              },
+              {
+                "storeyId": "storey-001",
+                "walls": [],
+                "outlines": []
+              },
+              {
+                "storeyId": "storey-002",
+                "walls": [],
+                "outlines": []
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "call": "changeCadAttributes",
+      "args": [
+        [
+          {
+            "action": "change",
+            "id": "layer-001",
+            "settings": [
+              {
+                "key": "locked",
+                "value": true
+              }
+            ]
+          }
+        ],
+        "Layer sperren"
+      ],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "status": "accepted",
+          "report": [],
+          "message": null,
+          "entries": [
+            {
+              "entityId": "layer-001",
+              "operation": "updated",
+              "recordPath": "cad/layers.json"
+            }
+          ],
+          "state": {
+            "name": "treppe-lauflinie",
+            "units": {
+              "length": "m",
+              "lengthDecimals": 2,
+              "area": "m2",
+              "areaDecimals": 2,
+              "volume": "m3",
+              "volumeDecimals": 2,
+              "angle": "deg",
+              "angleDecimals": 1
+            },
+            "storeys": [
+              {
+                "id": "storey-ground",
+                "name": "Erdgeschoss",
+                "elevation": 0.0,
+                "height": 2.8
+              },
+              {
+                "id": "storey-001",
+                "name": "Obergeschoss",
+                "elevation": 2.8,
+                "height": 2.8
+              },
+              {
+                "id": "storey-002",
+                "name": "Dachgeschoss",
+                "elevation": 5.6,
+                "height": 2.8
+              }
+            ],
+            "diagnostics": [],
+            "geometryHints": [],
+            "undo": "Layer sperren",
+            "undoSteps": [
+              "Layer sperren",
+              "Knick löschen",
+              "Knick einfügen",
+              "Knick löschen",
+              "Einstellungen ändern",
+              "Punkt der Lauflinie verschieben",
+              "Knick einfügen",
+              "Treppe anlegen",
+              "Wand anlegen",
+              "Geschosse ändern"
+            ],
+            "redo": null,
+            "scenes": [
+              {
+                "storeyId": "storey-ground",
+                "walls": [
+                  {
+                    "entityId": "wall-001",
+                    "axis": [
+                      [
+                        0.0,
+                        9.0
+                      ],
+                      [
+                        4.0,
+                        9.0
+                      ]
+                    ],
+                    "arcAngle": 0.0,
+                    "thickness": 0.24,
+                    "height": 2.8,
+                    "referenceOffset": 0.12,
+                    "connections": {
+                      "start": [],
+                      "end": []
+                    },
+                    "locked": true
+                  }
+                ],
+                "outlines": [
+                  {
+                    "entityId": "wall-001",
+                    "points": [
+                      [
+                        0.0,
+                        8.88
+                      ],
+                      [
+                        4.0,
+                        8.88
+                      ],
+                      [
+                        4.0,
+                        9.12
+                      ],
+                      [
+                        0.0,
+                        9.12
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  },
+                  {
+                    "entityId": "stair-001",
+                    "points": [
+                      [
+                        1.52,
+                        3.36
+                      ],
+                      [
+                        2.48,
+                        2.64
+                      ],
+                      [
+                        3.98,
+                        4.64
+                      ],
+                      [
+                        3.02,
+                        5.36
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  }
+                ],
+                "stairs": [
+                  {
+                    "entityId": "stair-001",
+                    "walkingLine": [
+                      [
+                        2.0,
+                        3.0
+                      ],
+                      [
+                        3.5,
+                        5.0
+                      ]
+                    ],
+                    "shape": {
+                      "form": "landing",
+                      "spiral": null,
+                      "walkingLineSide": "center",
+                      "width": 1.2,
+                      "base": 0.0,
+                      "top": 2.8,
+                      "landingLength": null,
+                      "rise": {
+                        "kind": "targetRiser",
+                        "length": 0.175
+                      },
+                      "riserCount": null,
+                      "going": null
+                    },
+                    "locked": true
+                  }
+                ]
+              },
+              {
+                "storeyId": "storey-001",
+                "walls": [],
+                "outlines": []
+              },
+              {
+                "storeyId": "storey-002",
+                "walls": [],
+                "outlines": []
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "call": "editWalkingLine",
+      "args": [
+        {
+          "stairId": "stair-001",
+          "operation": {
+            "kind": "movePoint",
+            "index": 1,
+            "to": [
+              6.0,
+              6.0
+            ]
+          }
+        }
+      ],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "status": "blocked",
+          "report": [
+            {
+              "severity": "error",
+              "entityId": "stair-001",
+              "recordPath": "objects/stair-001/object.json",
+              "message": "Die Treppe stair-001 liegt auf dem gesperrten Layer „Wand“"
+            }
+          ],
+          "message": "Der Punkt der Lauflinie wurde nicht verschoben: Die Treppe stair-001 liegt auf dem gesperrten Layer „Wand“.",
+          "entries": [],
+          "state": {
+            "name": "treppe-lauflinie",
+            "units": {
+              "length": "m",
+              "lengthDecimals": 2,
+              "area": "m2",
+              "areaDecimals": 2,
+              "volume": "m3",
+              "volumeDecimals": 2,
+              "angle": "deg",
+              "angleDecimals": 1
+            },
+            "storeys": [
+              {
+                "id": "storey-ground",
+                "name": "Erdgeschoss",
+                "elevation": 0.0,
+                "height": 2.8
+              },
+              {
+                "id": "storey-001",
+                "name": "Obergeschoss",
+                "elevation": 2.8,
+                "height": 2.8
+              },
+              {
+                "id": "storey-002",
+                "name": "Dachgeschoss",
+                "elevation": 5.6,
+                "height": 2.8
+              }
+            ],
+            "diagnostics": [],
+            "geometryHints": [],
+            "undo": "Layer sperren",
+            "undoSteps": [
+              "Layer sperren",
+              "Knick löschen",
+              "Knick einfügen",
+              "Knick löschen",
+              "Einstellungen ändern",
+              "Punkt der Lauflinie verschieben",
+              "Knick einfügen",
+              "Treppe anlegen",
+              "Wand anlegen",
+              "Geschosse ändern"
+            ],
+            "redo": null,
+            "scenes": [
+              {
+                "storeyId": "storey-ground",
+                "walls": [
+                  {
+                    "entityId": "wall-001",
+                    "axis": [
+                      [
+                        0.0,
+                        9.0
+                      ],
+                      [
+                        4.0,
+                        9.0
+                      ]
+                    ],
+                    "arcAngle": 0.0,
+                    "thickness": 0.24,
+                    "height": 2.8,
+                    "referenceOffset": 0.12,
+                    "connections": {
+                      "start": [],
+                      "end": []
+                    },
+                    "locked": true
+                  }
+                ],
+                "outlines": [
+                  {
+                    "entityId": "wall-001",
+                    "points": [
+                      [
+                        0.0,
+                        8.88
+                      ],
+                      [
+                        4.0,
+                        8.88
+                      ],
+                      [
+                        4.0,
+                        9.12
+                      ],
+                      [
+                        0.0,
+                        9.12
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  },
+                  {
+                    "entityId": "stair-001",
+                    "points": [
+                      [
+                        1.52,
+                        3.36
+                      ],
+                      [
+                        2.48,
+                        2.64
+                      ],
+                      [
+                        3.98,
+                        4.64
+                      ],
+                      [
+                        3.02,
+                        5.36
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  }
+                ],
+                "stairs": [
+                  {
+                    "entityId": "stair-001",
+                    "walkingLine": [
+                      [
+                        2.0,
+                        3.0
+                      ],
+                      [
+                        3.5,
+                        5.0
+                      ]
+                    ],
+                    "shape": {
+                      "form": "landing",
+                      "spiral": null,
+                      "walkingLineSide": "center",
+                      "width": 1.2,
+                      "base": 0.0,
+                      "top": 2.8,
+                      "landingLength": null,
+                      "rise": {
+                        "kind": "targetRiser",
+                        "length": 0.175
+                      },
+                      "riserCount": null,
+                      "going": null
+                    },
+                    "locked": true
+                  }
+                ]
+              },
+              {
+                "storeyId": "storey-001",
+                "walls": [],
+                "outlines": []
+              },
+              {
+                "storeyId": "storey-002",
+                "walls": [],
+                "outlines": []
+              }
+            ]
+          }
+        }
+      }
+    }
+  ]
+}

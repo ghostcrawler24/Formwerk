@@ -1,5 +1,5 @@
 {
-  "about": "„Treppe anlegen“ (#604): gerade, mit einem Podest an der Ecke, um zwei Ecken (die Podeste zu kurz auseinander werden eines) nach der Schrittmaßregel, jede mit ihren berechneten Werten; dann blockiert: ein Punkt, gleiches und fehlendes oberes Geschoss, ein Lauf ohne Platz für sein Podest, eine Lauflinie zurück auf sich selbst, eine Form, die es noch nicht gibt; ungültig: unbekannt, berechnet, ohne Wirkung, null als Breite. Dann Rückgängig und Wiederholen.",
+  "about": "„Treppe anlegen“ (#604): gerade, mit einem Podest an der Ecke, um zwei Ecken (die Podeste zu kurz auseinander werden eines) nach der Schrittmaßregel, jede mit ihren berechneten Werten; dann blockiert: ein Punkt, gleiches und fehlendes oberes Geschoss, ein Lauf ohne Platz für sein Podest, eine Lauflinie zurück auf sich selbst, eine Spindel ohne Platz für ihre Säule; ungültig: unbekannt, berechnet, ohne Wirkung, null als Breite. Dann Rückgängig und Wiederholen.",
   "folder": "treppe-anlegen",
   "start": {
     "status": "ok",
@@ -258,7 +258,22 @@
                         5.2,
                         2.0
                       ]
-                    ]
+                    ],
+                    "shape": {
+                      "form": "landing",
+                      "spiral": null,
+                      "walkingLineSide": "center",
+                      "width": 1.0,
+                      "base": 0.0,
+                      "top": 2.8,
+                      "landingLength": null,
+                      "rise": {
+                        "kind": "targetRiser",
+                        "length": 0.175
+                      },
+                      "riserCount": null,
+                      "going": null
+                    }
                   }
                 ]
               },
@@ -300,6 +315,16 @@
           {
             "key": "width",
             "value": 1.0,
+            "varied": false
+          },
+          {
+            "key": "spiral.turn",
+            "value": "left",
+            "varied": false
+          },
+          {
+            "key": "spiral.angle",
+            "value": 360.0,
             "varied": false
           },
           {
@@ -682,7 +707,22 @@
                         5.2,
                         2.0
                       ]
-                    ]
+                    ],
+                    "shape": {
+                      "form": "landing",
+                      "spiral": null,
+                      "walkingLineSide": "center",
+                      "width": 1.0,
+                      "base": 0.0,
+                      "top": 2.8,
+                      "landingLength": null,
+                      "rise": {
+                        "kind": "targetRiser",
+                        "length": 0.175
+                      },
+                      "riserCount": null,
+                      "going": null
+                    }
                   },
                   {
                     "entityId": "stair-002",
@@ -699,7 +739,22 @@
                         2.5,
                         8.0
                       ]
-                    ]
+                    ],
+                    "shape": {
+                      "form": "landing",
+                      "spiral": null,
+                      "walkingLineSide": "left",
+                      "width": 1.2,
+                      "base": 0.0,
+                      "top": 2.8,
+                      "landingLength": null,
+                      "rise": {
+                        "kind": "targetRiser",
+                        "length": 0.175
+                      },
+                      "riserCount": null,
+                      "going": null
+                    }
                   }
                 ]
               },
@@ -741,6 +796,16 @@
           {
             "key": "width",
             "value": 1.2,
+            "varied": false
+          },
+          {
+            "key": "spiral.turn",
+            "value": "left",
+            "varied": false
+          },
+          {
+            "key": "spiral.angle",
+            "value": 360.0,
             "varied": false
           },
           {
@@ -1193,7 +1258,22 @@
                         5.2,
                         2.0
                       ]
-                    ]
+                    ],
+                    "shape": {
+                      "form": "landing",
+                      "spiral": null,
+                      "walkingLineSide": "center",
+                      "width": 1.0,
+                      "base": 0.0,
+                      "top": 2.8,
+                      "landingLength": null,
+                      "rise": {
+                        "kind": "targetRiser",
+                        "length": 0.175
+                      },
+                      "riserCount": null,
+                      "going": null
+                    }
                   },
                   {
                     "entityId": "stair-002",
@@ -1210,7 +1290,22 @@
                         2.5,
                         8.0
                       ]
-                    ]
+                    ],
+                    "shape": {
+                      "form": "landing",
+                      "spiral": null,
+                      "walkingLineSide": "left",
+                      "width": 1.2,
+                      "base": 0.0,
+                      "top": 2.8,
+                      "landingLength": null,
+                      "rise": {
+                        "kind": "targetRiser",
+                        "length": 0.175
+                      },
+                      "riserCount": null,
+                      "going": null
+                    }
                   },
                   {
                     "entityId": "stair-003",
@@ -1231,7 +1326,22 @@
                         10.0,
                         1.2
                       ]
-                    ]
+                    ],
+                    "shape": {
+                      "form": "landing",
+                      "spiral": null,
+                      "walkingLineSide": "center",
+                      "width": 1.0,
+                      "base": 0.0,
+                      "top": 5.6,
+                      "landingLength": null,
+                      "rise": {
+                        "kind": "stepRule",
+                        "length": 0.63
+                      },
+                      "riserCount": null,
+                      "going": null
+                    }
                   }
                 ]
               },
@@ -1273,6 +1383,16 @@
           {
             "key": "width",
             "value": 1.0,
+            "varied": false
+          },
+          {
+            "key": "spiral.turn",
+            "value": "left",
+            "varied": false
+          },
+          {
+            "key": "spiral.angle",
+            "value": 360.0,
             "varied": false
           },
           {
@@ -1709,7 +1829,22 @@
                         5.2,
                         2.0
                       ]
-                    ]
+                    ],
+                    "shape": {
+                      "form": "landing",
+                      "spiral": null,
+                      "walkingLineSide": "center",
+                      "width": 1.0,
+                      "base": 0.0,
+                      "top": 2.8,
+                      "landingLength": null,
+                      "rise": {
+                        "kind": "targetRiser",
+                        "length": 0.175
+                      },
+                      "riserCount": null,
+                      "going": null
+                    }
                   },
                   {
                     "entityId": "stair-002",
@@ -1726,7 +1861,22 @@
                         2.5,
                         8.0
                       ]
-                    ]
+                    ],
+                    "shape": {
+                      "form": "landing",
+                      "spiral": null,
+                      "walkingLineSide": "left",
+                      "width": 1.2,
+                      "base": 0.0,
+                      "top": 2.8,
+                      "landingLength": null,
+                      "rise": {
+                        "kind": "targetRiser",
+                        "length": 0.175
+                      },
+                      "riserCount": null,
+                      "going": null
+                    }
                   },
                   {
                     "entityId": "stair-003",
@@ -1747,7 +1897,22 @@
                         10.0,
                         1.2
                       ]
-                    ]
+                    ],
+                    "shape": {
+                      "form": "landing",
+                      "spiral": null,
+                      "walkingLineSide": "center",
+                      "width": 1.0,
+                      "base": 0.0,
+                      "top": 5.6,
+                      "landingLength": null,
+                      "rise": {
+                        "kind": "stepRule",
+                        "length": 0.63
+                      },
+                      "riserCount": null,
+                      "going": null
+                    }
                   }
                 ]
               },
@@ -2036,7 +2201,22 @@
                         5.2,
                         2.0
                       ]
-                    ]
+                    ],
+                    "shape": {
+                      "form": "landing",
+                      "spiral": null,
+                      "walkingLineSide": "center",
+                      "width": 1.0,
+                      "base": 0.0,
+                      "top": 2.8,
+                      "landingLength": null,
+                      "rise": {
+                        "kind": "targetRiser",
+                        "length": 0.175
+                      },
+                      "riserCount": null,
+                      "going": null
+                    }
                   },
                   {
                     "entityId": "stair-002",
@@ -2053,7 +2233,22 @@
                         2.5,
                         8.0
                       ]
-                    ]
+                    ],
+                    "shape": {
+                      "form": "landing",
+                      "spiral": null,
+                      "walkingLineSide": "left",
+                      "width": 1.2,
+                      "base": 0.0,
+                      "top": 2.8,
+                      "landingLength": null,
+                      "rise": {
+                        "kind": "targetRiser",
+                        "length": 0.175
+                      },
+                      "riserCount": null,
+                      "going": null
+                    }
                   },
                   {
                     "entityId": "stair-003",
@@ -2074,7 +2269,22 @@
                         10.0,
                         1.2
                       ]
-                    ]
+                    ],
+                    "shape": {
+                      "form": "landing",
+                      "spiral": null,
+                      "walkingLineSide": "center",
+                      "width": 1.0,
+                      "base": 0.0,
+                      "top": 5.6,
+                      "landingLength": null,
+                      "rise": {
+                        "kind": "stepRule",
+                        "length": 0.63
+                      },
+                      "riserCount": null,
+                      "going": null
+                    }
                   }
                 ]
               },
@@ -2363,7 +2573,22 @@
                         5.2,
                         2.0
                       ]
-                    ]
+                    ],
+                    "shape": {
+                      "form": "landing",
+                      "spiral": null,
+                      "walkingLineSide": "center",
+                      "width": 1.0,
+                      "base": 0.0,
+                      "top": 2.8,
+                      "landingLength": null,
+                      "rise": {
+                        "kind": "targetRiser",
+                        "length": 0.175
+                      },
+                      "riserCount": null,
+                      "going": null
+                    }
                   },
                   {
                     "entityId": "stair-002",
@@ -2380,7 +2605,22 @@
                         2.5,
                         8.0
                       ]
-                    ]
+                    ],
+                    "shape": {
+                      "form": "landing",
+                      "spiral": null,
+                      "walkingLineSide": "left",
+                      "width": 1.2,
+                      "base": 0.0,
+                      "top": 2.8,
+                      "landingLength": null,
+                      "rise": {
+                        "kind": "targetRiser",
+                        "length": 0.175
+                      },
+                      "riserCount": null,
+                      "going": null
+                    }
                   },
                   {
                     "entityId": "stair-003",
@@ -2401,7 +2641,22 @@
                         10.0,
                         1.2
                       ]
-                    ]
+                    ],
+                    "shape": {
+                      "form": "landing",
+                      "spiral": null,
+                      "walkingLineSide": "center",
+                      "width": 1.0,
+                      "base": 0.0,
+                      "top": 5.6,
+                      "landingLength": null,
+                      "rise": {
+                        "kind": "stepRule",
+                        "length": 0.63
+                      },
+                      "riserCount": null,
+                      "going": null
+                    }
                   }
                 ]
               },
@@ -2694,7 +2949,22 @@
                         5.2,
                         2.0
                       ]
-                    ]
+                    ],
+                    "shape": {
+                      "form": "landing",
+                      "spiral": null,
+                      "walkingLineSide": "center",
+                      "width": 1.0,
+                      "base": 0.0,
+                      "top": 2.8,
+                      "landingLength": null,
+                      "rise": {
+                        "kind": "targetRiser",
+                        "length": 0.175
+                      },
+                      "riserCount": null,
+                      "going": null
+                    }
                   },
                   {
                     "entityId": "stair-002",
@@ -2711,7 +2981,22 @@
                         2.5,
                         8.0
                       ]
-                    ]
+                    ],
+                    "shape": {
+                      "form": "landing",
+                      "spiral": null,
+                      "walkingLineSide": "left",
+                      "width": 1.2,
+                      "base": 0.0,
+                      "top": 2.8,
+                      "landingLength": null,
+                      "rise": {
+                        "kind": "targetRiser",
+                        "length": 0.175
+                      },
+                      "riserCount": null,
+                      "going": null
+                    }
                   },
                   {
                     "entityId": "stair-003",
@@ -2732,7 +3017,22 @@
                         10.0,
                         1.2
                       ]
-                    ]
+                    ],
+                    "shape": {
+                      "form": "landing",
+                      "spiral": null,
+                      "walkingLineSide": "center",
+                      "width": 1.0,
+                      "base": 0.0,
+                      "top": 5.6,
+                      "landingLength": null,
+                      "rise": {
+                        "kind": "stepRule",
+                        "length": 0.63
+                      },
+                      "riserCount": null,
+                      "going": null
+                    }
                   }
                 ]
               },
@@ -3025,7 +3325,22 @@
                         5.2,
                         2.0
                       ]
-                    ]
+                    ],
+                    "shape": {
+                      "form": "landing",
+                      "spiral": null,
+                      "walkingLineSide": "center",
+                      "width": 1.0,
+                      "base": 0.0,
+                      "top": 2.8,
+                      "landingLength": null,
+                      "rise": {
+                        "kind": "targetRiser",
+                        "length": 0.175
+                      },
+                      "riserCount": null,
+                      "going": null
+                    }
                   },
                   {
                     "entityId": "stair-002",
@@ -3042,7 +3357,22 @@
                         2.5,
                         8.0
                       ]
-                    ]
+                    ],
+                    "shape": {
+                      "form": "landing",
+                      "spiral": null,
+                      "walkingLineSide": "left",
+                      "width": 1.2,
+                      "base": 0.0,
+                      "top": 2.8,
+                      "landingLength": null,
+                      "rise": {
+                        "kind": "targetRiser",
+                        "length": 0.175
+                      },
+                      "riserCount": null,
+                      "going": null
+                    }
                   },
                   {
                     "entityId": "stair-003",
@@ -3063,7 +3393,22 @@
                         10.0,
                         1.2
                       ]
-                    ]
+                    ],
+                    "shape": {
+                      "form": "landing",
+                      "spiral": null,
+                      "walkingLineSide": "center",
+                      "width": 1.0,
+                      "base": 0.0,
+                      "top": 5.6,
+                      "landingLength": null,
+                      "rise": {
+                        "kind": "stepRule",
+                        "length": 0.63
+                      },
+                      "riserCount": null,
+                      "going": null
+                    }
                   }
                 ]
               },
@@ -3094,8 +3439,8 @@
               2.0
             ],
             [
-              5.2,
-              2.0
+              1.0,
+              2.5
             ]
           ],
           "parameters": [
@@ -3115,10 +3460,10 @@
               "severity": "error",
               "entityId": "stair-004",
               "recordPath": "objects/stair-004/object.json",
-              "message": "stair stair-004 parameters.form spiral cannot be built yet, only landing"
+              "message": "stair stair-004 placement.walkingLine must be at least 0.55 m long from the Antritt to the centre, for the width of the spiral stair and its column"
             }
           ],
-          "message": "Die Treppe wurde nicht angelegt: stair stair-004 parameters.form spiral cannot be built yet, only landing.",
+          "message": "Die Treppe wurde nicht angelegt: stair stair-004 placement.walkingLine must be at least 0.55 m long from the Antritt to the centre, for the width of the spiral stair and its column.",
           "entries": [],
           "state": {
             "name": "treppe-anlegen",
@@ -3357,7 +3702,22 @@
                         5.2,
                         2.0
                       ]
-                    ]
+                    ],
+                    "shape": {
+                      "form": "landing",
+                      "spiral": null,
+                      "walkingLineSide": "center",
+                      "width": 1.0,
+                      "base": 0.0,
+                      "top": 2.8,
+                      "landingLength": null,
+                      "rise": {
+                        "kind": "targetRiser",
+                        "length": 0.175
+                      },
+                      "riserCount": null,
+                      "going": null
+                    }
                   },
                   {
                     "entityId": "stair-002",
@@ -3374,7 +3734,22 @@
                         2.5,
                         8.0
                       ]
-                    ]
+                    ],
+                    "shape": {
+                      "form": "landing",
+                      "spiral": null,
+                      "walkingLineSide": "left",
+                      "width": 1.2,
+                      "base": 0.0,
+                      "top": 2.8,
+                      "landingLength": null,
+                      "rise": {
+                        "kind": "targetRiser",
+                        "length": 0.175
+                      },
+                      "riserCount": null,
+                      "going": null
+                    }
                   },
                   {
                     "entityId": "stair-003",
@@ -3395,7 +3770,22 @@
                         10.0,
                         1.2
                       ]
-                    ]
+                    ],
+                    "shape": {
+                      "form": "landing",
+                      "spiral": null,
+                      "walkingLineSide": "center",
+                      "width": 1.0,
+                      "base": 0.0,
+                      "top": 5.6,
+                      "landingLength": null,
+                      "rise": {
+                        "kind": "stepRule",
+                        "length": 0.63
+                      },
+                      "riserCount": null,
+                      "going": null
+                    }
                   }
                 ]
               },
@@ -3782,7 +4172,22 @@
                         5.2,
                         2.0
                       ]
-                    ]
+                    ],
+                    "shape": {
+                      "form": "landing",
+                      "spiral": null,
+                      "walkingLineSide": "center",
+                      "width": 1.0,
+                      "base": 0.0,
+                      "top": 2.8,
+                      "landingLength": null,
+                      "rise": {
+                        "kind": "targetRiser",
+                        "length": 0.175
+                      },
+                      "riserCount": null,
+                      "going": null
+                    }
                   },
                   {
                     "entityId": "stair-002",
@@ -3799,7 +4204,22 @@
                         2.5,
                         8.0
                       ]
-                    ]
+                    ],
+                    "shape": {
+                      "form": "landing",
+                      "spiral": null,
+                      "walkingLineSide": "left",
+                      "width": 1.2,
+                      "base": 0.0,
+                      "top": 2.8,
+                      "landingLength": null,
+                      "rise": {
+                        "kind": "targetRiser",
+                        "length": 0.175
+                      },
+                      "riserCount": null,
+                      "going": null
+                    }
                   },
                   {
                     "entityId": "stair-003",
@@ -3820,7 +4240,22 @@
                         10.0,
                         1.2
                       ]
-                    ]
+                    ],
+                    "shape": {
+                      "form": "landing",
+                      "spiral": null,
+                      "walkingLineSide": "center",
+                      "width": 1.0,
+                      "base": 0.0,
+                      "top": 5.6,
+                      "landingLength": null,
+                      "rise": {
+                        "kind": "stepRule",
+                        "length": 0.63
+                      },
+                      "riserCount": null,
+                      "going": null
+                    }
                   }
                 ]
               },
@@ -4010,7 +4445,22 @@
                         5.2,
                         2.0
                       ]
-                    ]
+                    ],
+                    "shape": {
+                      "form": "landing",
+                      "spiral": null,
+                      "walkingLineSide": "center",
+                      "width": 1.0,
+                      "base": 0.0,
+                      "top": 2.8,
+                      "landingLength": null,
+                      "rise": {
+                        "kind": "targetRiser",
+                        "length": 0.175
+                      },
+                      "riserCount": null,
+                      "going": null
+                    }
                   },
                   {
                     "entityId": "stair-002",
@@ -4027,7 +4477,22 @@
                         2.5,
                         8.0
                       ]
-                    ]
+                    ],
+                    "shape": {
+                      "form": "landing",
+                      "spiral": null,
+                      "walkingLineSide": "left",
+                      "width": 1.2,
+                      "base": 0.0,
+                      "top": 2.8,
+                      "landingLength": null,
+                      "rise": {
+                        "kind": "targetRiser",
+                        "length": 0.175
+                      },
+                      "riserCount": null,
+                      "going": null
+                    }
                   }
                 ]
               },
@@ -4299,7 +4764,22 @@
                         5.2,
                         2.0
                       ]
-                    ]
+                    ],
+                    "shape": {
+                      "form": "landing",
+                      "spiral": null,
+                      "walkingLineSide": "center",
+                      "width": 1.0,
+                      "base": 0.0,
+                      "top": 2.8,
+                      "landingLength": null,
+                      "rise": {
+                        "kind": "targetRiser",
+                        "length": 0.175
+                      },
+                      "riserCount": null,
+                      "going": null
+                    }
                   },
                   {
                     "entityId": "stair-002",
@@ -4316,7 +4796,22 @@
                         2.5,
                         8.0
                       ]
-                    ]
+                    ],
+                    "shape": {
+                      "form": "landing",
+                      "spiral": null,
+                      "walkingLineSide": "left",
+                      "width": 1.2,
+                      "base": 0.0,
+                      "top": 2.8,
+                      "landingLength": null,
+                      "rise": {
+                        "kind": "targetRiser",
+                        "length": 0.175
+                      },
+                      "riserCount": null,
+                      "going": null
+                    }
                   },
                   {
                     "entityId": "stair-003",
@@ -4337,7 +4832,22 @@
                         10.0,
                         1.2
                       ]
-                    ]
+                    ],
+                    "shape": {
+                      "form": "landing",
+                      "spiral": null,
+                      "walkingLineSide": "center",
+                      "width": 1.0,
+                      "base": 0.0,
+                      "top": 5.6,
+                      "landingLength": null,
+                      "rise": {
+                        "kind": "stepRule",
+                        "length": 0.63
+                      },
+                      "riserCount": null,
+                      "going": null
+                    }
                   }
                 ]
               },

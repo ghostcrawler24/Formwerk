@@ -280,7 +280,22 @@
                         5.2,
                         2.0
                       ]
-                    ]
+                    ],
+                    "shape": {
+                      "form": "landing",
+                      "spiral": null,
+                      "walkingLineSide": "center",
+                      "width": 1.0,
+                      "base": 0.0,
+                      "top": 2.8,
+                      "landingLength": null,
+                      "rise": {
+                        "kind": "targetRiser",
+                        "length": 0.175
+                      },
+                      "riserCount": null,
+                      "going": null
+                    }
                   }
                 ]
               },
@@ -322,6 +337,16 @@
           {
             "key": "width",
             "value": 1.0,
+            "varied": false
+          },
+          {
+            "key": "spiral.turn",
+            "value": "left",
+            "varied": false
+          },
+          {
+            "key": "spiral.angle",
+            "value": 360.0,
             "varied": false
           },
           {
