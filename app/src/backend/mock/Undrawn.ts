@@ -128,8 +128,8 @@ export function listedComponents(
 /**
  * The IDs of the components of `state` of a kind no scene draws that every one of `criteria`
  * hits on the Storey `storey` (`null`: on all); like in the core, none on the Layers
- * `unselectable`. The list says their type, name, Layer, host and, by their topmost Block, Storey
- * and Block; the mock knows no more of them.
+ * `unselectable`. The list says their type, name, Layer, host, detail and, by their topmost Block,
+ * Storey and Block; the mock knows no more of them.
  */
 export function undrawnHits(
   criteria: readonly Criterion[],
@@ -152,6 +152,7 @@ export function undrawnHits(
         renovationStatus: "new",
         host: entry.hostId ?? null,
         block: block.id,
+        part: entry.detail ?? null,
       };
       return criteria.every((criterion) => criterionHolds(criterion, properties));
     })

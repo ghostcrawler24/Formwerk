@@ -1,6 +1,6 @@
 # Gefördertes Detail (`part`)
 
-**Rolle:** Subblock (in Fenster oder Tür) · **Priorität:** 1 · **Stand:** Beschlossen am 29.12.2026 ([ADR 0022](../../docs/adr/0022-verschachtelung-und-promotion.md)), im Kernel gebaut mit M7 ([#643](https://github.com/ghostcrawler24/Formwerk/issues/643), [#644](https://github.com/ghostcrawler24/Formwerk/issues/644), [#645](https://github.com/ghostcrawler24/Formwerk/issues/645)); Infobox, Befehle und KI folgen mit den weiteren Tickets von M7
+**Rolle:** Subblock (in Fenster oder Tür) · **Priorität:** 1 · **Stand:** Beschlossen am 29.12.2026 ([ADR 0022](../../docs/adr/0022-verschachtelung-und-promotion.md)), im Kernel gebaut mit M7 ([#643](https://github.com/ghostcrawler24/Formwerk/issues/643), [#644](https://github.com/ghostcrawler24/Formwerk/issues/644), [#645](https://github.com/ghostcrawler24/Formwerk/issues/645)), für die KI mit [#650](https://github.com/ghostcrawler24/Formwerk/issues/650); Infobox und Befehle folgen mit den weiteren Tickets von M7
 
 Ein **gefördertes Detail** ist ein Detail von [Fenster oder Tür](fenster-tuer.md) mit eigener ID und Datei: *Detail fördern* macht z. B. den Rahmen von `window-001` zu `part-001`. Danach kann es selbst Host sein. Es ist kein Zeichenwerkzeug; angelegt wird es nur durch das Fördern.
 
@@ -27,9 +27,11 @@ Ein **gefördertes Detail** ist ein Detail von [Fenster oder Tür](fenster-tuer.
 
 ## KI
 
-- **Anlegen und Bearbeiten:** `changeObjectParameters` ändert die Werte des Details; eigene Befehle für Fördern und Zurücknehmen kommen mit M7.
-- **Erkennen:** Die Übersicht nennt das Detail als `part` mit seinem Host und den Kennwerten `part` und wenigen Maßen; `select_by_criteria` findet es mit `type` `part` oder `host`.
-- **Verständnis:** `describe_type part` und der Agent Guide nennen Felder und Regeln.
-- **Im Panel:** *Suchen & Auswählen* bietet beim Kriterium *Typ* auch „Detail“ an.
+- **Anlegen und Bearbeiten:** `changeObjectParameters` ändert die Werte des Details, am Detail und am Fenster. `promotePart` (`entityId` des Fensters oder der Tür, `part` mit dem Namen des Details) fördert, `demotePart` (`entityId` des Details) nimmt zurück ([#650](https://github.com/ghostcrawler24/Formwerk/issues/650)). Die Antwort nennt die neue ID; spätere Einträge desselben Vorschlags dürfen sie benutzen, z. B. um das Detail zu ändern oder etwas hineinzusetzen, und hängen dann vom Fördern ab. Ebenso hängt das erneute Fördern vom Zurücknehmen ab, und das Zurücknehmen vom Eintrag, der das Detail geleert hat. Ein AI Patch auf die Werte verweist auf `changeObjectParameters`, einer auf `parameters.part` auf `demotePart`; `hostPosition` ändert kein Patch.
+- **Sperre:** Ist das Fenster für die KI gesperrt, gilt das auch für seine Details: Fördern, Zurücknehmen und Werte ändern fragen erst den Nutzer nach dem Fenster.
+- **Erkennen:** Die Übersicht nennt das Detail als `part` mit seinem Host und den Kennwerten `part` und wenigen Maßen; `select_by_criteria` findet es mit `type` `part` oder `host`, seit [#650](https://github.com/ghostcrawler24/Formwerk/issues/650) auch mit dem Kriterium `part`: `part is frame` trifft alle geförderten Rahmen (Werte wie in der Tabelle oben, `is` und `isNot`). Das Kriterium gilt auch in Kriterien-Sets.
+- **Verständnis:** `describe_type part` und der Agent Guide nennen Felder und Regeln, `describe_type window` und `door` die förderbaren Details, `describe_type Promotion` den Begriff.
+- **Testauftrag:** `rahmen-foerdern` (Meilenstein `M7`): den Rahmen eines Fensters fördern und die Host-Kette nennen.
+- **Im Panel:** *Suchen & Auswählen* bietet beim Kriterium *Typ* auch „Detail“ an, dazu das Feld *Detail* („Detail ist Rahmen“).
 
 <!-- read_help geplant: Detail fördern, Detail zurücknehmen -->

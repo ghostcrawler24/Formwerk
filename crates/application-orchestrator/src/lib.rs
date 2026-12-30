@@ -101,6 +101,7 @@ mod opening_rehost;
 mod opening_type_values;
 mod parameter_names;
 mod parameters;
+mod part_promotion;
 mod plan_pen_sets;
 mod profile;
 mod progress;
@@ -181,6 +182,7 @@ pub use parameters::{
     CadAttributeKind, ObjectParameter, ParameterBound, ParameterCondition, ParameterDefinition,
     ParameterGroup, ParameterKind, ParameterOption, ParameterSetting, ParameterValue, TableGrid,
 };
+pub use part_promotion::PartPromotion;
 pub use profile::{ActionProfile, PROFILE_PREFIX, Stage, StageRuns};
 pub use progress::{BackendProgress, ProgressAction};
 pub use project_settings::{

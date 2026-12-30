@@ -28,7 +28,16 @@ const CRITERION_OPERATORS: Record<string, readonly string[] | undefined> = {
   host: ["is", "isNot"],
   block: ["is", "isNot"],
   id: ["is", "isNot", "contains"],
+  part: ["is", "isNot"],
 };
+
+/** The names of the details of windows and doors, like `opening_details` of the core. */
+const DETAIL_NAMES = ["frame", "glazing", "sill-interior", "sill-exterior", "door-frame", "leaf"];
+
+/** `names` as a choice in the core's words: „a, b or c“. */
+function oneOf(names: readonly string[]): string {
+  return names.join(", ").replace(/, ([^,]*)$/, " or $1");
+}
 
 /** Why `criterion` is invalid, in the core's words; `null` if it is valid. */
 export function criterionProblem({ field, operator, value }: Criterion): string | null {
@@ -51,9 +60,12 @@ export function criterionProblem({ field, operator, value }: Criterion): string 
   if (field === "renovationStatus") {
     return typeof value === "string" && MOCK_RENOVATION_STATUSES.some((s) => s.value === value)
       ? null
-      : `the value of "${field}" needs to be ${MOCK_RENOVATION_STATUSES.map((s) => s.value)
-          .join(", ")
-          .replace(/, ([^,]*)$/, " or $1")}, not ${shown}`;
+      : `the value of "${field}" needs to be ${oneOf(MOCK_RENOVATION_STATUSES.map((s) => s.value))}, not ${shown}`;
+  }
+  if (field === "part") {
+    return typeof value === "string" && DETAIL_NAMES.includes(value)
+      ? null
+      : `the value of "${field}" needs to be ${oneOf(DETAIL_NAMES)}, not ${shown}`;
   }
   if (
     field === "layer" ||

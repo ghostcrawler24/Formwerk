@@ -1,0 +1,7 @@
+{
+  "change": {
+    "type": "promotePart",
+    "entityId": "window-001",
+    "part": "frame"
+  }
+}

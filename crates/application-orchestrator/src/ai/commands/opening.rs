@@ -101,5 +101,18 @@ pub(super) static OPENING: AiRegistration = AiRegistration {
                 changed: ["cad/window-types.json"]
             )],
         },
+        AiCommand {
+            name: "promotePart",
+            covers: Covers::Nothing,
+            examples: &[example!(
+                "promotePart",
+                after: [
+                    "id-counters.json",
+                    "objects/wall-001/part-001.json",
+                    "objects/wall-001/window-001.json"
+                ],
+                changed: ["id-counters.json", "objects/wall-001/window-001.json"]
+            )],
+        },
     ],
 };

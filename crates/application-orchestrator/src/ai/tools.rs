@@ -167,7 +167,9 @@ fn select_by_criteria_tool() -> AiTool {
                       in dem ein Subblock direkt sitzt, z. B. der Wand eines Fensters; null: \
                       ohne Host), block (ID des obersten Blocks: der Block selbst und alles, was \
                       auf irgendeiner Ebene in ihm sitzt), id (ID des Bauteils, die Main ID \
-                      oder die Branch ID, die es vorher hatte), connectedTo (ID einer Wand: die \
+                      oder die Branch ID, die es vorher hatte), part (welches geförderte Detail \
+                      ein part ist: frame, glazing, sill-interior, sill-exterior, door-frame oder \
+                      leaf), connectedTo (ID einer Wand: die \
                       Wände, die mit ihr an einer Ecke oder einem T-Anschluss verbunden sind; \
                       null: ohne Verbindung), insideArea (ganz in einem Bereich des Grundrisses) \
                       und touchesArea (ganz oder teilweise darin, auch nur am Rand berührt). Ein \
@@ -176,7 +178,8 @@ fn select_by_criteria_tool() -> AiTool {
                       Aussparungen. Vergleiche: is und isNot; für \
                       height und thickness auch lessThan und greaterThan; für name und id auch \
                       contains (ohne Groß-/Kleinschreibung). \
-                      Der Wert ist Text für type, storey, name, renovationStatus, function und id, \
+                      Der Wert ist Text für type, storey, name, renovationStatus, function, id und \
+                      part, \
                       eine ID für layer, assembly, buildingMaterial, windowType, doorType, \
                       typeRef, host, block und connectedTo, eine Zahl für height und thickness, für \
                       insideArea und touchesArea eine Liste von Punkten [x, y] in Metern: zwei \

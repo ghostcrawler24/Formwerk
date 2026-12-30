@@ -10,8 +10,8 @@ use crate::tool_presets::new_parameters;
 use crate::{
     CadAttributeEdit, CornerMove, MoveIntoBlock, MultiplyOpening, NewDoor, NewSlab, NewSlabCutout,
     NewWall, NewWindow, ObjectTransform, OpeningFlip, OpeningFlipKind, OpeningMove, OpeningRehost,
-    OpeningTypeSave, SlabFromWalls, SlabOutlineEdit, SlabSlopeEdit, StoreyEntry, WallAdjust,
-    WallCurve, WallSplit, WallTrim,
+    OpeningTypeSave, PartPromotion, SlabFromWalls, SlabOutlineEdit, SlabSlopeEdit, StoreyEntry,
+    WallAdjust, WallCurve, WallSplit, WallTrim,
 };
 
 impl NewWall {
@@ -279,6 +279,15 @@ impl From<&MoveIntoBlock> for project_kernel::MoveIntoBlock {
         Self {
             entity_ids: change.entity_ids.clone(),
             host_ref: change.host_ref.clone(),
+        }
+    }
+}
+
+impl From<&PartPromotion> for project_kernel::PartPromotion {
+    fn from(promotion: &PartPromotion) -> Self {
+        Self {
+            entity_id: promotion.entity_id.clone(),
+            part: promotion.part.clone(),
         }
     }
 }

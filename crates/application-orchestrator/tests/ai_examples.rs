@@ -77,6 +77,8 @@ fn command_name(change: &ProposedChange) -> &'static str {
         ProposedChange::SaveAsType(_) => "saveAsType",
         ProposedChange::ChangeOpeningTypes { .. } => "changeOpeningTypes",
         ProposedChange::MoveIntoBlock(_) => "moveIntoBlock",
+        ProposedChange::PromotePart(_) => "promotePart",
+        ProposedChange::DemotePart { .. } => "demotePart",
     }
 }
 
@@ -97,6 +99,7 @@ const COMMANDS: &[&str] = &[
     "createWindow",
     "curveWall",
     "deleteObjects",
+    "demotePart",
     "editSlabOutline",
     "editSlabSlope",
     "fitOpenings",
@@ -109,6 +112,7 @@ const COMMANDS: &[&str] = &[
     "moveToStoreys",
     "multiplyOpening",
     "offsetWall",
+    "promotePart",
     "rehostOpening",
     "resetToType",
     "saveAsType",
