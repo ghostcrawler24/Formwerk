@@ -8,7 +8,9 @@ use std::path::Path;
 use std::sync::{Arc, Mutex};
 
 use ai_provider::ScriptedProvider;
-use application_orchestrator::ai::{AiCancel, AiMode, AiOrder, AiOrderStatus, run_ai_order};
+use application_orchestrator::ai::{
+    AiCancel, AiMode, AiOrder, AiOrderStatus, AiProposed, run_ai_order,
+};
 use application_orchestrator::{
     CadAttributeEdit, CadAttributeKind, CompareBase, DisplayStyle, NewSavedView, Orchestrator,
     ParameterSetting, ParameterValue, ProjectState, SavedViewSetting, StoreyScene,
@@ -342,29 +344,11 @@ fn the_preview_of_the_ai_goes_by_the_view_it_is_seen_in() {
     orchestrator
         .choose_renovation_filter(DEMOLITION_AND_EXISTING)
         .unwrap();
-    let height = |id: &str| {
-        json!({ "name": "propose_change", "arguments": { "change": {
-            "type": "changeObjectParameters", "entityIds": [id],
-            "settings": [{ "key": "height", "value": 3.0 }]
-        } } })
-    };
-    let script = json!([
-        { "toolCalls": [height("wall-001"), height("wall-003")] },
-        { "text": "Vorschlag fertig." }
-    ]);
-    let provider = ScriptedProvider::from_json(&script.to_string()).unwrap();
-    orchestrator.add_ai_provider("fake", "Fake", Arc::new(provider));
-    let orchestrator = Mutex::new(orchestrator);
-    let order = AiOrder {
-        max_rounds: None,
-        text: "Höher".to_string(),
-        mode: AiMode::Approval,
-        provider: None,
-        model: None,
-    };
-    let end = run_ai_order(&orchestrator, &order, &AiCancel::new());
-    assert_eq!(end.status, AiOrderStatus::Answered, "{:?}", end.lines);
-    let mut orchestrator = orchestrator.into_inner().unwrap();
+    let mut orchestrator = propose(
+        orchestrator,
+        &["wall-001", "wall-003"],
+        json!({ "key": "height", "value": 3.0 }),
+    );
 
     let preview = orchestrator.ai_open_set().unwrap().preview;
     assert_eq!(walls(&preview.scenes[0]), ["wall-001", "wall-003"]);
@@ -394,6 +378,68 @@ fn the_preview_of_the_ai_goes_by_the_view_it_is_seen_in() {
         previewed(&orchestrator),
         [(OVERVIEW, vec!["wall-001", "wall-003"])]
     );
+}
+
+/// A new Renovation Status takes the wall out of the plan whose Umbau-Filter hides it: there it
+/// is about to be hidden (#596), in the others it is changed.
+#[test]
+fn a_change_after_which_the_filter_hides_a_wall_marks_it_hidden_in_that_view() {
+    let user_data = UserDataFolder::new();
+    let folder = ProjectFixture::empty_folder("Musterhaus");
+    let mut orchestrator = with_saved_views(&user_data, &folder);
+    orchestrator.open_saved_view(UMBAU).unwrap();
+    change(&mut orchestrator, UMBAU, filter(DEMOLITION_AND_EXISTING));
+
+    let orchestrator = propose(
+        orchestrator,
+        &["wall-003"],
+        json!({ "key": "renovationStatus", "value": "new" }),
+    );
+
+    let preview = orchestrator.ai_open_set().unwrap().preview;
+    let marks = |scene: &StoreyScene| -> Vec<(String, Option<AiProposed>)> {
+        scene
+            .walls
+            .iter()
+            .map(|wall| (wall.entity_id.clone(), wall.proposed))
+            .collect()
+    };
+    let wall = "wall-003".to_string();
+    assert_eq!(
+        marks(&preview.scenes[0]),
+        [(wall.clone(), Some(AiProposed::Updated))]
+    );
+    assert_eq!(
+        marks(&preview.view_scenes[0].scene),
+        [(wall, Some(AiProposed::Hidden))]
+    );
+}
+
+/// `orchestrator` after an order in Approval Mode whose AI proposes `setting` for each of `walls`,
+/// one entry per wall.
+fn propose(mut orchestrator: Orchestrator, walls: &[&str], setting: Value) -> Orchestrator {
+    let calls: Vec<Value> = walls
+        .iter()
+        .map(|id| {
+            json!({ "name": "propose_change", "arguments": { "change": {
+                "type": "changeObjectParameters", "entityIds": [id], "settings": [setting]
+            } } })
+        })
+        .collect();
+    let script = json!([{ "toolCalls": calls }, { "text": "Vorschlag fertig." }]);
+    let provider = ScriptedProvider::from_json(&script.to_string()).unwrap();
+    orchestrator.add_ai_provider("fake", "Fake", Arc::new(provider));
+    let orchestrator = Mutex::new(orchestrator);
+    let order = AiOrder {
+        max_rounds: None,
+        text: "Ändere die Wände".to_string(),
+        mode: AiMode::Approval,
+        provider: None,
+        model: None,
+    };
+    let end = run_ai_order(&orchestrator, &order, &AiCancel::new());
+    assert_eq!(end.status, AiOrderStatus::Answered, "{:?}", end.lines);
+    orchestrator.into_inner().unwrap()
 }
 
 /// The walls the preview of the open AI Change Set shows in each open Saved View.

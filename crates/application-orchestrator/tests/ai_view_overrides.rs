@@ -4,6 +4,7 @@
 //! hand, and takes a View Override back. A geometry of one View alone is refused with the reason
 //! and nothing is written; a component locked for the AI keeps its drawing.
 
+use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 
 use ai_provider::{AiMessage, AiRequest, ScriptedProvider};
@@ -11,7 +12,8 @@ use application_orchestrator::ai::{
     AiCancel, AiDecision, AiMode, AiOpenSet, AiOrder, AiOrderStatus, AiProposed, run_ai_order,
 };
 use application_orchestrator::{
-    AiAccess, ChangeStatus, Orchestrator, ParameterSetting, ParameterValue,
+    AiAccess, ChangeStatus, NewWindow, OpeningAnchor, Orchestrator, ParameterSetting,
+    ParameterValue, SceneMesh, StoreyScene, WallSide,
 };
 use serde_json::{Value, json};
 
@@ -21,6 +23,8 @@ use support::{
 };
 
 const PROJECT: &str = "ai-example-projects/umbau";
+/// The Saved View of the one View of the project.
+const SAVED_VIEW: &str = "saved-view-001";
 /// The View Override of wall-003 the project has.
 const EXISTING: &str = "views/view-001/overrides/override-001.json";
 const CREATED: &str = "views/view-001/overrides/override-002.json";
@@ -89,6 +93,57 @@ fn red() -> Value {
     json!([{ "key": "color", "value": "#cc0000" }])
 }
 
+fn hidden() -> Value {
+    json!([{ "key": "visibility", "value": "hidden" }])
+}
+
+/// What a floor plan of the preview marks: its walls, its meshes and every outline it draws.
+fn marks_in(scene: &StoreyScene) -> BTreeMap<&str, AiProposed> {
+    let mut marks = marks_of(&scene.meshes);
+    for wall in &scene.walls {
+        let mark = wall.proposed.expect("marked");
+        assert_eq!(*marks.entry(&wall.entity_id).or_insert(mark), mark);
+    }
+    for id in marks.keys() {
+        assert!(
+            scene
+                .outlines
+                .iter()
+                .any(|outline| outline.entity_id == *id),
+            "{id} has an outline to draw"
+        );
+    }
+    marks
+}
+
+/// The components of `meshes` with their marks.
+fn marks_of(meshes: &[SceneMesh]) -> BTreeMap<&str, AiProposed> {
+    meshes
+        .iter()
+        .map(|mesh| (mesh.entity_id.as_str(), mesh.proposed.expect("marked")))
+        .collect()
+}
+
+/// `window-001` in the wall-001 of the project, placed by the user.
+fn place_window(orchestrator: &mut Orchestrator) {
+    let number = |key: &str, value: f64| ParameterSetting {
+        key: key.to_string(),
+        value: Some(ParameterValue::Number(value)),
+    };
+    let window = NewWindow {
+        host_ref: "wall-001".to_string(),
+        distance: 3.0,
+        anchor: OpeningAnchor::Center,
+        exterior_side: WallSide::Right,
+        parameters: vec![
+            number("width", 1.25),
+            number("height", 1.25),
+            number("sillHeight", 0.9),
+        ],
+    };
+    assert_accepted(&orchestrator.create_window(&window).unwrap());
+}
+
 fn open_set(orchestrator: &Mutex<Orchestrator>) -> AiOpenSet {
     orchestrator
         .lock()
@@ -141,6 +196,10 @@ fn in_approval_the_colour_is_a_proposal_and_accepted_it_is_the_one_set_by_hand()
         .map(|wall| (wall.entity_id.as_str(), wall.proposed))
         .collect();
     assert_eq!(marked, [("wall-001", Some(AiProposed::Updated))]);
+    assert!(
+        open_set.preview.all_storeys_scene.meshes.is_empty(),
+        "3D never shows a View Override"
+    );
 
     let accepted = orchestrator
         .lock()
@@ -163,6 +222,99 @@ fn in_approval_the_colour_is_a_proposal_and_accepted_it_is_the_one_set_by_hand()
     for path in [CREATED, "id-counters.json"] {
         assert_eq!(text_of(&project, path), text_of(&made_by_hand, path));
     }
+}
+
+/// A wall a proposal hides stays in every plan of its View with its window, marked as going;
+/// 3D marks only what a proposal changes in the project.
+#[test]
+fn the_preview_keeps_what_a_proposal_hides_and_3d_marks_no_view_override() {
+    let user_data = UserDataFolder::new();
+    let (mut orchestrator, _project) = open(&user_data);
+    place_window(&mut orchestrator);
+    orchestrator.open_saved_view(SAVED_VIEW).unwrap();
+    let higher = json!({ "change": {
+        "type": "changeObjectParameters", "entityIds": ["wall-002"],
+        "settings": [{ "key": "height", "value": 3.0 }]
+    }});
+
+    let (orchestrator, _) = propose(
+        orchestrator,
+        AiMode::Approval,
+        &[
+            set(&["wall-001"], hidden()),
+            set(&["wall-003"], red()),
+            higher,
+        ],
+    );
+
+    let preview = open_set(&orchestrator).preview;
+    for plan in [&preview.scenes[0], &preview.view_scenes[0].scene] {
+        assert_eq!(
+            marks_in(plan),
+            BTreeMap::from([
+                ("wall-001", AiProposed::Hidden),
+                ("wall-002", AiProposed::Updated),
+                ("wall-003", AiProposed::Updated),
+                ("window-001", AiProposed::Hidden),
+            ])
+        );
+    }
+    assert_eq!(
+        marks_of(&preview.all_storeys_scene.meshes),
+        BTreeMap::from([("wall-002", AiProposed::Updated)])
+    );
+
+    // Hidden once accepted, it is no longer about to be.
+    let accepted = orchestrator
+        .lock()
+        .unwrap()
+        .decide_ai_entries(&[1], AiDecision::Accept)
+        .unwrap();
+    assert_eq!(accepted.status, ChangeStatus::Accepted);
+    let preview = open_set(&orchestrator).preview;
+    assert_eq!(
+        marks_in(&preview.scenes[0]).into_keys().collect::<Vec<_>>(),
+        ["wall-002", "wall-003"]
+    );
+}
+
+/// Drawing a window anew leaves the hole in its wall as it is; what the View hides already stays
+/// hidden, and a wall deleted by a later proposal is deleted.
+#[test]
+fn the_preview_marks_a_redrawn_window_alone_and_nothing_hidden_before() {
+    let user_data = UserDataFolder::new();
+    let (mut orchestrator, _project) = open(&user_data);
+    place_window(&mut orchestrator);
+    let hide = ParameterSetting {
+        key: "visibility".to_string(),
+        value: Some(ParameterValue::Text("hidden".to_string())),
+    };
+    assert_accepted(
+        &orchestrator
+            .set_view_override("view-001", &["wall-002".to_string()], vec![hide])
+            .unwrap(),
+    );
+    let delete = json!({ "change": { "type": "deleteObjects", "entityIds": ["wall-003"] } });
+
+    let (orchestrator, _) = propose(
+        orchestrator,
+        AiMode::Approval,
+        &[
+            set(&["window-001", "wall-002"], red()),
+            set(&["wall-003"], hidden()),
+            delete,
+        ],
+    );
+
+    let preview = open_set(&orchestrator).preview;
+    let plan = marks_in(&preview.scenes[0]);
+    assert_eq!(plan.get("window-001"), Some(&AiProposed::Updated));
+    assert_eq!(plan.get("wall-003"), Some(&AiProposed::Deleted));
+    assert_eq!(plan.get("wall-001"), None);
+    assert_eq!(plan.get("wall-002"), None);
+    let in_3d = marks_of(&preview.all_storeys_scene.meshes);
+    assert_eq!(in_3d.get("wall-003"), Some(&AiProposed::Deleted));
+    assert_eq!(in_3d.get("window-001"), None);
 }
 
 #[test]

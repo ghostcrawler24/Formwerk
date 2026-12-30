@@ -3151,9 +3151,10 @@ afterName?: string | null }
 /**
  * The preview of an open AI Change Set: the scenes of the project after its open entries,
  * with only the components they create, change or delete, every wall and mesh of them
- * with `proposed`. A deleted component is shown as it is now. The views draw it over the
- * scenes of the project, highlighted; it is not selectable. Each view shows of it what it shows
- * of the project, e.g. nothing its Umbau-Filter hides (#593).
+ * with `proposed`. A deleted component is shown as it is now, and so is, in a floor plan, one
+ * the entries hide there (#596). The views draw it over the scenes of the project, highlighted;
+ * it is not selectable. Each view shows of it what it shows of the project, e.g. nothing its
+ * Umbau-Filter hides already (#593), and 3D no View Override.
  */
 export type AiPreview = { 
 /**
@@ -3209,7 +3210,12 @@ prices: AiPrice[] }
 /**
  * What the entries of an open AI Change Set do to a component, as the preview marks it.
  */
-export type AiProposed = "created" | "updated" | "deleted"
+export type AiProposed = "created" | "updated" | "deleted" | 
+/**
+ * Only in a floor plan (#596): it stays in the project, but the plan no longer shows it, e.g.
+ * since a View Override hides it.
+ */
+"hidden"
 /**
  * A provider as the chat head and *Konten* show it: its models and its standard model.
  */

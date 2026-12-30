@@ -193,6 +193,32 @@ test("a click on a View Override selects the component it draws, not one deleted
   await waitFor(() => expect(viewportContent(plan)?.highlightedIds ?? []).not.toContain("wall-003"));
 });
 
+test("a wall a proposal hides stays in the floor plan, marked hidden, and a click on its entry selects it (#596)", async () => {
+  const set = openSet();
+  const component = "wall-002";
+  const label = `View Override override-001 von Wand ${component}`;
+  set.entries = [
+    {
+      ...set.entries[2]!,
+      title: "Ausblenden",
+      changes: [{ entityId: "override-001", label, operation: "created", component }],
+    },
+  ];
+  const plan = mockStoreyScene("storey-ground", [
+    { entityId: component, start: { x: 0, y: 3 }, end: { x: 4, y: 3 } },
+  ]);
+  plan.walls = plan.walls.map((wall) => ({ ...wall, proposed: "hidden" }));
+  plan.meshes = plan.meshes.map((mesh) => ({ ...mesh, proposed: "hidden" }));
+  set.preview = { scenes: [plan], allStoreysScene: { meshes: [], surfaces: [] } };
+  const view = await orderProposals(musterhausBackend(set));
+
+  await waitFor(() =>
+    expect(viewportContent(view)?.proposed).toEqual([{ entityId: component, proposed: "hidden" }]),
+  );
+  fireEvent.click(within(entry("Ausblenden")).getByRole("button", { name: /^Eintrag/ }));
+  await waitFor(() => expect(viewportContent(view)?.highlightedIds).toEqual([component]));
+});
+
 test("a proposed window, without a wall in the preview, is marked in the floor plan from its mesh", async () => {
   const plan = await orderProposals(musterhausBackend(windowSet()));
 
