@@ -5,11 +5,11 @@
  * each shows in the floor plan its break line at the cut height, its Walking Line and its part
  * beyond the break line dashed → the settings dialog of the straight stair: „Laufbreite“ 1.20 m,
  * „Wangentreppe“, „Handlauf“, „Stufennummern“ → its quantities in the panel „Bauteile“ → the
- * three in 3D → the Pet Palette of the L
- * stair moves a point of its Walking Line and changes its width → in the Obergeschoss a slab
- * with a cut-out over the straight stair, drawn by hand → a winder stair and a spiral stair (two
- * clicks: Antritt, then centre), both said to be experimental → „Rückgängig“ takes both back and
- * „Wiederholen“ brings them again → Model Commit.
+ * three in 3D → the Pet Palette of the L stair moves a point of its Walking Line and changes its
+ * width → a winder stair and a spiral stair (two clicks: Antritt, then centre), both said to be
+ * experimental → „Rückgängig“ takes both back and „Wiederholen“ brings them again → in the
+ * Obergeschoss a slab with a cut-out over the straight stair, drawn by hand → a higher
+ * Erdgeschoss, which the stairs follow, and back → Model Commit.
  *
  * What it reads outside the window it reads from the project folder (the files of the stairs and
  * of the slab, `tool-presets.json`, Git) and from the backend of the app (`project_state`, the
@@ -72,43 +72,43 @@ interface PlanPoint {
 /** A point of a Walking Line in the files and the scene. */
 type Point = [number, number];
 
-/** Everything the demo draws lies in this box; the plans are zoomed out until they show it. */
-const EXTENT: readonly PlanPoint[] = [{ x: -6.5, y: -4.8 }, { x: 3.5, y: 4.5 }];
+/** Everything the demo draws lies in this box; the plans are moved and scaled until they show it. */
+const EXTENT: readonly PlanPoint[] = [{ x: -5, y: -4.8 }, { x: 5, y: 4.5 }];
 
 // The Walking Lines. Each stair climbs the 3 m of the Erdgeschoss in 18 risers.
-const STRAIGHT = { id: "stair-001", line: [[-6, -4], [-1.5, -4]] as Point[] };
-const L_STAIR = { id: "stair-002", line: [[-6, -2], [-3, -2], [-3, 1]] as Point[] };
-const U_STAIR = { id: "stair-003", line: [[-6, 2.2], [-3, 2.2], [-3, 3.4], [-6, 3.4]] as Point[] };
-const WINDER = { id: "stair-004", line: [[0, -2], [2.5, -2], [2.5, 0.5]] as Point[] };
-/** The Antritt and the centre: a radius of 1.2 m. */
-const SPIRAL = { id: "stair-005", line: [[2.7, 2.5], [1.5, 2.5]] as Point[] };
+const STRAIGHT = { id: "stair-001", line: [[-4.5, -4], [0, -4]] as Point[] };
+const L_STAIR = { id: "stair-002", line: [[-4.5, -2], [-1.5, -2], [-1.5, 1]] as Point[] };
+const U_STAIR = { id: "stair-003", line: [[-4.5, 2.2], [-1.5, 2.2], [-1.5, 3.4], [-4.5, 3.4]] as Point[] };
+const WINDER = { id: "stair-004", line: [[1.5, -2], [4, -2], [4, 0.5]] as Point[] };
+/** The Antritt and the centre: a radius of 0.7 m leaves a column of 0.2 m. */
+const SPIRAL = { id: "stair-005", line: [[3.7, 2.5], [3, 2.5]] as Point[] };
 const FIRST_STAIRS = [STRAIGHT, L_STAIR, U_STAIR] as const;
 
 /** On the runs, beside the Walking Line and the edges, where a click selects the stair. */
-const ON_STRAIGHT: PlanPoint = { x: -2.5, y: -3.75 };
-const ON_L: PlanPoint = { x: -4.5, y: -1.75 };
+const ON_STRAIGHT: PlanPoint = { x: -1, y: -3.75 };
+const ON_L: PlanPoint = { x: -3, y: -1.75 };
 
 /** Where the Austritt of the L stair goes, and the edge of its first run before and after. */
-const L_END: PlanPoint = { x: -3, y: 1 };
-const L_NEW_END: PlanPoint = { x: -3, y: 1.3 };
-const L_EDGE: PlanPoint = { x: -4.5, y: -2.5 };
-const L_NEW_EDGE: PlanPoint = { x: -4.5, y: -2.6 };
+const L_END: PlanPoint = { x: -1.5, y: 1 };
+const L_NEW_END: PlanPoint = { x: -1.5, y: 1.3 };
+const L_EDGE: PlanPoint = { x: -3, y: -2.5 };
+const L_NEW_EDGE: PlanPoint = { x: -3, y: -2.6 };
 
 // The slab of the Obergeschoss and its cut-out over the straight stair, 1.20 m wide.
 const SLAB_ID = "slab-001";
-const SLAB_CORNERS = [{ x: -6.5, y: -4.8 }, { x: 3.5, y: 4.5 }] as const;
-const CUTOUT_CORNERS = [{ x: -4.5, y: -4.6 }, { x: -1.5, y: -3.4 }] as const;
-const IN_SLAB: PlanPoint = { x: -1, y: -1 };
+const SLAB_CORNERS = [{ x: -5, y: -4.8 }, { x: 5, y: 4.5 }] as const;
+const CUTOUT_CORNERS = [{ x: -3, y: -4.6 }, { x: 0, y: -3.4 }] as const;
+const IN_SLAB: PlanPoint = { x: 0.5, y: -1 };
 
 /**
- * Where the break line of a stair running along x from `x = -6` crosses it: the stair reaches the
- * cut height 1.1 m at 1.1 / riser − 1 = 5.6 goings, of 4.5 / 17 m for the straight stair and of
+ * Where the break line of a stair running along x from `x = -4.5` crosses it: the stair reaches
+ * the cut height 1.1 m at 1.1 / riser − 1 = 5.6 goings, of 4.5 / 17 m for the straight stair and of
  * 0.3125 m for the first run of the L and the U stair.
  */
 const BREAK_X: Readonly<Record<string, number>> = {
-  [STRAIGHT.id]: -6 + (5.6 * 4.5) / 17,
-  [L_STAIR.id]: -6 + 5.6 * 0.3125,
-  [U_STAIR.id]: -6 + 5.6 * 0.3125,
+  [STRAIGHT.id]: -4.5 + (5.6 * 4.5) / 17,
+  [L_STAIR.id]: -4.5 + 5.6 * 0.3125,
+  [U_STAIR.id]: -4.5 + 5.6 * 0.3125,
 };
 
 /** The numbers 1 to 17 of the treads of the straight stair, one polyline per digit. */
@@ -197,6 +197,10 @@ test("the demo of M6: a straight, an L and a U stair with break line and numbers
       expect(record.parameters).toMatchObject({ form: "landing", width: 1, construction: "solid" });
     }
     await chooseTool("Auswahl");
+    // The list of the components follows the scene a moment later.
+    await expect
+      .poll(() => browser().$$("button.component-list-quantities").length, { timeout: WAIT_TIMEOUT_MS })
+      .toBe(FIRST_STAIRS.length);
     await savePicture("1b-drei-treppen");
   });
 
@@ -263,7 +267,7 @@ test("the demo of M6: a straight, an L and a U stair with break line and numbers
     const panel = browser().$(".component-list");
     await panel.waitForDisplayed();
     // The straight stair comes first; all three climb the 3 m in 18 risers.
-    const line = panel.$("button.component-list-quantities");
+    const line = panel.$$("button.component-list-quantities")[0]!;
     await expect.poll(() => line.getText(), { timeout: WAIT_TIMEOUT_MS }).toMatch(/^Steigungen 18 · Volumen \d+,\d\d m³$/);
     await line.click();
     const list = await panel.$(".component-list-quantity-list").getText();
@@ -308,7 +312,7 @@ test("the demo of M6: a straight, an L and a U stair with break line and numbers
     await savePicture("4a-pet-palette");
     await plan.click(newEnd);
     await expectHistory({ undo: "Punkt der Lauflinie verschieben", redo: null });
-    expect(stairRecord(L_STAIR.id).placement.walkingLine).toEqual([[-6, -2], [-3, -2], [-3, 1.3]]);
+    expect(stairRecord(L_STAIR.id).placement.walkingLine).toEqual([[-4.5, -2], [-1.5, -2], [-1.5, 1.3]]);
   });
 
   await step("a click on the edge of its first run and one 0.1 m beyond change its width to 1.20 m; the Walking Line stays", async () => {
@@ -320,13 +324,71 @@ test("the demo of M6: a straight, an L and a U stair with break line and numbers
     await expectHistory({ undo: "Einstellungen ändern", redo: null });
     const record = stairRecord(L_STAIR.id);
     expect(record.parameters.width).toBe(1.2);
-    expect(record.placement.walkingLine).toEqual([[-6, -2], [-3, -2], [-3, 1.3]]);
+    expect(record.placement.walkingLine).toEqual([[-4.5, -2], [-1.5, -2], [-1.5, 1.3]]);
     // The landing reaches as far out as half the new width.
     const { dashed, solid } = await stairPlan(L_STAIR.id);
-    expect(Math.max(...[...solid, ...dashed].flat().map(([x]) => x))).toBeCloseTo(-2.4, 3);
+    expect(Math.max(...[...solid, ...dashed].flat().map(([x]) => x))).toBeCloseTo(-0.9, 3);
     await browser().keys(Key.Escape);
     await expectHint("Bereit.");
     await savePicture("4b-l-treppe-breiter");
+  });
+
+  await step("„Form“ „Gewendelt (experimentell)“ in the infobox of „Treppe“: the hint names the wound steps, the stair has no landing", async () => {
+    await chooseTool("Treppe");
+    await chooseForm("winder", "Gewendelt (experimentell)");
+    const plan = await floorPlan();
+    const [antritt, turn, austritt] = await offsets(plan, WINDER.line.map(point));
+    await clickPoints(plan, antritt!);
+    await expectHint(/an einem Knick liegen gewendelte Stufen \(experimentell\)/);
+    await clickPoints(plan, turn!, austritt!);
+    await browser().keys(Key.Enter);
+    await expectStairs(4);
+    const record = stairRecord(WINDER.id);
+    expect(record.parameters.form).toBe("winder");
+    expect(record.placement.walkingLine).toEqual(WINDER.line);
+    const { faces } = await stairBody(WINDER.id);
+    expect(faces).toEqual(expect.arrayContaining(["tread", "riser", "soffit"]));
+    expect(faces).not.toContain("landing-top");
+    await savePicture("5a-gewendelt");
+  });
+
+  await step("„Spindel (experimentell)“: two clicks, the Antritt and the centre, make a spiral stair round its column", async () => {
+    await chooseForm("spiral", "Spindel (experimentell)");
+    const plan = await floorPlan();
+    const [antritt, centre] = await offsets(plan, SPIRAL.line.map(point));
+    await clickPoints(plan, antritt!);
+    await expectHint(/Mitte der Spindeltreppe \(experimentell\) klicken/);
+    await clickPoints(plan, centre!);
+    await expectStairs(5);
+    const record = stairRecord(SPIRAL.id);
+    expect(record.parameters.form).toBe("spiral");
+    expect(record.placement.walkingLine).toEqual(SPIRAL.line);
+    const body = await stairBody(SPIRAL.id);
+    expect(body.faces).toEqual(expect.arrayContaining(["tread", "column"]));
+    expect(body.bottom).toBeCloseTo(0, 3);
+    await chooseTool("Auswahl");
+    await savePicture("5b-spindel");
+    await browser().$("button.shell-tab=3D · main").click();
+    await browser().$('[role="img"][aria-label="3D"]').waitForDisplayed();
+    await savePicture("5c-alle-in-3d");
+    await openPlan(GROUND);
+  });
+
+  await step("„Rückgängig“ twice takes back spiral and winder stair, „Wiederholen“ twice brings their files back byte for byte", async () => {
+    const files = [stairText(WINDER.id), stairText(SPIRAL.id)];
+    for (const gone of [SPIRAL, WINDER]) {
+      await browser().keys([Key.Ctrl, "z"]);
+      await expect.poll(() => existsSync(stairFile(gone.id)), { timeout: WAIT_TIMEOUT_MS }).toBe(false);
+      expect((await stairPlan(gone.id)).dots, gone.id).toBe(0);
+    }
+    await savePicture("6-rueckgaengig");
+    for (const [index, back] of [WINDER, SPIRAL].entries()) {
+      await browser().keys([Key.Ctrl, Key.Shift, "z"]);
+      await expect.poll(() => existsSync(stairFile(back.id)), { timeout: WAIT_TIMEOUT_MS }).toBe(true);
+      expect(stairText(back.id), back.id).toBe(files[index]);
+      expect((await stairPlan(back.id)).dots, back.id).toBe(1);
+    }
+    await expectHistory({ undo: "Treppe anlegen", redo: null });
   });
 
   await step("in the Obergeschoss „Decke“ with „Rechteck“ draws a slab, and on the selected slab a cut-out over the straight stair; the files of the stairs stay as they are", async () => {
@@ -347,80 +409,27 @@ test("the demo of M6: a straight, an L and a U stair with break line and numbers
     const slab = readRecord<SlabRecord>(path.join("objects", SLAB_ID, "object.json"));
     expect(slab.placement.cutouts?.map((ring) => ring.map(({ point: at }) => at))).toEqual([
       [
-        [-4.5, -4.6],
-        [-1.5, -4.6],
-        [-1.5, -3.4],
-        [-4.5, -3.4],
+        [-3, -4.6],
+        [0, -4.6],
+        [0, -3.4],
+        [-3, -3.4],
       ],
     ]);
     expect(FIRST_STAIRS.map(({ id }) => stairText(id))).toEqual(stairFiles);
-    await savePicture("5a-aussparung");
+    // The slab without the tool, as the backend counts it now.
+    await chooseTool("Auswahl");
+    await expect
+      .poll(() => browser().$(".component-list").getText(), { timeout: WAIT_TIMEOUT_MS })
+      .toContain("Fläche netto 89,40 m²");
+    await savePicture("7a-aussparung");
 
     // In 3D the slab has corners where the cut-out is.
     await browser().$("button.shell-tab=3D · main").click();
     await browser().$('[role="img"][aria-label="3D"]').waitForDisplayed();
     const { corners } = await stairBody(SLAB_ID);
-    expect(corners.some(([x, y]) => near([x, y], [-1.5, -3.4]))).toBe(true);
-    await savePicture("5b-aussparung-in-3d");
+    expect(corners.some(([x, y]) => near([x, y], [0, -3.4]))).toBe(true);
+    await savePicture("7b-aussparung-in-3d");
     await openPlan(GROUND);
-  });
-
-  await step("„Form“ „Gewendelt (experimentell)“ in the infobox of „Treppe“: the hint names the wound steps, the stair has no landing", async () => {
-    await chooseTool("Treppe");
-    await chooseForm("winder", "Gewendelt (experimentell)");
-    const plan = await floorPlan();
-    const [antritt, turn, austritt] = await offsets(plan, WINDER.line.map(point));
-    await clickPoints(plan, antritt!);
-    await expectHint(/an einem Knick liegen gewendelte Stufen \(experimentell\)/);
-    await clickPoints(plan, turn!, austritt!);
-    await browser().keys(Key.Enter);
-    await expectStairs(4);
-    const record = stairRecord(WINDER.id);
-    expect(record.parameters.form).toBe("winder");
-    expect(record.placement.walkingLine).toEqual(WINDER.line);
-    const { faces } = await stairBody(WINDER.id);
-    expect(faces).toEqual(expect.arrayContaining(["tread", "riser", "soffit"]));
-    expect(faces).not.toContain("landing-top");
-    await savePicture("6a-gewendelt");
-  });
-
-  await step("„Spindel (experimentell)“: two clicks, the Antritt and the centre, make a spiral stair round its column", async () => {
-    await chooseForm("spiral", "Spindel (experimentell)");
-    const plan = await floorPlan();
-    const [antritt, centre] = await offsets(plan, SPIRAL.line.map(point));
-    await clickPoints(plan, antritt!);
-    await expectHint(/Mitte der Spindeltreppe \(experimentell\) klicken/);
-    await clickPoints(plan, centre!);
-    await expectStairs(5);
-    const record = stairRecord(SPIRAL.id);
-    expect(record.parameters.form).toBe("spiral");
-    expect(record.placement.walkingLine).toEqual(SPIRAL.line);
-    const body = await stairBody(SPIRAL.id);
-    expect(body.faces).toEqual(expect.arrayContaining(["tread", "column"]));
-    expect(body.bottom).toBeCloseTo(0, 3);
-    await chooseTool("Auswahl");
-    await savePicture("6b-spindel");
-    await browser().$("button.shell-tab=3D · main").click();
-    await browser().$('[role="img"][aria-label="3D"]').waitForDisplayed();
-    await savePicture("6c-alle-in-3d");
-    await openPlan(GROUND);
-  });
-
-  await step("„Rückgängig“ twice takes back spiral and winder stair, „Wiederholen“ twice brings their files back byte for byte", async () => {
-    const files = [stairText(WINDER.id), stairText(SPIRAL.id)];
-    for (const gone of [SPIRAL, WINDER]) {
-      await browser().keys([Key.Ctrl, "z"]);
-      await expect.poll(() => existsSync(stairFile(gone.id)), { timeout: WAIT_TIMEOUT_MS }).toBe(false);
-      expect((await stairPlan(gone.id)).dots, gone.id).toBe(0);
-    }
-    await savePicture("7a-rueckgaengig");
-    for (const [index, back] of [WINDER, SPIRAL].entries()) {
-      await browser().keys([Key.Ctrl, Key.Shift, "z"]);
-      await expect.poll(() => existsSync(stairFile(back.id)), { timeout: WAIT_TIMEOUT_MS }).toBe(true);
-      expect(stairText(back.id), back.id).toBe(files[index]);
-      expect((await stairPlan(back.id)).dots, back.id).toBe(1);
-    }
-    await expectHistory({ undo: "Treppe anlegen", redo: null });
   });
 
   await step("a Geschosshöhe of 3.30 m for the Erdgeschoss takes every stair up to the raised Obergeschoss, one „Rückgängig“ takes it back", async () => {
@@ -438,10 +447,10 @@ test("the demo of M6: a straight, an L and a U stair with break line and numbers
     for (const stair of [L_STAIR, WINDER, SPIRAL]) {
       await expect.poll(async () => (await stairBody(stair.id)).top, { timeout: WAIT_TIMEOUT_MS }).toBeCloseTo(3.3, 3);
     }
-    await savePicture("7b-geschoss-hoeher");
+    await savePicture("8-geschoss-hoeher");
     await openPlan(GROUND);
     await browser().keys([Key.Ctrl, "z"]);
-    await expectHistory({ undo: "Treppe anlegen", redo: "Geschosse ändern" });
+    await expectHistory({ undo: "Aussparung anlegen", redo: "Geschosse ändern" });
     expect([L_STAIR, WINDER, SPIRAL].map(({ id }) => stairText(id))).toEqual(files);
     expect((await stairBody(L_STAIR.id)).top).toBeCloseTo(3, 3);
   });
@@ -577,16 +586,23 @@ async function stairBody(entityId: string): Promise<{
 /** How close to its edge a point of the plan may lie for a click. */
 const EDGE_PIXELS = 30;
 
+/** Keeps an offset in px on the plan. */
+const clamp = (offset: number) => Math.max(-200, Math.min(200, offset));
+
+/** The scale in px per metre from which the plan draws, and „Rasterfang“ takes, lines every 0.1 m. */
+const FINE_GRID_SCALE = 41;
+
 /**
  * The offsets in px from the middle of `plan` to the project points `points`, as it shows them
- * now; before, the wheel zooms out until {@link EXTENT} lies in it. Read anew for every use: a
- * plan opened again shows its scene at a scale of its own, and the infobox moves it.
+ * now; before, the middle button and the wheel bring {@link EXTENT} into it, at a scale where
+ * „Rasterfang“ takes the grid of 0.1 m. Read anew for every use: a plan opened again shows its
+ * scene at a scale of its own, and the infobox moves it.
  */
 async function offsets(
   plan: WebdriverIO.Element,
   points: readonly PlanPoint[],
 ): Promise<{ x: number; y: number }[]> {
-  for (let zoomedOut = 0; ; zoomedOut += 1) {
+  for (let attempt = 0; ; attempt += 1) {
     const { width, height } = await plan.getSize();
     const frame = await readFrame(plan);
     const offset = ({ x, y }: PlanPoint) => ({
@@ -597,14 +613,28 @@ async function offsets(
     const inside = EXTENT.map(offset).every(
       ({ x, y }) => Math.abs(x) < width / 2 - EDGE_PIXELS && Math.abs(y) < height / 2 - EDGE_PIXELS,
     );
-    if (inside) {
+    const fine = frame.pixelsPerMetre >= FINE_GRID_SCALE;
+    if (inside && fine) {
       return points.map(offset);
     }
-    if (zoomedOut === 10) {
-      throw new Error(`the plan does not show the whole demo: ${JSON.stringify(frame)}`);
+    if (attempt === 12) {
+      throw new Error(`the plan does not show the whole demo on the grid of 0.1 m: ${JSON.stringify(frame)}`);
     }
-    // The pause lets the plan draw the new scale before the pointer measures it.
-    await browser().action("wheel").scroll({ origin: plan, x: 0, y: 0, deltaY: 300 }).pause(150).perform();
+    // The pauses let the plan draw what it shows now before the pointer measures it.
+    const middle = offset({ x: (EXTENT[0]!.x + EXTENT[1]!.x) / 2, y: (EXTENT[0]!.y + EXTENT[1]!.y) / 2 });
+    if (Math.hypot(middle.x, middle.y) > 10) {
+      await browser()
+        .action("pointer")
+        .move({ origin: plan, x: 0, y: 0 })
+        .down({ button: 1 })
+        .move({ origin: plan, x: clamp(-middle.x), y: clamp(-middle.y), duration: 100 })
+        .up({ button: 1 })
+        .pause(150)
+        .perform();
+    } else {
+      const deltaY = fine ? 60 : -60;
+      await browser().action("wheel").scroll({ origin: plan, x: 0, y: 0, deltaY }).pause(150).perform();
+    }
   }
 }
 
