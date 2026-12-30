@@ -193,13 +193,14 @@ export function mockRecords(state: MockProjectState): Map<string, MockRecord> {
     } else {
       // The scene has at most the mesh of a component no tool draws, whose ID names the kind; its
       // host stands in the Bauteil-Liste.
-      const freeform = idForm(entityId)?.prefix === "freeform";
+      const prefix = idForm(entityId)?.prefix;
+      const named = prefix === "freeform" ? "Freiform" : prefix === "part" ? "Detail" : "Bauteil";
       const listed = undrawn.get(entityId);
       const drawn = project.scenes.some((scene) =>
         scene.meshes.some((mesh) => mesh.entityId === entityId),
       );
       object(
-        slab ? "Decke" : freeform ? "Freiform" : "Bauteil",
+        slab ? "Decke" : named,
         listed?.hostId ?? null,
         listed === undefined || drawn ? null : undrawnRecord(listed),
       );

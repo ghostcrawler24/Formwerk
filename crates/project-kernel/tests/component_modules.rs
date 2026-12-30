@@ -84,6 +84,7 @@ fn the_registry_has_a_module_for_every_known_kind_and_none_for_an_unknown_one() 
         ComponentKind::Door,
         ComponentKind::Freeform,
         ComponentKind::GenericObject,
+        ComponentKind::Part,
     ] {
         assert_eq!(module(kind.clone()).kind(), kind);
     }
@@ -316,7 +317,7 @@ fn a_door_has_its_bounding_box_in_the_wall_and_its_quantities() {
 
 #[test]
 fn every_known_kind_names_its_checks_across_records_as_short_sentences() {
-    assert_eq!(ComponentKind::KNOWN.len(), 6);
+    assert_eq!(ComponentKind::KNOWN.len(), 7);
     for kind in ComponentKind::KNOWN {
         let rules = module(kind.clone()).rules();
         assert!(!rules.is_empty(), "{kind:?} names no rule");
@@ -349,7 +350,11 @@ fn kinds_where(holds: impl Fn(&dyn ComponentModule) -> bool) -> Vec<ComponentKin
 fn every_kind_names_its_roles_its_connections_and_whether_the_list_shows_its_quantities() {
     assert_eq!(
         kinds_where(|module| module.roles() == [ComponentRole::Subblock]),
-        [ComponentKind::Window, ComponentKind::Door]
+        [
+            ComponentKind::Window,
+            ComponentKind::Door,
+            ComponentKind::Part
+        ]
     );
     assert_eq!(
         kinds_where(|module| module.roles() == [ComponentRole::Block]),
@@ -363,10 +368,20 @@ fn every_kind_names_its_roles_its_connections_and_whether_the_list_shows_its_qua
         kinds_where(|module| module.has_connections()),
         [ComponentKind::Wall]
     );
-    // The hole of an opening is in the shape of its wall (#640).
+    // The hole of an opening is in the shape of its wall (#640), a promoted detail in that of
+    // its opening (#643).
     assert_eq!(
         kinds_where(|module| module.shapes_host()),
-        [ComponentKind::Window, ComponentKind::Door]
+        [
+            ComponentKind::Window,
+            ComponentKind::Door,
+            ComponentKind::Part
+        ]
+    );
+    // Its Layer, Storey and Renovation Status are those of its host.
+    assert_eq!(
+        kinds_where(|module| module.inherits_from_host()),
+        [ComponentKind::Part]
     );
     assert_eq!(
         kinds_where(|module| module.lists_quantities()),

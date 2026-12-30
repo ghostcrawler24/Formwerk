@@ -24,7 +24,7 @@ use serde_json::{Map, Value, json};
 use super::ComponentModule;
 use super::cache_inputs::CacheInput;
 use super::component_module;
-use super::opening::details::own_values;
+use super::opening::details::{own_values, promoted_from};
 use crate::cad_attributes::CadAttributeKind;
 use crate::component_kind::ComponentKind;
 use crate::id_counters::IdAssignment;
@@ -378,13 +378,23 @@ pub enum ValueOrigin {
 /// parameter list, whether it comes from its type or is overridden (see [`ValueOrigin`]);
 /// none for a component without a type. A switch whose object
 /// holds further values (a sill, the division) is overridden while the window has it off
-/// (`null`) or on where the type has it off. An ID that is no 3D Object with a readable record
+/// (`null`) or on where the type has it off. For a promoted detail (`part`) those of its host
+/// that are its own. An ID that is no 3D Object with a readable record
 /// is a [`ProjectKernelError::InvalidChange`].
 pub fn parameter_origins(
     snapshot: &ProjectSnapshot,
     entity_id: &str,
 ) -> Result<Vec<(String, ValueOrigin)>, ProjectKernelError> {
     let (module, _, json) = component(snapshot, entity_id)?;
+    // The values of a promoted detail are those of its host.
+    if module.inherits_from_host() {
+        let Some((detail, host)) = promoted_from(snapshot, json) else {
+            return Ok(Vec::new());
+        };
+        let mut origins = parameter_origins(snapshot, host.id())?;
+        origins.retain(|(key, _)| detail.has(key));
+        return Ok(origins);
+    }
     let (Some(types), Some(entry)) = (module.types(), type_of(snapshot, json)) else {
         return Ok(Vec::new());
     };

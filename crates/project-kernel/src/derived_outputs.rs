@@ -7,6 +7,7 @@ use crate::component::cache_inputs::{input_text, output_inputs};
 use crate::component::component_module;
 use crate::component_kind::ComponentKind;
 use crate::derivation::{DerivedOutputKind, DerivedOutputMetadata};
+use crate::host_chain::HostChain;
 use crate::representation::{
     Object3d, ProjectRecord, ProjectSnapshot, deduplicate_preserving_order, string_field,
     view_object_reference_groups,
@@ -310,24 +311,34 @@ fn view_object_references(snapshot: &ProjectSnapshot, view_json: &Value) -> Vec<
     let reference_groups = view_object_reference_groups(view_json);
     let mut references = reference_groups.dependency_objects().to_vec();
 
+    let excluded = reference_groups
+        .excluded_objects()
+        .iter()
+        .map(String::as_str)
+        .collect::<BTreeSet<_>>();
+
     if !reference_groups.dependency_storeys().is_empty() {
         for object in snapshot.objects() {
-            if object.storey_references().iter().any(|storey_reference| {
+            // A Subblock stands on the Storeys of its topmost Block and goes with its hosts.
+            let chain = HostChain::of(snapshot, object);
+            let standing = chain.top().unwrap_or(object);
+            let on_storey = standing.storey_references().iter().any(|storey_reference| {
                 reference_groups
                     .dependency_storeys()
                     .contains(storey_reference)
-            }) {
+            });
+            let host_excluded = chain
+                .hosts()
+                .iter()
+                .any(|host| excluded.contains(host.id()));
+            if on_storey && !host_excluded {
                 references.push(object.id().to_string());
             }
         }
     }
 
     references.extend_from_slice(reference_groups.included_objects());
-    let excluded = reference_groups
-        .excluded_objects()
-        .iter()
-        .collect::<BTreeSet<_>>();
-    references.retain(|reference| !excluded.contains(reference));
+    references.retain(|reference| !excluded.contains(reference.as_str()));
 
     deduplicate_preserving_order(references)
 }

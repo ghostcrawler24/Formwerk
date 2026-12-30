@@ -20,6 +20,7 @@ pub(crate) mod door;
 mod freeform;
 mod generic_object;
 pub(crate) mod opening;
+mod part;
 pub(crate) mod placement;
 pub(crate) mod renovation;
 mod shape;
@@ -87,6 +88,20 @@ pub trait ComponentModule: Sync {
     /// part of it: [`crate::parameter_list`] adds it (`description.rs`).
     fn parameter_list(&self) -> Option<Vec<ParameterDefinition>> {
         None
+    }
+
+    /// The parameter list of the component `json`: that of its kind, but for a kind whose
+    /// components have different parameters, e.g. a `part` only those of its detail.
+    fn parameter_list_of(&self, _json: &Value) -> Option<Vec<ParameterDefinition>> {
+        self.parameter_list()
+    }
+
+    /// Whether the components of the kind have their Layer, Storey and Renovation Status from
+    /// their host and none of their own, and an AI lock of the host holds for them too, since
+    /// they are part of it: a promoted detail (ADR 0022). Whoever asks for one of these asks
+    /// `host_chain::attribute_holder` whose record says it.
+    fn inherits_from_host(&self) -> bool {
+        false
     }
 
     /// The sides of a component of the kind that can have a Surface of their own
@@ -315,6 +330,7 @@ pub fn component_module(kind: &ComponentKind) -> Option<&'static dyn ComponentMo
         ComponentKind::Door => Some(&door::Door),
         ComponentKind::Freeform => Some(&freeform::Freeform),
         ComponentKind::GenericObject => Some(&generic_object::GenericObject),
+        ComponentKind::Part => Some(&part::Part),
         ComponentKind::Other(_) => None,
     }
 }

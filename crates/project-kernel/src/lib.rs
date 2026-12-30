@@ -54,6 +54,7 @@ mod opening_multiply;
 mod opening_rehost;
 mod opening_type_values;
 mod parameter_schema;
+mod part_promotion;
 mod pen_sets;
 mod plan_area;
 mod plan_attributes;
@@ -191,8 +192,8 @@ pub use note::{NewNote, Note, NoteEdit};
 pub use object_parameters::{
     ParameterBound, ParameterCondition, ParameterDefinition, ParameterGroup, ParameterKind,
     ParameterOption, ParameterSetting, ParameterValue, TableGrid, applicable_settings,
-    check_tool_setting, object_parameters, parameter_list, parameter_record_path,
-    preset_parameter_list, surfaces_by_side, tool_standard_values,
+    check_tool_setting, object_parameter_list, object_parameters, parameter_list,
+    parameter_record_path, preset_parameter_list, surfaces_by_side, tool_standard_values,
 };
 pub use opening_creation::OpeningAnchor;
 pub use opening_flip::{OpeningFlip, OpeningFlipKind};
@@ -201,6 +202,7 @@ pub use opening_multiply::MultiplyOpening;
 pub use opening_rehost::OpeningRehost;
 pub use opening_type_values::{OpeningTypeSave, OpeningTypeValue};
 pub use parameter_schema::{EmptyObjects, InitialValue, ParameterSchema, SchemaField};
+pub use part_promotion::PartPromotion;
 pub use pen_sets::colors_by_renovation_status;
 pub use plan_area::PlanPart;
 pub use plan_attributes::{

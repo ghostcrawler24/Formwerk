@@ -5,7 +5,11 @@
 
 use std::collections::BTreeSet;
 
-use crate::representation::string_field;
+use serde_json::Value;
+
+use crate::component::component_module;
+use crate::component_kind::ComponentKind;
+use crate::representation::{object_host_reference, object_json, string_field};
 use crate::{Object3d, ProjectSnapshot};
 
 /// The hosts above one 3D Object, up to its topmost Block.
@@ -82,6 +86,30 @@ impl<'a> HostChain<'a> {
     pub fn sits_in_itself(&self) -> bool {
         self.end == ChainEnd::Circle(self.object.id())
     }
+}
+
+/// The record whose Layer, Renovation Status and AI lock hold for the 3D Object `json` of
+/// `snapshot`: its own, but for a kind that has them from its host
+/// ([`ComponentModule::inherits_from_host`]) that of the first host with its own. `None` if
+/// there is none.
+///
+/// [`ComponentModule::inherits_from_host`]: crate::component::ComponentModule::inherits_from_host
+pub(crate) fn attribute_holder<'s>(
+    snapshot: &'s ProjectSnapshot,
+    json: &'s Value,
+) -> Option<&'s Value> {
+    let inherits = |json: &Value| {
+        component_module(&ComponentKind::of_record(json))
+            .is_some_and(|module| module.inherits_from_host())
+    };
+    if !inherits(json) {
+        return Some(json);
+    }
+    let host = snapshot.first_object(object_host_reference(json)?)?;
+    std::iter::once(host)
+        .chain(HostChain::of(snapshot, host).hosts().iter().copied())
+        .filter_map(|host| object_json(snapshot, host.id()))
+        .find(|host| !inherits(host))
 }
 
 /// `component` and every 3D Object that sits in it through `references.hostRef`, at any depth,

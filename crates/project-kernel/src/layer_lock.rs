@@ -21,7 +21,8 @@ use serde_json::Value;
 
 use crate::change_description::ChangeDescription;
 use crate::component_kind::ComponentKind;
-use crate::representation::{EntityKind, string_field};
+use crate::host_chain::attribute_holder;
+use crate::representation::{EntityKind, object_json, string_field};
 use crate::validation::ValidationDiagnostic;
 use crate::{CadAttribute, CadAttributeKind, ChangeEntry, Object3d, ProjectSnapshot};
 
@@ -59,7 +60,8 @@ pub(crate) fn locked_object_error(
         })
         .or_else(|| {
             let host = receiving_host(change, before, entries)?;
-            let message = locked_layer_message_of(before, host.id(), host_json(before, host)?)?;
+            let message =
+                locked_layer_message_of(before, host.id(), object_json(before, host.id())?)?;
             Some(ValidationDiagnostic::entity_error_at(
                 host.record_path(),
                 host.id(),
@@ -77,11 +79,6 @@ pub(crate) fn receiving_host<'s>(
 ) -> Option<&'s Object3d> {
     let host = change.receiving_host().filter(|_| !entries.is_empty())?;
     before.first_object(host)
-}
-
-/// The JSON of the record of the 3D Object `host`.
-pub(crate) fn host_json<'s>(snapshot: &'s ProjectSnapshot, host: &Object3d) -> Option<&'s Value> {
-    record_json(snapshot, Some(host.record_path()))
 }
 
 /// The message about the 3D Object of the Change Entry `entry` from `before` to `after` if
@@ -133,9 +130,10 @@ pub(crate) fn record_json<'s>(
     snapshot.record(path?)?.json()
 }
 
-/// The Layer of the 3D Object `object` in `snapshot`, if it is locked.
-fn locked_layer<'s>(snapshot: &'s ProjectSnapshot, object: &Value) -> Option<&'s CadAttribute> {
-    let layer = string_field(object, "layerRef")?;
+/// The Layer of the 3D Object `object` in `snapshot`, for a promoted detail that of its host, if
+/// it is locked.
+fn locked_layer<'s>(snapshot: &'s ProjectSnapshot, object: &'s Value) -> Option<&'s CadAttribute> {
+    let layer = string_field(attribute_holder(snapshot, object)?, "layerRef")?;
     snapshot
         .cad_attribute_of(CadAttributeKind::Layer, layer)
         .filter(|layer| layer.json().get("locked").and_then(Value::as_bool) == Some(true))

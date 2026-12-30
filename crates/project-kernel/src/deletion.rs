@@ -5,8 +5,10 @@
 
 use std::collections::BTreeSet;
 
+use crate::component::opening::details::{promoted_detail_stays, promoted_from};
 use crate::connection::RecordEdits;
 use crate::id_counters::IdAssignment;
+use crate::representation::object_json;
 use crate::{ChangedRecord, ProjectKernelError, ProjectSnapshot};
 
 /// The records „Löschen“ of the 3D Objects `ids` deletes, by path: theirs and those of
@@ -15,7 +17,9 @@ use crate::{ChangedRecord, ProjectKernelError, ProjectSnapshot};
 /// wall, and `id-counters.json`, if a counter is below the number of a deleted
 /// ID, so that this ID never comes back. No ID, an unknown one or one of another kind of
 /// Project Entity (in M2 also an Annotation Object) is a
-/// [`ProjectKernelError::InvalidChange`] naming it.
+/// [`ProjectKernelError::InvalidChange`] naming it. A promoted detail (`part`, ADR 0022) goes
+/// only with its host: alone, the opening would lose the values of a detail it keeps, so that
+/// is [`ProjectKernelError::Refused`]. One that has no fitting host can be deleted.
 pub(crate) fn delete_objects(
     snapshot: &ProjectSnapshot,
     ids: &[String],
@@ -54,6 +58,15 @@ pub(crate) fn delete_objects(
             break;
         }
         deleted.extend(hosted);
+    }
+
+    for id in &deleted {
+        if let Some((detail, host)) =
+            object_json(snapshot, id).and_then(|json| promoted_from(snapshot, json))
+            && !deleted.contains(host.id())
+        {
+            return Err(promoted_detail_stays(host.id(), detail, id));
+        }
     }
 
     let mut counters = IdAssignment::new(snapshot);

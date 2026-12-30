@@ -283,6 +283,23 @@ impl Orchestrator {
         parameter_list_of(&self.current_project()?.snapshot, tool)
     }
 
+    /// The parameter list of the component `entity_id` of the open project, with the options of
+    /// [`Orchestrator::parameter_list`]: that of its kind, of a promoted detail (`part`, #643)
+    /// only the parameters of that detail. An error without an open project, for an ID that is
+    /// no 3D Object or a component without parameter list, with the kernel's text.
+    pub fn object_parameter_list(
+        &self,
+        entity_id: &str,
+    ) -> Result<Vec<ParameterDefinition>, OrchestratorError> {
+        let snapshot = &self.current_project()?.snapshot;
+        let list = project_kernel::object_parameter_list(snapshot, entity_id)
+            .map_err(|error| kernel_error(snapshot.root(), error))?;
+        Ok(list
+            .into_iter()
+            .map(|parameter| definition(snapshot, parameter))
+            .collect())
+    }
+
     /// The values of the components `entity_ids` of the open project, per parameter of
     /// their parameter list: the value they all have, or „verschieden“ (`varied`) where
     /// they differ. No ID gives none. An error without an open project, for an ID that is

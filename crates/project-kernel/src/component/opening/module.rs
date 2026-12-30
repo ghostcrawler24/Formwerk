@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 
 use serde_json::Value;
 
-use super::details::edit_values;
+use super::details::{edit_values, lost_part, promoted_detail_stays};
 use super::{bounding_box, height, inputs, mirrored_in_host, plan_parts, quantities};
 use crate::component::ComponentModule;
 use crate::component::cache_inputs::CacheInput;
@@ -92,7 +92,8 @@ impl<O: Opening> ComponentModule for O {
 
     /// The settings written into the openings at the paths of their fields ([`edit_values`]),
     /// the type as „Typ zuweisen“ (see [`types::assign`]); a setting whose condition does not
-    /// hold afterwards is an invalid change.
+    /// hold afterwards is an invalid change, and one that takes a promoted detail off the opening
+    /// is refused.
     fn write(
         &self,
         snapshot: &ProjectSnapshot,
@@ -102,7 +103,7 @@ impl<O: Opening> ComponentModule for O {
         let mut edits = RecordEdits::new(snapshot);
         for id in entity_ids {
             let (_, list, _) = component(snapshot, id)?;
-            let values = edit_values(&mut edits, id, |json| {
+            let (values, lost) = edit_values(&mut edits, id, |json| {
                 height::keep_fixed_edge(json, settings);
                 for setting in O::types().schema().in_field_order(settings) {
                     if setting.key == types::TYPE_REF {
@@ -117,14 +118,19 @@ impl<O: Opening> ComponentModule for O {
                     }
                 }
                 let reads = types::with_type(snapshot, json);
-                list.iter()
+                let values = list
+                    .iter()
                     .map(|parameter| ParameterSetting {
                         key: parameter.key.clone(),
                         value: (O::types().fields.read)(&parameter.key, &reads),
                     })
-                    .collect::<Vec<_>>()
+                    .collect::<Vec<_>>();
+                (values, lost_part(snapshot, id, &reads))
             })
             .expect("a component with a readable record can be edited");
+            if let Some((detail, part)) = lost {
+                return Err(promoted_detail_stays(id, detail, &part));
+            }
             for setting in settings.iter().filter(|setting| setting.value.is_some()) {
                 check_condition(&list, &values, id, &setting.key)?;
             }

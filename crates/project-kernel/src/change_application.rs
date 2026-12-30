@@ -409,6 +409,19 @@ pub enum ProjectChange {
     /// one on a locked Layer, and the AI puts nothing into one locked for it. Only an error it
     /// would add blocks it, so that it mends a Block that names a host.
     MoveIntoBlock(crate::MoveIntoBlock),
+    /// „Detail fördern“ (#643, ADR 0022): a detail of a window or door, e.g. its frame, becomes
+    /// a Subblock of the kind `part` (see [`crate::PartPromotion`]) with a new ID in
+    /// [`ChangeOutcome::new_entity_ids`] and a file of its own in the folder of the topmost
+    /// Block, into which its own values go; the opening looks as before. An ID that is no
+    /// window or door, a detail it does not have and one promoted already are an invalid
+    /// change.
+    PromotePart(crate::PartPromotion),
+    /// „Detail zurücknehmen“ (#643): the `part` with this ID goes back into its window or door,
+    /// whose file is then as if it had never been promoted; its own file is gone and its ID is
+    /// not given out again. An ID that is no `part` and one other components sit in are an
+    /// invalid change. Only an error it would add blocks it, so that it mends a `part` its host
+    /// cannot have.
+    DemotePart(String),
 }
 
 /// Input of „Wand anlegen“, in metres.

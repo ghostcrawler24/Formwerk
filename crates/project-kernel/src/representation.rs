@@ -1596,6 +1596,12 @@ fn storey_references(json: &Value) -> Vec<String> {
         .collect()
 }
 
+/// The JSON of the record of the 3D Object `id` of `snapshot`.
+pub(crate) fn object_json<'s>(snapshot: &'s ProjectSnapshot, id: &str) -> Option<&'s Value> {
+    let object = snapshot.first_object(id)?;
+    snapshot.record(object.record_path())?.json()
+}
+
 pub(crate) fn object_host_reference(json: &Value) -> Option<&str> {
     json.get("references")
         .and_then(|references| string_field(references, "hostRef"))

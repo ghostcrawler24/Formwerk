@@ -64,7 +64,7 @@ Bauteil mit 3D-Darstellung.
 _Avoid_: Body
 
 **Component Kind (Bauteilart)**:
-Art eines 3D Object, aus dem Feld `type` seines Project Record beim Laden gelesen. Der Kernel kennt heute `wall` (Wand), `slab` (Decke), `window` (Fenster), `door` (Tür), `freeform` (Freeform) und `genericObject` (Object). Sie kennt ihren Anzeigenamen („Wand“); eine Art ohne eigenen, heute das Object, sagt das und heißt in Meldungen „Bauteil“. Eine unbekannte Art behält ihren Text und wird von der Prüfung gemeldet. Was der Kernel sonst über eine Art weiß (z. B. Parameterliste, Prüfung, Mengen, Typen), steht in ihrem Component Module; die Registry findet es ([ADR 0010](docs/adr/0010-modul-pro-bauteilart.md)).
+Art eines 3D Object, aus dem Feld `type` seines Project Record beim Laden gelesen. Der Kernel kennt heute `wall` (Wand), `slab` (Decke), `window` (Fenster), `door` (Tür), `freeform` (Freeform), `genericObject` (Object) und `part` (Promoted Detail). Sie kennt ihren Anzeigenamen („Wand“); eine Art ohne eigenen, heute das Object, sagt das und heißt in Meldungen „Bauteil“. Eine unbekannte Art behält ihren Text und wird von der Prüfung gemeldet. Was der Kernel sonst über eine Art weiß (z. B. Parameterliste, Prüfung, Mengen, Typen), steht in ihrem Component Module; die Registry findet es ([ADR 0010](docs/adr/0010-modul-pro-bauteilart.md)).
 _Avoid_: Object Type, Typ
 
 **Component Module (Bauteilmodul)**:
@@ -83,7 +83,7 @@ _Avoid_: Kommentar, Notiz
 _Avoid_: Host Object
 
 **Subblock**:
-3D Object, das nur in seinem Host existiert, z. B. ein Fenster (`role` `subblock`). Fenster und Tür sind immer Subblock, Freiform und Objekt dürfen Block oder Subblock sein. Kann selbst Subblocks haben, ohne Tiefenbegrenzung; seine Datei liegt immer im Ordner des obersten Blocks ([ADR 0022](docs/adr/0022-verschachtelung-und-promotion.md)). Darf aus seinem Host herausragen (kein Fehler, keine Warnung), muss ihn aber immer berühren ([ADR 0018](docs/adr/0018-subblock-darf-herausragen-muss-beruehren.md)).
+3D Object, das nur in seinem Host existiert, z. B. ein Fenster (`role` `subblock`). Fenster, Tür und Promoted Detail sind immer Subblock, Freiform und Objekt dürfen Block oder Subblock sein. Kann selbst Subblocks haben, ohne Tiefenbegrenzung; seine Datei liegt immer im Ordner des obersten Blocks ([ADR 0022](docs/adr/0022-verschachtelung-und-promotion.md)). Darf aus seinem Host herausragen (kein Fehler, keine Warnung), muss ihn aber immer berühren ([ADR 0018](docs/adr/0018-subblock-darf-herausragen-muss-beruehren.md)).
 _Avoid_: Child Object
 
 **hostRef**:
@@ -97,6 +97,10 @@ _Avoid_: Base, Grundkörper, genericObject (das ist das Object)
 **Object (Objekt)**:
 3D Object aus einer Datei, Feld `type` `genericObject`: ein importiertes Mesh (z. B. OBJ, glTF) als Asset unter `assets/`, platziert, gedreht und pro Achse skaliert, ohne Nodes für seine Form (`parameters.kind` `assetReference`; ein Grundkörper `primitive` ist ein Validation Error, das ist eine Freeform). Liegt wie die Freiform-Vorlagen in der Library. Darf wie die Freeform in einem Bauteil sitzen und selbst Subblocks aufnehmen ([ADR 0022](docs/adr/0022-verschachtelung-und-promotion.md)).
 _Avoid_: Bibliotheksobjekt (für mitgelieferte parametrische Elemente, das sind Freeforms), Asset (das ist die Datei)
+
+**Promoted Detail (Gefördertes Detail)**:
+Detail eines Fensters oder einer Tür (Rahmen, Verglasung, Fensterbank innen oder außen, Zarge, Türblatt), das durch Promotion ein Subblock mit eigener ID und Datei ist, Feld `type` `part`, IDs `part-001`. `parameters.part` nennt das Detail, seine eigenen Werte stehen daneben unter demselben Pfad wie vorher im Host und gelten vor dessen Typ. Layer, Geschoss, Umbau-Status, Sichtbarkeit und AI-Lock hat es vom Host. *Detail zurücknehmen* gibt die Werte zurück ([ADR 0022](docs/adr/0022-verschachtelung-und-promotion.md)).
+_Avoid_: Bauteil im Fenster, Teil (allein)
 
 **Library (Bibliothek)**:
 Katalog der Freiform-Vorlagen und Objects mit Kategorien, Schlagworten, Vorschaubild und Suche, in drei Ablagen: mitgeliefert mit der App, im Projekt (versioniert) und persönlich über alle Projekte. Was man daraus platziert, kommt als Kopie ins Projekt. Ergänzungs-Vorlagen sind keine Einträge der Library, sondern Node Templates ([ADR 0020](docs/adr/0020-grundsaetze-des-node-graphen.md)).

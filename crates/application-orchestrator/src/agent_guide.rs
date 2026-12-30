@@ -20,7 +20,7 @@ use std::path::Path;
 
 use project_kernel::{
     AGENT_SCHEMA_FOLDER, ComponentKind, MAX_DESCRIPTION_CHARACTERS, ParameterBound,
-    ParameterDefinition, ParameterKind, parameter_list, parameter_record_path,
+    ParameterDefinition, ParameterKind, component_module, parameter_list, parameter_record_path,
     project_settings_parameter_list,
 };
 use serde_json::{Map, Value, json};
@@ -300,6 +300,10 @@ fn object_schema(kind: &ComponentKind) -> Value {
         if let Some(path) = parameter_record_path(name, &definition.key) {
             insert_at(properties, &path, property(&definition));
         }
+    }
+    // What a promoted detail has from its host stands nowhere in its record (ADR 0022).
+    if component_module(kind).is_some_and(|module| module.inherits_from_host()) {
+        properties.shift_remove("layerRef");
     }
     if let Some(description) = properties
         .get_mut("description")

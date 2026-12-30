@@ -12,7 +12,7 @@ use project_kernel::{
 };
 use project_kernel::{
     CommentIssueLink, CommentReply, CommentResolution, MergeInfo, MoveIntoBlock, NewComment,
-    NewCommentEntry, NewNote, NoteEdit, OpeningTypeSave, OpeningTypeValue, TakeOver,
+    NewCommentEntry, NewNote, NoteEdit, OpeningTypeSave, OpeningTypeValue, PartPromotion, TakeOver,
 };
 
 #[path = "../../../tests/support/project_fixture.rs"]
@@ -134,6 +134,21 @@ fn described_changes() -> Vec<(ProjectChange, &'static str, &'static str, bool)>
             ProjectChange::ChangeOpeningTypes(Vec::new()),
             "Attribute ändern",
             "Die Attribute wurden nicht geändert",
+            false,
+        ),
+        (
+            ProjectChange::PromotePart(PartPromotion {
+                entity_id: "window-001".to_string(),
+                part: "frame".to_string(),
+            }),
+            "Detail fördern",
+            "Das Detail wurde nicht gefördert",
+            false,
+        ),
+        (
+            ProjectChange::DemotePart("part-001".to_string()),
+            "Detail zurücknehmen",
+            "Das Detail wurde nicht zurückgenommen",
             false,
         ),
         (
@@ -765,10 +780,12 @@ fn variant(change: &ProjectChange) -> usize {
         ProjectChange::LinkCommentToIssue(_) => 46,
         ProjectChange::ChangeOpeningTypes(_) => 47,
         ProjectChange::MoveIntoBlock(_) => 48,
+        ProjectChange::PromotePart(_) => 49,
+        ProjectChange::DemotePart(_) => 50,
     }
 }
 
-const VARIANTS: usize = 49;
+const VARIANTS: usize = 51;
 
 #[test]
 fn every_variant_is_described() {

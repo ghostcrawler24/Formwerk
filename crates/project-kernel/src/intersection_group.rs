@@ -23,7 +23,7 @@ use crate::connection::{WallConnections, WallEndRef};
 use crate::derived_outputs::BoundingBox;
 use crate::plane::TOLERANCE;
 use crate::polygon::{Vertex, difference, signed_area};
-use crate::representation::string_field;
+use crate::representation::{object_json, string_field};
 
 /// Intersection group of a Layer without `intersectionGroup`.
 pub(crate) const DEFAULT_INTERSECTION_GROUP: u64 = 1;
@@ -284,10 +284,4 @@ fn stands_on(wall: &[Vec<Vertex>], slab: &[Vec<Vertex>]) -> bool {
     };
     let area = shared(outline) - cutouts.iter().map(|cutout| shared(cutout)).sum::<f64>();
     area > AREA_TOLERANCE
-}
-
-/// The Project Record of the 3D Object `id`, if it exists and is readable.
-fn object_json<'s>(snapshot: &'s ProjectSnapshot, id: &str) -> Option<&'s Value> {
-    let object = snapshot.first_object(id)?;
-    snapshot.record(object.record_path())?.json()
 }

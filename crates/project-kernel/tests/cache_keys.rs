@@ -278,6 +278,28 @@ fn records() -> Records {
         .collect()
 }
 
+/// [`records`] with the sill outside of `window-001` promoted as `part-001` (#643), with a
+/// Building Material of its own: something of every Component Kind.
+fn records_of_every_kind() -> Records {
+    let mut records = records();
+    records.insert(
+        "objects/wall-001/part-001.json".to_string(),
+        json!({
+            "id": "part-001",
+            "recordSchemaVersion": 1,
+            "type": "part",
+            "role": "subblock",
+            "name": "part-001",
+            "references": { "hostRef": "window-001" },
+            "parameters": {
+                "part": "sill-exterior",
+                "sillExterior": { "materialRef": "material-002" }
+            }
+        }),
+    );
+    records
+}
+
 fn load(records: &Records) -> ProjectSnapshot {
     let fixture = ProjectFixture::empty_project();
     for (path, json) in records {
@@ -444,11 +466,11 @@ fn keys_by_id(snapshot: &ProjectSnapshot) -> BTreeMap<String, [Option<String>; 2
     keys
 }
 
-/// For each 3D Object of [`records`] the IDs whose change gives it another key of its typed
+/// For each 3D Object of [`records_of_every_kind`] the IDs whose change gives it another key of its typed
 /// parameters and another one of its quantities.
 fn deciding_ids() -> &'static BTreeMap<String, [BTreeSet<String>; 2]> {
     static DECIDING: LazyLock<BTreeMap<String, [BTreeSet<String>; 2]>> = LazyLock::new(|| {
-        let records = records();
+        let records = records_of_every_kind();
         let before = keys_by_id(&load(&records));
         let mut deciding: BTreeMap<String, [BTreeSet<String>; 2]> = BTreeMap::new();
         for changed in entity_ids(&records) {
@@ -469,7 +491,7 @@ fn deciding_ids() -> &'static BTreeMap<String, [BTreeSet<String>; 2]> {
 
 #[test]
 fn a_key_follows_what_the_module_of_its_kind_names_and_nothing_else() {
-    let snapshot = load(&records());
+    let snapshot = load(&records_of_every_kind());
     let keys = keys_by_id(&snapshot);
     let model = DerivedModel::of(&snapshot);
 
@@ -503,7 +525,8 @@ fn a_key_follows_what_the_module_of_its_kind_names_and_nothing_else() {
 
         let [typed, output] = &deciding_ids()[id];
 
-        // A freeform and a generic object have no typed parameters, so no key of them.
+        // A freeform, a generic object and a promoted detail have no typed parameters, so no
+        // key of them.
         if keys[id][0].is_some() {
             assert_eq!(
                 *typed,
@@ -544,6 +567,7 @@ fn the_key_of_each_kind_follows_the_records_that_shape_it() {
                 "window-001",
                 "window-002",
                 "door-001",
+                "part-001",
                 "window-type-001",
                 "door-type-001",
                 "project-001",
@@ -582,8 +606,10 @@ fn the_key_of_each_kind_follows_the_records_that_shape_it() {
         (
             "window-001",
             &[
+                "part-001",
                 "window-type-001",
                 "material-003",
+                "material-002",
                 "surface-002",
                 "wall-001",
                 "wall-002",

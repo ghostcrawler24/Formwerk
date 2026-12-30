@@ -21,6 +21,7 @@ use crate::component::opening::details::{
 };
 use crate::component::types::{TYPE_REF, all_types, assign, next_code_among, types_of_attribute};
 use crate::connection::RecordEdits;
+use crate::host_chain::attribute_holder;
 use crate::id_counters::IdAssignment;
 use crate::object_parameters::{ParameterDefinition, ParameterSetting, ParameterValue};
 use crate::parameter_schema::ParameterSchema;
@@ -268,12 +269,17 @@ fn layers_where<'s>(
         .map(CadAttribute::id)
 }
 
-/// IDs of the 3D Objects of `snapshot` whose `layerRef` is one of `layers`.
+/// IDs of the 3D Objects of `snapshot` whose `layerRef`, for a promoted detail that of its host,
+/// is one of `layers`.
 fn objects_on(snapshot: &ProjectSnapshot, layers: &BTreeSet<&str>) -> BTreeSet<String> {
     snapshot
         .object_records()
         .filter_map(|record| record.json())
-        .filter(|json| string_field(json, "layerRef").is_some_and(|layer| layers.contains(layer)))
+        .filter(|json| {
+            attribute_holder(snapshot, json)
+                .and_then(|holder| string_field(holder, "layerRef"))
+                .is_some_and(|layer| layers.contains(layer))
+        })
         .filter_map(|json| string_field(json, "id").map(str::to_string))
         .collect()
 }
