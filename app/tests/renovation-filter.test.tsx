@@ -158,8 +158,15 @@ function offered(): (string | null)[] {
 async function openEditor(): Promise<HTMLElement> {
   await chooseFromMenu("Attribute", "Umbau-Filter");
   const dialog = await screen.findByRole("dialog", { name: "Umbau-Filter" });
-  await within(dialog).findByRole("option", { name: /Neu und Bestand/ });
+  await waitFor(() => entry(dialog, /Neu und Bestand/));
   return dialog;
+}
+
+/** An entry in the list of the editor `dialog`, apart from the hundreds of pens of its fields. */
+function entry(dialog: HTMLElement, name: RegExp): HTMLElement {
+  return within(within(dialog).getByRole("listbox", { name: "Einträge" })).getByRole("option", {
+    name,
+  });
 }
 
 async function confirm(dialog: HTMLElement): Promise<void> {
@@ -193,7 +200,7 @@ test("an own filter of the editor stands in the choice, hides, and a change of i
   expect(selected.status === "ok" && selected.data).toEqual(["wall-002"]);
 
   dialog = await openEditor();
-  fireEvent.click(within(dialog).getByRole("option", { name: /Nur Bestand/ }));
+  fireEvent.click(entry(dialog, /Nur Bestand/));
   fireEvent.click(within(dialog).getByRole("checkbox", { name: "Abbruch sichtbar" }));
   await confirm(dialog);
 
