@@ -21,9 +21,11 @@ use crate::calendar::rfc3339_utc;
 use crate::model_commit::version_control_error;
 use crate::parameter_names::{ParameterOwner, parameter_name};
 use crate::projects::kernel_error;
-use crate::working_changes::{cad_attribute_label, record_without_host_label};
+use crate::working_changes::{
+    cad_attribute_label, record_without_host_label, saved_view_name, view_override_name,
+};
 use crate::{
-    Orchestrator, OrchestratorError, ParameterChange, ParameterKind, ParameterState,
+    MovedId, Orchestrator, OrchestratorError, ParameterChange, ParameterKind, ParameterState,
     ProgressAction, ProjectDiagnostic, ProjectState,
 };
 
@@ -475,8 +477,29 @@ impl Orchestrator {
             let _ = revert_merge_outcome(&folder, &outcome);
             return Err(version_control_error(error));
         }
+        let moved = self.moved_ids();
         self.merge = None;
-        self.reload_after_checkout(action)
+        self.move_views(&moved);
+        let mut state = self.reload_after_checkout(action)?;
+        if let Some(project) = &mut self.open_project {
+            project.moved_ids.clone_from(&moved);
+        }
+        state.moved_ids = moved;
+        Ok(state)
+    }
+
+    /// Gives the views of the session and the branches views stand on the IDs of `moved`, whose
+    /// old ones may belong to other views in the state after the merge (#579).
+    fn move_views(&mut self, moved: &[MovedId]) {
+        if moved.is_empty() {
+            return;
+        }
+        let id_now = |id: &str| {
+            let moved = moved.iter().find(|moved| moved.from == id);
+            moved.map_or(id, |moved| moved.to.as_str()).to_string()
+        };
+        self.view_sessions.rename(id_now);
+        self.rename_view_branches(id_now);
     }
 
     /// „Abbrechen“: forgets the merge, and what „In main mergen“ kept for its tries (#464);
@@ -618,9 +641,13 @@ fn owner<'a>(kind: &'a ComponentKind, part: Option<&MergePart>) -> ParameterOwne
             pen: pen.is_some(),
         },
         Some(MergePart::ProjectSettings) => ParameterOwner::ProjectSettings,
-        Some(MergePart::Storey | MergePart::RecordWithoutHost { .. } | MergePart::File) => {
-            ParameterOwner::None
-        }
+        Some(MergePart::ViewOverride { .. }) => ParameterOwner::ViewOverride,
+        Some(
+            MergePart::Storey
+            | MergePart::RecordWithoutHost { .. }
+            | MergePart::SavedView { .. }
+            | MergePart::File,
+        ) => ParameterOwner::None,
     }
 }
 
@@ -726,7 +753,7 @@ impl From<project_kernel::MergeFix> for MergeFix {
 /// What the UI calls an entry of a merge that is no 3D Object: „Geschoss“, a CAD Attribute
 /// like the Working Changes („Layer Wand“, „Stift 3 von Stiftset Standard“),
 /// „Projekteinstellungen“, a Project Record without host like the Working Changes
-/// („Kommentar“, „Notiz“), „Datei“.
+/// („Kommentar“, „Notiz“, „Saved View Umbau 1:50“, „View Override wall-001“), „Datei“.
 fn part_name(part: &MergePart) -> String {
     match part {
         MergePart::Storey => "Geschoss".to_string(),
@@ -739,6 +766,8 @@ fn part_name(part: &MergePart) -> String {
         }
         MergePart::ProjectSettings => "Projekteinstellungen".to_string(),
         MergePart::RecordWithoutHost { kind } => record_without_host_label(*kind).to_string(),
+        MergePart::SavedView { name } => saved_view_name(name),
+        MergePart::ViewOverride { entity_id } => view_override_name(entity_id),
         MergePart::File => "Datei".to_string(),
     }
 }

@@ -19,9 +19,13 @@ export const CLONE_DIALOG = "clone-project";
 /**
  * Offers „Von GitHub öffnen…“ as an action of the menu „Projekt“ while the calling component
  * is mounted, and registers its dialog as {@link CLONE_DIALOG}, which hands the project it
- * cloned and opened to `onOpened`: the action opens it.
+ * cloned and opened to `onOpened`: the action opens it through `before`, which may ask first, as the
+ * other project replaces the open one.
  */
-export function useCloneAction(onOpened: (project: ProjectState) => void): void {
+export function useCloneAction(
+  onOpened: (project: ProjectState) => void,
+  before: (open: () => void) => void,
+): void {
   const contract = useLayoutContract();
   useDialog({
     id: CLONE_DIALOG,
@@ -36,7 +40,7 @@ export function useCloneAction(onOpened: (project: ProjectState) => void): void 
     label: "Von GitHub öffnen…",
     menu: "project",
     title: "Ein Projekt von GitHub in einen neuen Ordner klonen und öffnen",
-    run: () => contract.openDialog(CLONE_DIALOG),
+    run: () => before(() => contract.openDialog(CLONE_DIALOG)),
   });
 }
 

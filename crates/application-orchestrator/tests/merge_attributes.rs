@@ -100,6 +100,32 @@ fn a_merge_writes_a_changed_layer_a_new_provenance_file_of_the_ai_and_a_new_file
     assert!(head.tree().unwrap().get_name("notizen.txt").is_some());
 }
 
+#[test]
+fn a_saved_view_stands_in_the_merge_by_its_name() {
+    let user_data = UserDataFolder::new();
+    let folder = ProjectFixture::empty_folder("Musterhaus");
+    let mut orchestrator = committed_project_with_a_wall(&user_data, &folder);
+    orchestrator.create_branch("variante", None).unwrap();
+    folder.write(
+        "saved-views/saved-view~V-02smkj.json",
+        r#"{"id":"saved-view~V-02smkj","recordSchemaVersion":1,"type":"savedView","name":"Umbau 1:50","viewRef":"view-001","scale":50}"#,
+    );
+    orchestrator.open_project(folder.path()).unwrap();
+    orchestrator.model_commit("Saved View", "").unwrap();
+    orchestrator.switch_branch("main", None).unwrap();
+
+    let state = orchestrator.merge_start("variante").unwrap();
+
+    assert_eq!(
+        state
+            .step2
+            .iter()
+            .map(|entry| (entry.name.as_str(), entry.kind))
+            .collect::<Vec<_>>(),
+        [("Saved View Umbau 1:50", MergeEntryKind::Created)]
+    );
+}
+
 /// A new project in `folder` with the wall wall-001 from (0, 0) to (4, 0), 2.8 m high, in its
 /// first Model Commit on `main`.
 fn committed_project_with_a_wall(

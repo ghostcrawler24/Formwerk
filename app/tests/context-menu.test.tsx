@@ -112,6 +112,8 @@ test("a right click on a wall not selected selects it and opens the menu at the 
     "Bezugsseite",
     "Schnittpunkt",
     "Eigenschaften",
+    // #592
+    "Darstellung in dieser View…",
     "Alle gleichen auswählen: gleicher Typ",
     "Alle gleichen auswählen: gleicher Aufbau",
     "Alle gleichen auswählen: gleicher Layer",

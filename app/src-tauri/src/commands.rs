@@ -16,6 +16,7 @@
 //! [`all`] lists every command, in the order of the bindings. The jobs of the commands here run
 //! as an action with a profile ([`crate::profile_log`], #491).
 
+use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 use application_orchestrator::AllStoreysScene;
@@ -35,13 +36,14 @@ use application_orchestrator::{
     CornerMove, Criterion, ErrorMessage, ModelCommit, MultiplyOpening, NewDoor, NewSlab,
     NewSlabCutout, NewWall, NewWindow, ObjectParameter, ObjectTransform, OpeningFlip, OpeningMove,
     OpeningRehost, ParameterDefinition, ParameterSetting, ProjectSettings, ProjectState,
-    RecentProject, RenovationFilter, SlabFromWalls, SlabOutlineEdit, SlabSlopeEdit, StoreyEntry,
-    StoreyScene, WallAdjust, WallChain, WallCurve, WallSplit, WallTrim,
+    RecentProject, SlabFromWalls, SlabOutlineEdit, SlabSlopeEdit, StoreyEntry, StoreyScene,
+    WallAdjust, WallChain, WallCurve, WallSplit, WallTrim,
 };
 use application_orchestrator::{
     BranchCodeSuggestion, HistoryCommit, MergeAnswer, MergeFix, MergeModelScene, MergeSceneSide,
     MergeScenes, MergeState, ModelBranch, ProjectRemote, SwitchChoice,
 };
+use application_orchestrator::{CadAttributeKind, NewSavedView, SavedViewSetting};
 use application_orchestrator::{CompareBase, CompareModelScene, CompareScene};
 use application_orchestrator::{OpeningTypeSave, OpeningTypeValue};
 use tauri::async_runtime::block_on;
@@ -206,9 +208,12 @@ backend_commands! {
     /// parameter whose condition does not hold is left out. The Project Kernel validates it: a
     /// wall that would give the project a Validation Error is `blocked`, nothing is written,
     /// and `message` holds the kernel's text for the user. Either way `state` is the state of
-    /// the project afterwards. An error means there is no open project or the project folder
-    /// could not be read or written.
-    fn create_wall(wall: NewWall) -> Result<ChangeResult, ErrorMessage> => create_wall(&wall);
+    /// the project afterwards. Drawn in the Saved View `saved_view` (#593), `notice` goes by the
+    /// Layers that one hides, else by those of the floor plan of the Storey. An error means there
+    /// is no open project, `saved_view` is none, or the project folder could not be read or
+    /// written.
+    fn create_wall(wall: NewWall, saved_view: Option<String>) -> Result<ChangeResult, ErrorMessage>
+        => create_wall_in(&wall, saved_view.as_deref());
 
     /// Moves the components `entity_ids` of the open project by `offset`, `[dx, dy]` in metres
     /// in plan („Verschieben“, the Undo Step of that name). The Project Kernel adds it to the
@@ -383,10 +388,13 @@ backend_commands! {
     /// Summary as in `working_changes`, and the mark of every component of the Storey that was
     /// added, deleted or changed; what was deleted and the old state of what was changed come
     /// as the base has them, drawn like the floor plan (Pen Set, Umbau-Filter). It changes
-    /// nothing. An error without an open project, with an unknown Storey and for a branch that
-    /// does not exist or has no commit.
-    fn compare_scene(storey_id: String, base: CompareBase, branch: Option<String>) -> Result<CompareScene, ErrorMessage>
-        => compare_scene(&storey_id, &base, branch.as_deref());
+    /// nothing. With `saved_view`, the floor plan of that Saved View (#599): drawn as it is shown,
+    /// and without what its Layer Combination hides. An error without an open project, with an
+    /// unknown Storey, for a branch that does not exist or has no commit and for a Saved View that
+    /// does not exist or, without `branch`, is not open.
+    fn compare_scene(storey_id: String, base: CompareBase, branch: Option<String>, saved_view: Option<String>)
+        -> Result<CompareScene, ErrorMessage>
+        => compare_scene(&storey_id, &base, branch.as_deref(), saved_view.as_deref());
 
     /// The Compare Mode of the 3D view (#390): the open project compared with `base` like
     /// `compare_scene`, for all Storeys. The Change Summary, the
@@ -558,10 +566,13 @@ backend_commands! {
 
     /// The floor plan of the Storey `storey_id` on the Model Branch `branch` (#385), from the
     /// state of its last commit, without a checkout, only to look at; on the current branch
-    /// without its Working Changes. An error for a branch that does not exist or has no commit
-    /// yet, and for a Storey its state lacks.
-    fn branch_scene(branch: String, storey_id: String) -> Result<StoreyScene, ErrorMessage>
-        => branch_scene(&branch, &storey_id);
+    /// without its Working Changes. With `saved_view`, drawn as that Saved View of the open project
+    /// is shown, e.g. by its Layer Combination (#599), for what is laid over it. An error for a
+    /// branch that does not exist or has no commit yet, for a Storey its state lacks and for an ID
+    /// that is no Saved View.
+    fn branch_scene(branch: String, storey_id: String, saved_view: Option<String>)
+        -> Result<StoreyScene, ErrorMessage>
+        => branch_scene(&branch, &storey_id, saved_view.as_deref());
 
     /// The 3D view of the Model Branch `branch` (#393): all Storeys of the state of its last
     /// commit, without a checkout and without its Working Changes, as `allStoreysScene` of a
@@ -644,6 +655,75 @@ backend_commands! {
     /// „Notiz löschen“ (#384): removes the Note `id`, one Undo Step „Notiz löschen“. An error
     /// for an ID that is no Note.
     fn delete_note(id: String) -> Result<ChangeResult, ErrorMessage> => delete_note(&id);
+
+    /// „Saved View anlegen“ (#580): a new Saved View `saved-views/saved-view-<n>.json` of the
+    /// View `saved_view.viewId`, with a name and a scale; it is in `ProjectState.savedViews`
+    /// then. One Undo Step „Saved View anlegen“ and a Working Change. An error without an open
+    /// project, for an empty name, for an ID that is no View, for a scale or a width of the
+    /// region that is not above 0 and for a combination or an Override-Regel the project lacks
+    /// („invalid change: …“).
+    fn create_saved_view(saved_view: NewSavedView) -> Result<ChangeResult, ErrorMessage>
+        => create_saved_view(&saved_view);
+
+    /// Shows the Saved View `id` with `settings` instead of the saved ones (#581), for the
+    /// session only: neither a Working Change nor an Undo Step. `ProjectState.savedViews` names
+    /// what is saved, what is shown and whether they differ; the saved value again takes the one
+    /// set back. An error without an open project, for an ID that is no Saved View and for a
+    /// value it cannot have („invalid change: …“); then nothing is set. `id` may also be a floor
+    /// plan View (#583), or a Storey that has none yet (#579), which takes every setting but the
+    /// scale and the region, e.g. the Pen Set or the Umbau-Filter (#593), until the project is
+    /// closed; `ProjectState.views` and `storeys` name what is shown. Own values (#594) are
+    /// edited only where a Saved View has some of the kind.
+    fn change_saved_view(id: String, settings: Vec<SavedViewSetting>)
+        -> Result<ProjectState, ErrorMessage>
+        => change_saved_view(&id, &settings);
+
+    /// „Saved View speichern“ (#581): writes everything set of the Saved View `id` as one Undo
+    /// Step „Saved View speichern“; only its file changes. Blocked, what was set stays. An error
+    /// without an open project, for an ID that is no Saved View and with nothing unsaved.
+    fn save_saved_view(id: String) -> Result<ChangeResult, ErrorMessage> => save_saved_view(&id);
+
+    /// The Saved Views with something unsaved that the state of the commit `commit_id` does not
+    /// have, by ID (#579): a switch to a branch at that commit loses it, for the question before.
+    /// An error without an open project and for a commit that cannot be read.
+    fn unsaved_lost_at_commit(commit_id: String) -> Result<Vec<String>, ErrorMessage>
+        => unsaved_lost_at_commit(&commit_id);
+
+    /// „Eigene Einstellungen“ (#594): gives the Saved View `id` values of its own of `kind`, a
+    /// Pen Set, Layer Combination, Umbau-Filter, Modellansichtsoptionen or the Override-Regeln,
+    /// starting with those it is shown with now; it no longer follows the entry it named then.
+    /// One Undo Step „Eigene Einstellungen“; what else is unsaved stays unsaved. An error without
+    /// an open project, for an ID that is no Saved View and for a kind it cannot have or has own
+    /// values of already.
+    fn use_own_settings(id: String, kind: CadAttributeKind) -> Result<ChangeResult, ErrorMessage>
+        => use_own_settings(&id, kind);
+
+    /// „Als Kombination speichern…“ (#594): the own values of `kind` the Saved View `id` is shown
+    /// with now, also those not saved yet, become an entry of the project named as in `names`, of
+    /// the Override-Regeln one each, `names` in their order; the Saved View names it from then
+    /// on, and the created Change Entries do. One Undo Step „Als Kombination speichern“; blocked,
+    /// `message` reads „Die Kombination wurde nicht gespeichert: …“. An error without an open
+    /// project, for an ID that is no Saved View, without own values of `kind` and without a name
+    /// per entry.
+    fn save_as_combination(id: String, kind: CadAttributeKind, names: Vec<String>)
+        -> Result<ChangeResult, ErrorMessage>
+        => save_as_combination(&id, kind, &names);
+
+    /// „Zurücksetzen“ (#581): shows the Saved View `id` as it is
+    /// saved. An ID with nothing unsaved changes nothing. An error without an open project.
+    fn reset_saved_view(id: String) -> Result<ProjectState, ErrorMessage>
+        => reset_saved_view(&id);
+
+    /// Opens the Saved View `id` (#583): `ProjectState.viewScenes` has a scene of its own for
+    /// it, drawn as it is shown, until it is closed. Nothing is written and no component built.
+    /// An error without an open project, for an ID that is no Saved View and without its floor
+    /// plan.
+    fn open_saved_view(id: String) -> Result<ProjectState, ErrorMessage> => open_saved_view(&id);
+
+    /// Closes the Saved View `id`: its scene and what is unsaved of it go. An ID that is not
+    /// open changes nothing. An error without an open project.
+    fn close_saved_view(id: String) -> Result<ProjectState, ErrorMessage>
+        => close_saved_view(&id);
 
     /// „Auswahl in <aktueller Branch> übernehmen“ (#389): the components `entity_ids` of the
     /// last commit of the Model Branch `branch` come into the current branch, by the rules of
@@ -759,9 +839,12 @@ backend_commands! {
     /// no Provenance Log entry; *Suchen & Auswählen*, *Alle gleichen auswählen* and the AI of
     /// M10 use it. An error without an open project, or for invalid criteria with the Project
     /// Kernel's reason („invalid criteria: criterion 2: …“); a reference to a missing entry is
-    /// none, it hits nothing.
-    fn select_by_criteria(criteria: Vec<Criterion>, storey: Option<String>)
-        -> Result<Vec<String>, ErrorMessage> => select_by_criteria(&criteria, storey.as_deref());
+    /// none, it hits nothing. Only what the view shows is among them (#593): the Saved View
+    /// `saved_view`, else the floor plan of `storey`, without both 3D with the Umbau-Filter of the
+    /// session; a Layer is locked as the project has it.
+    fn select_by_criteria(criteria: Vec<Criterion>, storey: Option<String>, saved_view: Option<String>)
+        -> Result<Vec<String>, ErrorMessage>
+        => select_by_criteria(&criteria, storey.as_deref(), saved_view.as_deref());
 
     /// „Transformieren“ of the components `transform.entityIds` in plan, e.g. „Drehen“
     /// (`transformation.kind: "rotate"`): their axes turn about `centre`, `[x, y]` in metres,
@@ -800,9 +883,11 @@ backend_commands! {
     /// Accepted, the walls are the one Undo Step „Wände anlegen“; blocked, e.g. because the
     /// ends of a chain do not meet, nothing is written and `message` reads „Die Wände wurden
     /// nicht angelegt: …“. No wall, or a closed chain of fewer than three, is an error with the
-    /// kernel's text („invalid change: …“), and nothing is written.
-    fn create_walls(walls: Vec<NewWall>, chain: WallChain) -> Result<ChangeResult, ErrorMessage>
-        => create_walls(&walls, chain);
+    /// kernel's text („invalid change: …“), and nothing is written. `saved_view` as for
+    /// `create_wall`.
+    fn create_walls(walls: Vec<NewWall>, chain: WallChain, saved_view: Option<String>)
+        -> Result<ChangeResult, ErrorMessage>
+        => create_walls_in(&walls, chain, saved_view.as_deref());
 
     /// „Decke anlegen“ (#303): creates a slab in the open project on the Storey
     /// `slab.baseStorey`, its top on the Storey's elevation, with the outline `slab.outline`
@@ -1035,25 +1120,15 @@ backend_commands! {
     fn multiply_objects(transform: ObjectTransform) -> Result<ChangeResult, ErrorMessage>
         => multiply_objects(&transform);
 
-    /// Draws the floor plan of the Storey `storey_id` with the Pen Set `pen_set_id`, with
-    /// `null` with the first one again (#185): the state of the project, whose scene of that
-    /// Storey holds the pens of that Pen Set and its ID (`penSetId`); a Pen Set the project
-    /// does not have draws with the first. The choice holds for the session through every
-    /// change, until the project is opened again; nothing is written, so there is neither a
-    /// Working Change nor an Undo Step, and no wall goes to the engine. An error without an
-    /// open project.
-    fn choose_plan_pen_set(storey_id: String, pen_set_id: Option<String>)
-        -> Result<ProjectState, ErrorMessage>
-        => choose_plan_pen_set(&storey_id, pen_set_id.as_deref());
-
-    /// The Umbau-Filter of the floor plan (#326): `all` shows everything, `newAndExisting` leaves
-    /// out the components under demolition, `demolitionAndExisting` the new ones (a component
-    /// without `renovationStatus` is new). The state of the project, whose scenes lack the hidden
-    /// components, in 2D and in 3D, and which no selection takes. The choice holds for the
-    /// session through every change, until the project is opened or closed; nothing is written,
-    /// so there is neither a Working Change nor an Undo Step. An error without an open project.
-    fn choose_renovation_filter(filter: RenovationFilter) -> Result<ProjectState, ErrorMessage>
-        => choose_renovation_filter(filter);
+    /// The Umbau-Filter of 3D (#326): chooses the Umbau-Filter `filter_id` of the project (#586; an
+    /// ID it does not have stands for its first entry), which hides components by their
+    /// `renovationStatus` (a component without it is new). The state of the project, whose 3D scene
+    /// lacks the hidden components, which no selection there takes; a floor plan has the one of its
+    /// view (`change_saved_view`, #593). The choice holds for the session through every change, until
+    /// the project is opened or closed; nothing is written, so there is neither a Working Change nor
+    /// an Undo Step. An error without an open project.
+    fn choose_renovation_filter(filter_id: String) -> Result<ProjectState, ErrorMessage>
+        => choose_renovation_filter(&filter_id);
 
     /// Whether presets of the tool `tool` are saved in the user-local folder, e.g. by an earlier
     /// session; without, `tool_presets` gives the standard values. An error for a tool without a
@@ -1305,6 +1380,63 @@ backend_commands! {
     use check_for_update::<tauri::Wry>;
 
     use install_update;
+
+    /// The branches the views of the open project stand on (#585), by the ID of their View, the
+    /// 3D view as `3d`: only branches that still exist, none without an open project.
+    fn view_branches() -> BTreeMap<String, Vec<String>> => view_branches();
+
+    /// Keeps for the next start, in the user-local folder, that the view `view_id` of the open
+    /// project stands on the branch `branch`; the project stays as it is.
+    fn remember_view_branch(view_id: String, branch: String)
+        => remember_view_branch(&view_id, &branch);
+
+    /// Drops that the view `view_id` stands on the branch `branch`: its tab is closed.
+    fn forget_view_branch(view_id: String, branch: String)
+        => forget_view_branch(&view_id, &branch);
+
+    /// The fields of a View Override (#591): Sichtbarkeit, Stift, Farbe, Füllung and Linientyp,
+    /// each optional, with the Line Types of the open project as options. An error without an
+    /// open project.
+    fn view_override_parameters() -> Result<Vec<ParameterDefinition>, ErrorMessage>
+        => view_override_parameters();
+
+    /// „Darstellung in View ändern“ (#591): draws the components `entity_ids` by `settings` in
+    /// the floor plan View `view_id` and in no other, one Undo Step. A field without a value
+    /// leaves the View Override, the others stay; one that keeps no field is removed. `blocked`
+    /// for a value a drawing cannot have. An error, which writes nothing, for a field that is
+    /// not about the drawing (e.g. `offset`), an unknown View or component, one on another
+    /// Storey, or no component.
+    fn set_view_override(
+        view_id: String,
+        entity_ids: Vec<String>,
+        settings: Vec<ParameterSetting>
+    ) -> Result<ChangeResult, ErrorMessage>
+        => set_view_override(&view_id, &entity_ids, settings);
+
+    /// „Darstellung in View zurücksetzen“ (#591): removes the View Overrides in the View
+    /// `view_id` that `ids` name, by their components or by their own IDs, e.g. where the
+    /// component is missing; one Undo Step. A component without one stays as it is. An error for
+    /// an unknown View or ID and for no ID.
+    fn reset_view_overrides(view_id: String, ids: Vec<String>)
+        -> Result<ChangeResult, ErrorMessage>
+        => reset_view_overrides(&view_id, &ids);
+
+    /// „Saved View umbenennen“ (#582): gives the Saved View `id` the name `name`, one Undo Step;
+    /// what is unsaved of it stays. An error for an ID that is no Saved View, an empty name and
+    /// the name it has already.
+    fn rename_saved_view(id: String, name: String) -> Result<ChangeResult, ErrorMessage>
+        => rename_saved_view(&id, &name);
+
+    /// „Saved View duplizieren“ (#582): a new Saved View like `id` as it is saved, with an ID of
+    /// its own (`created` in `entries`) and a name no other has, e.g. „Umbau Kopie“; one Undo
+    /// Step. An error for an ID that is no Saved View and for one whose View is missing.
+    fn duplicate_saved_view(id: String) -> Result<ChangeResult, ErrorMessage>
+        => duplicate_saved_view(&id);
+
+    /// „Saved View löschen“ (#582): removes the Saved View `id` and forgets what is unsaved of
+    /// it, one Undo Step; its View stays. An error for an ID that is no Saved View, e.g. a View.
+    fn delete_saved_view(id: String) -> Result<ChangeResult, ErrorMessage>
+        => delete_saved_view(&id);
 }
 
 /// Asks the user for a folder with the native dialog of the operating system, titled

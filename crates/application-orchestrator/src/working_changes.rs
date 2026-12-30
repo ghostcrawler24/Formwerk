@@ -115,6 +115,8 @@ pub enum ChangedEntityKind {
     CommentThread,
     /// A Note under `notes/` (#384).
     Note,
+    /// A Saved View under `saved-views/` (#578).
+    SavedView,
 }
 
 /// One changed parameter: its path below the record, joined with `.` (e.g.
@@ -310,6 +312,17 @@ impl Orchestrator {
         })
     }
 
+    /// [`Self::commit_state_like`] without a state like it, for the migrations: opening a project
+    /// writes no commit to its folder (#579). In a repository Formwerk did not set up,
+    /// `.gitignore` need not exclude `.cache/`, and it would show as Working Changes.
+    pub(crate) fn commit_records(
+        &self,
+        folder: &Path,
+        commit_id: &str,
+    ) -> Result<ProjectSnapshot, OrchestratorError> {
+        self.commit_state_like(folder, commit_id, &ProjectSnapshot::empty(folder))
+    }
+
     /// The project state of the commit `commit_id`, written once to [`COMMITS_FOLDER`] and
     /// loaded from there, e.g. the common state of a merge (#363), which also needs the files
     /// that are no Project Records.
@@ -351,6 +364,7 @@ impl From<&project_kernel::ChangeEntry> for WorkingChange {
                 pen: entry.pen().is_some(),
             },
             (EntityKind::Project, _) => ParameterOwner::ProjectSettings,
+            (EntityKind::ViewOverride, _) => ParameterOwner::ViewOverride,
             _ => ParameterOwner::None,
         };
         let (entity_kind, name) = match entry.entity_kind() {
@@ -368,9 +382,10 @@ impl From<&project_kernel::ChangeEntry> for WorkingChange {
                 ChangedEntityKind::AnnotationObject,
                 "Beschriftung".to_string(),
             ),
-            EntityKind::ViewOverride => {
-                (ChangedEntityKind::ViewOverride, "View Override".to_string())
-            }
+            EntityKind::ViewOverride => (
+                ChangedEntityKind::ViewOverride,
+                view_override_name(entry.record_name().unwrap_or_default()),
+            ),
             EntityKind::CadAttribute(kind) => (
                 ChangedEntityKind::CadAttribute,
                 cad_attribute_name(kind, entry),
@@ -383,6 +398,10 @@ impl From<&project_kernel::ChangeEntry> for WorkingChange {
             EntityKind::Note => (
                 ChangedEntityKind::Note,
                 record_without_host_label(EntityKind::Note).to_string(),
+            ),
+            EntityKind::SavedView => (
+                ChangedEntityKind::SavedView,
+                saved_view_name(entry.record_name().unwrap_or_default()),
             ),
         };
         let validation = match entry.validation_status() {
@@ -439,6 +458,22 @@ pub(crate) fn record_without_host_label(kind: EntityKind) -> &'static str {
     }
 }
 
+/// What the UI calls the Saved View `name`: „Saved View Umbau 1:50“, without a name only
+/// „Saved View“.
+pub(crate) fn saved_view_name(name: &str) -> String {
+    format!("{} {name}", EntityKind::SavedView.label())
+        .trim_end()
+        .to_string()
+}
+
+/// What the UI calls the View Override of the component `entity_id` (#591): „View Override
+/// wall-001“, without a component only „View Override“.
+pub(crate) fn view_override_name(entity_id: &str) -> String {
+    format!("{} {entity_id}", EntityKind::ViewOverride.label())
+        .trim_end()
+        .to_string()
+}
+
 /// What the UI calls a CAD Attribute of `kind`, e.g. „Layer“, „Stiftset“.
 pub(crate) fn cad_attribute_label(kind: CadAttributeKind) -> &'static str {
     match kind {
@@ -453,6 +488,9 @@ pub(crate) fn cad_attribute_label(kind: CadAttributeKind) -> &'static str {
         CadAttributeKind::LayerCombination => "Layer-Kombination",
         CadAttributeKind::WindowType => "Fenstertyp",
         CadAttributeKind::DoorType => "Türtyp",
+        CadAttributeKind::RenovationFilter => "Umbau-Filter",
+        CadAttributeKind::ModelViewOptions => "Modellansichtsoptionen",
+        CadAttributeKind::OverrideRule => "Override-Regel",
     }
 }
 

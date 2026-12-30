@@ -81,6 +81,10 @@ pub struct PlanPieces {
     pub outlines: Vec<SceneOutline>,
     /// The lines by kind, as `StoreyScene::lines`.
     pub lines: Vec<SceneLine>,
+    /// Lines after those that keep their Line Type, whatever an Umbau-Filter, an Override-Regel
+    /// or a View Override draws the component with: it is part of what they say, e.g. that a
+    /// piece of a stair lies above the cut plane, and dashes would break up a number.
+    pub symbols: Vec<SceneLine>,
 }
 
 /// The sources of the components of one kind in a snapshot with its derived model.

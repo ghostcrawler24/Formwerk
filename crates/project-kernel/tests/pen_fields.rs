@@ -30,7 +30,7 @@ fn pen(key: &str, optional: bool) -> (String, Option<f64>, Option<f64>, bool) {
 }
 
 #[test]
-fn the_pens_of_hatch_patterns_building_materials_walls_and_slabs_are_fields_of_the_kind_pen() {
+fn the_pens_of_the_cad_attributes_walls_and_slabs_are_fields_of_the_kind_pen() {
     let pens: Vec<_> = CadAttributeKind::ALL
         .into_iter()
         .map(|kind| (kind, pen_fields(&cad_attribute_parameter_list(kind))))
@@ -60,6 +60,17 @@ fn the_pens_of_hatch_patterns_building_materials_walls_and_slabs_are_fields_of_t
                 CadAttributeKind::DoorType,
                 vec![pen("swingSymbol.pen", true)]
             ),
+            // How an Umbau-Filter draws each Renovation Status (#587).
+            (
+                CadAttributeKind::RenovationFilter,
+                vec![
+                    pen("existing.pen", true),
+                    pen("demolish.pen", true),
+                    pen("new.pen", true)
+                ]
+            ),
+            // How an Override-Regel draws what it hits (#590).
+            (CadAttributeKind::OverrideRule, vec![pen("pen", true)]),
         ]
     );
     // The number of a pen in its Pen Set is no reference to a pen.

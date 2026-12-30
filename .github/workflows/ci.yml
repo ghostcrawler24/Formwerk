@@ -88,8 +88,10 @@ jobs:
           npm ci
           npm run build
 
+      # --keep-going: Ein Lauf nennt die Befunde aller Crates und Test-Programme, nicht nur
+      # die des ersten.
       - name: Clippy
-        run: cargo clippy --workspace --all-targets -- -D warnings
+        run: cargo clippy --workspace --all-targets --keep-going -- -D warnings
 
       # Gleich nach Clippy, das OpenCascade baut, und auch bei rotem Clippy: Ein roter Schritt
       # soll den teuren Build nicht verlieren. Die Datei output schreibt Cargo nur, wenn das
@@ -102,8 +104,10 @@ jobs:
           path: target/OCCT
           key: ${{ steps.occt-cache.outputs.cache-primary-key }}
 
+      # Auch bei rotem Clippy, damit ein Lauf beides zeigt.
       - name: Test
-        run: cargo test --workspace
+        if: ${{ !cancelled() }}
+        run: cargo test --workspace --no-fail-fast
 
       # Beleg im Log, ob dieser Lauf OpenCascade kompiliert hat. Das Build-Skript von
       # opencascade-sys läuft in der CI jedes Mal (Path-Crate, frischer Checkout), seine Ausgabe

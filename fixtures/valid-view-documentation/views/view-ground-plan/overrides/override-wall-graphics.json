@@ -11,6 +11,6 @@
     "state": "current"
   },
   "parameters": {
-    "lineWeight": "heavy"
+    "color": "#cc0000"
   }
 }

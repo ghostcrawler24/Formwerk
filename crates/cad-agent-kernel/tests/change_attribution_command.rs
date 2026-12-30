@@ -45,6 +45,10 @@ fn summarize_command_succeeds_and_prints_invalid_storeys_and_warning_references(
                 "../../../fixtures/valid-view-documentation/views/view-ground-plan/view.json"
             ),
         );
+        fixture.write(
+            "views/view-upper/view.json",
+            r#"{"id":"view-upper","recordSchemaVersion":1,"type":"view","viewType":"floorPlan","name":"Upper","storeyRef":"storey-upper"}"#,
+        );
     }
     after.write(
         "views/view-ground-plan/annotations/annotation-stale-wall-note.json",

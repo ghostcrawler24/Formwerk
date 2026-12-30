@@ -32,13 +32,13 @@ fn the_criteria_select_the_ids_the_kernel_hits_without_changing_anything() {
     let project = support::fixture_project("valid-two-storeys");
     let mut orchestrator = orchestrator_with(FakeEngine::new(), &user_data);
     assert_eq!(
-        orchestrator.select_by_criteria(&[], None),
+        orchestrator.select_by_criteria(&[], None, None),
         Err(OrchestratorError::NoOpenProject)
     );
     orchestrator.open_project(project.path()).unwrap();
     let files_before = files(project.path());
 
-    let all = orchestrator.select_by_criteria(&[], None).unwrap();
+    let all = orchestrator.select_by_criteria(&[], None, None).unwrap();
     let ground = orchestrator
         .select_by_criteria(
             &[
@@ -47,6 +47,7 @@ fn the_criteria_select_the_ids_the_kernel_hits_without_changing_anything() {
                 criterion("assembly", "is", json!(null)),
             ],
             Some("storey-ground"),
+            None,
         )
         .unwrap();
 
@@ -66,7 +67,7 @@ fn invalid_criteria_are_an_error_with_the_reason_of_the_kernel() {
     orchestrator.open_project(project.path()).unwrap();
 
     let error = orchestrator
-        .select_by_criteria(&[criterion("height", "contains", text("hoch"))], None)
+        .select_by_criteria(&[criterion("height", "contains", text("hoch"))], None, None)
         .unwrap_err();
 
     assert_eq!(
@@ -95,6 +96,7 @@ fn a_value_of_any_json_kind_reaches_the_kernel_which_names_a_wrong_one() {
                     criterion("type", "is", text("wall")),
                     criterion("thickness", "lessThan", value),
                 ],
+                None,
                 None,
             )
             .unwrap_err()

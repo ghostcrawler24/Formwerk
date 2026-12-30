@@ -239,6 +239,7 @@ fn a_new_wall_gets_the_number_after_the_highest_existing_wall_without_filling_ga
             "objects/wall-002/object.json",
             "project.json",
             "storeys.json",
+            "views/view-001/view.json",
         ]
     );
     let report = validate_project_path(fixture.path()).unwrap();

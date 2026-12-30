@@ -11,14 +11,17 @@
 use application_orchestrator::{
     CadAttributeEdit, CadAttributeKind, ChangeOperation, CompareBase, CompareMark,
     CompareMarkChange, CompareModelScene, CompareScene, NewWindow, OpeningAnchor, Orchestrator,
-    ParameterSetting, ParameterValue, RenovationFilter, Stage, WallSide,
+    ParameterSetting, ParameterValue, Stage, WallSide,
 };
 
 mod support;
 use support::{
-    FakeEngine, ProjectFixture, UserDataFolder, assert_accepted, hide_machine_git_configuration,
-    set_test_author, wall_from,
+    FakeEngine, ProjectFixture, UserDataFolder, assert_accepted, combination,
+    hide_machine_git_configuration, pen_set, set_test_author, wall_from,
 };
+
+/// The supplied Umbau-Filter „Abbruch und Bestand“.
+const DEMOLITION_AND_EXISTING: &str = "renovation-filter-003";
 
 #[test]
 fn the_compare_mode_marks_the_working_changes_against_the_last_commit_and_follows_each_change() {
@@ -46,7 +49,7 @@ fn the_compare_mode_marks_the_working_changes_against_the_last_commit_and_follow
     );
 
     let compared = orchestrator
-        .compare_scene("storey-ground", &CompareBase::LastCommit, None)
+        .compare_scene("storey-ground", &CompareBase::LastCommit, None, None)
         .unwrap();
 
     assert_eq!(compared.base_commit_id.as_deref(), Some(commit.as_str()));
@@ -81,7 +84,7 @@ fn the_compare_mode_marks_the_working_changes_against_the_last_commit_and_follow
             .unwrap(),
     );
     let compared = orchestrator
-        .compare_scene("storey-ground", &CompareBase::LastCommit, None)
+        .compare_scene("storey-ground", &CompareBase::LastCommit, None, None)
         .unwrap();
     assert_eq!(
         marks(&compared),
@@ -116,7 +119,7 @@ fn the_commit_compared_with_is_derived_once_for_all_comparisons() {
 
     orchestrator
         .profiled("compare_scene", |orchestrator| {
-            orchestrator.compare_scene("storey-ground", &CompareBase::LastCommit, None)
+            orchestrator.compare_scene("storey-ground", &CompareBase::LastCommit, None, None)
         })
         .unwrap();
     assert_eq!(derived(&orchestrator), 1);
@@ -130,7 +133,7 @@ fn the_commit_compared_with_is_derived_once_for_all_comparisons() {
 }
 
 #[test]
-fn what_the_umbau_filter_of_the_session_hides_is_hidden_in_the_commit_too() {
+fn what_the_umbau_filter_of_the_floor_plan_hides_is_hidden_in_the_commit_too() {
     let user_data = UserDataFolder::new();
     let folder = ProjectFixture::empty_folder("Musterhaus");
     let (mut orchestrator, _) = committed_walls(&user_data, &folder);
@@ -153,11 +156,17 @@ fn what_the_umbau_filter_of_the_session_hides_is_hidden_in_the_commit_too() {
             .unwrap(),
     );
     orchestrator
-        .choose_renovation_filter(RenovationFilter::DemolitionAndExisting)
+        .change_saved_view(
+            "view-001",
+            &[combination(
+                CadAttributeKind::RenovationFilter,
+                DEMOLITION_AND_EXISTING,
+            )],
+        )
         .unwrap();
 
     let compared = orchestrator
-        .compare_scene("storey-ground", &CompareBase::LastCommit, None)
+        .compare_scene("storey-ground", &CompareBase::LastCommit, None, None)
         .unwrap();
 
     // The list has every change; the floor plan only what the filter shows.
@@ -239,7 +248,7 @@ fn a_layer_hidden_in_the_working_changes_hides_what_comes_from_the_commit_too() 
     );
 
     let compared = orchestrator
-        .compare_scene("storey-ground", &CompareBase::LastCommit, None)
+        .compare_scene("storey-ground", &CompareBase::LastCommit, None, None)
         .unwrap();
     let model = orchestrator
         .compare_model_scene(&CompareBase::LastCommit, None)
@@ -282,14 +291,14 @@ fn the_pen_set_of_the_view_holds_for_what_comes_from_the_commit() {
             .unwrap(),
     );
     let standard = orchestrator
-        .compare_scene("storey-ground", &CompareBase::LastCommit, None)
+        .compare_scene("storey-ground", &CompareBase::LastCommit, None, None)
         .unwrap();
 
     let state = orchestrator
-        .choose_plan_pen_set("storey-ground", Some("pen-set-003"))
+        .change_saved_view("view-001", &[pen_set("pen-set-003")])
         .unwrap();
     let draft = orchestrator
-        .compare_scene("storey-ground", &CompareBase::LastCommit, None)
+        .compare_scene("storey-ground", &CompareBase::LastCommit, None, None)
         .unwrap();
 
     assert_eq!(from_base(&draft), ["wall-002", "window-001"]);
@@ -319,7 +328,7 @@ fn before_the_first_commit_everything_is_added() {
     );
 
     let compared = orchestrator
-        .compare_scene("storey-ground", &CompareBase::LastCommit, None)
+        .compare_scene("storey-ground", &CompareBase::LastCommit, None, None)
         .unwrap();
 
     assert_eq!(compared.base_commit_id, None);
@@ -358,7 +367,7 @@ fn the_3d_view_marks_every_component_of_all_storeys_like_the_floor_plan() {
         .compare_model_scene(&CompareBase::LastCommit, None)
         .unwrap();
     let plan = orchestrator
-        .compare_scene("storey-ground", &CompareBase::LastCommit, None)
+        .compare_scene("storey-ground", &CompareBase::LastCommit, None, None)
         .unwrap();
 
     assert_eq!(model.base_commit_id.as_deref(), Some(commit.as_str()));
@@ -421,7 +430,7 @@ fn the_compare_mode_needs_a_storey_of_the_open_project() {
 
     assert_eq!(
         orchestrator
-            .compare_scene("storey-x", &CompareBase::LastCommit, None)
+            .compare_scene("storey-x", &CompareBase::LastCommit, None, None)
             .unwrap_err()
             .to_string(),
         "Einen Storey „storey-x“ gibt es nicht."
@@ -435,7 +444,7 @@ fn against_a_branch_the_open_project_is_compared_with_its_last_commit() {
     let (mut orchestrator, _, variante) = with_variante(&user_data, &folder);
 
     let compared = orchestrator
-        .compare_scene("storey-ground", &branch("variante"), None)
+        .compare_scene("storey-ground", &branch("variante"), None, None)
         .unwrap();
 
     assert_eq!(compared.base_commit_id.as_deref(), Some(variante.as_str()));
@@ -467,7 +476,7 @@ fn against_a_branch_the_open_project_is_compared_with_its_last_commit() {
 
     assert_eq!(
         orchestrator
-            .compare_scene("storey-ground", &branch("skizze"), None)
+            .compare_scene("storey-ground", &branch("skizze"), None, None)
             .unwrap_err()
             .to_string(),
         "Einen Branch „skizze“ gibt es nicht."
@@ -499,6 +508,7 @@ fn against_a_commit_of_the_history_everything_since_is_marked() {
             "storey-ground",
             &CompareBase::Commit { id: first.clone() },
             None,
+            None,
         )
         .unwrap();
 
@@ -515,7 +525,7 @@ fn against_a_commit_of_the_history_everything_since_is_marked() {
     assert_eq!(from_base(&compared), ["wall-001", "wall-002", "window-001"]);
     // Against the last commit only the Working Change.
     let last = orchestrator
-        .compare_scene("storey-ground", &CompareBase::LastCommit, None)
+        .compare_scene("storey-ground", &CompareBase::LastCommit, None, None)
         .unwrap();
     assert_eq!(marks(&last), [mark("wall-001", CompareMarkChange::Changed)]);
 }
@@ -527,7 +537,12 @@ fn a_view_on_another_branch_compares_its_last_commit_without_the_working_changes
     let (mut orchestrator, main, _) = with_variante(&user_data, &folder);
 
     let compared = orchestrator
-        .compare_scene("storey-ground", &CompareBase::LastCommit, Some("variante"))
+        .compare_scene(
+            "storey-ground",
+            &CompareBase::LastCommit,
+            Some("variante"),
+            None,
+        )
         .unwrap();
 
     // variante against the last commit of main, the current branch; wall-004 of the Working
@@ -550,7 +565,7 @@ fn a_view_on_another_branch_compares_its_last_commit_without_the_working_changes
     assert_eq!(from_base(&compared), ["wall-001", "wall-003"]);
     // Against main itself the same.
     let against_main = orchestrator
-        .compare_scene("storey-ground", &branch("main"), Some("variante"))
+        .compare_scene("storey-ground", &branch("main"), Some("variante"), None)
         .unwrap();
     assert_eq!(against_main, compared);
 
@@ -571,7 +586,7 @@ fn a_view_on_another_branch_compares_its_last_commit_without_the_working_changes
 
     assert_eq!(
         orchestrator
-            .compare_scene("storey-x", &CompareBase::LastCommit, Some("variante"))
+            .compare_scene("storey-x", &CompareBase::LastCommit, Some("variante"), None)
             .unwrap_err()
             .to_string(),
         "Auf dem Branch „variante“ gibt es keinen Storey „storey-x“."

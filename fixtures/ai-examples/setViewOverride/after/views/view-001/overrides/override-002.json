@@ -1,0 +1,14 @@
+{
+  "id": "override-002",
+  "recordSchemaVersion": 1,
+  "type": "viewOverride",
+  "overrideType": "graphical",
+  "references": {
+    "viewRef": "view-001",
+    "targetObjectRef": "wall-001"
+  },
+  "parameters": {
+    "pen": 7,
+    "color": "#cc0000"
+  }
+}

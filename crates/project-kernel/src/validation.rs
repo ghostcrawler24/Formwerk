@@ -16,6 +16,9 @@ use crate::cad_validation::{validate_cad_records, validate_object_cad_references
 use crate::comment_thread::validate_comment_threads;
 use crate::component::component_module;
 use crate::component_kind::{ComponentKind, ComponentRole};
+use crate::floor_plan_view::{
+    validate_storeys_have_views, validate_view_of_documentation, validate_view_type,
+};
 use crate::id_counters::ID_COUNTERS_RECORD;
 use crate::id_scheme::{has_id_prefix, is_branch_code, is_branch_id, marks_branch_id};
 use crate::merge::{is_merge_log_path, merge_log_warnings};
@@ -27,6 +30,8 @@ use crate::record_folder::RECORD_FOLDERS;
 use crate::representation::{
     STOREYS_RECORD, documentation_object_reference, object_host_reference, string_field,
 };
+use crate::saved_view::validate_saved_views;
+use crate::view_override::validate_view_overrides;
 use crate::{Object3d, ProjectRecord, ProjectSnapshot, Storey};
 
 pub(crate) const RECORD_SCHEMA_VERSION: i64 = 1;
@@ -80,8 +85,10 @@ pub fn validate_project(snapshot: &ProjectSnapshot) -> ValidationReport {
     validate_view_records(snapshot, &mut diagnostics);
     validate_annotation_object_records(snapshot, &mut diagnostics);
     validate_view_override_records(snapshot, &mut diagnostics);
+    validate_view_overrides(snapshot, &mut diagnostics);
     validate_comment_threads(snapshot, &mut diagnostics);
     validate_notes(snapshot, &mut diagnostics);
+    validate_saved_views(snapshot, &mut diagnostics);
     validate_documentation_warnings(snapshot, &mut diagnostics);
     validate_duplicate_entity_ids(snapshot, &mut diagnostics);
     validate_duplicate_branch_ids(snapshot, &mut diagnostics);
@@ -589,7 +596,7 @@ fn validate_object_id(
 /// stay valid; one with `~` must be a Branch ID. `branchId` must be a Branch ID and sits only
 /// at a record with a Main ID. A Branch ID on `main` is an error only if the state is
 /// explicitly *Main* (see `ProjectSnapshot::is_explicitly_main`).
-fn validate_id_form(
+pub(crate) fn validate_id_form(
     record: &ProjectRecord,
     json: &Value,
     label: &str,
@@ -650,7 +657,7 @@ fn validate_id_form(
 
 /// The form of the IDs of the Project Entities that are no 3D Object (#453, ADR 0019 rule 8),
 /// by the rules of [`validate_id_form`]: the Storeys of `storeys.json`, the entries of the CAD
-/// Attribute files, the Comment Threads and the Notes.
+/// Attribute files, the Comment Threads, the Notes and the Saved Views.
 fn validate_entity_id_forms(
     snapshot: &ProjectSnapshot,
     diagnostics: &mut Vec<ValidationDiagnostic>,
@@ -876,7 +883,9 @@ fn validate_view_records(snapshot: &ProjectSnapshot, diagnostics: &mut Vec<Valid
         );
         require_string_field(record, json, "id", diagnostics);
         require_string_field(record, json, "viewType", diagnostics);
+        validate_view_type(record, json, snapshot, diagnostics);
     }
+    validate_storeys_have_views(snapshot, diagnostics);
 }
 
 fn validate_view_id(
@@ -909,6 +918,7 @@ fn validate_annotation_object_records(
 
         require_schema_version(record, json, diagnostics);
         validate_view_documentation_id(record, json, "Annotation Object", diagnostics);
+        validate_view_of_documentation(record, json, "Annotation Object", snapshot, diagnostics);
         require_string_value(
             record,
             json,
@@ -933,6 +943,7 @@ fn validate_view_override_records(
 
         require_schema_version(record, json, diagnostics);
         validate_view_documentation_id(record, json, "View Override", diagnostics);
+        validate_view_of_documentation(record, json, "View Override", snapshot, diagnostics);
         require_string_value(
             record,
             json,
@@ -1168,6 +1179,19 @@ fn validate_duplicate_entity_ids(
                 format!(
                     "Project Entity ID {} is already used by {}",
                     note.id(),
+                    first_path.display()
+                ),
+            ));
+        }
+    }
+    for saved_view in snapshot.saved_views() {
+        if let Some(first_path) = first_path_by_id.insert(saved_view.id(), saved_view.record_path())
+        {
+            diagnostics.push(ValidationDiagnostic::error(
+                Some(saved_view.record_path().to_path_buf()),
+                format!(
+                    "Project Entity ID {} is already used by {}",
+                    saved_view.id(),
                     first_path.display()
                 ),
             ));

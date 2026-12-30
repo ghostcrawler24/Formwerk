@@ -5,7 +5,7 @@
  *
  * 1. „Garten“, with the branches `main` and `variante`, both with the old Freiform
  *    `generic-001`: opening it makes the commit „Freiform umgestellt“ on each branch, with the
- *    same new ID `freeform-001` on both (#553).
+ *    same new ID `freeform-001` on both (#553), then „Grundriss-Views anlegen“ (#579).
  * 2. the Freiform in the Bauteil-Liste and as a hit of *Suchen & Auswählen* („Typ ist
  *    Freiform“), which selects it: the hint text has its ID, the infobox the one it had before
  *    (#554); the comment and the note written for `#generic-001` show `#freeform-001`, and a
@@ -80,6 +80,8 @@ const VARIANT = "variante";
 const FIRST_COMMIT = "Projekt angelegt";
 const VARIANT_COMMIT = "Hochbeet statt Trog";
 const MIGRATED = "Freiform umgestellt";
+/** The commit that follows it: the fixture is from before the Views too (#579). */
+const VIEWS_COMMIT = "Grundriss-Views anlegen";
 const KEPT_COMMIT = "Trog heißt Kräuterbeet";
 const LAST_COMMIT = "Gartenhaus mit Fenster und Tür";
 
@@ -194,13 +196,13 @@ test("the demo of M5.3: an old Freiform is freeform-001 on every branch after op
     await browser().$("button=Projekt öffnen").click();
     await expectOpen(GARDEN);
 
-    expect(titlesOn(MAIN)).toEqual([MIGRATED, FIRST_COMMIT]);
-    expect(titlesOn(VARIANT)).toEqual([MIGRATED, VARIANT_COMMIT, FIRST_COMMIT]);
+    expect(titlesOn(MAIN)).toEqual([VIEWS_COMMIT, MIGRATED, FIRST_COMMIT]);
+    expect(titlesOn(VARIANT)).toEqual([VIEWS_COMMIT, MIGRATED, VARIANT_COMMIT, FIRST_COMMIT]);
     for (const [branch, name] of [
       [MAIN, TROUGH],
       [VARIANT, RAISED_BED],
     ] as const) {
-      expect(git("log", "-1", "--format=%b", branch).trim(), branch).toBe(RENAMED);
+      expect(git("log", "-1", "--format=%b", `${branch}~1`).trim(), branch).toBe(RENAMED);
       expect(objectsOn(branch), branch).toEqual(OBJECTS_AFTER);
       // The box itself is the one from before, with its name on the branch.
       expect(JSON.parse(git("show", `${branch}:objects/${NEW_ID}/object.json`)), branch).toMatchObject({
@@ -331,11 +333,11 @@ test("the demo of M5.3: an old Freiform is freeform-001 on every branch after op
 
     await expect
       .poll(() => titlesOn(MAIN), { timeout: WAIT_TIMEOUT_MS })
-      .toEqual([MIGRATED, KEPT_COMMIT, FIRST_COMMIT]);
+      .toEqual([VIEWS_COMMIT, MIGRATED, KEPT_COMMIT, FIRST_COMMIT]);
     await browser().$("dialog[open]").waitForExist({ reverse: true });
     await expectOpen(GARDEN_HOUSE);
     // The commit before holds the change alone, in the old format; the migration took it along.
-    expect(git("show", "--name-only", "--format=", `${MAIN}~1`).trim()).toBe(`objects/${OLD_ID}/object.json`);
+    expect(git("show", "--name-only", "--format=", `${MAIN}~2`).trim()).toBe(`objects/${OLD_ID}/object.json`);
     expect(readObject(NEW_ID)).toMatchObject({ type: "freeform", name: HERB_BED });
     expect(existsSync(path.join(projectFolder, "objects", OLD_ID))).toBe(false);
     expect(git("status", "--porcelain")).toBe("");
@@ -439,7 +441,7 @@ test("the demo of M5.3: an old Freiform is freeform-001 on every branch after op
     await browser().$("button.shell-tab*=3D").click();
     await browser().$('[role="img"][aria-label="3D"]').waitForDisplayed();
     await modelCommit(LAST_COMMIT);
-    expect(titlesOn(MAIN)).toEqual([LAST_COMMIT, MIGRATED, KEPT_COMMIT, FIRST_COMMIT]);
+    expect(titlesOn(MAIN)).toEqual([LAST_COMMIT, VIEWS_COMMIT, MIGRATED, KEPT_COMMIT, FIRST_COMMIT]);
     expect(objectsOn(MAIN)).toEqual([
       NEW_ID,
       "generic-002",

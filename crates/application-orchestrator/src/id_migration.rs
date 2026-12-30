@@ -22,16 +22,16 @@
 //! ([`Orchestrator::create_branch_at`]). One made from a branch that waits for the question
 //! takes the Working Changes along and waits as well ([`Orchestrator::create_branch`]).
 //!
-//! After it the old Freeforms are migrated (`freeform_migration.rs`, #553), in commits of their
-//! own.
+//! After it the old Freeforms are migrated (`freeform_migration.rs`, #553) and then the Views
+//! (`view_migration.rs`, #579), each in commits of their own.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 use project_kernel::{
     BRANCH_CODES_RECORD, IdScheme, ProjectSnapshot, branch_code_of, format_project_record_path,
-    has_old_freeforms, is_branch_code, migrate_to_branch_ids, parse_branch_codes, renamed_id_line,
-    suggest_branch_code,
+    has_old_freeforms, is_branch_code, migrate_to_branch_ids, needs_view_migration,
+    parse_branch_codes, renamed_id_line, suggest_branch_code,
 };
 
 use crate::ai::Lapse;
@@ -46,13 +46,13 @@ use crate::{Orchestrator, OrchestratorError, ProgressAction, ProjectState, Switc
 const MIGRATED: &str = "ID-System umgestellt";
 
 impl Orchestrator {
-    /// The answer to the question about the Working Changes of the current branch from before, or
-    /// with an old Freeform (#553; see [`crate::ProjectState::id_migration_pending`]): `Commit`
-    /// makes a Model Commit first, `Discard` puts the folder back to the last commit (new
-    /// Provenance Logs stay), as before a switch; then the branch is migrated, first to the ID
-    /// system and then its Freeforms, and the project loads again. Without `choice`,
-    /// Working Changes block it (the error of a blocked switch). A branch that is no longer
-    /// from before changes nothing.
+    /// The answer to the question about the Working Changes of the current branch from before,
+    /// also with an old Freeform (#553) or without Views (#579; see
+    /// [`crate::ProjectState::id_migration_pending`]): `Commit` makes a Model Commit first,
+    /// `Discard` puts the folder back to the last commit (new Provenance Logs stay), as before a
+    /// switch; then the branch is migrated, first to the ID system, then its Freeforms and its
+    /// Views, and the project loads again. Without `choice`, Working Changes block it (the error of
+    /// a blocked switch). A branch that is no longer from before changes nothing.
     pub fn migrate_current_branch(
         &mut self,
         choice: Option<SwitchChoice>,
@@ -73,25 +73,54 @@ impl Orchestrator {
         }
         self.migrate_branch_from_before(&folder, &name)?;
         self.migrate_freeforms(&folder)?;
+        self.migrate_views(&folder)?;
         self.leave_ai_state(Lapse::BranchSwitched);
         self.reload_after_checkout(Some(ProgressAction::MigrateBranch))
     }
 
-    /// Migrates what is from before in the repository of `folder`: first the branches to the ID
-    /// system, so that what exists only in one has its Branch ID as a Freeform too, then the
-    /// Freeforms (#553). Returns the current branch if its Working Changes wait for the question.
-    /// A migration that fails leaves the project as it is; the next opening or checkout tries
-    /// again.
+    /// Migrates what is from before in the repository of `folder`, in this order: the branches to
+    /// the ID system, so that what exists only in one has its Branch ID as a Freeform too and its
+    /// Storeys give it to their Views, then the Freeforms (#553), then the Views (#579). Returns
+    /// the current branch if its Working Changes wait for the question. A migration that fails
+    /// leaves the project as it is; the next opening or checkout tries again.
+    ///
+    /// A branch an earlier opening found in the new format is not read again
+    /// (`migrated_branches.rs`), also while the current one waits: a project whose branches all
+    /// are costs only the list of them.
     pub(crate) fn migrate_from_before(&self, folder: &Path) -> Option<String> {
+        let tips = self.branch_tips(folder).unwrap_or_default();
+        let unknown = self.unknown_tips(folder, &tips);
+        if unknown.is_empty() {
+            return None;
+        }
+        // One that fails leaves the Working Changes as they are.
+        let finished = self.finish_interrupted_migration(folder);
+        if finished.is_ok() {
+            let migrated = self.migrated_tips(folder, &unknown).unwrap_or_default();
+            let is_old = |name: &String| {
+                !migrated.contains_key(name) && unknown.iter().any(|(old, _)| old == name)
+            };
+            if !migrated.is_empty() {
+                let mut tips = tips;
+                tips.retain(|name, _| !is_old(name));
+                self.remember_migrated_branches(folder, tips);
+            }
+            if migrated.len() == unknown.len() {
+                return None;
+            }
+        }
         let pending = self.migrate_id_system(folder).unwrap_or_default();
         let freeforms_pending = self.migrate_freeforms(folder).unwrap_or_default();
-        pending.or(freeforms_pending)
+        let views_pending = self.migrate_views(folder).unwrap_or_default();
+        pending.or(freeforms_pending).or(views_pending)
     }
 
     /// Whether `snapshot`, the project folder after a checkout, may be from before: it has an old
-    /// Freeform, or its branch besides `main` has no Branch Code.
+    /// Freeform or lacks Views or supplied entries (#579), or its branch besides `main` has no
+    /// Branch Code.
     pub(crate) fn is_from_before(&self, snapshot: &ProjectSnapshot) -> bool {
         has_old_freeforms(snapshot)
+            || needs_view_migration(snapshot)
             || self
                 .version_control
                 .current_branch(snapshot.root())
@@ -307,10 +336,10 @@ impl Orchestrator {
             .version_control
             .merge_base(folder, main_tip, &tip)
             .map_err(version_control_error)?
-            .map(|common| self.commit_state(folder, &common))
+            .map(|common| self.commit_records(folder, &common))
             .transpose()?;
-        let branch = self.commit_state(folder, &tip)?;
-        let main = self.commit_state(folder, main_tip)?;
+        let branch = self.commit_records(folder, &tip)?;
+        let main = self.commit_records(folder, main_tip)?;
         let scheme = IdScheme::branch(code, self.id_random.clone())
             .ok_or_else(|| branch_code_error(invalid_code(code)))?;
         let (renamed, records) = migrate_to_branch_ids(&branch, common.as_ref(), &main, scheme);

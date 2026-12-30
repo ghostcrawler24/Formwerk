@@ -10,6 +10,7 @@ import { useBackend } from "../backend/BackendContext";
 import { useAction, useLayoutContract } from "../layout/contract";
 import { PreviewPicture, type SurfacePreview } from "../preview";
 import type { ChangeHandler } from "./Changes";
+import { EntryList } from "./EntryList";
 import { useCadAttributes } from "./FindSelectPanel";
 import { valueOf } from "./ParameterForm";
 import "./SurfaceCatalogPanel.css";
@@ -28,7 +29,7 @@ const TAKE_SURFACE = "Oberfläche übernehmen";
  * The panel „Oberflächen-Katalog“ (#189): the Surfaces Formwerk supplies (the `supplied`
  * entries of the Surfaces from `cadAttributes`, data of the core, never of the project), each
  * with its name and its preview as a sphere like in the lists to choose from (#186), with a
- * search field over the names. A click chooses one; „Übernehmen“, greyed out until then,
+ * search field over the names. A click or the arrow keys choose one; „Übernehmen“, greyed out until then,
  * creates it as a new Surface of the project with all its values, one `changeCadAttributes`
  * with the Undo Step „Oberfläche übernehmen“, whose answer goes to `handleChange`. From then
  * on it is an ordinary entry of `cad/surfaces.json`, which every list of Surfaces offers.
@@ -93,20 +94,19 @@ export function SurfaceCatalogPanel({
         value={search}
         onChange={(event) => setSearch(event.target.value)}
       />
-      <ul className="attribute-list surface-catalog-list" role="listbox" aria-label="Oberflächen">
-        {shown.map((surface) => (
-          <li
-            key={surface.name}
-            role="option"
-            aria-selected={surface.name === chosen}
-            className="attribute-item surface-catalog-item"
-            onClick={() => setChosen(surface.name)}
-          >
+      <EntryList
+        label="Oberflächen"
+        entries={shown.map((surface) => ({ key: surface.name, surface }))}
+        selected={chosen}
+        onSelect={setChosen}
+      >
+        {({ surface }) => (
+          <>
             <PreviewPicture preview={previewOf(surface.values)} />
             <span className="attribute-name">{surface.name}</span>
-          </li>
-        ))}
-      </ul>
+          </>
+        )}
+      </EntryList>
       <button
         type="button"
         className="btn"

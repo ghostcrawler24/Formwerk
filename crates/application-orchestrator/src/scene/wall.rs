@@ -100,7 +100,9 @@ impl ComponentSource for WallSource {
 
     /// The lines of the wall, its cut areas and their outlines, or its view line below the
     /// cut plane; nothing above it. An area whose Building Material has no cut fill, or one
-    /// with a Hatch Pattern that does not exist, has only its outline.
+    /// with a Hatch Pattern that does not exist, has only its outline. The wall is whole where
+    /// the Umbau-Filter hides a window or door (#587), also where the second leg of a corner
+    /// window is; its bodies keep the hole.
     fn plan_pieces(&self, cut_z: f64, attributes: &PlanAttributes) -> PlanPieces {
         let wall = self.wall();
         let mut pieces = PlanPieces::default();
@@ -110,15 +112,17 @@ impl ComponentSource for WallSource {
             pen: wall.cut_contour_pen(),
             kind,
         };
-        let body = self.body();
+        let mut body = self.body();
+        body.openings
+            .retain(|opening| !attributes.closes_opening(&opening.entity_id));
         let contour_line_type = attributes.line_type(wall.cut_contour_line_type());
         pieces.lines.extend(
-            SceneLine::of_wall(wall, &body, cut_z)
+            SceneLine::of_wall(wall, &body, cut_z, attributes.core_only())
                 .into_iter()
                 .map(|line| line.with_contour_line_type(contour_line_type))
                 .map(|line| line.with_layer_line(wall, attributes)),
         );
-        match body.plan_cut(cut_z) {
+        match body.plan_cut_shown(cut_z, attributes.core_only()) {
             Ok(PlanCut::Cut(areas)) => {
                 for area in areas {
                     if let Some(fill) = area
@@ -228,9 +232,9 @@ impl SceneLine {
     /// The lines of the floor plan of `wall`, cut at its joints as `body`, with the cut
     /// plane at the height `cut_z`, each in the wall's contour pen; none for a wall with an
     /// inclined axis.
-    fn of_wall(wall: &WallParameters, body: &WallBody, cut_z: f64) -> Vec<Self> {
+    fn of_wall(wall: &WallParameters, body: &WallBody, cut_z: f64, core_only: bool) -> Vec<Self> {
         let layer = |index: usize| Some(u32::try_from(index).unwrap_or(u32::MAX));
-        body.plan_lines(cut_z)
+        body.plan_lines_shown(cut_z, core_only)
             .unwrap_or_default()
             .into_iter()
             .map(|line| {

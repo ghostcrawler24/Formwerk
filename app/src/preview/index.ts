@@ -17,6 +17,7 @@ export type {
   OpeningTypePreview,
   PenPreview,
   PreviewHatch,
+  StatusLinePreview,
   SurfacePreview,
 } from "./AttributePreview";
 export { PreviewPicture, previewContent } from "./PreviewPicture";

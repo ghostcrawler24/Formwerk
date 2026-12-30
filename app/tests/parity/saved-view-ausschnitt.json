@@ -1,0 +1,1187 @@
+{
+  "about": "Ausschnitt in der Saved View (#584): eine mit dem Ausschnitt des Grundrisses, eine mit Breite 0 abgelehnt, eine ohne; Model Commit; ein übernommener Ausschnitt ist ungespeichert, mit dem gespeicherten Wert nicht mehr; Breite 0 und die View eines Geschosses abgelehnt; Speichern, Working Changes, Rückgängig; ohne Ausschnitt wieder die ganze View.",
+  "folder": "saved-view-ausschnitt",
+  "start": {
+    "status": "ok",
+    "data": {
+      "name": "saved-view-ausschnitt",
+      "units": {
+        "length": "m",
+        "lengthDecimals": 2,
+        "area": "m2",
+        "areaDecimals": 2,
+        "volume": "m3",
+        "volumeDecimals": 2,
+        "angle": "deg",
+        "angleDecimals": 1
+      },
+      "storeys": [
+        {
+          "id": "storey-ground",
+          "name": "Erdgeschoss",
+          "elevation": 0.0,
+          "height": 3.0
+        }
+      ],
+      "views": [
+        {
+          "id": "view-001",
+          "viewType": "floorPlan",
+          "name": "Erdgeschoss",
+          "storeyId": "storey-ground"
+        }
+      ],
+      "diagnostics": [],
+      "geometryHints": [],
+      "undo": null,
+      "undoSteps": [],
+      "redo": null,
+      "scenes": [
+        {
+          "storeyId": "storey-ground",
+          "walls": [],
+          "outlines": []
+        }
+      ]
+    }
+  },
+  "steps": [
+    {
+      "call": "createSavedView",
+      "args": [
+        {
+          "viewId": "view-001",
+          "name": "Bad",
+          "scale": 50.0,
+          "region": {
+            "center": [
+              4.0,
+              3.0
+            ],
+            "width": 12.0
+          }
+        }
+      ],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "status": "accepted",
+          "report": [],
+          "message": null,
+          "entries": [
+            {
+              "entityId": "saved-view-001",
+              "operation": "created",
+              "recordPath": "saved-views/saved-view-001.json"
+            }
+          ],
+          "state": {
+            "name": "saved-view-ausschnitt",
+            "units": {
+              "length": "m",
+              "lengthDecimals": 2,
+              "area": "m2",
+              "areaDecimals": 2,
+              "volume": "m3",
+              "volumeDecimals": 2,
+              "angle": "deg",
+              "angleDecimals": 1
+            },
+            "storeys": [
+              {
+                "id": "storey-ground",
+                "name": "Erdgeschoss",
+                "elevation": 0.0,
+                "height": 3.0
+              }
+            ],
+            "views": [
+              {
+                "id": "view-001",
+                "viewType": "floorPlan",
+                "name": "Erdgeschoss",
+                "storeyId": "storey-ground"
+              }
+            ],
+            "diagnostics": [],
+            "geometryHints": [],
+            "undo": "Saved View anlegen",
+            "undoSteps": [
+              "Saved View anlegen"
+            ],
+            "redo": null,
+            "scenes": [
+              {
+                "storeyId": "storey-ground",
+                "walls": [],
+                "outlines": []
+              }
+            ],
+            "savedViews": [
+              {
+                "id": "saved-view-001",
+                "name": "Bad",
+                "viewId": "view-001",
+                "saved": {
+                  "scale": 50.0,
+                  "region": {
+                    "center": [
+                      4.0,
+                      3.0
+                    ],
+                    "width": 12.0
+                  },
+                  "combinations": []
+                },
+                "shown": {
+                  "scale": 50.0,
+                  "region": {
+                    "center": [
+                      4.0,
+                      3.0
+                    ],
+                    "width": 12.0
+                  },
+                  "combinations": []
+                },
+                "unsaved": false
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "call": "createSavedView",
+      "args": [
+        {
+          "viewId": "view-001",
+          "name": "Leer",
+          "scale": 50.0,
+          "region": {
+            "center": [
+              4.0,
+              3.0
+            ],
+            "width": 0.0
+          }
+        }
+      ],
+      "answer": {
+        "status": "error",
+        "error": {
+          "message": "invalid change: the region of a Saved View must have a center and a width above 0"
+        }
+      }
+    },
+    {
+      "call": "createSavedView",
+      "args": [
+        {
+          "viewId": "view-001",
+          "name": "Übersicht",
+          "scale": 50.0,
+          "region": null
+        }
+      ],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "status": "accepted",
+          "report": [],
+          "message": null,
+          "entries": [
+            {
+              "entityId": "saved-view-002",
+              "operation": "created",
+              "recordPath": "saved-views/saved-view-002.json"
+            }
+          ],
+          "state": {
+            "name": "saved-view-ausschnitt",
+            "units": {
+              "length": "m",
+              "lengthDecimals": 2,
+              "area": "m2",
+              "areaDecimals": 2,
+              "volume": "m3",
+              "volumeDecimals": 2,
+              "angle": "deg",
+              "angleDecimals": 1
+            },
+            "storeys": [
+              {
+                "id": "storey-ground",
+                "name": "Erdgeschoss",
+                "elevation": 0.0,
+                "height": 3.0
+              }
+            ],
+            "views": [
+              {
+                "id": "view-001",
+                "viewType": "floorPlan",
+                "name": "Erdgeschoss",
+                "storeyId": "storey-ground"
+              }
+            ],
+            "diagnostics": [],
+            "geometryHints": [],
+            "undo": "Saved View anlegen",
+            "undoSteps": [
+              "Saved View anlegen",
+              "Saved View anlegen"
+            ],
+            "redo": null,
+            "scenes": [
+              {
+                "storeyId": "storey-ground",
+                "walls": [],
+                "outlines": []
+              }
+            ],
+            "savedViews": [
+              {
+                "id": "saved-view-001",
+                "name": "Bad",
+                "viewId": "view-001",
+                "saved": {
+                  "scale": 50.0,
+                  "region": {
+                    "center": [
+                      4.0,
+                      3.0
+                    ],
+                    "width": 12.0
+                  },
+                  "combinations": []
+                },
+                "shown": {
+                  "scale": 50.0,
+                  "region": {
+                    "center": [
+                      4.0,
+                      3.0
+                    ],
+                    "width": 12.0
+                  },
+                  "combinations": []
+                },
+                "unsaved": false
+              },
+              {
+                "id": "saved-view-002",
+                "name": "Übersicht",
+                "viewId": "view-001",
+                "saved": {
+                  "scale": 50.0,
+                  "combinations": []
+                },
+                "shown": {
+                  "scale": 50.0,
+                  "combinations": []
+                },
+                "unsaved": false
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "call": "modelCommit",
+      "args": [
+        "Start",
+        ""
+      ],
+      "answer": {
+        "status": "ok",
+        "data": null
+      }
+    },
+    {
+      "call": "changeSavedView",
+      "args": [
+        "saved-view-001",
+        [
+          {
+            "setting": "region",
+            "value": {
+              "center": [
+                2.5,
+                -1.25
+              ],
+              "width": 7.5
+            }
+          }
+        ]
+      ],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "name": "saved-view-ausschnitt",
+          "units": {
+            "length": "m",
+            "lengthDecimals": 2,
+            "area": "m2",
+            "areaDecimals": 2,
+            "volume": "m3",
+            "volumeDecimals": 2,
+            "angle": "deg",
+            "angleDecimals": 1
+          },
+          "storeys": [
+            {
+              "id": "storey-ground",
+              "name": "Erdgeschoss",
+              "elevation": 0.0,
+              "height": 3.0
+            }
+          ],
+          "views": [
+            {
+              "id": "view-001",
+              "viewType": "floorPlan",
+              "name": "Erdgeschoss",
+              "storeyId": "storey-ground"
+            }
+          ],
+          "diagnostics": [],
+          "geometryHints": [],
+          "undo": "Saved View anlegen",
+          "undoSteps": [
+            "Saved View anlegen",
+            "Saved View anlegen"
+          ],
+          "redo": null,
+          "scenes": [
+            {
+              "storeyId": "storey-ground",
+              "walls": [],
+              "outlines": []
+            }
+          ],
+          "savedViews": [
+            {
+              "id": "saved-view-001",
+              "name": "Bad",
+              "viewId": "view-001",
+              "saved": {
+                "scale": 50.0,
+                "region": {
+                  "center": [
+                    4.0,
+                    3.0
+                  ],
+                  "width": 12.0
+                },
+                "combinations": []
+              },
+              "shown": {
+                "scale": 50.0,
+                "region": {
+                  "center": [
+                    2.5,
+                    -1.25
+                  ],
+                  "width": 7.5
+                },
+                "combinations": []
+              },
+              "unsaved": true
+            },
+            {
+              "id": "saved-view-002",
+              "name": "Übersicht",
+              "viewId": "view-001",
+              "saved": {
+                "scale": 50.0,
+                "combinations": []
+              },
+              "shown": {
+                "scale": 50.0,
+                "combinations": []
+              },
+              "unsaved": false
+            }
+          ]
+        }
+      }
+    },
+    {
+      "call": "changeSavedView",
+      "args": [
+        "saved-view-001",
+        [
+          {
+            "setting": "region",
+            "value": {
+              "center": [
+                4.0,
+                3.0
+              ],
+              "width": 12.0
+            }
+          }
+        ]
+      ],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "name": "saved-view-ausschnitt",
+          "units": {
+            "length": "m",
+            "lengthDecimals": 2,
+            "area": "m2",
+            "areaDecimals": 2,
+            "volume": "m3",
+            "volumeDecimals": 2,
+            "angle": "deg",
+            "angleDecimals": 1
+          },
+          "storeys": [
+            {
+              "id": "storey-ground",
+              "name": "Erdgeschoss",
+              "elevation": 0.0,
+              "height": 3.0
+            }
+          ],
+          "views": [
+            {
+              "id": "view-001",
+              "viewType": "floorPlan",
+              "name": "Erdgeschoss",
+              "storeyId": "storey-ground"
+            }
+          ],
+          "diagnostics": [],
+          "geometryHints": [],
+          "undo": "Saved View anlegen",
+          "undoSteps": [
+            "Saved View anlegen",
+            "Saved View anlegen"
+          ],
+          "redo": null,
+          "scenes": [
+            {
+              "storeyId": "storey-ground",
+              "walls": [],
+              "outlines": []
+            }
+          ],
+          "savedViews": [
+            {
+              "id": "saved-view-001",
+              "name": "Bad",
+              "viewId": "view-001",
+              "saved": {
+                "scale": 50.0,
+                "region": {
+                  "center": [
+                    4.0,
+                    3.0
+                  ],
+                  "width": 12.0
+                },
+                "combinations": []
+              },
+              "shown": {
+                "scale": 50.0,
+                "region": {
+                  "center": [
+                    4.0,
+                    3.0
+                  ],
+                  "width": 12.0
+                },
+                "combinations": []
+              },
+              "unsaved": false
+            },
+            {
+              "id": "saved-view-002",
+              "name": "Übersicht",
+              "viewId": "view-001",
+              "saved": {
+                "scale": 50.0,
+                "combinations": []
+              },
+              "shown": {
+                "scale": 50.0,
+                "combinations": []
+              },
+              "unsaved": false
+            }
+          ]
+        }
+      }
+    },
+    {
+      "call": "saveSavedView",
+      "args": [
+        "saved-view-001"
+      ],
+      "answer": {
+        "status": "error",
+        "error": {
+          "message": "invalid change: nothing of saved-view-001 is unsaved"
+        }
+      }
+    },
+    {
+      "call": "changeSavedView",
+      "args": [
+        "saved-view-001",
+        [
+          {
+            "setting": "region",
+            "value": {
+              "center": [
+                0.0,
+                0.0
+              ],
+              "width": -1.0
+            }
+          }
+        ]
+      ],
+      "answer": {
+        "status": "error",
+        "error": {
+          "message": "invalid change: the region of a Saved View must have a center and a width above 0"
+        }
+      }
+    },
+    {
+      "call": "changeSavedView",
+      "args": [
+        "view-001",
+        [
+          {
+            "setting": "region",
+            "value": {
+              "center": [
+                0.0,
+                0.0
+              ],
+              "width": 4.0
+            }
+          }
+        ]
+      ],
+      "answer": {
+        "status": "error",
+        "error": {
+          "message": "invalid change: view-001 is no Saved View"
+        }
+      }
+    },
+    {
+      "call": "changeSavedView",
+      "args": [
+        "saved-view-001",
+        [
+          {
+            "setting": "region",
+            "value": {
+              "center": [
+                2.5,
+                -1.25
+              ],
+              "width": 7.5
+            }
+          }
+        ]
+      ],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "name": "saved-view-ausschnitt",
+          "units": {
+            "length": "m",
+            "lengthDecimals": 2,
+            "area": "m2",
+            "areaDecimals": 2,
+            "volume": "m3",
+            "volumeDecimals": 2,
+            "angle": "deg",
+            "angleDecimals": 1
+          },
+          "storeys": [
+            {
+              "id": "storey-ground",
+              "name": "Erdgeschoss",
+              "elevation": 0.0,
+              "height": 3.0
+            }
+          ],
+          "views": [
+            {
+              "id": "view-001",
+              "viewType": "floorPlan",
+              "name": "Erdgeschoss",
+              "storeyId": "storey-ground"
+            }
+          ],
+          "diagnostics": [],
+          "geometryHints": [],
+          "undo": "Saved View anlegen",
+          "undoSteps": [
+            "Saved View anlegen",
+            "Saved View anlegen"
+          ],
+          "redo": null,
+          "scenes": [
+            {
+              "storeyId": "storey-ground",
+              "walls": [],
+              "outlines": []
+            }
+          ],
+          "savedViews": [
+            {
+              "id": "saved-view-001",
+              "name": "Bad",
+              "viewId": "view-001",
+              "saved": {
+                "scale": 50.0,
+                "region": {
+                  "center": [
+                    4.0,
+                    3.0
+                  ],
+                  "width": 12.0
+                },
+                "combinations": []
+              },
+              "shown": {
+                "scale": 50.0,
+                "region": {
+                  "center": [
+                    2.5,
+                    -1.25
+                  ],
+                  "width": 7.5
+                },
+                "combinations": []
+              },
+              "unsaved": true
+            },
+            {
+              "id": "saved-view-002",
+              "name": "Übersicht",
+              "viewId": "view-001",
+              "saved": {
+                "scale": 50.0,
+                "combinations": []
+              },
+              "shown": {
+                "scale": 50.0,
+                "combinations": []
+              },
+              "unsaved": false
+            }
+          ]
+        }
+      }
+    },
+    {
+      "call": "saveSavedView",
+      "args": [
+        "saved-view-001"
+      ],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "status": "accepted",
+          "report": [],
+          "message": null,
+          "entries": [
+            {
+              "entityId": "saved-view-001",
+              "operation": "updated",
+              "recordPath": "saved-views/saved-view-001.json"
+            }
+          ],
+          "state": {
+            "name": "saved-view-ausschnitt",
+            "units": {
+              "length": "m",
+              "lengthDecimals": 2,
+              "area": "m2",
+              "areaDecimals": 2,
+              "volume": "m3",
+              "volumeDecimals": 2,
+              "angle": "deg",
+              "angleDecimals": 1
+            },
+            "storeys": [
+              {
+                "id": "storey-ground",
+                "name": "Erdgeschoss",
+                "elevation": 0.0,
+                "height": 3.0
+              }
+            ],
+            "views": [
+              {
+                "id": "view-001",
+                "viewType": "floorPlan",
+                "name": "Erdgeschoss",
+                "storeyId": "storey-ground"
+              }
+            ],
+            "diagnostics": [],
+            "geometryHints": [],
+            "undo": "Saved View speichern",
+            "undoSteps": [
+              "Saved View speichern",
+              "Saved View anlegen",
+              "Saved View anlegen"
+            ],
+            "redo": null,
+            "scenes": [
+              {
+                "storeyId": "storey-ground",
+                "walls": [],
+                "outlines": []
+              }
+            ],
+            "savedViews": [
+              {
+                "id": "saved-view-001",
+                "name": "Bad",
+                "viewId": "view-001",
+                "saved": {
+                  "scale": 50.0,
+                  "region": {
+                    "center": [
+                      2.5,
+                      -1.25
+                    ],
+                    "width": 7.5
+                  },
+                  "combinations": []
+                },
+                "shown": {
+                  "scale": 50.0,
+                  "region": {
+                    "center": [
+                      2.5,
+                      -1.25
+                    ],
+                    "width": 7.5
+                  },
+                  "combinations": []
+                },
+                "unsaved": false
+              },
+              {
+                "id": "saved-view-002",
+                "name": "Übersicht",
+                "viewId": "view-001",
+                "saved": {
+                  "scale": 50.0,
+                  "combinations": []
+                },
+                "shown": {
+                  "scale": 50.0,
+                  "combinations": []
+                },
+                "unsaved": false
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "call": "workingChanges",
+      "args": [],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "entries": [
+            {
+              "entityId": "saved-view-001",
+              "entityKind": "savedView",
+              "name": "Saved View Bad",
+              "operation": "updated",
+              "hostId": null,
+              "deletedSubblocks": [],
+              "parameters": [
+                {
+                  "path": "region.center",
+                  "before": {
+                    "state": "set",
+                    "value": [
+                      4.0,
+                      3.0
+                    ]
+                  },
+                  "after": {
+                    "state": "set",
+                    "value": [
+                      2.5,
+                      -1.25
+                    ]
+                  }
+                },
+                {
+                  "path": "region.width",
+                  "before": {
+                    "state": "set",
+                    "value": 12.0
+                  },
+                  "after": {
+                    "state": "set",
+                    "value": 7.5
+                  }
+                }
+              ],
+              "validation": "valid"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "call": "undo",
+      "args": [],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "status": "accepted",
+          "report": [],
+          "message": null,
+          "entries": [
+            {
+              "entityId": "saved-view-001",
+              "operation": "updated",
+              "recordPath": "saved-views/saved-view-001.json"
+            }
+          ],
+          "state": {
+            "name": "saved-view-ausschnitt",
+            "units": {
+              "length": "m",
+              "lengthDecimals": 2,
+              "area": "m2",
+              "areaDecimals": 2,
+              "volume": "m3",
+              "volumeDecimals": 2,
+              "angle": "deg",
+              "angleDecimals": 1
+            },
+            "storeys": [
+              {
+                "id": "storey-ground",
+                "name": "Erdgeschoss",
+                "elevation": 0.0,
+                "height": 3.0
+              }
+            ],
+            "views": [
+              {
+                "id": "view-001",
+                "viewType": "floorPlan",
+                "name": "Erdgeschoss",
+                "storeyId": "storey-ground"
+              }
+            ],
+            "diagnostics": [],
+            "geometryHints": [],
+            "undo": "Saved View anlegen",
+            "undoSteps": [
+              "Saved View anlegen",
+              "Saved View anlegen"
+            ],
+            "redo": "Saved View speichern",
+            "scenes": [
+              {
+                "storeyId": "storey-ground",
+                "walls": [],
+                "outlines": []
+              }
+            ],
+            "savedViews": [
+              {
+                "id": "saved-view-001",
+                "name": "Bad",
+                "viewId": "view-001",
+                "saved": {
+                  "scale": 50.0,
+                  "region": {
+                    "center": [
+                      4.0,
+                      3.0
+                    ],
+                    "width": 12.0
+                  },
+                  "combinations": []
+                },
+                "shown": {
+                  "scale": 50.0,
+                  "region": {
+                    "center": [
+                      4.0,
+                      3.0
+                    ],
+                    "width": 12.0
+                  },
+                  "combinations": []
+                },
+                "unsaved": false
+              },
+              {
+                "id": "saved-view-002",
+                "name": "Übersicht",
+                "viewId": "view-001",
+                "saved": {
+                  "scale": 50.0,
+                  "combinations": []
+                },
+                "shown": {
+                  "scale": 50.0,
+                  "combinations": []
+                },
+                "unsaved": false
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "call": "changeSavedView",
+      "args": [
+        "saved-view-001",
+        [
+          {
+            "setting": "region",
+            "value": null
+          }
+        ]
+      ],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "name": "saved-view-ausschnitt",
+          "units": {
+            "length": "m",
+            "lengthDecimals": 2,
+            "area": "m2",
+            "areaDecimals": 2,
+            "volume": "m3",
+            "volumeDecimals": 2,
+            "angle": "deg",
+            "angleDecimals": 1
+          },
+          "storeys": [
+            {
+              "id": "storey-ground",
+              "name": "Erdgeschoss",
+              "elevation": 0.0,
+              "height": 3.0
+            }
+          ],
+          "views": [
+            {
+              "id": "view-001",
+              "viewType": "floorPlan",
+              "name": "Erdgeschoss",
+              "storeyId": "storey-ground"
+            }
+          ],
+          "diagnostics": [],
+          "geometryHints": [],
+          "undo": "Saved View anlegen",
+          "undoSteps": [
+            "Saved View anlegen",
+            "Saved View anlegen"
+          ],
+          "redo": "Saved View speichern",
+          "scenes": [
+            {
+              "storeyId": "storey-ground",
+              "walls": [],
+              "outlines": []
+            }
+          ],
+          "savedViews": [
+            {
+              "id": "saved-view-001",
+              "name": "Bad",
+              "viewId": "view-001",
+              "saved": {
+                "scale": 50.0,
+                "region": {
+                  "center": [
+                    4.0,
+                    3.0
+                  ],
+                  "width": 12.0
+                },
+                "combinations": []
+              },
+              "shown": {
+                "scale": 50.0,
+                "combinations": []
+              },
+              "unsaved": true
+            },
+            {
+              "id": "saved-view-002",
+              "name": "Übersicht",
+              "viewId": "view-001",
+              "saved": {
+                "scale": 50.0,
+                "combinations": []
+              },
+              "shown": {
+                "scale": 50.0,
+                "combinations": []
+              },
+              "unsaved": false
+            }
+          ]
+        }
+      }
+    },
+    {
+      "call": "saveSavedView",
+      "args": [
+        "saved-view-001"
+      ],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "status": "accepted",
+          "report": [],
+          "message": null,
+          "entries": [
+            {
+              "entityId": "saved-view-001",
+              "operation": "updated",
+              "recordPath": "saved-views/saved-view-001.json"
+            }
+          ],
+          "state": {
+            "name": "saved-view-ausschnitt",
+            "units": {
+              "length": "m",
+              "lengthDecimals": 2,
+              "area": "m2",
+              "areaDecimals": 2,
+              "volume": "m3",
+              "volumeDecimals": 2,
+              "angle": "deg",
+              "angleDecimals": 1
+            },
+            "storeys": [
+              {
+                "id": "storey-ground",
+                "name": "Erdgeschoss",
+                "elevation": 0.0,
+                "height": 3.0
+              }
+            ],
+            "views": [
+              {
+                "id": "view-001",
+                "viewType": "floorPlan",
+                "name": "Erdgeschoss",
+                "storeyId": "storey-ground"
+              }
+            ],
+            "diagnostics": [],
+            "geometryHints": [],
+            "undo": "Saved View speichern",
+            "undoSteps": [
+              "Saved View speichern",
+              "Saved View anlegen",
+              "Saved View anlegen"
+            ],
+            "redo": null,
+            "scenes": [
+              {
+                "storeyId": "storey-ground",
+                "walls": [],
+                "outlines": []
+              }
+            ],
+            "savedViews": [
+              {
+                "id": "saved-view-001",
+                "name": "Bad",
+                "viewId": "view-001",
+                "saved": {
+                  "scale": 50.0,
+                  "combinations": []
+                },
+                "shown": {
+                  "scale": 50.0,
+                  "combinations": []
+                },
+                "unsaved": false
+              },
+              {
+                "id": "saved-view-002",
+                "name": "Übersicht",
+                "viewId": "view-001",
+                "saved": {
+                  "scale": 50.0,
+                  "combinations": []
+                },
+                "shown": {
+                  "scale": 50.0,
+                  "combinations": []
+                },
+                "unsaved": false
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "call": "workingChanges",
+      "args": [],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "entries": [
+            {
+              "entityId": "saved-view-001",
+              "entityKind": "savedView",
+              "name": "Saved View Bad",
+              "operation": "updated",
+              "hostId": null,
+              "deletedSubblocks": [],
+              "parameters": [
+                {
+                  "path": "region",
+                  "before": {
+                    "state": "set",
+                    "value": {
+                      "center": [
+                        4.0,
+                        3.0
+                      ],
+                      "width": 12.0
+                    }
+                  },
+                  "after": {
+                    "state": "missing"
+                  }
+                }
+              ],
+              "validation": "valid"
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

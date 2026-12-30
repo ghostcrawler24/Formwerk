@@ -274,3 +274,19 @@ test("während ein Pull auf das Netz wartet, öffnet ein anderes Projekt mit eig
   expect(guard.shown()).toBeNull();
   disconnect();
 });
+
+test("„Zurücksetzen“ einer Saved View zeichnet sie neu und ist während einer langen Aktion gesperrt wie jede Einstellung", async () => {
+  const { backend, guard } = await opened();
+  const running = held(backend, "switchBranch");
+  const reset = vi.spyOn(backend, "resetSavedView");
+
+  const done = guard.client.switchBranch("variante", null);
+
+  expect(await guard.client.resetSavedView("saved-view-001")).toEqual({
+    status: "error",
+    error: { message: ACTION_TEXTS.switchBranch.reason },
+  });
+  expect(reset).not.toHaveBeenCalled();
+  running.answer({ status: "error", error: { message: "Nein." } });
+  await done;
+});

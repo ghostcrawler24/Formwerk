@@ -16,14 +16,17 @@ import {
 
 import { edges } from "./PlanGeometry";
 
-/** What the entries of an open AI Change Set do to a component (#223). */
-export type ViewportProposed = "created" | "updated" | "deleted";
+/**
+ * What the entries of an open AI Change Set do to a component (#223); `hidden`: it stays in the
+ * project, but the floor plan no longer shows it (#596).
+ */
+export type ViewportProposed = "created" | "updated" | "deleted" | "hidden";
 
 /**
  * The preview of an open AI Change Set (#223) as a view draws it: the components the
- * proposals create, change or delete, as they would be (a deleted one as it is), each wall
- * and mesh with `proposed`. A `StoreyScene` or `AllStoreysScene` of the `preview` of
- * `BackendClient` is one.
+ * proposals create, change, delete or hide, as they would be (a deleted or hidden one as it
+ * is), each wall and mesh with `proposed`. A `StoreyScene` or `AllStoreysScene` of the
+ * `preview` of `BackendClient` is one.
  */
 export interface ViewportProposal {
   readonly meshes: readonly {
@@ -56,8 +59,9 @@ const PROPOSED_ORDER = 2;
 
 /**
  * The preview of an open AI Change Set in a view (#223), apart from its scene: created and
- * changed components in the colour of the highlight, deleted ones dashed and pale. The
- * floor plan draws their outlines, the 3D view their meshes; nothing of it can be clicked.
+ * changed components in the colour of the highlight, those about to be hidden dashed in it
+ * (#596), deleted ones dashed and pale. The floor plan draws their outlines, the 3D view
+ * their meshes; nothing of it can be clicked.
  */
 export class ProposedShapes {
   /** Add it to the scene of the view. */
@@ -65,6 +69,7 @@ export class ProposedShapes {
   #components: ViewportProposedComponent[] = [];
   readonly #lineMaterial: LineBasicMaterial;
   readonly #deletedMaterial: LineDashedMaterial;
+  readonly #hiddenMaterial: LineDashedMaterial;
   readonly #fillMaterial: MeshBasicMaterial;
 
   /** With `accent`, the colour of the highlight, and `dim` for deleted components. */
@@ -80,6 +85,13 @@ export class ProposedShapes {
       gapSize: 0.1,
       transparent: true,
       opacity: 0.7,
+      depthTest: false,
+    });
+    this.#hiddenMaterial = new LineDashedMaterial({
+      color: new Color(accent),
+      dashSize: 0.15,
+      gapSize: 0.1,
+      transparent: true,
       depthTest: false,
     });
     this.#fillMaterial = new MeshBasicMaterial({
@@ -110,12 +122,9 @@ export class ProposedShapes {
       return object as Group;
     };
     const line = (entityId: string, geometry: BufferGeometry) => {
-      const deleted = mark.get(entityId) === "deleted";
-      const segments = new LineSegments(
-        geometry,
-        deleted ? this.#deletedMaterial : this.#lineMaterial,
-      );
-      if (deleted) {
+      const dashed = this.#dashedMaterial(mark.get(entityId));
+      const segments = new LineSegments(geometry, dashed ?? this.#lineMaterial);
+      if (dashed !== null) {
         segments.computeLineDistances();
       }
       segments.renderOrder = PROPOSED_ORDER;
@@ -143,7 +152,7 @@ export class ProposedShapes {
         geometry.setAttribute("normal", new Float32BufferAttribute(mesh.normals, 3));
         geometry.setIndex(new Uint32BufferAttribute(mesh.indices, 1));
         const object = objectOf(mesh.entityId);
-        if (mark.get(mesh.entityId) !== "deleted") {
+        if (this.#dashedMaterial(mark.get(mesh.entityId)) === null) {
           const fill = new Mesh(geometry, this.#fillMaterial);
           fill.renderOrder = PROPOSED_ORDER;
           object.add(fill);
@@ -152,6 +161,18 @@ export class ProposedShapes {
       }
     }
     this.group.updateMatrixWorld();
+  }
+
+  /** The line of a component that goes from the view; `null` for one that stays in it. */
+  #dashedMaterial(mark: ViewportProposed | undefined): LineDashedMaterial | null {
+    switch (mark) {
+      case "deleted":
+        return this.#deletedMaterial;
+      case "hidden":
+        return this.#hiddenMaterial;
+      default:
+        return null;
+    }
   }
 
   /** The proposed components as last set, each once, in the order of the proposal. */
@@ -176,6 +197,7 @@ export class ProposedShapes {
     this.clear();
     this.#lineMaterial.dispose();
     this.#deletedMaterial.dispose();
+    this.#hiddenMaterial.dispose();
     this.#fillMaterial.dispose();
   }
 }

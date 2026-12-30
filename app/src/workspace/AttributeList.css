@@ -9,6 +9,11 @@
   font-size: 12px;
 }
 
+.attribute-list:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
 .attribute-item {
   display: flex;
   justify-content: space-between;

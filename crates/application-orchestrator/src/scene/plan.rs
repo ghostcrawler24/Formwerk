@@ -1,17 +1,18 @@
 //! The floor plan of a Storey: the pieces its components give at the cut plane, with the
 //! tables of the Hatch Patterns, pens and Line Types they are drawn with.
 
-use std::collections::HashSet;
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 
 use project_kernel::{
-    ProjectSnapshot, RENOVATION_PLAN_COLORS, derive_cut_fills, derive_hatch_patterns,
-    derive_line_types, derive_pens, renovation_plan_status,
+    Appearance, ComponentKind, DisplayStyle, ModelViewSettings, PlanDisplay, ProjectSnapshot,
+    derive_cut_fills, derive_hatch_patterns, derive_line_types, derive_pens,
 };
+use serde_json::Value;
 
 use super::source::ComponentSource;
 use super::types::{
     HatchKind, HatchScale, LineTypeKind, LineTypeScale, SceneCutPolygon, SceneDash,
-    SceneHatchPattern, SceneLine, SceneLineType, SceneOutline, ScenePen, SceneRenovationColor,
+    SceneHatchPattern, SceneLine, SceneLineType, SceneOutline, ScenePen,
 };
 
 /// ID of the Line Type of lines above the cut plane (#606), which the scene brings along: no
@@ -57,28 +58,6 @@ pub(super) struct StoreyPlan {
     pub(super) line_types: Vec<SceneLineType>,
 }
 
-/// The colour of each Renovation Status with the components among `components` that have it
-/// (#327), new, demolish and existing in this order, each also with no component; a
-/// component without the field is new.
-pub(super) fn renovation_colors(
-    snapshot: &ProjectSnapshot,
-    components: &[&dyn ComponentSource],
-) -> Vec<SceneRenovationColor> {
-    RENOVATION_PLAN_COLORS
-        .iter()
-        .map(|(status, color)| SceneRenovationColor {
-            status: status.to_string(),
-            color: color.to_string(),
-            entity_ids: components
-                .iter()
-                .map(|component| component.entity_id())
-                .filter(|id| renovation_plan_status(snapshot, id) == *status)
-                .map(str::to_string)
-                .collect(),
-        })
-        .collect()
-}
-
 /// The IDs `used`, each once, in the order of first use.
 fn first_uses<'a>(used: impl Iterator<Item = &'a str>) -> impl Iterator<Item = &'a str> {
     let mut seen = HashSet::new();
@@ -92,32 +71,104 @@ pub struct PlanAttributes {
     hatch_patterns: Vec<project_kernel::HatchPattern>,
     pens: Vec<project_kernel::Pen>,
     line_types: Vec<project_kernel::LineType>,
+    /// What the Modellansichtsoptionen of the plan set (#588).
+    options: ModelViewSettings,
+    /// The style of the plan (#593).
+    style: DisplayStyle,
+    /// The IDs of the windows and doors whose hole the plan does not show (#587).
+    closed_openings: BTreeSet<String>,
 }
 
 impl PlanAttributes {
-    /// Those of `snapshot`, with the pens of the Pen Set `pen_set_id`, of the first without
-    /// one.
-    pub(super) fn of(snapshot: &ProjectSnapshot, pen_set_id: Option<&str>) -> Self {
+    /// Those of `snapshot`, with the pens of `pen_set`, the fields of a Pen Set; none without one.
+    pub(super) fn of(snapshot: &ProjectSnapshot, pen_set: Option<&Value>) -> Self {
         Self {
             cut_fills: derive_cut_fills(snapshot),
             hatch_patterns: derive_hatch_patterns(snapshot),
-            pens: derive_pens(snapshot, pen_set_id),
+            pens: pen_set.map(derive_pens).unwrap_or_default(),
             line_types: derive_line_types(snapshot),
+            options: ModelViewSettings::default(),
+            style: DisplayStyle::default(),
+            closed_openings: BTreeSet::new(),
         }
     }
 
+    /// The attributes drawing with `options`.
+    pub(super) fn with_options(self, options: ModelViewSettings) -> Self {
+        Self { options, ..self }
+    }
+
+    /// The attributes drawing in `style`.
+    pub(super) fn with_style(self, style: DisplayStyle) -> Self {
+        Self { style, ..self }
+    }
+
+    /// The attributes drawing the walls whole where the windows and doors `closed_openings` are.
+    pub(super) fn with_closed_openings(self, closed_openings: BTreeSet<String>) -> Self {
+        Self {
+            closed_openings,
+            ..self
+        }
+    }
+
+    /// Whether the plan shows the wall whole where the window or door `id` is, because its
+    /// Umbau-Filter hides it (#587).
+    pub fn closes_opening(&self, id: &str) -> bool {
+        self.closed_openings.contains(id)
+    }
+
+    /// Whether an Assembly shows its core layers only (#588).
+    pub fn core_only(&self) -> bool {
+        self.options.core_only
+    }
+
+    /// How detailed the components of `kind` are drawn, one of the stages its Component Module
+    /// names (#589).
+    pub fn plan_display(&self, kind: &ComponentKind) -> PlanDisplay {
+        self.options.plan_display(kind)
+    }
+
     /// The floor plan of `components` with the cut plane at the height `cut_z`: their
-    /// pieces in their order, and the Hatch Patterns, pens and Line Types the pieces name.
-    pub(super) fn plan(&self, components: &[&dyn ComponentSource], cut_z: f64) -> StoreyPlan {
+    /// pieces in their order, drawn with the pen and, if the project has it, the Line Type
+    /// `appearances` give their component, and the Hatch Patterns, pens and Line Types the pieces name.
+    pub(super) fn plan(
+        &self,
+        components: &[&dyn ComponentSource],
+        cut_z: f64,
+        appearances: &BTreeMap<String, Appearance>,
+    ) -> StoreyPlan {
         let mut cut_polygons = Vec::new();
         let mut outlines = Vec::new();
         let mut lines = Vec::new();
         for component in components {
-            let pieces = component.plan_pieces(cut_z, self);
+            let mut pieces = component.plan_pieces(cut_z, self);
+            let appearance = appearances.get(component.entity_id());
+            let line_type = appearance.and_then(|look| self.line_type(look.line_type.as_deref()));
+            if let Some(line_type) = line_type {
+                for line in &mut pieces.lines {
+                    line.line_type = Some(line_type.id().to_string());
+                }
+            }
             cut_polygons.extend(pieces.cut_polygons);
             outlines.extend(pieces.outlines);
             lines.extend(pieces.lines);
+            lines.extend(pieces.symbols);
         }
+        // The outlines stay: they are what a click hits. So do the fill of an Override-Regel
+        // (#590) and a dot like that at the Antritt of a stair (#606), which are no hatch.
+        if !self.options.hatches {
+            cut_polygons.retain(|polygon: &SceneCutPolygon| {
+                polygon.hatch_pattern_id == SOLID_FILL
+                    || appearances
+                        .get(&polygon.entity_id)
+                        .is_some_and(|appearance| appearance.fill.is_some())
+            });
+        }
+        // Lines only (#593), so without the fill of a rule too.
+        if self.style == DisplayStyle::Wireframe {
+            cut_polygons.clear();
+        }
+        Self::draw_with(appearances, &mut cut_polygons, &mut outlines, &mut lines);
 
         let hatch_patterns = first_uses(
             cut_polygons
@@ -156,6 +207,32 @@ impl PlanAttributes {
             pens,
             lines,
             line_types,
+        }
+    }
+
+    /// Gives the pieces the pen of their component's look: the outlines, the lines and the
+    /// foreground of the hatch.
+    fn draw_with(
+        appearances: &BTreeMap<String, Appearance>,
+        cut_polygons: &mut [SceneCutPolygon],
+        outlines: &mut [SceneOutline],
+        lines: &mut [SceneLine],
+    ) {
+        let pen = |id: &str| appearances.get(id).and_then(|appearance| appearance.pen);
+        for polygon in cut_polygons {
+            if let Some(pen) = pen(&polygon.entity_id) {
+                polygon.foreground_pen = pen;
+            }
+        }
+        for outline in outlines {
+            if let Some(pen) = pen(&outline.entity_id) {
+                outline.pen = pen;
+            }
+        }
+        for line in lines {
+            if let Some(pen) = pen(&line.entity_id) {
+                line.pen = pen;
+            }
         }
     }
 

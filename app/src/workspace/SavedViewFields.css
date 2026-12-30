@@ -1,0 +1,90 @@
+/* Die Einstellungen der gewählten Saved View im Navigator (#583): je Zeile Name und Auswahl. */
+.saved-view-fields {
+  display: grid;
+  gap: 6px;
+  padding: 2px 12px;
+  container-type: inline-size;
+}
+
+.saved-view-field {
+  display: grid;
+  grid-template-columns: 150px minmax(0, 1fr);
+  gap: 8px;
+  align-items: center;
+}
+
+.saved-view-field-label {
+  color: var(--dim);
+}
+
+.saved-view-field .field-input {
+  width: 100%;
+  min-width: 0;
+}
+
+/* Der Ausschnitt (#584): seine Breite, dahinter Übernehmen und Aufheben. */
+.saved-view-region {
+  display: flex;
+  gap: 2px;
+  align-items: center;
+  min-width: 0;
+}
+
+.saved-view-region-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Die Override-Regeln brauchen die ganze Breite (#593): der Name darüber, die Liste darunter. */
+.saved-view-rules {
+  display: grid;
+  gap: 4px;
+  padding-top: 4px;
+}
+
+/* Hinter einer Auswahl die Knöpfe der eigenen Einstellungen (#594). */
+.saved-view-choice {
+  position: relative;
+  display: flex;
+  gap: 2px;
+  align-items: center;
+}
+
+.saved-view-choice .saved-view-field {
+  flex: 1;
+  min-width: 0;
+}
+
+.saved-view-choice-buttons {
+  display: flex;
+  flex: none;
+  gap: 2px;
+}
+
+.saved-view-rules-head {
+  display: flex;
+  gap: 2px;
+  align-items: center;
+}
+
+.saved-view-rules-head .saved-view-field-label {
+  flex: 1;
+}
+
+/* Im schmalen Navigator steht der Name über seiner Auswahl und die Knöpfe hinter dem Namen, damit auch
+   ein langer Eintrag wie „Neu und Bestand · Graustufen“ lesbar bleibt (#598). */
+@container (max-width: 379px) {
+  .saved-view-field {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 4px;
+  }
+
+  .saved-view-choice-buttons {
+    position: absolute;
+    top: -4px;
+    right: 0;
+  }
+}

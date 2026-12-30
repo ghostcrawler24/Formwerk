@@ -359,6 +359,30 @@ test("the Working Changes load anew after a change, Rückgängig and Wiederholen
   await waitFor(async () => expect(await entryTitles()).toEqual(["Wand wall-002"]));
 });
 
+test("a Saved View stands in the Working Changes by its name", async () => {
+  const backend = musterhausBackend();
+  vi.spyOn(backend, "workingChanges").mockResolvedValue({
+    status: "ok",
+    data: {
+      entries: [
+        {
+          entityId: "saved-view-001",
+          entityKind: "savedView",
+          name: "Saved View Umbau 1:50",
+          operation: "created",
+          hostId: null,
+          deletedSubblocks: [],
+          parameters: [],
+          validation: "valid",
+        },
+      ],
+    },
+  });
+  await openPlan(backend);
+
+  await waitFor(async () => expect(await entryTitles()).toEqual(["Saved View Umbau 1:50"]));
+});
+
 test("a CAD Attribute stands in the Working Changes by its name with its field, and a click selects nothing", async () => {
   const backend = musterhausBackend();
   vi.spyOn(backend, "workingChanges").mockResolvedValue({

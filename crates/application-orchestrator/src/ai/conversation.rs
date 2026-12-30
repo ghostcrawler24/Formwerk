@@ -14,7 +14,7 @@
 //! what an accepted change created or deleted and is no longer so is named here, and so are
 //! changes the user took back.
 
-use project_kernel::ProjectSnapshot;
+use project_kernel::{ProjectSnapshot, saved_view_of};
 use serde_json::{Map, Value, json};
 
 use super::chat::{Exchange, entry_text};
@@ -103,6 +103,13 @@ impl Now<'_> {
         self.snapshot.first_object(id).is_some()
             || self.snapshot.first_storey(id).is_some()
             || self.snapshot.cad_attribute(id).is_some()
+            || self.snapshot.views().iter().any(|view| view.id() == id)
+            || saved_view_of(self.snapshot, id).is_ok()
+            || self
+                .snapshot
+                .view_overrides()
+                .iter()
+                .any(|view_override| view_override.id() == id)
     }
 }
 

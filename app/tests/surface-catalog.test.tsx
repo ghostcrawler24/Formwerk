@@ -236,3 +236,24 @@ test("„Katalog“ without changes asks nothing", async () => {
   expect(screen.queryByRole("alertdialog")).toBeNull();
   await screen.findByRole("region", { name: "Oberflächen-Katalog" });
 });
+
+test("the arrow keys, Pos1 and Ende choose a surface, and Pos1 does not reach the plan", async () => {
+  await openPlan(musterhausBackend());
+  const panel = await catalogue();
+  const list = within(panel).getByRole("listbox", { name: "Oberflächen" });
+  expect(list).toHaveAttribute("tabindex", "0");
+  const chosen = () => within(list).queryByRole("option", { selected: true })?.textContent;
+  const atWindow = vi.fn();
+  window.addEventListener("keydown", atWindow);
+
+  fireEvent.keyDown(list, { key: "ArrowDown" });
+  expect(chosen()).toBe("Sichtbeton glatt");
+  fireEvent.keyDown(list, { key: "End" });
+  expect(chosen()).toBe("Glas klar");
+  fireEvent.keyDown(list, { key: "Home" });
+  expect(chosen()).toBe("Sichtbeton glatt");
+
+  window.removeEventListener("keydown", atWindow);
+  expect(atWindow).not.toHaveBeenCalled();
+  expect(within(panel).getByRole("button", { name: "Übernehmen" })).toBeEnabled();
+});

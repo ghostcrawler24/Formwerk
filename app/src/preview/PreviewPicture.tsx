@@ -114,7 +114,8 @@ function picture(preview: AttributePreview, id: string): ReactNode {
         );
       });
     }
-    case "lineType": {
+    case "lineType":
+    case "statusLine": {
       const factor = preview.scale === "model" ? 10 * PIXELS_PER_MILLIMETRE : PIXELS_PER_MILLIMETRE;
       const pattern = preview.dashes.flatMap(({ dash, gap }) => [dash * factor, gap * factor]);
       return (
@@ -124,6 +125,15 @@ function picture(preview: AttributePreview, id: string): ReactNode {
           y1={HEIGHT / 2}
           x2={WIDTH - 3}
           y2={HEIGHT / 2}
+          style={
+            preview.kind === "lineType"
+              ? undefined
+              : {
+                  stroke: preview.color ?? undefined,
+                  strokeWidth:
+                    preview.width === null ? undefined : Math.max(preview.width * 8, 1),
+                }
+          }
           strokeDasharray={pattern.length === 0 ? undefined : pattern.join(" ")}
         />
       );

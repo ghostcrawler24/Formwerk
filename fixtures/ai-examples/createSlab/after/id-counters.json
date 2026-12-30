@@ -3,6 +3,9 @@
   "type": "idCounters",
   "counters": {
     "line-type": 4,
-    "slab": 1
+    "model-view-options": 2,
+    "renovation-filter": 10,
+    "slab": 1,
+    "view": 1
   }
 }

@@ -5,14 +5,15 @@
 //! window changes.
 
 use application_orchestrator::{
-    NewWindow, OpeningAnchor, Orchestrator, ParameterSetting, ParameterValue, ProjectState,
-    SceneOpening, StoreyScene, WallEnd, WallSide,
+    CadAttributeKind, NewWindow, OpeningAnchor, Orchestrator, ParameterSetting, ParameterValue,
+    ProjectState, SceneOpening, StoreyScene, WallEnd, WallSide,
 };
 use geometry::Solid;
 
 mod support;
 use support::{
-    FakeEngine, ProjectFixture, UserDataFolder, assert_accepted, orchestrator_with, wall_from,
+    FakeEngine, ProjectFixture, UserDataFolder, assert_accepted, combination, orchestrator_with,
+    wall_from,
 };
 
 fn ground(state: &ProjectState) -> &StoreyScene {
@@ -145,4 +146,52 @@ fn the_partner_wall_is_built_again_when_the_corner_window_changes() {
             .leg_ends,
         [[4.0, 0.0], [4.0, 0.9]]
     );
+}
+
+/// The Umbau-Filter closes the hole of a window it hides in the floor plan (#587).
+#[test]
+fn both_walls_are_whole_where_the_umbau_filter_hides_a_new_corner_window() {
+    let user_data = UserDataFolder::new();
+    let engine = FakeEngine::new();
+    let (mut orchestrator, _folder) = corner_window(&engine, &user_data);
+    let existing = ParameterSetting {
+        key: "renovationStatus".to_string(),
+        value: Some(ParameterValue::Text("existing".to_string())),
+    };
+    let walls = ["wall-001".to_string(), "wall-002".to_string()];
+    let changed = orchestrator
+        .change_object_parameters(&walls, &[existing])
+        .unwrap();
+    assert_accepted(&changed);
+    let with_window = ground(&changed.state).clone();
+
+    // „Abbruch und Bestand“ hides the window, which is new without the field.
+    let filter = combination(CadAttributeKind::RenovationFilter, "renovation-filter-003");
+    let closed = orchestrator
+        .change_saved_view("view-001", &[filter])
+        .unwrap();
+    let deleted = orchestrator
+        .delete_objects(&["window-001".to_string()])
+        .unwrap();
+    assert_accepted(&deleted);
+
+    let of = |scene: &StoreyScene, wall: &str| {
+        let outlines = scene.outlines.iter();
+        let lines = scene.lines.iter();
+        (
+            outlines
+                .filter(|outline| outline.entity_id == wall)
+                .cloned()
+                .collect::<Vec<_>>(),
+            lines
+                .filter(|line| line.entity_id == wall)
+                .cloned()
+                .collect::<Vec<_>>(),
+        )
+    };
+    for wall in ["wall-001", "wall-002"] {
+        let without = of(ground(&deleted.state), wall);
+        assert_eq!(of(ground(&closed), wall), without, "{wall}");
+        assert_ne!(of(&with_window, wall), without, "{wall}");
+    }
 }

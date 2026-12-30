@@ -167,7 +167,8 @@ impl VersionControl for GitVersionControl {
                 .and_then(|commit| commit.tree())
                 .map_err(failed)?;
             let Some(parent) = tree
-                .get_name(parent)
+                .get_path(Path::new(parent))
+                .ok()
                 .filter(|entry| entry.kind() == Some(ObjectType::Tree))
             else {
                 continue;

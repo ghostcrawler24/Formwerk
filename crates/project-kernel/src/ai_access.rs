@@ -11,6 +11,9 @@
 //! (`allowed_once`) is changed despite both locks. For the user nothing changes: AI Access
 //! never blocks, the Layer blocks as before (`layer_lock.rs`).
 //!
+//! A View Override (#591) is no part of its component, but it says how the component is drawn:
+//! the AI sets, changes and removes none of a locked 3D Object (#596), with the same message.
+//!
 //! Like the Layer lock, it leaves alone the changes whose description is exempt from the
 //! locks (Wiederherstellen, CAD-Attribute ergänzen, Attribute ändern), and a 3D Object whose record changes in nothing but
 //! `references.connections`: the AI may delete a wall connected to a locked one. Reading a
@@ -27,6 +30,7 @@ use crate::layer_lock::{
 };
 use crate::representation::{EntityKind, string_field};
 use crate::validation::ValidationDiagnostic;
+use crate::view_override::target_of;
 use crate::{ChangeEntry, ChangedRecord, ProjectKernelError, ProjectRecord, ProjectSnapshot};
 
 /// The field of AI Access in the record of a 3D Object.
@@ -131,9 +135,10 @@ pub(crate) fn change_ai_access(
 }
 
 /// For a change of the AI: every 3D Object among the Change Entries `entries` of the change
-/// with the description `change` from `before` to `after` that is locked for the AI and not
-/// among `allowed_once`, with the error that names it, in the order of the entries. Empty
-/// for a change the locks leave alone (see the module).
+/// with the description `change` from `before` to `after`, or whose View Override is among
+/// them, that is locked for the AI and not among `allowed_once`, each once with the error that
+/// names it, in the order of the entries. Empty for a change the locks leave alone (see the
+/// module).
 pub(crate) fn locked_for_ai(
     change: &ChangeDescription,
     before: &ProjectSnapshot,
@@ -144,38 +149,51 @@ pub(crate) fn locked_for_ai(
     if change.exempt_from_locks() {
         return Vec::new();
     }
+    let mut found = BTreeSet::new();
     entries
         .iter()
-        .filter(|entry| entry.entity_kind() == EntityKind::Object3d)
-        .filter(|entry| !allowed_once.iter().any(|id| id == entry.entity_id()))
         .filter_map(|entry| {
             let paths = entry.record_paths();
             let old = record_json(before, paths.before());
             let new = record_json(after, paths.after());
             let path = paths.after().or(paths.before())?;
+            let (id, old, new) = match entry.entity_kind() {
+                EntityKind::Object3d if only_connections_change(old, new) => return None,
+                EntityKind::Object3d => (entry.entity_id(), old, new),
+                EntityKind::ViewOverride => {
+                    let id = new.or(old).and_then(target_of)?;
+                    (id, object_json(before, id), object_json(after, id))
+                }
+                _ => return None,
+            };
             let object = new.or(old)?;
-            if only_connections_change(old, new) {
+            if allowed_once.iter().any(|allowed| allowed == id) {
                 return None;
             }
-            let (lock, message) = if let Some(message) = locked_layer_message(before, after, entry)
+            let (lock, message) = if let Some(message) =
+                locked_layer_message(id, (before, old), (after, new))
             {
                 (AiLock::Layer, message)
             } else if old.is_some_and(is_locked) || new.is_some_and(is_locked) {
-                let message = format!(
-                    "{} {} ist für die KI gesperrt",
-                    article_and_type(object),
-                    entry.entity_id()
-                );
+                let message = format!("{} {id} ist für die KI gesperrt", article_and_type(object));
                 (AiLock::AiAccess, message)
             } else {
                 return None;
             };
-            Some((
-                LockedForAi::new(entry.entity_id(), lock),
-                ValidationDiagnostic::entity_error_at(path, entry.entity_id(), message),
-            ))
+            // A component deleted with its View Override is among the entries twice.
+            found.insert(id.to_string()).then(|| {
+                (
+                    LockedForAi::new(id, lock),
+                    ValidationDiagnostic::entity_error_at(path, id, message),
+                )
+            })
         })
         .collect()
+}
+
+/// The JSON of the record of the 3D Object `id` in `snapshot`.
+fn object_json<'s>(snapshot: &'s ProjectSnapshot, id: &str) -> Option<&'s Value> {
+    record_json(snapshot, Some(snapshot.first_object(id)?.record_path()))
 }
 
 /// The error for a record of a 3D Object whose `aiAccess` is neither `free` nor `locked`.

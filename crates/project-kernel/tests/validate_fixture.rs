@@ -296,15 +296,13 @@ fn project_kernel_interface_loads_view_documentation_and_provenance() {
     assert_eq!(snapshot.views().len(), 1);
     let view = &snapshot.views()[0];
     assert_eq!(view.id(), "view-ground-plan");
-    assert_eq!(view.view_type(), "plan");
+    assert_eq!(view.view_type(), "floorPlan");
     assert_eq!(
         view.record_path(),
         Path::new("views/view-ground-plan/view.json")
     );
-    assert_eq!(
-        view.dependency_references(),
-        &["storey-ground".to_string(), "wall-001".to_string()]
-    );
+    assert_eq!(view.storey_reference(), Some("storey-ground"));
+    assert_eq!(view.dependency_references(), ["storey-ground"]);
 
     assert_eq!(snapshot.annotation_objects().len(), 1);
     let annotation = &snapshot.annotation_objects()[0];
@@ -333,10 +331,7 @@ fn project_kernel_interface_loads_view_documentation_and_provenance() {
         .entity("view-ground-plan")
         .expect("view should be indexed by Project Entity ID");
     assert_eq!(view_entry.kind(), EntityKind::View);
-    assert_eq!(
-        view_entry.dependency_references(),
-        &["storey-ground".to_string(), "wall-001".to_string()]
-    );
+    assert_eq!(view_entry.dependency_references(), ["storey-ground"]);
 
     let annotation_entry = snapshot
         .index()

@@ -1,0 +1,50 @@
+{
+  "recordSchemaVersion": 1,
+  "entries": [
+    {
+      "id": "material-allgemein",
+      "name": "Allgemein",
+      "cutHatchRef": "hatch-solid",
+      "cutForegroundPen": 1,
+      "cutBackgroundPen": null,
+      "surfaceRef": "surface-plaster",
+      "priority": 500
+    },
+    {
+      "id": "material-kalkputz",
+      "name": "Kalkputz",
+      "cutHatchRef": "hatch-solid",
+      "cutForegroundPen": 1,
+      "cutBackgroundPen": null,
+      "surfaceRef": "surface-plaster",
+      "priority": 200
+    },
+    {
+      "id": "material-kalksandstein",
+      "name": "Kalksandstein",
+      "cutHatchRef": "hatch-diagonal",
+      "cutForegroundPen": 1,
+      "cutBackgroundPen": 9,
+      "surfaceRef": "surface-masonry",
+      "priority": 800
+    },
+    {
+      "id": "material-mineralwolle",
+      "name": "Mineralwolle",
+      "cutHatchRef": "hatch-solid",
+      "cutForegroundPen": 1,
+      "cutBackgroundPen": null,
+      "surfaceRef": "surface-plaster",
+      "priority": 100
+    },
+    {
+      "id": "material-holzschalung",
+      "name": "Holzschalung",
+      "cutHatchRef": "hatch-solid",
+      "cutForegroundPen": 1,
+      "cutBackgroundPen": null,
+      "surfaceRef": "surface-wood",
+      "priority": 300
+    }
+  ]
+}

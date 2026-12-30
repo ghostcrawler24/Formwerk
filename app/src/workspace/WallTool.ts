@@ -151,6 +151,7 @@ export interface WallTool {
 export function useWallTool({
   active,
   storeyId,
+  savedViewId = null,
   walls,
   aids,
   handleChange,
@@ -160,6 +161,8 @@ export function useWallTool({
 }: {
   active: boolean;
   storeyId: string;
+  /** The Saved View the walls are drawn in, if one, for the notice of a hidden Layer (#593). */
+  savedViewId?: string | null;
   /** The walls of the Storey, whose ends the points snap to. */
   walls: readonly SceneWall[];
   /** The state of the input aids (Eingabehilfen), handed on unchanged to {@link drawingAid}. */
@@ -414,10 +417,11 @@ export function useWallTool({
       }
     }
     const sent = made.map((wall) => newWall(storeyId, wall, loaded, layer));
+    const drawnIn = savedViewId === null ? [] : [savedViewId];
     const result =
       sent.length === 1
-        ? await backend.createWall(sent[0])
-        : await backend.createWalls(sent, madeChain);
+        ? await backend.createWall(sent[0], ...drawnIn)
+        : await backend.createWalls(sent, madeChain, ...drawnIn);
     handleChange(
       notice === null || result.status === "error"
         ? result
@@ -538,8 +542,18 @@ export const WALL_TOOL = {
 } as const satisfies ToolDescription;
 
 function useWallInstance(context: ToolContext): ToolInstance {
-  const { storeyId, scene, aids, handleChange, selection, on, active, eyedropper, clearTrack } =
-    context;
+  const {
+    storeyId,
+    savedViewId,
+    scene,
+    aids,
+    handleChange,
+    selection,
+    on,
+    active,
+    eyedropper,
+    clearTrack,
+  } = context;
   const toolPresets = useToolPresets({
     tool: "wall",
     label: "Wand",
@@ -550,6 +564,7 @@ function useWallInstance(context: ToolContext): ToolInstance {
   const tool = useWallTool({
     active,
     storeyId,
+    savedViewId,
     walls: scene.walls,
     aids,
     handleChange,

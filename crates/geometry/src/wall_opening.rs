@@ -7,7 +7,12 @@
 //! plane passes through it. An arched or round window (#439) cuts a hole of its outline,
 //! upright in the wall, with a straight reveal or a rebate; in the floor plan its notch is as
 //! wide as the outline at the cut plane. The pocket of a pocket door (#443, `wall_pocket.rs`)
-//! is cut out with the hole.
+//! is cut out with the hole. The outline of the hole in a simplified floor plan (#589) stands
+//! in `wall_opening/simplified.rs`.
+
+mod simplified;
+
+pub use simplified::OpeningInWall;
 
 use project_kernel::{OpeningParameters, OpeningReveal, OutlineKind, ShapeOutline, WallSide};
 
@@ -139,7 +144,8 @@ impl WallOpening {
     /// The area of the opening in the floor plan of `wall` (#332), which a click hits: the
     /// rectangle between its ends along their chord, from the right face of the wall to its
     /// left one, counter-clockwise from the right of the end nearer the start. In an arc wall
-    /// it lies on the chord like the hole.
+    /// it lies on the chord like the hole. It spans the whole wall also where the floor plan
+    /// shows its core only (#588), as the window or door may stand beside the core (#589).
     pub fn plan_outline(&self, wall: &WallBody) -> Vec<[f64; 2]> {
         let [from, to] = self.ends;
         let chord = [to[0] - from[0], to[1] - from[1]];

@@ -10,8 +10,9 @@ import type {
 } from "../../BackendClient";
 import { PLANE_TOLERANCE, distance } from "../../../plan/Plane";
 import { WALL_ENDS, roundCoordinate } from "../../../plan/WallPlan";
-import { MOCK_LAYERS } from "../Attributes";
+import { MOCK_LAYERS, type MockAttributes } from "../Attributes";
 import { endPoint } from "../Connections";
+import { withLayerStates, type MockLayerStates } from "../LayerStates";
 import {
   blockedBy,
   changedTo,
@@ -31,13 +32,24 @@ import {
   newWallsNotice,
 } from "../WallParameters";
 
+/** What the view that walls are drawn in says of the Layers, by the ID of the Storey. */
+type SeenLayers = (storeyId: string) => MockLayerStates | null;
+
+const asInProject: SeenLayers = () => null;
+
+/** The attributes of `state` with the Layers as `seen` says for the Storey of `wall`. */
+function seenIn(state: MockProjectState, seen: SeenLayers, { baseStorey }: NewWall): MockAttributes {
+  return withLayerStates(state, seen(baseStorey)).attributes;
+}
+
 /**
  * „Wand anlegen“ with the parameters `wall.parameters`, like the core: thickness or the
  * thickness of its Assembly, height or Top Storey, Reference Side and arc angle shape the mesh, the rest is
  * kept as the wall's values. What the presets name and the project lacks falls back, with the
- * core's notice (see `newParameters`).
+ * core's notice (see `newParameters`). A Layer counts as hidden by what `seen` says of the Layers
+ * in the view the wall is drawn in, on the Storey given (#593).
  */
-export function createWall(wall: NewWall): MockChange {
+export function createWall(wall: NewWall, seen: SeenLayers = asInProject): MockChange {
   return (state, numbers) => {
     const placed = placedWall(state, numbers.wall, wall);
     if ("errors" in placed) {
@@ -45,7 +57,7 @@ export function createWall(wall: NewWall): MockChange {
     }
     return changedTo(placed.state, {
       numbers: { wall: placed.wallNumber },
-      notice: newWallsNotice(state.attributes, placed.fallback, [placed.layerRef]),
+      notice: newWallsNotice(seenIn(state, seen, wall), placed.fallback, [placed.layerRef]),
     });
   };
 }
@@ -56,7 +68,11 @@ export function createWall(wall: NewWall): MockChange {
  * as the one Undo Step „Wände anlegen“. Blocked as a whole, with the errors of the first
  * wall that is blocked, and then nothing changes.
  */
-export function createWalls(walls: NewWall[], chain: WallChain): MockChange {
+export function createWalls(
+  walls: NewWall[],
+  chain: WallChain,
+  seen: SeenLayers = asInProject,
+): MockChange {
   return (state, numbers) => {
     // The kernel's invalid changes, in its wording.
     if (walls.length === 0) {
@@ -102,7 +118,7 @@ export function createWalls(walls: NewWall[], chain: WallChain): MockChange {
     }
     return changedTo(current, {
       numbers: { wall: wallNumber },
-      notice: newWallsNotice(state.attributes, fallback, layers),
+      notice: newWallsNotice(seenIn(state, seen, walls[0]), fallback, layers),
     });
   };
 }

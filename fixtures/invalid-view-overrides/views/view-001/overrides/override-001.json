@@ -1,0 +1,13 @@
+{
+  "id": "override-001",
+  "recordSchemaVersion": 1,
+  "type": "viewOverride",
+  "overrideType": "geometric",
+  "references": {
+    "viewRef": "view-001",
+    "targetObjectRef": "wall-001"
+  },
+  "parameters": {
+    "color": "#cc0000"
+  }
+}

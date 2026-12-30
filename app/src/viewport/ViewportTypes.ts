@@ -295,22 +295,22 @@ export interface ViewportScene {
   /** The Line Types the lines name (#178); without them every line is solid. */
   readonly lineTypes?: readonly ViewportLineType[];
   /**
-   * Only with a Pen Set that colours by the Renovation Status (#327, „Umbau“): the colour of
-   * each status with the components that have it. The plan draws the contour, the lines and
-   * the foreground of the hatch of a component in that colour instead of in its pens; widths,
-   * Line Types and backgrounds stay. A component none of them names is new.
+   * The components drawn in a colour or with a fill of their own, from a Pen Set that colours by
+   * the Renovation Status (#327, „Umbau“), from the Umbau-Filter (#587) or from the
+   * Override-Regeln (#590): the plan draws the contour, the lines and the foreground of the hatch
+   * of each in that colour instead of in its pens; widths, Line Types and backgrounds stay. A
+   * fill takes the place of the hatch and its background.
    */
-  readonly renovationColors?: readonly ViewportRenovationColor[] | null;
+  readonly appearances?: readonly ViewportAppearance[] | null;
 }
 
-/** A Renovation Status with its colour and the components that have it (#327). */
-export interface ViewportRenovationColor {
-  /** `new`, `demolish` or `existing`. */
-  readonly status: string;
-  /** Colour as `#rrggbb`. */
-  readonly color: string;
-  /** IDs of the components with that status. */
-  readonly entityIds: readonly string[];
+/** A component with how it is drawn instead of in its pens (#587) and hatches (#590). */
+export interface ViewportAppearance {
+  readonly entityId: string;
+  /** Colour as `#rrggbb`; left out, those of its pens. */
+  readonly color?: string | null;
+  /** Colour as `#rrggbb` that fills its `cutPolygons`; left out, they are hatched. */
+  readonly fill?: string | null;
 }
 
 /**
@@ -681,6 +681,15 @@ export interface ViewportOptions {
 export interface ViewportCamera {
   readonly centre: ProjectPoint;
   readonly pixelsPerMetre: number;
+}
+
+/**
+ * The part of the project a view shows, whatever its size on the screen (#584): the project point
+ * in its middle and its width in metres; the height follows from the size.
+ */
+export interface ViewportRegion {
+  readonly centre: ProjectPoint;
+  readonly width: number;
 }
 
 /**

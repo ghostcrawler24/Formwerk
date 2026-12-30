@@ -7,11 +7,11 @@
   font-size: 12px;
 }
 
-.surface-catalog-list {
+.surface-catalog .attribute-list {
   height: 260px;
 }
 
-.surface-catalog-item {
+.surface-catalog .attribute-item {
   justify-content: flex-start;
   align-items: center;
 }

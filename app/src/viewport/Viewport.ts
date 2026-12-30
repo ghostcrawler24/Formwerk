@@ -89,7 +89,7 @@ import type {
   ViewportGrid,
   ViewportGridLine,
   ViewportLine,
-  ViewportRenovationColor,
+  ViewportAppearance,
   ViewportLineWeight,
   ViewportOptions,
   ViewportPlanArea,
@@ -99,11 +99,15 @@ import type {
   ViewportPointerTool,
   ViewportReferenceLine,
   ViewportOverlay,
+  ViewportRegion,
   ViewportScene,
   ViewportSlab,
   ViewportStair,
   ViewportWall,
 } from "./ViewportTypes";
+
+/** The Hatch Pattern the scene brings along for a dot of a symbol, no hatch of a cut area. */
+const SOLID_FILL = "builtin:solid";
 
 /** Size of the handles at the end points of a reference line, in px on the screen. */
 const HANDLE_PIXELS = 7;
@@ -227,11 +231,11 @@ export class Viewport {
     | (Required<
         Omit<
           ViewportScene,
-          "meshes" | "walls" | "slabs" | "stairs" | "lines" | "renovationColors"
+          "meshes" | "walls" | "slabs" | "stairs" | "lines" | "appearances"
         >
       > & {
         readonly lines: readonly ViewportLine[] | null;
-        readonly renovationColors: readonly ViewportRenovationColor[] | null;
+        readonly appearances: readonly ViewportAppearance[];
       })
     | null = null;
   /** The scale the plan was last drawn at. */
@@ -296,6 +300,11 @@ export class Viewport {
   #secondClick = false;
   /** {@link showAll} waits for the element to get a size. */
   #showAllPending = false;
+  /**
+   * The region the view shows (#584), which it keeps at every size of the element; `null` once
+   * it has moved otherwise.
+   */
+  #region: ViewportRegion | null = null;
   /** The pointer the view draws itself, on its layer over the canvas. */
   readonly #pointer: PointerLayer;
   /**
@@ -462,7 +471,7 @@ export class Viewport {
         pens: scene.pens ?? [],
         lines: scene.lines ?? null,
         lineTypes: scene.lineTypes ?? [],
-        renovationColors: scene.renovationColors ?? null,
+        appearances: scene.appearances ?? [],
       });
       this.#drawPlan();
       return;
@@ -670,7 +679,7 @@ export class Viewport {
    * reported to {@link ViewportOptions.onView}.
    */
   setView(view: ViewportCamera): void {
-    this.#showAllPending = false;
+    this.#leaveShown();
     const before = this.#pixelsPerMetre;
     this.#centre = { x: view.centre.x, y: view.centre.y };
     this.#pixelsPerMetre = clampScale(view.pixelsPerMetre);
@@ -762,6 +771,7 @@ export class Viewport {
     if (box.isEmpty()) {
       return;
     }
+    this.#region = null;
     if (this.#width === 0 || this.#height === 0) {
       this.#showAllPending = true;
       return;
@@ -778,10 +788,57 @@ export class Viewport {
   }
 
   /**
+   * Moves and zooms the view so that it shows `region` (#584), as wide as the element. It stays
+   * so when the element gets another size, or its first one, until the view moves otherwise, e.g.
+   * by the wheel. Like every other move it is reported to {@link ViewportOptions.onView}.
+   */
+  showRegion(region: ViewportRegion): void {
+    this.#leaveShown();
+    this.#region = { centre: { x: region.centre.x, y: region.centre.y }, width: region.width };
+    if (this.#fitRegion()) {
+      // No zoom of the user: the plan is drawn at this scale at once.
+      this.#cancelPlanRedraw();
+      this.#updateCamera();
+    }
+  }
+
+  /**
+   * The region the view shows now (#584): the one of {@link showRegion} as it was given while the
+   * view has not moved since; `null` before the element has a size.
+   */
+  region(): ViewportRegion | null {
+    if (this.#width === 0 || this.#height === 0) {
+      return null;
+    }
+    return (
+      this.#region ?? { centre: { ...this.#centre }, width: this.#width / this.#pixelsPerMetre }
+    );
+  }
+
+  /** Moves and zooms the view to its region; `false` without one or before there is a size. */
+  #fitRegion(): boolean {
+    if (this.#region === null || this.#width === 0 || this.#height === 0) {
+      return false;
+    }
+    this.#centre = { ...this.#region.centre };
+    this.#pixelsPerMetre = clampScale(this.#width / this.#region.width);
+    return true;
+  }
+
+  /** The view goes elsewhere: it neither waits to show all nor keeps its region. */
+  #leaveShown(): void {
+    this.#showAllPending = false;
+    this.#region = null;
+  }
+
+  /**
    * Moves the view so that `point` is in its middle, the scale staying (#347), e.g. to show
    * a component a panel names.
    */
   centerOn(point: ProjectPoint): void {
+    if (this.#width > 0 && this.#height > 0) {
+      this.#region = null;
+    }
     this.#centre = { x: point.x, y: point.y };
     this.#updateCamera();
   }
@@ -808,7 +865,7 @@ export class Viewport {
     }
     const size = box.getSize(new Vector3());
     const centre = box.getCenter(new Vector3());
-    this.#showAllPending = false;
+    this.#leaveShown();
     this.#pixelsPerMetre = clampScale(
       Math.min(
         this.#pixelsPerMetre,
@@ -1129,7 +1186,7 @@ export class Viewport {
           this.#host.setPointerCapture?.(intent.pointerId);
           break;
         case "panStart":
-          this.#showAllPending = false;
+          this.#leaveShown();
           this.#host.setPointerCapture?.(intent.pointerId);
           break;
         case "pan":
@@ -1172,7 +1229,7 @@ export class Viewport {
     if (point === null) {
       return;
     }
-    this.#showAllPending = false;
+    this.#leaveShown();
     this.#pixelsPerMetre = clampScale(this.#pixelsPerMetre * factor);
     const { x, y } = this.#offset(event);
     this.#centre = {
@@ -1306,11 +1363,17 @@ export class Viewport {
     if (width === this.#width && height === this.#height) {
       return;
     }
+    const before = this.#pixelsPerMetre;
     this.#width = width;
     this.#height = height;
     this.#renderer?.setSize(width, height, false);
     if (this.#showAllPending) {
       this.showAll();
+    } else if (this.#fitRegion() && this.#pixelsPerMetre !== before) {
+      // As after a zoom, the plan is drawn anew once, after the last size, e.g. while the edge of
+      // a panel is dragged.
+      this.#zoomed();
+      this.#updateCamera();
     } else {
       this.#updateCamera();
     }
@@ -1459,13 +1522,9 @@ export class Viewport {
     const patterns = new Map(plan.hatchPatterns.map((pattern) => [pattern.id, pattern]));
     const lineTypes = new Map(plan.lineTypes.map((lineType) => [lineType.id, lineType]));
     const colourOf = (pen: number) => pens.get(pen)?.color ?? this.#penFallbackColour;
-    // With „Umbau“ (#327) the colour of a component is that of its status, new without one.
-    const statusColours = new Map(
-      (plan.renovationColors ?? []).flatMap(({ color, entityIds }) =>
-        entityIds.map((entityId) => [entityId, color] as const),
-      ),
-    );
-    const newColour = plan.renovationColors?.find(({ status }) => status === "new")?.color;
+    // A colour of its own, from „Umbau“ (#327), the Umbau-Filter (#587) or an Override-Regel
+    // (#590), goes before that of its pens, and a fill of its own before its hatch.
+    const appearances = new Map(plan.appearances.map((of) => [of.entityId, of]));
     // In the Compare Mode (#386) the colour of a component is that of what was done to it.
     const comparison = this.#comparison;
     const compared = new Map(comparison?.marks.map(({ entityId, change }) => [entityId, change]));
@@ -1479,9 +1538,7 @@ export class Viewport {
             ? comparison.colours.added
             : comparison.colours.unchanged;
       }
-      return plan.renovationColors === null
-        ? colourOf(pen)
-        : (statusColours.get(entityId) ?? newColour ?? colourOf(pen));
+      return appearances.get(entityId)?.color ?? colourOf(pen);
     };
     // One width for every line: that of its pen, with thin lines 1 px.
     const widthOf = (pen: number) =>
@@ -1502,6 +1559,28 @@ export class Viewport {
 
     const areas: ViewportPlanArea[] = [];
     for (const polygon of plan.cutPolygons) {
+      // The dot at the Antritt of a stair (#606) is no cut area: it keeps the colour of its pen.
+      const isSymbol = polygon.hatchPatternId === SOLID_FILL;
+      const fill = isSymbol ? null : (appearances.get(polygon.entityId)?.fill ?? null);
+      if (fill !== null) {
+        const foreground =
+          comparison === null ? fill : colourOfEntity(polygon.entityId, polygon.foregroundPen);
+        objectOf(polygon.entityId).add(
+          planPart(new Mesh(shapeOf(polygon.points), planMaterial(foreground, 1)), "fill", 0.25),
+        );
+        areas.push({
+          entityId: polygon.entityId,
+          hatchPatternId: polygon.hatchPatternId,
+          background: null,
+          foreground,
+          opacity: 1,
+          spacings: [],
+          segments: 0,
+          width: null,
+          hatchLines: [],
+        });
+        continue;
+      }
       const pattern = patterns.get(polygon.hatchPatternId);
       if (pattern === undefined) {
         continue;

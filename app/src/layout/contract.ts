@@ -34,6 +34,13 @@ export interface Registration {
   /** Unique among all registrations; dialogs and tabs are opened by it. */
   readonly id: string;
   /**
+   * For a tab: the ids it may have been registered with before, if it got another one (#579, a
+   * view after a merge or whose Storey got its View). A tab active or closed under one of them
+   * when it is first registered with it stays so under the new id, with its component mounted;
+   * another tab may have the old id from then on.
+   */
+  readonly formerIds?: readonly string[];
+  /**
    * Shown by the shell, not by the component: as the tab, as the head of a panel or
    * dialog; in the topbar and the status bar it names the component for screen readers.
    */
@@ -56,6 +63,12 @@ export interface Registration {
    * a view on another branch shows (#385); without one the tab has no mark.
    */
   readonly accent?: string;
+  /**
+   * For a tab: whether it holds something unsaved that closing it discards, e.g. a Saved View
+   * shown at another scale than its saved one (#581). The shell marks the tab and says so at
+   * its ×.
+   */
+  readonly unsaved?: boolean;
   /**
    * For a panel (place `left` or `right`): the symbol of its switch in the title bar (#235);
    * without one the switch shows a plain panel symbol.
@@ -403,6 +416,15 @@ export type ActionIcon =
   | "edit"
   | "all-projects"
   | "this-project"
+  // The panel *Navigator* and its button *Saved View anlegen…* (#580).
+  | "navigator"
+  | "new-saved-view"
+  // „Saved View speichern“ and „Saved View zurücksetzen“ (#581).
+  | "save"
+  | "reset"
+  // „Ausschnitt übernehmen“ and „Ganzen Grundriss zeigen“ of a Saved View (#584).
+  | "take-region"
+  | "whole-plan"
   // The tool Treppe (#609).
   | "stair";
 

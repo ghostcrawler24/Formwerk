@@ -541,7 +541,7 @@ fn the_state_taken_from_the_open_project_stays_the_one_of_the_commit() {
 
     let storey = orchestrator.project_state().unwrap().storeys[0].id.clone();
     let compared = orchestrator
-        .compare_scene(&storey, &CompareBase::LastCommit, None)
+        .compare_scene(&storey, &CompareBase::LastCommit, None, None)
         .unwrap();
 
     let changed: Vec<_> = compared

@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { useState } from "react";
 import { expect, test, vi } from "vitest";
 
@@ -374,4 +374,34 @@ test("a side panel whose only component is hidden takes no space; another compon
   act(() => contractOf("Probe B").showPanel("probe-panel"));
   expect(shell).not.toHaveClass("shell--no-right");
   expect(toggle).toHaveAttribute("aria-pressed", "true");
+});
+
+test("an action offered with another title shows it at the same moment as the component that offers it", async () => {
+  // An answer of the backend renders outside an event, so effects after the paint would come later.
+  let answer: () => void = () => {};
+  function Offering() {
+    const [step, setStep] = useState(0);
+    answer = () => setStep(1);
+    useAction({ id: "step", icon: "undo", label: "Schritt", title: `Schritt ${step}`, run: () => {} });
+    return <p>{`Stand ${step}`}</p>;
+  }
+  render(
+    <Shell
+      registrations={[{ id: "a", title: "A", place: "center", component: <Offering /> }]}
+    />,
+  );
+  const button = within(screen.getByRole("banner")).getByRole("button", { name: "Schritt" });
+  const titles: string[] = [];
+  const observer = new MutationObserver(() => {
+    if (screen.queryByText("Stand 1") !== null) {
+      titles.push(button.title);
+    }
+  });
+  observer.observe(document.body, { subtree: true, childList: true, characterData: true });
+  setTimeout(() => answer(), 10);
+
+  await waitFor(() => expect(button.title).toBe("Schritt 1"));
+
+  observer.disconnect();
+  expect(titles[0]).toBe("Schritt 1");
 });

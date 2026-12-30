@@ -8,8 +8,8 @@ use std::sync::Arc;
 
 use geometry::{GeometryEngine, StairBody};
 use project_kernel::{
-    DerivedModel, StairConstruction, StairFlight, StairForm, StairMaterial, StairParameters,
-    StairRise, StairShape,
+    ComponentKind, DerivedModel, StairConstruction, StairFlight, StairForm, StairMaterial,
+    StairParameters, StairRise, StairShape,
 };
 
 use super::plan::{HIDDEN_LINE_TYPE, PlanAttributes, SOLID_FILL};
@@ -79,11 +79,13 @@ impl ComponentSource for StairSource {
     /// handrail before the break line as view lines in its Line Type, the break line as contour, what lies beyond it
     /// as dashed symbol lines, Walking Line, arrow and numbers as solid ones, the dot at the
     /// Antritt as a filled area. The outlines are the areas of its runs and landings, all of
-    /// them, whatever the cut plane: a click hits the whole stair.
+    /// them, whatever the cut plane: a click hits the whole stair. Only the lines before the
+    /// break line follow the Line Type of an Umbau-Filter or an override. Simplified (#589), it
+    /// has neither numbers nor handrail.
     fn plan_pieces(&self, cut_z: f64, attributes: &PlanAttributes) -> PlanPieces {
         let stair = self.stair();
         let layout = stair.layout();
-        let plan = StairPlan::of(stair, cut_z);
+        let plan = StairPlan::of(stair, cut_z, attributes.plan_display(&ComponentKind::Stair));
         let pen = stair.cut_contour_pen();
         let line_type = attributes
             .line_type(stair.cut_contour_line_type())
@@ -102,14 +104,14 @@ impl ComponentSource for StairSource {
                 .collect::<Vec<_>>()
         };
         let break_line = plan.break_line.into_iter().collect();
-        let lines = [
-            lines(plan.visible, LineKind::View, line_type),
+        let symbols = [
             lines(plan.hidden, LineKind::Symbol, Some(HIDDEN_LINE_TYPE)),
             lines(break_line, LineKind::Contour, None),
             lines(plan.walking_line, LineKind::Symbol, None),
             lines(plan.numbers, LineKind::Symbol, None),
         ]
         .concat();
+        let lines = lines(plan.visible, LineKind::View, line_type);
 
         let kind = if layout.base() < cut_z && cut_z < layout.top() {
             OutlineKind::Cut
@@ -155,6 +157,7 @@ impl ComponentSource for StairSource {
                 })
                 .collect(),
             lines,
+            symbols,
         }
     }
 

@@ -74,12 +74,14 @@ async projectState() : Promise<Result<ProjectState, ErrorMessage>> {
  * parameter whose condition does not hold is left out. The Project Kernel validates it: a
  * wall that would give the project a Validation Error is `blocked`, nothing is written,
  * and `message` holds the kernel's text for the user. Either way `state` is the state of
- * the project afterwards. An error means there is no open project or the project folder
- * could not be read or written.
+ * the project afterwards. Drawn in the Saved View `saved_view` (#593), `notice` goes by the
+ * Layers that one hides, else by those of the floor plan of the Storey. An error means there
+ * is no open project, `saved_view` is none, or the project folder could not be read or
+ * written.
  */
-async createWall(wall: NewWall) : Promise<Result<ChangeResult, ErrorMessage>> {
+async createWall(wall: NewWall, savedView: string | null) : Promise<Result<ChangeResult, ErrorMessage>> {
     try {
-    return { status: "ok", data: await TAURI_INVOKE("create_wall", { wall }) };
+    return { status: "ok", data: await TAURI_INVOKE("create_wall", { wall, savedView }) };
 } catch (e) {
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
@@ -400,12 +402,14 @@ async workingChanges() : Promise<Result<WorkingChanges, ErrorMessage>> {
  * Summary as in `working_changes`, and the mark of every component of the Storey that was
  * added, deleted or changed; what was deleted and the old state of what was changed come
  * as the base has them, drawn like the floor plan (Pen Set, Umbau-Filter). It changes
- * nothing. An error without an open project, with an unknown Storey and for a branch that
- * does not exist or has no commit.
+ * nothing. With `saved_view`, the floor plan of that Saved View (#599): drawn as it is shown,
+ * and without what its Layer Combination hides. An error without an open project, with an
+ * unknown Storey, for a branch that does not exist or has no commit and for a Saved View that
+ * does not exist or, without `branch`, is not open.
  */
-async compareScene(storeyId: string, base: CompareBase, branch: string | null) : Promise<Result<CompareScene, ErrorMessage>> {
+async compareScene(storeyId: string, base: CompareBase, branch: string | null, savedView: string | null) : Promise<Result<CompareScene, ErrorMessage>> {
     try {
-    return { status: "ok", data: await TAURI_INVOKE("compare_scene", { storeyId, base, branch }) };
+    return { status: "ok", data: await TAURI_INVOKE("compare_scene", { storeyId, base, branch, savedView }) };
 } catch (e) {
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
@@ -874,12 +878,14 @@ async createComment(objectRefs: string[], text: string) : Promise<Result<ChangeR
 /**
  * The floor plan of the Storey `storey_id` on the Model Branch `branch` (#385), from the
  * state of its last commit, without a checkout, only to look at; on the current branch
- * without its Working Changes. An error for a branch that does not exist or has no commit
- * yet, and for a Storey its state lacks.
+ * without its Working Changes. With `saved_view`, drawn as that Saved View of the open project
+ * is shown, e.g. by its Layer Combination (#599), for what is laid over it. An error for a
+ * branch that does not exist or has no commit yet, for a Storey its state lacks and for an ID
+ * that is no Saved View.
  */
-async branchScene(branch: string, storeyId: string) : Promise<Result<StoreyScene, ErrorMessage>> {
+async branchScene(branch: string, storeyId: string, savedView: string | null) : Promise<Result<StoreyScene, ErrorMessage>> {
     try {
-    return { status: "ok", data: await TAURI_INVOKE("branch_scene", { branch, storeyId }) };
+    return { status: "ok", data: await TAURI_INVOKE("branch_scene", { branch, storeyId, savedView }) };
 } catch (e) {
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
@@ -1053,6 +1059,138 @@ async changeNote(id: string, title: string, text: string) : Promise<Result<Chang
 async deleteNote(id: string) : Promise<Result<ChangeResult, ErrorMessage>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("delete_note", { id }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * „Saved View anlegen“ (#580): a new Saved View `saved-views/saved-view-<n>.json` of the
+ * View `saved_view.viewId`, with a name and a scale; it is in `ProjectState.savedViews`
+ * then. One Undo Step „Saved View anlegen“ and a Working Change. An error without an open
+ * project, for an empty name, for an ID that is no View, for a scale or a width of the
+ * region that is not above 0 and for a combination or an Override-Regel the project lacks
+ * („invalid change: …“).
+ */
+async createSavedView(savedView: NewSavedView) : Promise<Result<ChangeResult, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("create_saved_view", { savedView }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Shows the Saved View `id` with `settings` instead of the saved ones (#581), for the
+ * session only: neither a Working Change nor an Undo Step. `ProjectState.savedViews` names
+ * what is saved, what is shown and whether they differ; the saved value again takes the one
+ * set back. An error without an open project, for an ID that is no Saved View and for a
+ * value it cannot have („invalid change: …“); then nothing is set. `id` may also be a floor
+ * plan View (#583), or a Storey that has none yet (#579), which takes every setting but the
+ * scale and the region, e.g. the Pen Set or the Umbau-Filter (#593), until the project is
+ * closed; `ProjectState.views` and `storeys` name what is shown. Own values (#594) are
+ * edited only where a Saved View has some of the kind.
+ */
+async changeSavedView(id: string, settings: SavedViewSetting[]) : Promise<Result<ProjectState, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("change_saved_view", { id, settings }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * „Saved View speichern“ (#581): writes everything set of the Saved View `id` as one Undo
+ * Step „Saved View speichern“; only its file changes. Blocked, what was set stays. An error
+ * without an open project, for an ID that is no Saved View and with nothing unsaved.
+ */
+async saveSavedView(id: string) : Promise<Result<ChangeResult, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("save_saved_view", { id }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * The Saved Views with something unsaved that the state of the commit `commit_id` does not
+ * have, by ID (#579): a switch to a branch at that commit loses it, for the question before.
+ * An error without an open project and for a commit that cannot be read.
+ */
+async unsavedLostAtCommit(commitId: string) : Promise<Result<string[], ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("unsaved_lost_at_commit", { commitId }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * „Eigene Einstellungen“ (#594): gives the Saved View `id` values of its own of `kind`, a
+ * Pen Set, Layer Combination, Umbau-Filter, Modellansichtsoptionen or the Override-Regeln,
+ * starting with those it is shown with now; it no longer follows the entry it named then.
+ * One Undo Step „Eigene Einstellungen“; what else is unsaved stays unsaved. An error without
+ * an open project, for an ID that is no Saved View and for a kind it cannot have or has own
+ * values of already.
+ */
+async useOwnSettings(id: string, kind: CadAttributeKind) : Promise<Result<ChangeResult, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("use_own_settings", { id, kind }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * „Als Kombination speichern…“ (#594): the own values of `kind` the Saved View `id` is shown
+ * with now, also those not saved yet, become an entry of the project named as in `names`, of
+ * the Override-Regeln one each, `names` in their order; the Saved View names it from then
+ * on, and the created Change Entries do. One Undo Step „Als Kombination speichern“; blocked,
+ * `message` reads „Die Kombination wurde nicht gespeichert: …“. An error without an open
+ * project, for an ID that is no Saved View, without own values of `kind` and without a name
+ * per entry.
+ */
+async saveAsCombination(id: string, kind: CadAttributeKind, names: string[]) : Promise<Result<ChangeResult, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("save_as_combination", { id, kind, names }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * „Zurücksetzen“ (#581): shows the Saved View `id` as it is
+ * saved. An ID with nothing unsaved changes nothing. An error without an open project.
+ */
+async resetSavedView(id: string) : Promise<Result<ProjectState, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("reset_saved_view", { id }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Opens the Saved View `id` (#583): `ProjectState.viewScenes` has a scene of its own for
+ * it, drawn as it is shown, until it is closed. Nothing is written and no component built.
+ * An error without an open project, for an ID that is no Saved View and without its floor
+ * plan.
+ */
+async openSavedView(id: string) : Promise<Result<ProjectState, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("open_saved_view", { id }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Closes the Saved View `id`: its scene and what is unsaved of it go. An ID that is not
+ * open changes nothing. An error without an open project.
+ */
+async closeSavedView(id: string) : Promise<Result<ProjectState, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("close_saved_view", { id }) };
 } catch (e) {
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
@@ -1234,11 +1372,13 @@ async sprayToolPresets(entityId: string) : Promise<Result<ChangeResult, ErrorMes
  * no Provenance Log entry; *Suchen & Auswählen*, *Alle gleichen auswählen* and the AI of
  * M10 use it. An error without an open project, or for invalid criteria with the Project
  * Kernel's reason („invalid criteria: criterion 2: …“); a reference to a missing entry is
- * none, it hits nothing.
+ * none, it hits nothing. Only what the view shows is among them (#593): the Saved View
+ * `saved_view`, else the floor plan of `storey`, without both 3D with the Umbau-Filter of the
+ * session; a Layer is locked as the project has it.
  */
-async selectByCriteria(criteria: Criterion[], storey: string | null) : Promise<Result<string[], ErrorMessage>> {
+async selectByCriteria(criteria: Criterion[], storey: string | null, savedView: string | null) : Promise<Result<string[], ErrorMessage>> {
     try {
-    return { status: "ok", data: await TAURI_INVOKE("select_by_criteria", { criteria, storey }) };
+    return { status: "ok", data: await TAURI_INVOKE("select_by_criteria", { criteria, storey, savedView }) };
 } catch (e) {
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
@@ -1289,11 +1429,12 @@ async transformObjects(transform: ObjectTransform) : Promise<Result<ChangeResult
  * Accepted, the walls are the one Undo Step „Wände anlegen“; blocked, e.g. because the
  * ends of a chain do not meet, nothing is written and `message` reads „Die Wände wurden
  * nicht angelegt: …“. No wall, or a closed chain of fewer than three, is an error with the
- * kernel's text („invalid change: …“), and nothing is written.
+ * kernel's text („invalid change: …“), and nothing is written. `saved_view` as for
+ * `create_wall`.
  */
-async createWalls(walls: NewWall[], chain: WallChain) : Promise<Result<ChangeResult, ErrorMessage>> {
+async createWalls(walls: NewWall[], chain: WallChain, savedView: string | null) : Promise<Result<ChangeResult, ErrorMessage>> {
     try {
-    return { status: "ok", data: await TAURI_INVOKE("create_walls", { walls, chain }) };
+    return { status: "ok", data: await TAURI_INVOKE("create_walls", { walls, chain, savedView }) };
 } catch (e) {
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
@@ -1673,33 +1814,17 @@ async multiplyObjects(transform: ObjectTransform) : Promise<Result<ChangeResult,
 }
 },
 /**
- * Draws the floor plan of the Storey `storey_id` with the Pen Set `pen_set_id`, with
- * `null` with the first one again (#185): the state of the project, whose scene of that
- * Storey holds the pens of that Pen Set and its ID (`penSetId`); a Pen Set the project
- * does not have draws with the first. The choice holds for the session through every
- * change, until the project is opened again; nothing is written, so there is neither a
- * Working Change nor an Undo Step, and no wall goes to the engine. An error without an
- * open project.
+ * The Umbau-Filter of 3D (#326): chooses the Umbau-Filter `filter_id` of the project (#586; an
+ * ID it does not have stands for its first entry), which hides components by their
+ * `renovationStatus` (a component without it is new). The state of the project, whose 3D scene
+ * lacks the hidden components, which no selection there takes; a floor plan has the one of its
+ * view (`change_saved_view`, #593). The choice holds for the session through every change, until
+ * the project is opened or closed; nothing is written, so there is neither a Working Change nor
+ * an Undo Step. An error without an open project.
  */
-async choosePlanPenSet(storeyId: string, penSetId: string | null) : Promise<Result<ProjectState, ErrorMessage>> {
+async chooseRenovationFilter(filterId: string) : Promise<Result<ProjectState, ErrorMessage>> {
     try {
-    return { status: "ok", data: await TAURI_INVOKE("choose_plan_pen_set", { storeyId, penSetId }) };
-} catch (e) {
-    if(e instanceof Error) throw e;
-    else return { status: "error", error: e  as any };
-}
-},
-/**
- * The Umbau-Filter of the floor plan (#326): `all` shows everything, `newAndExisting` leaves
- * out the components under demolition, `demolitionAndExisting` the new ones (a component
- * without `renovationStatus` is new). The state of the project, whose scenes lack the hidden
- * components, in 2D and in 3D, and which no selection takes. The choice holds for the
- * session through every change, until the project is opened or closed; nothing is written,
- * so there is neither a Working Change nor an Undo Step. An error without an open project.
- */
-async chooseRenovationFilter(filter: RenovationFilter) : Promise<Result<ProjectState, ErrorMessage>> {
-    try {
-    return { status: "ok", data: await TAURI_INVOKE("choose_renovation_filter", { filter }) };
+    return { status: "ok", data: await TAURI_INVOKE("choose_renovation_filter", { filterId }) };
 } catch (e) {
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
@@ -2368,6 +2493,107 @@ async installUpdate() : Promise<Result<null, ErrorMessage>> {
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
 }
+},
+/**
+ * The branches the views of the open project stand on (#585), by the ID of their View, the
+ * 3D view as `3d`: only branches that still exist, none without an open project.
+ */
+async viewBranches() : Promise<Partial<{ [key in string]: string[] }>> {
+    return await TAURI_INVOKE("view_branches");
+},
+/**
+ * Keeps for the next start, in the user-local folder, that the view `view_id` of the open
+ * project stands on the branch `branch`; the project stays as it is.
+ */
+async rememberViewBranch(viewId: string, branch: string) : Promise<void> {
+    await TAURI_INVOKE("remember_view_branch", { viewId, branch });
+},
+/**
+ * Drops that the view `view_id` stands on the branch `branch`: its tab is closed.
+ */
+async forgetViewBranch(viewId: string, branch: string) : Promise<void> {
+    await TAURI_INVOKE("forget_view_branch", { viewId, branch });
+},
+/**
+ * The fields of a View Override (#591): Sichtbarkeit, Stift, Farbe, Füllung and Linientyp,
+ * each optional, with the Line Types of the open project as options. An error without an
+ * open project.
+ */
+async viewOverrideParameters() : Promise<Result<ParameterDefinition[], ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("view_override_parameters") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * „Darstellung in View ändern“ (#591): draws the components `entity_ids` by `settings` in
+ * the floor plan View `view_id` and in no other, one Undo Step. A field without a value
+ * leaves the View Override, the others stay; one that keeps no field is removed. `blocked`
+ * for a value a drawing cannot have. An error, which writes nothing, for a field that is
+ * not about the drawing (e.g. `offset`), an unknown View or component, one on another
+ * Storey, or no component.
+ */
+async setViewOverride(viewId: string, entityIds: string[], settings: ParameterSetting[]) : Promise<Result<ChangeResult, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("set_view_override", { viewId, entityIds, settings }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * „Darstellung in View zurücksetzen“ (#591): removes the View Overrides in the View
+ * `view_id` that `ids` name, by their components or by their own IDs, e.g. where the
+ * component is missing; one Undo Step. A component without one stays as it is. An error for
+ * an unknown View or ID and for no ID.
+ */
+async resetViewOverrides(viewId: string, ids: string[]) : Promise<Result<ChangeResult, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("reset_view_overrides", { viewId, ids }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * „Saved View umbenennen“ (#582): gives the Saved View `id` the name `name`, one Undo Step;
+ * what is unsaved of it stays. An error for an ID that is no Saved View, an empty name and
+ * the name it has already.
+ */
+async renameSavedView(id: string, name: string) : Promise<Result<ChangeResult, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("rename_saved_view", { id, name }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * „Saved View duplizieren“ (#582): a new Saved View like `id` as it is saved, with an ID of
+ * its own (`created` in `entries`) and a name no other has, e.g. „Umbau Kopie“; one Undo
+ * Step. An error for an ID that is no Saved View and for one whose View is missing.
+ */
+async duplicateSavedView(id: string) : Promise<Result<ChangeResult, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("duplicate_saved_view", { id }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * „Saved View löschen“ (#582): removes the Saved View `id` and forgets what is unsaved of
+ * it, one Undo Step; its View stays. An error for an ID that is no Saved View, e.g. a View.
+ */
+async deleteSavedView(id: string) : Promise<Result<ChangeResult, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("delete_saved_view", { id }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
 }
 }
 
@@ -2613,6 +2839,11 @@ entityId: string;
  * (wall-004)“.
  */
 label: string; operation: ChangeOperation; 
+/**
+ * ID of the component a View Override draws (#596), which a click on the entry selects; left
+ * out for every other entity.
+ */
+component?: string | null; 
 /**
  * The changed fields of an updated 3D Object, each with its name and its value before and
  * after, as the Working Changes give them (#612); none for a created or deleted one and
@@ -2979,14 +3210,21 @@ afterName?: string | null }
 /**
  * The preview of an open AI Change Set: the scenes of the project after its open entries,
  * with only the components they create, change or delete, every wall and mesh of them
- * with `proposed`. A deleted component is shown as it is now. The views draw it over the
- * scenes of the project, highlighted; it is not selectable.
+ * with `proposed`. A deleted component is shown as it is now, and so is, in a floor plan, one
+ * the entries hide there (#596). The views draw it over the scenes of the project, highlighted;
+ * it is not selectable. Each view shows of it what it shows of the project, e.g. nothing its
+ * Umbau-Filter hides already (#593), and 3D no View Override.
  */
 export type AiPreview = { 
 /**
  * One scene per Storey of the project after the entries, in their order.
  */
 scenes: StoreyScene[]; 
+/**
+ * One scene per open Saved View (#593), in the order they were opened, each without the
+ * Storey below; left out without one.
+ */
+viewScenes?: ViewScene[]; 
 /**
  * The meshes of all Storeys together, for the 3D view.
  */
@@ -3031,7 +3269,12 @@ prices: AiPrice[] }
 /**
  * What the entries of an open AI Change Set do to a component, as the preview marks it.
  */
-export type AiProposed = "created" | "updated" | "deleted"
+export type AiProposed = "created" | "updated" | "deleted" | 
+/**
+ * Only in a floor plan (#596): it stays in the project, but the plan no longer shows it, e.g.
+ * since a View Override hides it.
+ */
+"hidden"
 /**
  * A provider as the chat head and *Konten* show it: its models and its standard model.
  */
@@ -3285,7 +3528,16 @@ meshes: SceneMesh[];
  * The Surfaces the meshes and their groups name, each once, in the order of their
  * first mesh.
  */
-surfaces: SceneSurface[] }
+surfaces: SceneSurface[]; 
+/**
+ * The slabs among them that no Storey's scene has, since an Override-Regel hides them in
+ * the floor plan (#590): their settings are open from 3D. Left out without any.
+ */
+planHiddenSlabs?: SceneSlab[]; 
+/**
+ * The windows and doors that no Storey's scene has, likewise.
+ */
+planHiddenOpenings?: SceneOpening[] }
 /**
  * The unit of angles: degrees.
  */
@@ -3369,7 +3621,7 @@ export type CadAttributeEntry = { id: string; name: string;
  */
 values: ObjectParameter[]; 
 /**
- * How many components and other entries use it; it cannot be deleted while above 0.
+ * How many components, other entries and Saved Views use it; it cannot be deleted while above 0.
  */
 usages: number }
 /**
@@ -3401,7 +3653,25 @@ export type CadAttributeKind = "layer" | "penSet" | "hatchPattern" | "surface" |
 /**
  * Türtyp, in `cad/door-types.json` (#344), like the Window Type for doors.
  */
-"doorType"
+"doorType" | 
+/**
+ * Umbau-Filter, in `cad/renovation-filters.json` (#586): a name and for each
+ * Renovation Status whether its components are shown, e.g. `existing.visible`.
+ */
+"renovationFilter" | 
+/**
+ * Modellansichtsoptionen, in `cad/model-view-options.json` (#588): a name, whether the
+ * floor plan hatches (`hatches`) and whether an Assembly shows all layers or its core
+ * only (`assemblies`: `full`, `core`), and how it draws windows, doors and
+ * stairs (`window.display`, `door.display`, `stair.display`: `detailed`, `simplified`, #589).
+ */
+"modelViewOptions" | 
+/**
+ * Override-Regel, in `cad/override-rules.json` (#590): a name, a Criteria Set
+ * (`criteriaSetRef`) and how the floor plan draws what it hits: `visibility` (`visible`,
+ * `hidden`), `pen`, `color`, `fill` and `lineTypeRef`, each optional.
+ */
+"overrideRule"
 /**
  * The entries of one kind of CAD Attribute, for its editor.
  */
@@ -3509,7 +3779,11 @@ export type ChangedEntityKind = "project" | "object3d" | "storey" | "asset" | "v
 /**
  * A Note under `notes/` (#384).
  */
-"note"
+"note" | 
+/**
+ * A Saved View under `saved-views/` (#578).
+ */
+"savedView"
 /**
  * One entry of a [`CommentThread`].
  */
@@ -3760,6 +4034,18 @@ export type DiagnosticSeverity =
  * Validation Warning: the project stays valid.
  */
 "warning"
+/**
+ * The style a view is drawn in (#593).
+ */
+export type DisplayStyle = 
+/**
+ * With its areas and hatches, the standard.
+ */
+"hiddenLine" | 
+/**
+ * With its lines only.
+ */
+"wireframe"
 /**
  * One edge angle of [`OutlineOperation::SetEdgeAngles`]: edge `edge` of `ring` leans by
  * `angle` degrees (-80 to 80), upright without one.
@@ -4397,6 +4683,44 @@ swingSide: WallSide;
  */
 parameters: ParameterSetting[] }
 /**
+ * Input of „Saved View anlegen“, as the UI sends it.
+ */
+export type NewSavedView = { 
+/**
+ * The View it shows, e.g. `view-001`.
+ */
+viewId: string; 
+/**
+ * Its name, e.g. „Umbau 1:50“.
+ */
+name: string; 
+/**
+ * The denominator of its scale, 50 for 1:50.
+ */
+scale: number; 
+/**
+ * The part of the View it shows, that of the plan shown (#584); left out, the whole View.
+ */
+region?: ViewRegion | null; 
+/**
+ * The combinations it is shown with, e.g. the Pen Set of the plan shown (#583); left out,
+ * the standards.
+ */
+combinations?: ViewCombination[]; 
+/**
+ * The Override-Regeln that draw it, by their IDs in their order (#593); left out, none.
+ */
+overrideRules?: string[]; 
+/**
+ * The Saved View whose own values (#594), as it is shown now, it gets too, e.g. the one of
+ * the plan shown; left out, none.
+ */
+ownOf?: string | null; 
+/**
+ * The style it is drawn in (#593); left out, `hiddenLine`.
+ */
+displayStyle?: DisplayStyle }
+/**
  * Input of „Decke anlegen“, as the UI sends it; lengths in metres.
  */
 export type NewSlab = { 
@@ -4743,6 +5067,19 @@ edgeAngle?: number | null }
  */
 export type OutlineRing = { kind: "outline" } | { kind: "cutout"; index: number }
 /**
+ * Values of its own a Saved View has instead of naming an entry of the project (#594).
+ */
+export type OwnSettings = { 
+/**
+ * What they stand for: the kind of a combination, e.g. `penSet`, or `overrideRule`.
+ */
+kind: CadAttributeKind; 
+/**
+ * The values of the one combination, by the keys of the parameters of such an entry without
+ * the name; of the Override-Regeln those of each in their order, with its name.
+ */
+entries: ParameterSetting[][] }
+/**
  * A lower or upper bound of a number.
  */
 export type ParameterBound = { value: number; 
@@ -4947,6 +5284,18 @@ export type ProgressAction =
  */
 "takeOver"
 /**
+ * A CAD Attribute of the open project to choose, e.g. a Pen Set or an Umbau-Filter for a view.
+ */
+export type ProjectCadAttribute = { 
+/**
+ * ID of the entry, e.g. `pen-set-001`.
+ */
+id: string; 
+/**
+ * Name of the entry, e.g. „Standard“.
+ */
+name: string }
+/**
  * A Validation Error or Warning of the Project Kernel.
  */
 export type ProjectDiagnostic = { 
@@ -4991,18 +5340,6 @@ current: string;
  */
 pending: boolean }
 /**
- * A Pen Set of the open project, to choose for a floor plan.
- */
-export type ProjectPenSet = { 
-/**
- * ID of the Pen Set, e.g. `pen-set-001`.
- */
-id: string; 
-/**
- * Name of the Pen Set, e.g. „Standard“.
- */
-name: string }
-/**
  * The Remote of the open project.
  */
 export type ProjectRemote = { 
@@ -5014,6 +5351,34 @@ address: string;
  * Its page on GitHub (#410), which the panel „Git“ links; none for an address elsewhere.
  */
 page?: RemotePage | null }
+/**
+ * A Saved View of the open project (#580) with its settings as saved and as shown (#581).
+ */
+export type ProjectSavedView = { 
+/**
+ * ID of the Saved View, e.g. `saved-view-001`.
+ */
+id: string; 
+/**
+ * Its name, e.g. „Umbau 1:50“; empty if its record has none.
+ */
+name: string; 
+/**
+ * The View it shows, one of [`ProjectState::views`]; `null` if its record names none.
+ */
+viewId: string | null; 
+/**
+ * Its settings as the project has them, which count when it is opened.
+ */
+saved: SavedViewSettings; 
+/**
+ * Its settings as its tab shows them now: the saved ones with what was set since.
+ */
+shown: SavedViewSettings; 
+/**
+ * Whether something set is not saved yet, so that `shown` differs from `saved`.
+ */
+unsaved: boolean }
 /**
  * The Project Settings for the dialog: the parameter list and the value of each of its
  * parameters (never `varied`).
@@ -5049,9 +5414,22 @@ diagnostics: ProjectDiagnostic[];
  */
 geometryHints: GeometryHint[]; 
 /**
- * The scene of each Storey, in the order of `storeys`.
+ * The scene of each Storey, in the order of `storeys`, its floor plan as the View of the
+ * Storey is shown.
  */
 scenes: StoreyScene[]; 
+/**
+ * The scene of each Saved View open in a tab (#583), in the order they were opened: the
+ * Storey of its View, drawn as the Saved View is shown. So this is also the list of the
+ * open ones. Optional in TypeScript like `saved_views`.
+ */
+viewScenes?: ViewScene[]; 
+/**
+ * What shows through the floor plan of a Storey from the one directly below, where that is
+ * not the scene of `scenes`: the View below has View Overrides (#591) or is shown with
+ * something else (#593). Left out where there is none.
+ */
+scenesBelow?: SceneBelow[]; 
 /**
  * The scene of all Storeys together, for the 3D view.
  */
@@ -5076,12 +5454,34 @@ redo: string | null;
  * of each Storey can be drawn (#185). Optional in TypeScript, so that a state without
  * them offers none.
  */
-penSets?: ProjectPenSet[]; 
+penSets?: ProjectCadAttribute[]; 
 /**
- * The Umbau-Filter of the session (#326), which the scenes follow; the UI shows it from
- * here. Optional in TypeScript, so that a state without it shows „Alle“.
+ * ID of the Umbau-Filter that applies in 3D (#326, #586): the one chosen for the session,
+ * else the first of `renovation_filters`; the UI shows it from here. A floor plan has the
+ * one of its view (#593), without one the first. Optional in TypeScript, so that a state
+ * without it shows the first.
  */
-renovationFilter?: RenovationFilter; 
+renovationFilter?: string; 
+/**
+ * The project's Umbau-Filters in the order of `cad/renovation-filters.json`; the
+ * supplied ones for a project without the file. Optional in TypeScript, like `pen_sets`.
+ */
+renovationFilters?: ProjectCadAttribute[]; 
+/**
+ * The project's Modellansichtsoptionen, like `renovation_filters`; a floor plan has those of
+ * its view (#593), without any the first.
+ */
+modelViewOptions?: ProjectCadAttribute[]; 
+/**
+ * The project's Override-Regeln in the order of `cad/override-rules.json`; a floor plan is
+ * drawn with those of its view (#593).
+ */
+overrideRules?: ProjectCadAttribute[]; 
+/**
+ * The project's Layer Combinations in the order of `cad/layer-combinations.json`, of which a
+ * Saved View can name one (#599).
+ */
+layerCombinations?: ProjectCadAttribute[]; 
 /**
  * The current branch, from before the ID system of ADR 0019, that opening did not migrate
  * because it has Working Changes (#465): the UI asks as before a switch (*Erst
@@ -5098,11 +5498,34 @@ idMigrationPending?: string | null;
  */
 arrivedInMain?: MovedId[]; 
 /**
+ * What has another ID since the merge that gave this state and is no longer found by the old
+ * one (#463, #579): an own new object of the local `main` that moved up on a Pull, or a View
+ * whose Storey got another one from the other branch. The UI moves the tabs of views with
+ * them. Left out when there is none and from the next change on.
+ */
+movedIds?: MovedId[]; 
+/**
  * The entities that have a Main ID and had a Branch ID before (#461, ADR 0019), by Branch
  * ID: how to show the current ID for an old one in texts, search and the Infobox. Left
  * out while there are none.
  */
-idAliases?: ProjectIdAlias[] }
+idAliases?: ProjectIdAlias[]; 
+/**
+ * The project's Views (#577) by record path: every Storey has a floor plan View, whose ID
+ * is the one of its tab. Optional in TypeScript, so that a state without them is one of a
+ * project from before.
+ */
+views?: ProjectView[]; 
+/**
+ * The project's Saved Views (#580) by record path, i.e. by ID: a View with a scale of its
+ * own, for the *Navigator*, each as saved and as shown (#581). Optional in TypeScript like
+ * `views`.
+ */
+savedViews?: ProjectSavedView[]; 
+/**
+ * The project's View Overrides (#591) by record path.
+ */
+viewOverrides?: ProjectViewOverride[] }
 /**
  * A Storey of the open project.
  */
@@ -5124,12 +5547,64 @@ elevation: number;
  * Derived by the kernel where `storeys.json` has none: the distance to the next
  * Storey, 3.0 for the top one.
  */
-height: number }
+height: number; 
+/**
+ * What its floor plan is shown with now while it has no View yet, because the question of
+ * the migration waits (#579): the ID of the Storey stands for that of its View until then.
+ * Otherwise as [`ProjectView::shown`].
+ */
+shown?: SavedViewSettings | null }
 /**
  * The units lengths, areas, volumes and angles are entered and shown in, each with its
  * decimals. Stored is always m, m², m³ and degrees.
  */
 export type ProjectUnits = { length: LengthUnit; lengthDecimals: number; area: AreaUnit; areaDecimals: number; volume: VolumeUnit; volumeDecimals: number; angle: AngleUnit; angleDecimals: number }
+/**
+ * A View of the open project (#577).
+ */
+export type ProjectView = { 
+/**
+ * ID of the View, e.g. `view-001`.
+ */
+id: string; 
+/**
+ * What it shows: `floorPlan` for the floor plan of a Storey, `plan` for one in the
+ * format from before.
+ */
+viewType: string; 
+/**
+ * Name of the View, e.g. „Erdgeschoss“; empty if its record has none.
+ */
+name: string; 
+/**
+ * The Storey a floor plan View shows; `null` for a View in the format from before.
+ */
+storeyId: string | null; 
+/**
+ * What its floor plan is shown with now, once anything was chosen for it in the session
+ * (#593); left out, the standards count.
+ */
+shown?: SavedViewSettings | null }
+/**
+ * A View Override of the open project (#591).
+ */
+export type ProjectViewOverride = { 
+/**
+ * ID of the override, e.g. `override-001`.
+ */
+id: string; 
+/**
+ * ID of its View, e.g. `view-001`.
+ */
+viewId: string; 
+/**
+ * ID of the component it draws; the project may lack it. `null` if its record names none.
+ */
+entityId: string | null; 
+/**
+ * The fields it has, by the keys of [`Orchestrator::view_override_parameters`].
+ */
+values: ParameterSetting[] }
 /**
  * A direction in which an opening reaches beyond its wall (ADR 0018): above its top, below
  * its bottom, before the start or past the end of its axis.
@@ -5187,21 +5662,98 @@ name: string;
  */
 url: string }
 /**
- * Which components the scenes show.
+ * One setting of a Saved View with a new value, as the UI sends it (#581).
  */
-export type RenovationFilter = 
+export type SavedViewSetting = 
 /**
- * All of them (Alle).
+ * The denominator of the scale, 50 for 1:50; above 0.
  */
-"all" | 
+{ setting: "scale"; value: number } | 
 /**
- * New components and those that exist, none under demolition (Neu und Bestand).
+ * The part of the View it shows (#584), with a width above 0; `null` for the whole View.
  */
-"newAndExisting" | 
+{ setting: "region"; value: ViewRegion | null } | 
 /**
- * Components under demolition and those that exist, no new ones (Abbruch und Bestand).
+ * The combination of a kind by its ID, e.g. the Pen Set (#583); `null` for the standard.
  */
-"demolitionAndExisting"
+{ setting: "combination"; kind: CadAttributeKind; id: string | null } | 
+/**
+ * The Override-Regeln that draw, by their IDs in their order (#593); one named twice counts
+ * where it stands first.
+ */
+{ setting: "overrideRules"; ids: string[] } | 
+/**
+ * Other own values of a kind the Saved View has some of (#594), see [`OwnSettings`]: for a
+ * combination the values that change, for the Override-Regeln all values of each, those
+ * that draw from then on.
+ */
+{ setting: "own"; kind: CadAttributeKind; entries: ParameterSetting[][] } | 
+/**
+ * The style it is drawn in (#593).
+ */
+{ setting: "style"; value: DisplayStyle }
+/**
+ * What a Saved View shows its View with (#581).
+ */
+export type SavedViewSettings = { 
+/**
+ * The denominator of the scale, 50 for 1:50; 100 if the record has none that counts.
+ */
+scale: number; 
+/**
+ * The part of the View it shows when it is opened (#584); left out, the whole View.
+ */
+region?: ViewRegion | null; 
+/**
+ * The combination of each kind it names, e.g. its Pen Set (#583); for a kind left out, and
+ * for an entry the project lacks, the standard counts.
+ */
+combinations: ViewCombination[]; 
+/**
+ * The Override-Regeln that draw it, by their IDs in their order (#593), whether the project
+ * has them or not; of two that say something different the later one wins. Left out for
+ * none.
+ */
+overrideRules?: string[]; 
+/**
+ * Its own values (#594), at most once per kind, which is neither in `combinations` nor in
+ * `overrideRules` then. Left out for none.
+ */
+own?: OwnSettings[]; 
+/**
+ * The style it is drawn in (#593); left out for the standard, `hiddenLine`.
+ */
+displayStyle?: DisplayStyle }
+/**
+ * How the floor plan draws a component beside what its pieces say (#587).
+ */
+export type SceneAppearance = { 
+/**
+ * ID of the component's 3D Object.
+ */
+entityId: string; 
+/**
+ * Colour as `#rrggbb`; left out, the colours are those of the pens.
+ */
+color?: string | null; 
+/**
+ * Colour as `#rrggbb` that fills the areas of the component's `cutPolygons` in the place of
+ * their hatch (#590); left out, they are hatched.
+ */
+fill?: string | null }
+/**
+ * What shows through the floor plan of a Storey: the Storey directly below it, as that floor plan
+ * shows its own.
+ */
+export type SceneBelow = { 
+/**
+ * ID of the Storey whose floor plan it shows through.
+ */
+storeyId: string; 
+/**
+ * The scene of the Storey below.
+ */
+scene: StoreyScene }
 /**
  * The corner of a corner window of the scene (#440), for its tool and its settings: the
  * partner wall, computed from the L corner at `end`, and the second leg in it.
@@ -5602,23 +6154,6 @@ color: string;
  * Width in millimetres on paper; the floor plan draws it at the scale 1:100.
  */
 width: number }
-/**
- * A Renovation Status with the colour the floor plan draws its components in (#327).
- */
-export type SceneRenovationColor = { 
-/**
- * `new`, `demolish` or `existing`.
- */
-status: string; 
-/**
- * Colour as `#rrggbb`.
- */
-color: string; 
-/**
- * IDs of the 3D Objects of the Storey with that status (new also for one without the
- * field), in the order of the plan.
- */
-entityIds: string[] }
 /**
  * The reveal of a [`SceneOpening`] (#343), with the values of `parameters.reveal`.
  */
@@ -6090,8 +6625,9 @@ lines: SceneLine[];
  */
 lineTypes: SceneLineType[]; 
 /**
- * ID of the Pen Set whose pens `pens` are: the one chosen for the floor plan of the
- * Storey, else the first of the project (#185); `null` without a Pen Set. Optional in
+ * ID of the Pen Set whose pens `pens` are: the one the view of the floor plan
+ * is shown with, else the first of the project (#185); `null` without a Pen Set and for own
+ * values of a Saved View (#594). Optional in
  * TypeScript, so that a scene without it is drawn with the first.
  */
 penSetId?: string | null; 
@@ -6103,13 +6639,15 @@ penSetId?: string | null;
  */
 slabs?: SceneSlab[] | null; 
 /**
- * Only if the Pen Set of the floor plan colours by the Renovation Status (#327, „Umbau“):
- * the colour of each status and the components of the Storey that have it. The floor
- * plan draws the contour, the lines and the foreground of the hatch of a component in
- * that colour instead of in its pens (widths and Line Types stay); a component in none
- * of the lists is new. Optional in TypeScript; left out (`None`) for every other Pen Set.
+ * The colour and the fill of each component of the Storey that is not drawn in the colour of
+ * its pens or whose cut is filled: from a Pen Set that colours by the Renovation Status
+ * (#327, „Umbau“), from the Umbau-Filter (#587) and from the Override-Regeln (#590), see
+ * `scene/appearance.rs`. The floor plan draws the contour, the
+ * lines and the foreground of the hatch of such a component in that colour (widths and
+ * Line Types stay). Another pen or Line Type of a component stands in its pieces
+ * themselves. Optional in TypeScript; left out (`None`) when there is no such component.
  */
-renovationColors?: SceneRenovationColor[] | null; 
+appearances?: SceneAppearance[] | null; 
 /**
  * The windows and doors of the Storey with typed opening parameters (#331), those
  * whose wall stands on it, in the order of the project's 3D Objects. Their holes stand
@@ -6194,6 +6732,46 @@ export type Transformation =
  * its own file, which overrides the type („überschrieben“).
  */
 export type ValueOrigin = "type" | "override"
+/**
+ * The combination of a kind a view is shown with, e.g. its Pen Set (#583).
+ */
+export type ViewCombination = { 
+/**
+ * Its kind, e.g. `penSet`.
+ */
+kind: CadAttributeKind; 
+/**
+ * The ID of the entry, e.g. `pen-set-002`.
+ */
+id: string }
+/**
+ * The part of its View a Saved View shows when it is opened (Ausschnitt, #584), in metres of the
+ * project. Its height follows from the window.
+ */
+export type ViewRegion = { 
+/**
+ * The point in its middle, `[x, y]`.
+ */
+center: [number, number]; 
+/**
+ * Its width, above 0.
+ */
+width: number }
+/**
+ * The scene of an open Saved View (#583): the Storey of its View, drawn as it is shown.
+ */
+export type ViewScene = { 
+/**
+ * ID of the Saved View, e.g. `saved-view-001`.
+ */
+viewId: string; scene: StoreyScene; 
+/**
+ * The scene of the Storey directly below it as this view shows its own, e.g. with its Pen
+ * Set, the Layers of its Layer Combination (#599) and its Umbau-Filter (#593), without the
+ * View Overrides of the Storey below (#591), for what shows through; left out where that is
+ * the one of `scenes`, and for the lowest Storey.
+ */
+sceneBelow?: StoreyScene | null }
 /**
  * The unit of volumes: cubic metres.
  */

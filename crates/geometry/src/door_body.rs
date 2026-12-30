@@ -9,7 +9,8 @@
 //! into either face. #442 adds the sliding door in front of the wall (`door_body/sliding.rs`):
 //! its closed leaf stands beside the wall without a frame, and its plan shows the leaf where
 //! it runs to; #443 the sliding door into the wall, whose leaf stands in its pocket and whose
-//! plan shows the pocket.
+//! plan shows the pocket. #589 adds the simplified floor plan: the outline of the opening with
+//! the symbol, without the frame.
 
 mod sliding;
 
@@ -17,8 +18,8 @@ use project_kernel::{LeafKind, OpeningParameters, SwingArc, WallSide};
 
 use crate::contract::CHORD_TOLERANCE;
 use crate::{
-    DisplayMesh, FaceNames, GeometryEngine, GeometryError, OpeningPocket, PlanLine, PlanLineKind,
-    Profile, Segment, Solid,
+    DisplayMesh, FaceNames, GeometryEngine, GeometryError, OpeningInWall, OpeningPocket, PlanLine,
+    PlanLineKind, Profile, Segment, Solid,
 };
 
 /// The thickness of the glass in a glazed cutout, in the middle of the leaf (metres); at most
@@ -430,11 +431,45 @@ impl DoorBody {
     /// in dashes of 5 cm with 5 cm between them from the opened leaf, each a line of its own;
     /// no arc for `None`. The closed leaves are not drawn.
     pub fn plan_lines(&self, cut_z: f64) -> Vec<PlanLine> {
-        if let Some(sliding) = &self.sliding {
-            return self.sliding_plan_lines(sliding, cut_z);
+        self.plan_lines_between(cut_z, [None; 2])
+    }
+
+    /// [`DoorBody::plan_lines`], first the frame, then the leaves, in a wall whose floor plan
+    /// ends at the faces `cut_off` (#588, `WallBody::plan_faces_cut_off`). The lines of a pocket,
+    /// which lies in the wall, end there with it; the door itself, its frame, its leaves and
+    /// their symbols, is drawn whole and where it is (#589).
+    pub fn plan_lines_between(&self, cut_z: f64, cut_off: [Option<f64>; 2]) -> Vec<PlanLine> {
+        let mut lines = self.frame_plan_lines(cut_z);
+        lines.extend(self.leaf_plan_lines(cut_z, cut_off));
+        lines
+    }
+
+    /// The lines of the simplified floor plan of the door (#589) with the cut plane at the
+    /// height `cut_z`: the outline of its opening `placed` in its wall, seen from above, and what
+    /// [`DoorBody::plan_lines`] shows but the frame, so each opened leaf with its swing arc, or
+    /// the leaf of a sliding door and where it runs to. A door above the plane has no lines.
+    /// With `core_only` the outline runs across the core of the wall and a pocket ends at its
+    /// faces (#588); the leaves stay whole.
+    pub fn simplified_plan_lines(
+        &self,
+        placed: OpeningInWall<'_>,
+        cut_z: f64,
+        core_only: bool,
+    ) -> Vec<PlanLine> {
+        let Some(outline) = placed.outline(cut_z, core_only) else {
+            return Vec::new();
+        };
+        let mut lines = vec![outline];
+        lines.extend(self.leaf_plan_lines(cut_z, placed.wall.plan_faces_cut_off(core_only)));
+        lines
+    }
+
+    /// The outlines of the parts of the frame; none of a sliding door, which has none.
+    fn frame_plan_lines(&self, cut_z: f64) -> Vec<PlanLine> {
+        if self.sliding.is_some() {
+            return Vec::new();
         }
-        let parts = self.parts();
-        let mut lines: Vec<PlanLine> = parts
+        self.parts()
             .iter()
             .filter(|part| part.name == "door-frame")
             .filter_map(|part| {
@@ -449,7 +484,17 @@ impl DoorBody {
                 points.push(points[0]);
                 Some(PlanLine { kind, points })
             })
-            .collect();
+            .collect()
+    }
+
+    /// The symbol of each opened leaf with its swing arc, or the lines of a sliding leaf, those
+    /// of its pocket up to the faces `cut_off` of the wall.
+    fn leaf_plan_lines(&self, cut_z: f64, cut_off: [Option<f64>; 2]) -> Vec<PlanLine> {
+        if let Some(sliding) = &self.sliding {
+            return self.sliding_plan_lines(sliding, cut_z, cut_off);
+        }
+        let mut lines = Vec::new();
+        let parts = self.parts();
         let Some(leaf_part) = parts
             .iter()
             .find(|part| matches!(part.name, "leaf" | "leaf-glass"))

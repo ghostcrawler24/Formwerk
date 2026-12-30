@@ -603,6 +603,12 @@ flowchart TD
     Entwurf, der jeden Commit mit dem Ordner verglich, und liest 10 statt 210 Dateien. Dazu
     kommt ein weiteres Auflisten der Branches mit 34 ms (27–54); das ganze Öffnen dauert so
     0,61 s (0,54–0,87).
+  - **Fehlende Views suchen (#579)** liest je Branch nur vier Records und die Views und View
+    Overrides unter `views/` des letzten Commits; Stände lädt das Öffnen erst, wenn einem Branch
+    etwas fehlt. Alle drei Suchen (ID-System, Freiform, Views) lesen nur Branches, deren letzter
+    Commit nicht in `migrated-branches.json` steht (nutzerlokal, `migrated_branches.rs`): Ein
+    umgestelltes Projekt ohne neue Commits kostet nur das Auflisten der Branches, danach ein
+    Branch je neuem letztem Commit. Zeiten sind noch nicht gemessen.
   - Nach einem Wechsel des Branch und einem Pull prüft `reload_after_checkout` nur den Stand, den
     es ohnehin lädt; die anderen Branches liest es erst, wenn dieser von vorher ist.
   - **Richtwert** (Release, erzeugte Projekte, ohne OCCT, andere Läufe daneben; die Messung nach
@@ -636,8 +642,10 @@ flowchart TD
     Commit. Der übernommene Stand hat wie ein geladener kein ID-Schema und als `root` den Ordner
     unter `.cache/commits/`, der dafür nicht existieren muss.
   - Nach `.cache/commits/` schreibt weiter, wer die Dateien eines Commits oder einen beliebigen
-    anderen Commit aus einem Ordner braucht (`commit_state`): Merge, ID-Migration und die
-    Auflösung alter IDs.
+    anderen Commit aus einem Ordner braucht (`commit_state`): der Merge. Die Umstellungen beim
+    Öffnen und die Auflösung alter IDs lesen ihre Commits im Speicher
+    ([#579](https://github.com/ghostcrawler24/Formwerk/issues/579)); sonst erschienen sie in einem
+    Repository, dessen `.gitignore` `.cache/` nicht ausschließt, als Working Changes.
   - **Änderungen von Hand im Projektordner** erscheinen wie vorher. `RecordFiles`
     ([record_files.rs](../../crates/project-kernel/src/record_files.rs)) sagt ohne Laden, ob der
     Ordner noch die Records des offenen Stands enthält: Es geht den Ordner durch und merkt sich
@@ -1020,7 +1028,7 @@ flowchart LR
 ## 7. 2D-Ansichten: Darstellung und Berechnung
 
 Heute gibt es als 2D-Ansicht nur den Grundriss. Schnitt und Ansicht kommen mit **M25** (als
-Views aus M24), Layouts mit **M14**. Der Grundriss hat eigene Kosten, die mit dem 3D nichts zu
+weitere Views), Layouts mit **M14**. Der Grundriss hat eigene Kosten, die mit dem 3D nichts zu
 tun haben, und er wird **viel öfter** neu gebaut als das 3D: nicht nur bei jeder Änderung,
 sondern auch bei jeder Zoom-Stufe.
 

@@ -3,6 +3,9 @@
   "type": "idCounters",
   "counters": {
     "line-type": 4,
-    "storey": 1
+    "model-view-options": 2,
+    "renovation-filter": 10,
+    "storey": 1,
+    "view": 2
   }
 }
