@@ -224,6 +224,17 @@ fn a_handrail_adds_its_volume_and_stands_above_the_upper_floor() {
     assert_eq!(volume, 1.603692);
 }
 
+/// The sum over no landing is -0 in Rust, and the list showed „-0,00 m²“.
+#[test]
+fn a_stair_without_a_landing_has_a_landing_area_of_plain_zero() {
+    let outputs = derive_project_outputs(&load(&stair_project(2.8, |_| {})));
+    let area = outputs.quantity_summaries()[0].quantity("landingArea");
+    assert_eq!(
+        area.map(|area| (area, area.is_sign_positive())),
+        Some((0.0, true))
+    );
+}
+
 #[test]
 fn the_quantities_of_a_stair_with_stringers_are_those_of_the_steps_between_them() {
     let quantities = |stringer: Value| {

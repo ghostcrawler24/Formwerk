@@ -274,6 +274,8 @@ test("the demo of M6: a straight, an L and a U stair with break line and numbers
     for (const label of ["Lauflänge", "Trittfläche", "Podestfläche", "Höhe", "Volumen"]) {
       expect(list).toContain(label);
     }
+    // A straight stair has no landing.
+    expect(list).toMatch(/Podestfläche\s+0,00 m²/);
     await savePicture("2c-mengen");
     await line.click();
   });
