@@ -346,7 +346,7 @@ fn a_rule_hides_a_wall_with_its_window_in_the_plan_only_and_no_selection_takes_t
 fn a_rule_shows_in_the_plan_what_the_filter_hides_but_nothing_on_a_hidden_layer() {
     let (mut orchestrator, _folder, _user_data) = two_walls();
     let bearing = save_set(&mut orchestrator, "id", "wall-001");
-    let show = save_rule(
+    let show_rule = save_rule(
         &mut orchestrator,
         &bearing,
         &[text("visibility", "visible")],
@@ -358,7 +358,7 @@ fn a_rule_shows_in_the_plan_what_the_filter_hides_but_nothing_on_a_hidden_layer(
     );
     assert_eq!(shown(&filtered), (vec![], vec![]));
 
-    let state = choose(&mut orchestrator, &[&show]);
+    let state = choose(&mut orchestrator, &[&show_rule]);
 
     assert_eq!(shown(&state), (vec!["wall-001"], vec![]));
 
