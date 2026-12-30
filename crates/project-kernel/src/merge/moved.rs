@@ -5,7 +5,7 @@
 //! ([`crate::rename_ids`]); the numbers of the incoming branch stay. Unlike the renumbering of
 //! M8, which hit the incoming branch.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use super::outcome::counters_text;
 use super::provenance::IdMove;
@@ -18,9 +18,11 @@ use crate::{ChangedRecord, IdForm, ProjectSnapshot};
 /// (`[base, target, incoming]`) for different entities, each with the next free number of its
 /// prefix in the order of the IDs: one more than every counter of the three states, every
 /// Main ID of the target and the incoming branch and every number given out before. With the
-/// records that rename them in the target and count them in its `id-counters.json`.
+/// records that rename them in the target and count them in its `id-counters.json`. `same_parts`
+/// are the IDs of details both promoted, which are no different entities (`details.rs`).
 pub(super) fn move_own_new_ids(
     [base, target, incoming]: [&ProjectSnapshot; 3],
+    same_parts: &BTreeSet<String>,
 ) -> (Vec<IdMove>, Vec<ChangedRecord>) {
     let sides = [base, target, incoming].map(Side::of);
     let parts = parts::Parts::of([base, target, incoming]);
@@ -48,7 +50,7 @@ pub(super) fn move_own_new_ids(
     let mut colliding = same_new_main_ids(
         [&sides[0].records, &sides[1].records, &sides[2].records],
         |_| true,
-        other_entities,
+        |left, right| other_entities(left, right, same_parts),
     );
     colliding.extend(same_new_main_ids(
         [&parts.base, &parts.target, &parts.incoming],

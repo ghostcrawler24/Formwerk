@@ -307,6 +307,22 @@ function undrawnRecord({ name, layerRef, storeyId, hostId }: MockListedComponent
   };
 }
 
+/** The entry `entry` of the Bauteil-Liste with the values of `record`, see {@link undrawnRecord}. */
+export function listedAs(entry: MockListedComponent, record: JsonValue): MockListedComponent {
+  const { name, layerRef, references } = record as {
+    name?: string;
+    layerRef?: string;
+    references: { hostRef?: string; baseStorey?: string | null };
+  };
+  return {
+    ...entry,
+    name,
+    layerRef,
+    hostId: references.hostRef ?? null,
+    storeyId: references.baseStorey ?? null,
+  };
+}
+
 /** What the UI calls the entries of each kind of CAD Attribute, as the orchestrator does. */
 const CAD_ATTRIBUTE_LABELS: Record<CadAttributeKind, string> = {
   layer: "Layer",

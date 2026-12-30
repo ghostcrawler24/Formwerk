@@ -5,7 +5,7 @@
 use project_kernel::{
     AiAccess, AiLock, CadAttributeEdit, CadAttributeKind, ChangeOperation, ChangeOutcome,
     ChangeSource, ChangeStatus, MergeInfo, MergeSession, MoveIntoBlock, NewWall, NewWindow,
-    OpeningAnchor, ParameterSetting, ParameterValue, ProjectChange, ProjectKernelError,
+    OpeningAnchor, ParameterSetting, ParameterValue, ProjectChange, ProjectKernelError, TakeOver,
     ValidationSeverity, WallSide, apply_change, apply_change_from, load_project,
     summarize_project_change, validate_project_path, write_merge_outcome,
 };
@@ -660,5 +660,57 @@ fn a_merge_gives_the_file_the_name_its_new_role_asks_for() {
             );
             assert_valid(&result);
         }
+    }
+}
+
+#[test]
+fn a_take_over_gives_the_file_the_name_its_new_role_asks_for() {
+    // „Aus Branch übernehmen“ of the Freiform one branch took in or out, into the other and
+    // back (#645).
+    let block = project;
+    let subblock = || {
+        let fixture = project();
+        accept(&fixture, &into(&["freeform-001"], "wall-002"));
+        fixture
+    };
+    let as_block = [
+        "freeform-001/freeform-002.json: subblock in freeform-001",
+        "freeform-001/freeform-003.json: subblock in freeform-002",
+        "freeform-001/object.json: block on storey-ground",
+    ];
+    let as_subblock = [
+        "wall-002/freeform-001.json: subblock in wall-002",
+        "wall-002/freeform-002.json: subblock in freeform-001",
+        "wall-002/freeform-003.json: subblock in freeform-002",
+    ];
+    for (current, other, expected) in [
+        (block(), subblock(), as_subblock),
+        (subblock(), block(), as_block),
+    ] {
+        let state = |fixture: &ProjectFixture| load_project(fixture.path()).unwrap();
+        accept(
+            &current,
+            &ProjectChange::TakeOverFromBranch(Box::new(TakeOver {
+                other: state(&other),
+                common: state(&current),
+                entity_ids: vec!["freeform-001".to_string()],
+                info: MergeInfo {
+                    source: "entwurf".to_string(),
+                    target: "variante".to_string(),
+                    source_commit: "1".repeat(40),
+                    target_commit: "2".repeat(40),
+                    base_commit: "3".repeat(40),
+                },
+                time: "2026-11-19T10:12:00Z".to_string(),
+                short_id: "k3f9".to_string(),
+                creation_times: None,
+            })),
+        );
+        let places: Vec<String> = placed(&current)
+            .into_iter()
+            .filter(|place| place.contains("/freeform-") || place.starts_with("freeform-"))
+            .collect();
+        assert_eq!(places, expected);
+        assert_valid(&current);
     }
 }

@@ -5,17 +5,14 @@
 
 use std::collections::BTreeSet;
 
-use serde_json::json;
-
 use crate::component::opening::details::{
-    detail_named, parts_of, promoted_from, split_off, taken_back,
+    detail_named, part_with, parts_of, promoted_from, split_off, taken_back,
 };
 use crate::component::types::resolved;
-use crate::component_kind::{ComponentKind, ComponentRole};
+use crate::component_kind::ComponentKind;
 use crate::host_chain::HostChain;
 use crate::id_counters::IdAssignment;
 use crate::representation::{block_folder_path, object_json};
-use crate::validation::RECORD_SCHEMA_VERSION;
 use crate::writing::format_project_record;
 use crate::{ChangedRecord, ProjectKernelError, ProjectSnapshot};
 
@@ -73,15 +70,7 @@ pub(crate) fn promote_part(
 
     let mut ids = IdAssignment::new(snapshot);
     let id = ids.next_id(ComponentKind::Part.record_text());
-    let record = json!({
-        "id": id,
-        "recordSchemaVersion": RECORD_SCHEMA_VERSION,
-        "type": ComponentKind::Part.record_text(),
-        "role": ComponentRole::Subblock.record_text(),
-        "name": detail.label(),
-        "references": { "hostRef": entity_id },
-        "parameters": parameters,
-    });
+    let record = part_with(&id, entity_id, detail, parameters);
     let mut records = vec![ChangedRecord::new(
         snapshot,
         block_folder_path(block.id(), &format!("{id}.json")),

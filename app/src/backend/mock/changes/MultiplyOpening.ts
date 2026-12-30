@@ -83,11 +83,15 @@ export function multiplyOpening({ entityId, count, distance }: MultiplyOpening):
     }
     const inside = undrawnIn(state.components, entityId);
     const components = [...(state.components ?? [])];
+    // In a branch the copies have Branch IDs, which say no number.
+    const given = new Map<string, number>();
     for (const copy of copies) {
       const renamed = new Map([[entityId, copy.entityId]]);
       for (const entry of inside) {
         const prefix = idForm(entry.id)?.prefix ?? entry.objectType;
-        const number = highestNumber(components.map(({ id }) => id), prefix, 0) + 1;
+        const ids = components.map(({ id }) => id);
+        const number = highestNumber(ids, prefix, given.get(prefix) ?? 0) + 1;
+        given.set(prefix, number);
         const id = numberedId(prefix, number);
         renamed.set(entry.id, id);
         components.push({ ...entry, id, hostId: renamed.get(entry.hostId ?? "") });

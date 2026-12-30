@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use serde::Serialize;
 use serde_json::{Value, json};
 
-use super::items::descendants;
+use super::details::{Details, omit};
 use super::parts::PartsResult;
 use super::provenance::{IdMove, MainId, MergeLogKind, ProvenanceHead, ProvenanceStamp};
 use super::three_way::same;
@@ -122,7 +122,7 @@ impl Unfixed {
 
 /// Applies `fix` to the component `entity_id` of `records`: „Einpassen“ and „Verschieben…“
 /// through the commands of the openings on the result as a project, „Weglassen“ takes the
-/// component and its subblocks away.
+/// component and its subblocks away, a promoted detail back into its host.
 fn apply_fix(
     target_snapshot: &ProjectSnapshot,
     sides: [&Side; 3],
@@ -143,10 +143,7 @@ fn apply_fix(
             }],
         )?,
         MergeFix::Omit => {
-            for id in descendants(entity_id, records) {
-                records.remove(&id);
-            }
-            records.remove(entity_id);
+            omit(records, entity_id);
             return Ok(());
         }
     };
@@ -206,18 +203,28 @@ fn changed_records(
 pub(super) fn result(
     target_snapshot: &ProjectSnapshot,
     sides: [&Side; 3],
-    base_records: &Records,
+    details: &Details,
     records: &Records,
     state: &MergeState,
     fixes: Vec<(String, MergeFix)>,
     parts: PartsResult,
 ) -> MergeResult {
-    let changed: BTreeSet<&String> = state
+    let base_records = &sides[0].records;
+    let mut changed: BTreeSet<&String> = state
         .step1
         .iter()
         .chain(&state.step2)
         .flat_map(|item| &item.members)
         .collect();
+    // A promotion is one entry, but it changes the file of the opening too.
+    let hosts: Vec<&String> = details
+        .hosts_of(&changed)
+        .filter(|id| {
+            let json = |records: &Records| records.get(*id).map(|record| record.json.clone());
+            !same(json(base_records).as_ref(), json(records).as_ref())
+        })
+        .collect();
+    changed.extend(hosts);
     let mut entries: Vec<MergeResultEntry> = changed
         .into_iter()
         .filter_map(|id| {
@@ -386,13 +393,14 @@ pub(super) fn counters_text(
 /// the text of the merge commit. Into `main` (`creation_times`, by Branch ID) every entity of
 /// the result with a Branch ID gets its Main ID, see [`switch_to_main_ids`]. The own Main IDs
 /// of the target that `moved` up when the merge started go into the Provenance file and the
-/// merge commit, as do the `freeforms` that got a new ID then (#553), before the Main IDs.
+/// merge commit, as do the `new_ids` given then to old Freeforms (#553) and to a `part` that went
+/// into another (#645), before the Main IDs.
 pub(super) fn finish(
     target_snapshot: &ProjectSnapshot,
     info: &MergeInfo,
     state: &MergeState,
     creation_times: Option<&BTreeMap<String, i64>>,
-    freeforms: &[MainId],
+    new_ids: &[MainId],
     moved: &[IdMove],
     stamp: ProvenanceStamp<'_>,
 ) -> MergeOutcome {
@@ -400,7 +408,7 @@ pub(super) fn finish(
         .result()
         .expect("the caller checked that the merge is done");
     let mut records = result.records.clone();
-    let mut main_ids = freeforms.to_vec();
+    let mut main_ids = new_ids.to_vec();
     if let Some(creation_times) = creation_times {
         let merged = target_snapshot.with_changes(&records);
         let (arrived, changes) = switch_to_main_ids(&merged, creation_times);
@@ -635,7 +643,7 @@ fn branch_id_entities(snapshot: &ProjectSnapshot) -> Vec<(String, PathBuf, usize
 }
 
 /// The Main ID of every entity of `merged` with a Branch ID (ADR 0019): hosts and entities
-/// without host first, then subblocks, each by `creation_times` and then by Branch ID; the
+/// without host first, then subblocks level by level, so each after its host, each by `creation_times` and then by Branch ID; the
 /// numbers as a change on `main` gives them out (counters and every Main ID of `merged`).
 /// With the records that rename them, keep the Branch ID as `branchId` and count them in
 /// `id-counters.json`.
@@ -646,7 +654,7 @@ pub(super) fn switch_to_main_ids(
     let mut entities = branch_id_entities(merged);
     entities.sort_by_key(|(id, _, depth)| {
         (
-            *depth > 0,
+            *depth,
             creation_times.get(id).copied().unwrap_or(i64::MAX),
             id.clone(),
         )

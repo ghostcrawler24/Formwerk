@@ -26,6 +26,9 @@
 //! - The joins of the walls taken over are those of the other branch; the walls of the current
 //!   branch they are joined to join them back, and a join to a wall the current branch lacks
 //!   falls away.
+//! - A detail of a window or door one of the branches promoted has its values in one place after
+//!   it (#645, `details.rs`): the `part` of the current branch stays, with the values of the
+//!   window taken over, and what sits in it stays too.
 //! - `id-counters.json` takes the highest counter of each key.
 //!
 //! Then the kernel checks the state like after any change.
@@ -35,6 +38,7 @@ use std::path::PathBuf;
 
 use serde::Serialize;
 
+use super::details::{Details, Keeps, one_part_each};
 use super::items::descendants;
 use super::outcome::{counters_text, object_records, records_between, switch_to_main_ids};
 use super::provenance::{
@@ -174,9 +178,26 @@ pub(crate) fn take_over_from_branch(
     let known = main_ids_by_branch_id(snapshot);
     let known_id = |id: &String| known.get(id).unwrap_or(id).clone();
     let entity_ids: Vec<String> = entity_ids.iter().map(known_id).collect();
-    let common = Side::of(&with_renamed_ids(common, &known, OldId::AsBranchId));
+    let common = &with_renamed_ids(common, &known, OldId::AsBranchId);
+    let other = &with_renamed_ids(other, &known, OldId::AsBranchId);
+    // A detail both branches promoted is one `part`, that of the current branch (#645).
+    let is_another = |id: &str| ProjectKernelError::Refused {
+        message: format!("{id} gibt es in {} schon als anderes Bauteil.", info.target),
+    };
+    let one_part = one_part_each([common, snapshot, other], Keeps::TargetAlways)
+        .map_err(|id| is_another(&id))?;
+    let own_part = |id: &String| one_part.incoming.get(id).unwrap_or(id).clone();
+    let entity_ids: Vec<String> = entity_ids.iter().map(own_part).collect();
+    let [in_common, _, in_other] = &one_part.changes;
+    let common_state = common.after_changes(in_common);
+    let other_state = other.after_changes(in_other);
+    let common = Side::of(&common_state);
     let current = Side::of(snapshot);
-    let other = Side::of(&with_renamed_ids(other, &known, OldId::AsBranchId));
+    let other = Side::of(&other_state);
+    let details = Details::of(
+        [&common_state, snapshot, &other_state],
+        [&common.records, &current.records, &other.records],
+    );
     let other_counters = other.counters.clone();
 
     // The components chosen with everything in them.
@@ -218,12 +239,10 @@ pub(crate) fn take_over_from_branch(
         !common.records.contains_key(*id)
             && current.records.get(*id).is_some_and(|record| {
                 !same(Some(&record.json), Some(&other.records[*id].json))
-                    && other_entities(record, &other.records[*id])
+                    && other_entities(record, &other.records[*id], &one_part.same)
             })
     }) {
-        return Err(ProjectKernelError::Refused {
-            message: format!("{id} gibt es in {} schon als anderes Bauteil.", info.target),
-        });
+        return Err(is_another(id));
     }
 
     let mut result = current.records.clone();
@@ -238,6 +257,11 @@ pub(crate) fn take_over_from_branch(
     for id in &taken {
         result.insert(id.clone(), other.records[id].clone());
     }
+    details.taken_over(
+        &mut result,
+        &taken,
+        [&common.records, &current.records, &other.records],
+    );
     follow_joins(&mut result, &taken);
 
     let mut changed_records = object_records(snapshot, &current.records, &result);
@@ -263,6 +287,13 @@ pub(crate) fn take_over_from_branch(
         })
         .map(|(old, new)| MainId::new(old.clone(), new.clone()))
         .collect();
+    main_ids.extend(
+        one_part
+            .main_ids
+            .iter()
+            .filter(|part| taken.iter().any(|id| id == part.main_id()))
+            .cloned(),
+    );
     let mut new_entity_ids: Vec<String> = taken
         .into_iter()
         .filter(|id| !current.records.contains_key(id))

@@ -211,14 +211,13 @@ pub(super) fn removes_in_step1(item: &MergeItem) -> bool {
             && item.status == MergeItemStatus::Decided(MergeAnswer::Revert))
 }
 
-/// Whether a decided entry of step 2 takes its component away: a new one not taken, a
-/// deletion taken, one the target deleted left deleted.
+/// Whether a decided entry of step 2 takes its component away with what the incoming branch did
+/// in it: a new one not taken, one the target deleted left deleted. A deletion taken is none:
+/// what the incoming branch still has left the component before.
 pub(super) fn removes_in_step2(item: &MergeItem) -> bool {
     matches!(item.status, MergeItemStatus::Dropped { .. })
         || (matches!(item.kind, MergeItemKind::Created | MergeItemKind::Restore)
             && item.status == MergeItemStatus::Decided(MergeAnswer::Skip))
-        || (item.kind == MergeItemKind::Deleted
-            && item.status == MergeItemStatus::Decided(MergeAnswer::Take))
 }
 
 /// The target after step 1: every component of an entry taken back or dropped stands as in
@@ -266,7 +265,7 @@ pub(super) fn incoming_items(base: &Records, target: &Records, incoming: &Record
             {
                 Some(index) => index,
                 None => {
-                    restores.push(restore_item(&root, base, incoming));
+                    restores.push(restore_item(&root, base, target, incoming));
                     restores.len() - 1
                 }
             };
@@ -279,6 +278,9 @@ pub(super) fn incoming_items(base: &Records, target: &Records, incoming: &Record
             }
             continue;
         }
+        // It does not depend on a host the target deleted after it had left it.
+        raw.ancestors
+            .retain(|host| target.contains_key(host) || !base.contains_key(host));
         match raw.item.kind {
             MergeItemKind::Deleted => {
                 if raw.item.shown.iter().all(|id| !target.contains_key(id)) {
@@ -295,11 +297,13 @@ pub(super) fn incoming_items(base: &Records, target: &Records, incoming: &Record
                     .cloned()
                     .collect();
                 raw.item.against.extend(changed_in_target);
-                raw.item.against.extend(
-                    descendants(&id, target)
-                        .into_iter()
-                        .filter(|descendant| !base.contains_key(descendant)),
-                );
+                let gone = &raw.item.shown;
+                let added: Vec<String> = descendants(&id, target)
+                    .into_iter()
+                    .filter(|inside| !gone.contains(inside))
+                    .filter(|inside| added_in(&id, inside, base, target, incoming))
+                    .collect();
+                raw.item.against.extend(added);
             }
             MergeItemKind::Updated => {
                 merge(
@@ -335,20 +339,44 @@ pub(super) fn incoming_items(base: &Records, target: &Records, incoming: &Record
     items
 }
 
+/// Whether the target put `inside`, which sits in its component `id`, there since the common
+/// state, in `id` or in something that goes with it: not what the incoming branch took out of
+/// `id` before it deleted it, and not what sits in that.
+fn added_in(id: &str, inside: &str, base: &Records, target: &Records, incoming: &Records) -> bool {
+    if stays_elsewhere(inside, base, incoming) {
+        return !ancestors(inside, base).iter().any(|host| host == id);
+    }
+    !ancestors(inside, target)
+        .iter()
+        .take_while(|host| *host != id)
+        .any(|host| stays_elsewhere(host, base, incoming))
+}
+
+/// Whether the incoming branch still has the component `id` of the common state, though it
+/// deleted the one the target has it in.
+fn stays_elsewhere(id: &str, base: &Records, incoming: &Records) -> bool {
+    base.contains_key(id) && incoming.contains_key(id)
+}
+
 /// The topmost component of the common state the target deleted that the entry `raw` of the
-/// incoming branch changed or added something in, or changed itself.
+/// incoming branch changed or added something in, or changed itself. A component the target
+/// took out before it deleted its host is there still, so a change of it is one like any other.
 fn deleted_in_target(raw: &RawItem, base: &Records, target: &Records) -> Option<String> {
     let deleted = |id: &str| base.contains_key(id) && !target.contains_key(id);
-    let mut root = raw
-        .ancestors
-        .iter()
-        .rev()
-        .find(|ancestor| deleted(ancestor))
-        .or_else(|| {
-            (raw.item.kind == MergeItemKind::Updated && deleted(&raw.item.entity_id))
-                .then_some(&raw.item.entity_id)
-        })?
-        .clone();
+    let id = &raw.item.entity_id;
+    let mut root = if deleted(id) {
+        id.clone()
+    } else {
+        let host = raw.item.host_id.as_deref();
+        if target.contains_key(id) && base.get(id).is_some_and(|record| record.host() == host) {
+            return None;
+        }
+        raw.ancestors
+            .iter()
+            .find(|host| base.contains_key(*host) || target.contains_key(*host))
+            .filter(|host| deleted(host))?
+            .clone()
+    };
     while let Some(host) = base[&root].host()
         && deleted(host)
     {
@@ -359,11 +387,15 @@ fn deleted_in_target(raw: &RawItem, base: &Records, target: &Records) -> Option<
 
 /// The entry „gelöscht lassen“ or „wiederherstellen“ of the component `root` the target
 /// deleted, showing everything restoring brings back: the component and what sits in it as
-/// the incoming branch has it.
-fn restore_item(root: &str, base: &Records, incoming: &Records) -> RawItem {
+/// the incoming branch has it, but for what the target took out of it and still has.
+fn restore_item(root: &str, base: &Records, target: &Records, incoming: &Records) -> RawItem {
+    let host = |records: &Records, id: &str| records.get(id)?.host().map(str::to_string);
     let mut shown = vec![root.to_string()];
     shown.extend(descendants(root, incoming));
-    shown.retain(|id| incoming.contains_key(id));
+    shown.retain(|id| {
+        incoming.contains_key(id)
+            && (!target.contains_key(id) || host(incoming, id) != host(base, id))
+    });
     let item = item(
         format!("res:{root}"),
         MergeItemKind::Restore,
@@ -414,8 +446,19 @@ pub(super) fn result_records(
                 })
             }
             MergeItemKind::Deleted => {
+                // What the incoming branch still has stands where that has it.
+                for inside in descendants(id, &records) {
+                    if stays_elsewhere(&inside, base, incoming) {
+                        merge_record(&inside, base, target, incoming, &mut records, &|_| false);
+                        place_as_in(incoming, &inside, &mut records);
+                    }
+                }
                 let mut gone = item.shown.clone();
-                gone.extend(descendants(id, &records));
+                gone.extend(
+                    descendants(id, &records)
+                        .into_iter()
+                        .filter(|inside| !stays_elsewhere(inside, base, incoming)),
+                );
                 for id in gone {
                     records.remove(&id);
                 }
@@ -424,7 +467,11 @@ pub(super) fn result_records(
             // has it.
             MergeItemKind::Restore => {
                 for id in &item.shown {
-                    records.insert(id.clone(), incoming[id].clone());
+                    if target.contains_key(id) {
+                        merge_record(id, base, target, incoming, &mut records, &|_| true);
+                    } else {
+                        records.insert(id.clone(), incoming[id].clone());
+                    }
                 }
                 rejoined.extend(item.shown.iter().cloned());
             }
@@ -432,6 +479,44 @@ pub(super) fn result_records(
     }
     restore_joins(base, &mut records, &rejoined);
     records
+}
+
+/// Gives the component `id` of `records` the host, or the Storey, it has in `side`.
+fn place_as_in(side: &Records, id: &str, records: &mut Records) {
+    let (Some(from), Some(record)) = (side.get(id), records.get_mut(id)) else {
+        return;
+    };
+    for field in ["role", "references", "placement"] {
+        if let Some(value) = from.json.get(field) {
+            record.json[field] = value.clone();
+        }
+    }
+    record.path = from.path.clone();
+    record.text = from
+        .text
+        .clone()
+        .filter(|_| same(Some(&from.json), Some(&record.json)));
+}
+
+/// `records` with every component whose host is not among them, because one answer took the host
+/// away and another left the component in it, as the first of the `sides` has it that has a host
+/// for it.
+pub(super) fn with_hosts(mut records: Records, sides: [&Records; 2]) -> Records {
+    loop {
+        let has_host =
+            |record: &Record| record.host().is_none_or(|host| records.contains_key(host));
+        let moved = records
+            .iter()
+            .filter(|(_, record)| !has_host(record))
+            .find_map(|(id, _)| {
+                let mut known = sides.iter().filter_map(|side| side.get(id));
+                Some((id.clone(), known.find(|known| has_host(known))?.clone()))
+            });
+        let Some((id, record)) = moved else {
+            return records;
+        };
+        records.insert(id, record);
+    }
 }
 
 /// Gives the components `ids` and the walls they were joined to their joins

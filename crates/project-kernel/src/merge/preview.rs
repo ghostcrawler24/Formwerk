@@ -6,6 +6,7 @@
 
 use std::collections::BTreeSet;
 
+use super::details::confirmed_hosts;
 use super::three_way::same;
 use super::{
     MergeAnswer, MergeItem, MergeItemKind, MergeItemStatus, MergeSession, Record, Records, items,
@@ -79,8 +80,8 @@ impl MergeSession {
         let base = &self.base.records;
         match side {
             MergeSide::Target => {
-                let records = items::after_step1(base, &self.target.records, state.step1());
-                Some(self.preview_of(&records, &confirmed(state.step1())))
+                let records = self.target_after(state.step1());
+                Some(self.preview_of(&records, &self.confirmed(state.step1())))
             }
             MergeSide::Incoming => {
                 let step2: &[MergeItem] = if state.step1_done() {
@@ -88,8 +89,12 @@ impl MergeSession {
                 } else {
                     &[]
                 };
-                let records = not_taken_as_in(base, &self.incoming.records, step2);
-                Some(self.preview_of(&records, &confirmed(step2)))
+                let incoming = &self.incoming.records;
+                let target = self.target_after(state.step1());
+                let apart = self.details.step2(base, &target, incoming);
+                let records = not_taken_as_in(&apart.base, &apart.incoming, step2);
+                let records = items::with_hosts(apart.incoming_joined(records), [incoming, base]);
+                Some(self.preview_of(&records, &self.confirmed(step2)))
             }
             MergeSide::Result => {
                 let result = state.result()?;
@@ -150,6 +155,14 @@ impl MergeSession {
             snapshot: self.snapshot_with(records),
             marks,
         }
+    }
+
+    /// The components of the entries `items` an answer kept or took, and the openings a detail
+    /// was promoted in or taken back into with it.
+    fn confirmed<'a>(&'a self, items: &'a [MergeItem]) -> BTreeSet<&'a str> {
+        let mut confirmed = confirmed(items);
+        confirmed.extend(confirmed_hosts(&self.details, items));
+        confirmed
     }
 
     /// The target with the 3D Objects `records` instead of its own.

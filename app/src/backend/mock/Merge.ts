@@ -51,7 +51,9 @@ import type { MockProjectState } from "./MockProject";
 import { findOpening } from "./OpeningSettings";
 import { openingEnds } from "./Openings";
 import { derivedState, rebuiltMesh } from "./Scene";
+import { undrawnAmong } from "./Undrawn";
 import {
+  listedAs,
   mockRecords,
   namedParameter,
   parameterChanges,
@@ -775,8 +777,7 @@ function removesInStep1(entry: MergeEntry): boolean {
 function removesInStep2(entry: MergeEntry): boolean {
   return (
     entry.status.status === "dropped" ||
-    ((entry.kind === "created" || entry.kind === "restore") && answerOf(entry) === "skip") ||
-    (entry.kind === "deleted" && answerOf(entry) === "take")
+    ((entry.kind === "created" || entry.kind === "restore") && answerOf(entry) === "skip")
   );
 }
 
@@ -813,12 +814,14 @@ function incomingEntries(base: Records, target: Records, incoming: Records): Raw
     if (root !== null) {
       let restore = restores.find(({ entry }) => entry.entityId === root);
       if (restore === undefined) {
-        restore = restoreEntry(root, base, incoming);
+        restore = restoreEntry(root, base, target, incoming);
         restores.push(restore);
       }
       restore.entry = { ...restore.entry, against: [...restore.entry.against, ...shown] };
       continue;
     }
+    // It does not depend on a host the target deleted after it had left it.
+    raw.ancestors = raw.ancestors.filter((host) => target.has(host) || !base.has(host));
     if (kind === "deleted") {
       if (shown.every((other) => !target.has(other))) {
         continue;
@@ -827,7 +830,9 @@ function incomingEntries(base: Records, target: Records, incoming: Records): Raw
         ...raw.entry,
         against: [
           ...shown.filter((other) => target.has(other) && !same(target.get(other), base.get(other))),
-          ...descendants(id, target).filter((other) => !base.has(other)),
+          ...descendants(id, target).filter(
+            (other) => !shown.includes(other) && addedIn(id, other, base, target, incoming),
+          ),
         ],
       };
     } else if (kind === "updated") {
@@ -853,14 +858,52 @@ function incomingEntries(base: Records, target: Records, incoming: Records): Raw
   return [...entries, ...restores].sort(entryOrder);
 }
 
-/** The topmost component of `base` the target deleted that `raw` changed or added something in. */
+/**
+ * Whether the target put `inside`, which sits in its component `id`, there since the common
+ * state, in `id` or in something that goes with it: not what the incoming branch took out of
+ * `id` before it deleted it, and not what sits in that.
+ */
+function addedIn(
+  id: string,
+  inside: string,
+  base: Records,
+  target: Records,
+  incoming: Records,
+): boolean {
+  if (staysElsewhere(inside, base, incoming)) {
+    return !ancestors(inside, base).includes(id);
+  }
+  const hosts = ancestors(inside, target);
+  return !hosts.slice(0, hosts.indexOf(id)).some((host) => staysElsewhere(host, base, incoming));
+}
+
+/**
+ * Whether the incoming branch still has the component `id` of the common state, though it
+ * deleted the one the target has it in.
+ */
+function staysElsewhere(id: string, base: Records, incoming: Records): boolean {
+  return base.has(id) && incoming.has(id);
+}
+
+/**
+ * The topmost component of `base` the target deleted that `raw` changed or added something in,
+ * or changed itself; one the target took out before it deleted its host is there still.
+ */
 function deletedInTarget(raw: RawEntry, base: Records, target: Records): string | null {
   const deleted = (id: string) => base.has(id) && !target.has(id);
-  let root =
-    [...raw.ancestors].reverse().find(deleted) ??
-    (raw.entry.kind === "updated" && deleted(raw.entry.entityId) ? raw.entry.entityId : null);
-  if (root === null) {
-    return null;
+  const { entityId: id, hostId } = raw.entry;
+  let root: string;
+  if (deleted(id)) {
+    root = id;
+  } else {
+    if (target.has(id) && base.get(id)?.record.hostId === hostId) {
+      return null;
+    }
+    const known = raw.ancestors.find((host) => base.has(host) || target.has(host));
+    if (known === undefined || !deleted(known)) {
+      return null;
+    }
+    root = known;
   }
   for (let host = base.get(root)!.record.hostId; host !== null && deleted(host); ) {
     root = host;
@@ -869,8 +912,11 @@ function deletedInTarget(raw: RawEntry, base: Records, target: Records): string 
   return root;
 }
 
-/** The entry „gelöscht lassen“ or „wiederherstellen“ of `root`, with what restoring brings back. */
-function restoreEntry(root: string, base: Records, incoming: Records): RawEntry {
+/**
+ * The entry „gelöscht lassen“ or „wiederherstellen“ of `root`, with what restoring brings back:
+ * all but what the target took out of it and still has.
+ */
+function restoreEntry(root: string, base: Records, target: Records, incoming: Records): RawEntry {
   const { record } = base.get(root)!;
   const hosts = ancestors(root, base);
   return {
@@ -880,7 +926,11 @@ function restoreEntry(root: string, base: Records, incoming: Records): RawEntry 
       entityId: root,
       name: record.name,
       hostId: record.hostId,
-      shown: [root, ...descendants(root, incoming).sort(order)].filter((id) => incoming.has(id)),
+      shown: [root, ...descendants(root, incoming).sort(order)].filter(
+        (id) =>
+          incoming.has(id) &&
+          (!target.has(id) || incoming.get(id)!.record.hostId !== base.get(id)?.record.hostId),
+      ),
       parameters: [],
       conflicts: [],
       against: [],
@@ -950,12 +1000,33 @@ function resultRecords(
         records.set(restored, incoming.get(restored)!);
       }
     } else {
+      // What the incoming branch still has left the component before and stands where that has it.
+      for (const inside of descendants(id, records)) {
+        if (staysElsewhere(inside, base, incoming)) {
+          const from = incoming.get(inside)!;
+          const place = from.record.record;
+          const values = merged(base.get(inside), records.get(inside), from, []);
+          // An opening has no host in its values: it stands as the incoming branch has it.
+          records.set(
+            inside,
+            isObject(place) && isObject(values) && place.references !== undefined
+              ? { ...from, merged: { ...values, ...placeOf(place) } }
+              : from,
+          );
+        }
+      }
       for (const gone of [...entry.shown, ...descendants(id, records)]) {
         records.delete(gone);
       }
     }
   }
   return records;
+}
+
+/** The fields of `record` that say where a component stands. */
+function placeOf(record: { [key: string]: JsonValue }): { [key: string]: JsonValue } {
+  const { role, references, placement } = record;
+  return { role, references, placement };
 }
 
 /** The entry of the component `id` in the result against the common state. */
@@ -1082,8 +1153,33 @@ function resultState(
     ...sides.target,
     project,
     parameters,
+    components: mergedComponents(sides, target, records),
     ...(Object.fromEntries(withoutHost) as Partial<MockProjectState>),
   };
+}
+
+/**
+ * The Bauteil-Liste of the result: what no scene draws from the state of its side (#645), with the
+ * values of both where both changed it.
+ */
+function mergedComponents(
+  sides: MockMergeSides,
+  target: Records,
+  records: Map<string, ResultRecord>,
+): MockProjectState["components"] {
+  const listed = sides.target.components ?? [];
+  const kept = listed.filter(({ id }) => !target.has(id) || records.get(id) === target.get(id));
+  const changed = [...records]
+    .filter(([id, now]) => now !== target.get(id))
+    .flatMap(([id, now]) => {
+      const entry = undrawnAmong(sides[now.origin].components).find((other) => other.id === id);
+      return entry === undefined
+        ? []
+        : [now.merged === undefined ? entry : listedAs(entry, now.merged)];
+    });
+  return sides.target.components === undefined && changed.length === 0
+    ? undefined
+    : [...kept, ...changed].sort((left, right) => order(left.id, right.id));
 }
 
 /** The scene data of a wall both sides changed, field by field like its record. */
@@ -1114,7 +1210,62 @@ function merged(
 ): JsonValue | undefined {
   const value = (record: SideRecord | undefined) =>
     record === undefined ? undefined : (record.record.record ?? record.record.text);
-  return merged3(value(base), value(target), value(incoming), [], conflicts, takesIncoming);
+  const sides = [value(base), value(target), value(incoming)] as const;
+  const [, now, theirs] = sides;
+  const own: ParameterConflict[] = [];
+  const json = merged3(...sides, [], own, takesIncoming);
+  if (!isObject(json) || !isObject(now) || !isObject(theirs) || !movedApart(...sides)) {
+    conflicts.push(...own);
+    return json;
+  }
+  // Where a component stands is one decision, like `PLACE` in the kernel (#645).
+  const path = "references.hostRef";
+  conflicts.push(...own.filter((conflict) => !PLACE.includes(conflict.path)), {
+    path,
+    base: stateOf(valueAt(sides[0], path)),
+    target: stateOf(valueAt(now, path)),
+    incoming: stateOf(valueAt(theirs, path)),
+    answer: null,
+  });
+  return { ...json, ...placeOf(takesIncoming(path) ? theirs : now) };
+}
+
+/** The fields that say where a component stands, that of the host first (ADR 0022). */
+const PLACE: readonly string[] = [
+  "references.hostRef",
+  "role",
+  "references.baseStorey",
+  "placement.coordinateFrame",
+];
+
+function valueAt(json: JsonValue | undefined, path: string): JsonValue | undefined {
+  return path
+    .split(".")
+    .reduce<JsonValue | undefined>((value, key) => (isObject(value) ? value[key] : undefined), json);
+}
+
+/**
+ * Whether both sides changed where a component no scene draws stands and it has another host on
+ * each; the values of the others name no role.
+ */
+function movedApart(
+  base: JsonValue | undefined,
+  target: JsonValue | undefined,
+  incoming: JsonValue | undefined,
+): boolean {
+  const differ = (left: JsonValue | undefined, right: JsonValue | undefined, paths = PLACE) =>
+    paths.some((path) => !sameState(valueAt(left, path), valueAt(right, path)));
+  return (
+    valueAt(target, "role") !== undefined &&
+    differ(target, incoming, PLACE.slice(0, 1)) &&
+    differ(base, target) &&
+    differ(base, incoming)
+  );
+}
+
+/** Whether both are missing or both have the same value. */
+function sameState(left: JsonValue | undefined, right: JsonValue | undefined): boolean {
+  return left === undefined || right === undefined ? left === right : sameJson(left, right);
 }
 
 /**
@@ -1131,12 +1282,10 @@ function merged3(
   conflicts: ParameterConflict[],
   takesIncoming: (path: string) => boolean,
 ): JsonValue | undefined {
-  const equal = (left: JsonValue | undefined, right: JsonValue | undefined) =>
-    left === undefined || right === undefined ? left === right : sameJson(left, right);
-  if (equal(target, incoming) || equal(incoming, base)) {
+  if (sameState(target, incoming) || sameState(incoming, base)) {
     return target;
   }
-  if (equal(target, base)) {
+  if (sameState(target, base)) {
     return incoming;
   }
   if (isObject(target) && isObject(incoming) && (base === undefined || isObject(base))) {
@@ -1245,7 +1394,8 @@ export function moveOwnNewIds(
 /**
  * The merge result `state` arriving in `main` (#458, ADR 0019), like `finish_into_main` of the
  * kernel: every object and record without host with a Branch ID gets the next Main ID of its
- * prefix, hosts and those without host first, then subblocks, each by `created` (the order of
+ * prefix, hosts and those without host first, then subblocks level by level, so each after its
+ * host (#645), each by `created` (the order of
  * the commit that created it, smaller first) and then by Branch ID; one more than the highest of
  * `numbers` and every Main ID of the state. The state with the IDs and references renamed, the
  * Branch IDs with their Main IDs in the order given, and the numbers after.
@@ -1260,7 +1410,7 @@ export function switchToMainIds(
     .filter((id) => idForm(id)?.kind === "branch")
     .sort(
       (left, right) =>
-        Number(ancestors(left, records).length > 0) - Number(ancestors(right, records).length > 0) ||
+        ancestors(left, records).length - ancestors(right, records).length ||
         created(left) - created(right) ||
         order(left, right),
     );
@@ -1326,6 +1476,11 @@ function renamedState(state: MockProjectState, renamed: ReadonlyMap<string, stri
   return {
     ...state,
     project: rename(state.project, "") as MockProjectState["project"],
+    components: state.components?.map((entry) => ({
+      ...entry,
+      id: renamed.get(entry.id) ?? entry.id,
+      hostId: entry.hostId == null ? entry.hostId : (renamed.get(entry.hostId) ?? entry.hostId),
+    })),
     parameters: new Map([...state.parameters].map(([id, values]) => [renamed.get(id) ?? id, values])),
     lockedForAi: new Set([...state.lockedForAi].map((id) => renamed.get(id) ?? id)),
     ...(Object.fromEntries(

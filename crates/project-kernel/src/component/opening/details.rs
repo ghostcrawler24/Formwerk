@@ -20,14 +20,15 @@
 use std::borrow::Cow;
 use std::collections::BTreeSet;
 
-use serde_json::{Map, Value};
+use serde_json::{Map, Value, json};
 
 use crate::component::types::{ComponentTypes, types_of_kind, types_of_record, with_type};
 use crate::component::window::fields::{WINDOW_KIND, value_of as window_value};
-use crate::component_kind::ComponentKind;
+use crate::component_kind::{ComponentKind, ComponentRole};
 use crate::connection::RecordEdits;
 use crate::object_parameters::{ParameterDefinition, ParameterKind, ParameterValue};
 use crate::representation::{object_host_reference, string_field};
+use crate::validation::RECORD_SCHEMA_VERSION;
 use crate::{CadAttributeKind, Object3d, ProjectKernelError, ProjectSnapshot};
 
 /// The key of a promoted detail in its `part`, below `parameters`.
@@ -177,11 +178,16 @@ impl OpeningDetail {
         list
     }
 
+    /// Whether its host can be without it by a switch: a sill.
+    pub(crate) fn is_switched(&self) -> bool {
+        self.types().schema().field(self.field).is_some()
+    }
+
     /// Whether the opening `resolved`, with the values of its type, has it: a sill while it is
     /// on, the frame and the glazing but for an empty window, a detail of a door always.
     pub(crate) fn is_in(&self, resolved: &Value) -> bool {
         let types = self.types();
-        if types.schema().field(self.field).is_some() {
+        if self.is_switched() {
             return (types.fields.read)(self.field, resolved) == Some(ParameterValue::Switch(true));
         }
         *self.host != ComponentKind::Window
@@ -189,10 +195,7 @@ impl OpeningDetail {
     }
 
     /// Its values in the opening `json` (see [`own_values`]); `None` without an object of them.
-    pub(in crate::component) fn values<'j>(
-        &self,
-        json: &'j Value,
-    ) -> Option<&'j Map<String, Value>> {
+    pub(crate) fn values<'j>(&self, json: &'j Value) -> Option<&'j Map<String, Value>> {
         json.get("parameters")?.get(self.field)?.as_object()
     }
 
@@ -221,7 +224,7 @@ impl OpeningDetail {
 }
 
 /// The detail the `part` `json` names in `parameters.part`; `None` for a name of none.
-pub(in crate::component) fn detail_of_part(json: &Value) -> Option<&'static OpeningDetail> {
+pub(crate) fn detail_of_part(json: &Value) -> Option<&'static OpeningDetail> {
     detail_named(string_field(json.get("parameters")?, PART)?)
 }
 
@@ -326,6 +329,106 @@ pub(crate) fn parts_of<'s>(
 
 fn record_of<'s>(snapshot: &'s ProjectSnapshot, object: &Object3d) -> Option<&'s Value> {
     snapshot.record(object.record_path())?.json()
+}
+
+/// The record of the new `part` `id` of the detail `detail` of the opening `host_id`, with
+/// `parameters` as [`split_off`] gives them.
+pub(crate) fn part_with(
+    id: &str,
+    host_id: &str,
+    detail: &OpeningDetail,
+    parameters: Value,
+) -> Value {
+    json!({
+        "id": id,
+        "recordSchemaVersion": RECORD_SCHEMA_VERSION,
+        "type": ComponentKind::Part.record_text(),
+        "role": ComponentRole::Subblock.record_text(),
+        "name": detail.label(),
+        "references": { "hostRef": host_id },
+        "parameters": parameters,
+    })
+}
+
+/// The same with the object `values` as its values and without a [`HOST_POSITION`].
+pub(crate) fn part_record(id: &str, host_id: &str, detail: &OpeningDetail, values: Value) -> Value {
+    let mut parameters = Map::new();
+    parameters.insert(PART.to_string(), Value::from(detail.name));
+    parameters.insert(detail.field.to_string(), values);
+    part_with(id, host_id, detail, Value::Object(parameters))
+}
+
+/// Takes the [`HOST_POSITION`] out of the `part` `json`.
+pub(crate) fn take_position(json: &mut Value) -> Option<u64> {
+    json.get_mut("parameters")?
+        .as_object_mut()?
+        .shift_remove(HOST_POSITION)?
+        .as_u64()
+}
+
+/// The `part` `json` with `position` as its [`HOST_POSITION`], or without one.
+pub(crate) fn with_position(json: &Value, position: Option<u64>) -> Value {
+    let mut json = json.clone();
+    take_position(&mut json);
+    if let Some(position) = position
+        && let Some(parameters) = json.get_mut("parameters").and_then(Value::as_object_mut)
+    {
+        let place = parameters.keys().position(|key| key == PART);
+        parameters.shift_insert(
+            place.map_or(0, |place| place + 1),
+            HOST_POSITION.to_string(),
+            Value::from(position),
+        );
+    }
+    json
+}
+
+/// Takes what the opening `json` has at the field of `detail` out of it; whether there was
+/// anything.
+pub(crate) fn take_out(json: &mut Value, detail: &OpeningDetail) -> bool {
+    json.get_mut("parameters")
+        .and_then(Value::as_object_mut)
+        .and_then(|parameters| parameters.shift_remove(detail.field))
+        .is_some()
+}
+
+/// Where the field of `detail` stands among the parameters of the opening `host`, those of its
+/// promoted details, the `parts`, among them.
+pub(crate) fn place_of(
+    host: &Value,
+    parts: &[(&'static OpeningDetail, &Value)],
+    detail: &OpeningDetail,
+) -> Option<u64> {
+    let place = position_of(&assembled(host, parts), detail)?;
+    u64::try_from(place).ok()
+}
+
+/// The opening `host`, whose other promoted details are the `parts`, with `value` at the field
+/// of `detail`, at `position` among all its parameters or at the end.
+pub(crate) fn put_back(
+    host: &Value,
+    parts: &[(&'static OpeningDetail, &Value)],
+    detail: &OpeningDetail,
+    position: Option<u64>,
+    value: Value,
+) -> Value {
+    let mut full = assembled(host, parts);
+    if let Some(record) = full.as_object_mut()
+        && let Some(parameters) = record
+            .entry("parameters")
+            .or_insert_with(|| Value::Object(Map::new()))
+            .as_object_mut()
+    {
+        parameters.shift_remove(detail.field);
+        let place = position
+            .and_then(|position| usize::try_from(position).ok())
+            .map_or(parameters.len(), |position| position.min(parameters.len()));
+        parameters.shift_insert(place, detail.field.to_string(), value);
+        for (other, _) in parts {
+            parameters.shift_remove(other.field);
+        }
+    }
+    full
 }
 
 /// The opening `host` with the values of the `parts` of its details at their paths: each at its
