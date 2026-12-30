@@ -2,7 +2,7 @@ import { useCallback, useSyncExternalStore } from "react";
 
 import type { AiChatLine, AiOpenSet, AiPreview, BackendClient } from "../backend/BackendClient";
 import { useBackend, useMeshStore } from "../backend/BackendContext";
-import { keysOfMeshes, type MeshHold, type MeshStore } from "../backend/MeshStore";
+import { keysOfMeshes, keysOfPlans, type MeshHold, type MeshStore } from "../backend/MeshStore";
 import { SUBJECTS, type Subject } from "../backend/Subjects";
 
 /**
@@ -73,8 +73,11 @@ async function reload(backend: BackendClient, meshStore: MeshStore): Promise<voi
   }
   store.listeners.forEach((listener) => listener());
   const { scenes, allStoreysScene } = openSet.preview;
-  const meshKeys = keysOfMeshes(allStoreysScene.meshes, ...scenes.map(({ meshes }) => meshes));
-  const hold = await meshStore.load(meshKeys, newest);
+  const keys = [
+    ...keysOfMeshes(allStoreysScene.meshes, ...scenes.map(({ meshes }) => meshes)),
+    ...keysOfPlans(...scenes.map(({ planKeys }) => planKeys)),
+  ];
+  const hold = await meshStore.load(keys, newest);
   if (newest()) {
     show(hold === null ? null : openSet.preview, hold);
   } else {

@@ -19,8 +19,8 @@ use serde::{Deserialize, Serialize};
 use crate::model_commit::version_control_error;
 use crate::state_scene::{SceneMark, StateKey, StateModel, StatePlan};
 use crate::{
-    AllStoreysScene, Orchestrator, OrchestratorError, SceneMesh, SceneOutline, StoreyScene,
-    WorkingChange,
+    AllStoreysScene, Orchestrator, OrchestratorError, SceneMesh, SceneOutline, ScenePlanKey,
+    StoreyScene, WorkingChange,
 };
 
 /// What the Compare Mode compares with (#394), chosen in the head of the view.
@@ -49,6 +49,10 @@ pub struct CompareScene {
     pub base_meshes: Vec<SceneMesh>,
     /// Their outlines in the floor plan, as in the commit.
     pub base_outlines: Vec<SceneOutline>,
+    /// The keys of their floor plans, as in the commit: the `geometryKey` of each names the
+    /// triangles of its `baseOutlines` (#662). Optional in TypeScript; the core always sends it.
+    #[specta(optional)]
+    pub base_plan_keys: Option<Vec<ScenePlanKey>>,
     /// Every component of the Storey that differs from the commit, by ID, in the order of
     /// `changes`, the subblocks deleted with a host after it; the others are unchanged.
     pub marks: Vec<CompareMark>,
@@ -147,6 +151,7 @@ impl Orchestrator {
             changes: compared.changes,
             base_meshes: plan.base_meshes,
             base_outlines: plan.base_outlines,
+            base_plan_keys: Some(plan.base_plan_keys),
             marks: plan.marks,
         })
     }

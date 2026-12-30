@@ -9,11 +9,20 @@
 //! 3. the length of the header in bytes as u32, without the filling
 //! 4. the header, JSON in UTF-8 ([`Header`]), then zeros up to the next multiple of 4 bytes
 //! 5. the numbers, 4 bytes each: of each mesh, in the order of the header, its positions and
-//!    normals (f32), its indices (u32) and its model edges (f32)
+//!    normals (f32), its indices (u32) and its model edges (f32); then of each floor plan its
+//!    positions (f32) and indices (u32)
+//!
+//! There are two kinds of layers: the meshes of the bodies in 3D (`meshes` in the header, by Mesh
+//! Key) and the triangles of the floor plan of a component, the kind „Plan“ (`plans`, by
+//! Plan-Geometrie-Schlüssel, #662). These have two coordinates per vertex, counted from the
+//! `anchor`, which stands in the header as f64, and no normals and edges. Without any, the header
+//! does not name `plans`: the bytes of bodies are what they were before there were plans, and a
+//! reader from then refuses the others as too long.
 //!
 //! So every section starts at a multiple of 4 bytes, and the UI lays its typed arrays on the
 //! bytes without copying them. The sections follow each other without a gap up to the end; bytes
-//! that do not fit this are refused. Whoever changes the format raises [`VERSION`].
+//! that do not fit this are refused. Whoever changes the format so that an older reader would take
+//! the bytes for something else raises [`VERSION`].
 
 use std::borrow::Cow;
 use std::error::Error;
@@ -23,6 +32,7 @@ use std::sync::Arc;
 use serde::{Deserialize, Serialize};
 
 use super::mesh_store::{FoundMeshes, MeshGeometry};
+use super::plan_geometry::{PlanGeometry, PlanPolygon};
 use super::types::SceneFaceGroup;
 
 /// What the bytes start with.
@@ -41,8 +51,10 @@ const NUMBER: usize = 4;
 #[derive(Serialize, Deserialize)]
 struct Header<'a> {
     meshes: Vec<HeaderMesh<'a>>,
-    /// The Mesh Keys asked for that nobody knows.
+    /// The keys asked for that nobody knows.
     missing: Cow<'a, [String]>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    plans: Vec<HeaderPlan<'a>>,
 }
 
 /// A mesh in the header.
@@ -55,6 +67,18 @@ struct HeaderMesh<'a> {
     normals: Section,
     indices: Section,
     edges: Section,
+}
+
+/// The floor plan of a component in the header.
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct HeaderPlan<'a> {
+    geometry_key: Cow<'a, str>,
+    anchor: [f64; 2],
+    fills: Cow<'a, [PlanPolygon]>,
+    outlines: Cow<'a, [PlanPolygon]>,
+    positions: Section,
+    indices: Section,
 }
 
 /// Where the numbers of a section lie, both counted in numbers: `offset` from the first number
@@ -125,6 +149,18 @@ impl FoundMeshes {
                 })
                 .collect(),
             missing: (&self.missing).into(),
+            plans: self
+                .plans
+                .iter()
+                .map(|(geometry_key, geometry)| HeaderPlan {
+                    geometry_key: geometry_key.into(),
+                    anchor: geometry.anchor,
+                    fills: (&geometry.fills).into(),
+                    outlines: (&geometry.outlines).into(),
+                    positions: section(geometry.positions.len()),
+                    indices: section(geometry.indices.len()),
+                })
+                .collect(),
         };
         let header = serde_json::to_vec(&header).expect("the header serializes");
         let header_length = u32::try_from(header.len()).expect("the header is below 4 GB");
@@ -141,6 +177,10 @@ impl FoundMeshes {
             write_numbers(&mut bytes, &geometry.normals, f32::to_le_bytes);
             write_numbers(&mut bytes, &geometry.indices, u32::to_le_bytes);
             write_numbers(&mut bytes, &geometry.edges, f32::to_le_bytes);
+        }
+        for (_, geometry) in &self.plans {
+            write_numbers(&mut bytes, &geometry.positions, f32::to_le_bytes);
+            write_numbers(&mut bytes, &geometry.indices, u32::to_le_bytes);
         }
         bytes
     }
@@ -187,9 +227,25 @@ impl FoundMeshes {
                 Ok((mesh.mesh_key.into_owned(), Arc::new(geometry)))
             })
             .collect::<Result<_, MeshBytesError>>()?;
+        let plans = header
+            .plans
+            .into_iter()
+            .map(|plan| {
+                let geometry = PlanGeometry {
+                    anchor: plan.anchor,
+                    positions: numbers.read(plan.positions, f32::from_le_bytes)?,
+                    indices: numbers.read(plan.indices, u32::from_le_bytes)?,
+                    fills: plan.fills.into_owned(),
+                    outlines: plan.outlines.into_owned(),
+                };
+                check_plan(&plan.geometry_key, &geometry)?;
+                Ok((plan.geometry_key.into_owned(), Arc::new(geometry)))
+            })
+            .collect::<Result<_, MeshBytesError>>()?;
         numbers.finish()?;
         Ok(Self {
             meshes,
+            plans,
             missing: header.missing.into_owned(),
         })
     }
@@ -273,6 +329,37 @@ fn check_lengths(mesh_key: &str, geometry: &MeshGeometry) -> Result<(), MeshByte
     } else {
         Err(damaged(format!(
             "Die Längen des Mesh „{mesh_key}“ passen nicht zusammen"
+        )))
+    }
+}
+
+/// Checks that the lengths of `geometry` make whole points and triangles and that its polygons lie
+/// in them.
+fn check_plan(geometry_key: &str, geometry: &PlanGeometry) -> Result<(), MeshBytesError> {
+    let PlanGeometry {
+        anchor: _,
+        positions,
+        indices,
+        fills,
+        outlines,
+    } = geometry;
+    let vertices = positions.len() / 2;
+    let within = |start: u32, count: u32, length: usize| {
+        u64::from(start) + u64::from(count) <= length as u64
+    };
+    let lies_in = |polygon: &PlanPolygon| {
+        within(polygon.first_vertex, polygon.vertex_count, vertices)
+            && within(polygon.start, polygon.count, indices.len())
+            && polygon.count % 3 == 0
+    };
+    if positions.len() % 2 == 0
+        && indices.len() % 3 == 0
+        && fills.iter().chain(outlines).all(lies_in)
+    {
+        Ok(())
+    } else {
+        Err(damaged(format!(
+            "Die Längen des Grundrisses „{geometry_key}“ passen nicht zusammen"
         )))
     }
 }

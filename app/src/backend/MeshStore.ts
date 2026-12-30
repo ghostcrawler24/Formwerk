@@ -1,5 +1,12 @@
 import { showLater, takeUnshown, type SentCommand } from "../profile";
-import type { FoundMeshes, MeshGeometry, ProjectState, SceneMesh } from "./BackendClient";
+import type {
+  FoundMeshes,
+  MeshGeometry,
+  PlanGeometry,
+  ProjectState,
+  SceneMesh,
+  ScenePlanKey,
+} from "./BackendClient";
 
 /** How many bytes of geometry the store holds at most, unless the state shown needs more. */
 export const MESH_LIMIT_BYTES = 512 * 1024 * 1024;
@@ -15,16 +22,17 @@ export interface MeshHold {
   release(): void;
 }
 
-/** A mesh the store holds, and how many bytes its numbers take. */
+/** A mesh or a floor plan the store holds, and how many bytes its numbers take. */
 interface Held {
-  readonly geometry: MeshGeometry;
+  readonly mesh?: MeshGeometry;
+  readonly plan?: PlanGeometry;
   readonly bytes: number;
 }
 
 /** The newest state that came, and what became of its meshes. */
 interface Arrival {
   readonly state: ProjectState;
-  /** The Mesh Keys of all its scenes. */
+  /** The keys of the meshes and floor plans of all its scenes. */
   readonly keys: ReadonlySet<string>;
   /** The commands on their way to a view with this state, for the profile (#616). */
   readonly commands: SentCommand[];
@@ -45,6 +53,9 @@ interface Arrival {
  * A view that shows something else than the state of the project (a comparison, another branch,
  * the sides of a merge, the preview of the AI) asks for its meshes with {@link load} and holds
  * them as long as it shows them (#622).
+ *
+ * The triangles of the floor plans (#662) are the same to it as meshes, under the
+ * Plan-Geometrie-Schlüssel of their components: wherever it says mesh, they are meant too.
  *
  * It holds the meshes of the state shown and of these views, and those no longer used up to a
  * limit for all, the longest unused given back first.
@@ -75,12 +86,22 @@ export class MeshStore {
 
   /** The geometry of the mesh `meshKey`, always there for a state that {@link holds}. */
   geometry(meshKey: string): MeshGeometry | undefined {
-    return this.#meshes.get(meshKey)?.geometry;
+    return this.#meshes.get(meshKey)?.mesh;
+  }
+
+  /**
+   * The triangles of the floor plan of the component whose `ScenePlanKey` has `geometryKey`, always
+   * there for a state that {@link holds}: its n-th fill is that of the n-th of the component's
+   * `cutPolygons` in the scene, its n-th outline that of the n-th of its `outlines`
+   * (`trianglesOfPolygon` in `MeshBytes.ts`).
+   */
+  planGeometry(geometryKey: string): PlanGeometry | undefined {
+    return this.#meshes.get(geometryKey)?.plan;
   }
 
   /** Whether every mesh of `state` is there, so that a view can show it. */
   holds(state: ProjectState): boolean {
-    return [...meshKeysOf(state)].every((key) => this.#meshes.has(key));
+    return [...keysOf(state)].every((key) => this.#meshes.has(key));
   }
 
   /**
@@ -92,7 +113,7 @@ export class MeshStore {
     const commands = [...(this.#newest?.commands.splice(0) ?? []), ...takeUnshown()];
     let arrival: Arrival = {
       state,
-      keys: meshKeysOf(state),
+      keys: keysOf(state),
       commands,
       settled: Promise.resolve(),
     };
@@ -108,17 +129,17 @@ export class MeshStore {
   }
 
   /**
-   * Fetches in one call the meshes `meshKeys` that are not there yet, for a view that shows
+   * Fetches in one call the meshes `keysShown` that are not there yet, for a view that shows
    * something beside the state of the project. Once all are there it answers with the hold that
    * keeps them until the view releases it; `null` if they cannot be had, which
    * {@link onFailure} tells, or, without a word, once the view does not want them any more
    * (`wanted`), as it shows something newer.
    */
   async load(
-    meshKeys: Iterable<string>,
+    keysShown: Iterable<string>,
     wanted: () => boolean = () => true,
   ): Promise<MeshHold | null> {
-    const keys: ReadonlySet<string> = new Set(meshKeys);
+    const keys: ReadonlySet<string> = new Set(keysShown);
     this.#holds.add(keys);
     let failure = "";
     try {
@@ -216,8 +237,9 @@ export class MeshStore {
   /** Fetches the meshes `keys` in one call. */
   #fetch(keys: readonly string[]): Promise<void> {
     const call = this.#fetchMeshes(keys)
-      .then(({ meshes }) => {
-        meshes.forEach((geometry, key) => this.#hold(key, geometry));
+      .then(({ meshes, plans }) => {
+        meshes.forEach((mesh, key) => this.#holdMesh(key, mesh));
+        plans.forEach((plan, key) => this.#holdPlan(key, plan));
         this.#giveBack();
       })
       .finally(() => keys.forEach((key) => this.#onTheWay.delete(key)));
@@ -230,10 +252,7 @@ export class MeshStore {
    * so one wall still in use would keep all of a project in memory, and the limit would count what
    * giving a mesh back does not free.
    */
-  #hold(key: string, mesh: MeshGeometry): void {
-    if (this.#meshes.has(key)) {
-      return;
-    }
+  #holdMesh(key: string, mesh: MeshGeometry): void {
     const geometry: MeshGeometry = {
       positions: mesh.positions.slice(),
       normals: mesh.normals.slice(),
@@ -244,8 +263,24 @@ export class MeshStore {
     const { positions, normals, indices, edges } = geometry;
     const bytes =
       positions.byteLength + normals.byteLength + indices.byteLength + edges.byteLength;
-    this.#meshes.set(key, { geometry, bytes });
-    this.#bytes += bytes;
+    this.#hold(key, { mesh: geometry, bytes });
+  }
+
+  /** Holds `plan` with numbers of its own, like a mesh. */
+  #holdPlan(key: string, plan: PlanGeometry): void {
+    const positions = plan.positions.slice();
+    const indices = plan.indices.slice();
+    this.#hold(key, {
+      plan: { ...plan, positions, indices },
+      bytes: positions.byteLength + indices.byteLength,
+    });
+  }
+
+  #hold(key: string, held: Held): void {
+    if (!this.#meshes.has(key)) {
+      this.#meshes.set(key, held);
+      this.#bytes += held.bytes;
+    }
   }
 
   /** A view does not show the meshes `keys` it held any more. */
@@ -293,9 +328,19 @@ export class MeshStore {
   }
 }
 
-/** The Mesh Keys of every scene of `state`, each once. */
-function meshKeysOf(state: ProjectState): ReadonlySet<string> {
-  return keysOfMeshes(state.allStoreysScene.meshes, ...state.scenes.map(({ meshes }) => meshes));
+/** The keys of the meshes and floor plans of every scene of `state`, each once. */
+function keysOf(state: ProjectState): ReadonlySet<string> {
+  return new Set([
+    ...keysOfMeshes(state.allStoreysScene.meshes, ...state.scenes.map(({ meshes }) => meshes)),
+    ...keysOfPlans(...state.scenes.map(({ planKeys }) => planKeys)),
+  ]);
+}
+
+/** The Plan-Geometrie-Schlüssel in `lists`, each once; a scene may have none. */
+export function keysOfPlans(
+  ...lists: readonly (readonly ScenePlanKey[] | null | undefined)[]
+): ReadonlySet<string> {
+  return new Set(lists.flatMap((keys) => (keys ?? []).flatMap(({ geometryKey }) => geometryKey ?? [])));
 }
 
 /** The Mesh Keys of the meshes in `lists`, each once. */

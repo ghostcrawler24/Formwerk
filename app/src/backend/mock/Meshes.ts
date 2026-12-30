@@ -3,7 +3,8 @@
  * every mesh its scenes named by a Mesh Key, in the binary format of the core; `derivedState` puts
  * in the meshes of the project, of a comparison, a branch and a merge, `aiOpenSet` those of the
  * preview of the AI. The mock builds no solids, so the model edges come from
- * the mesh, by the angle between its faces.
+ * the mesh, by the angle between its faces. Under the Plan-Geometrie-Schlüssel (#662) it answers
+ * with the triangles of the floor plan of a component, cut when they are asked for.
  *
  * Like in the core a mesh of an answer only names its geometry (#623). In the state of the mock it
  * has the numbers itself ({@link MockMesh}): its changes move and rebuild them.
@@ -13,10 +14,14 @@ import type {
   FoundMeshes,
   MeshFaceGroup,
   MeshGeometry,
+  PlanGeometry,
+  PlanPolygon,
   ProjectState,
   SceneMesh,
   StoreyScene,
 } from "../BackendClient";
+import { signedArea } from "../../plan/Polygon";
+import { trianglesOf } from "../../viewport/Triangulation";
 
 /** A display mesh of the state of the mock: with its numbers, as in `MeshGeometry`. */
 export interface MockMesh extends SceneMesh {
@@ -55,8 +60,25 @@ function isMockMesh(mesh: SceneMesh): mesh is MockMesh {
   return "positions" in mesh;
 }
 
+/** The points of a polygon in project coordinates (metres). */
+type Ring = readonly (readonly [x: number, y: number])[];
+
+/** The polygons of a component in the floor plan. */
+export interface MockPlanPolygons {
+  readonly fills: readonly Ring[];
+  readonly outlines: readonly Ring[];
+}
+
 export class MockMeshes {
   readonly #meshes = new Map<string, MockMesh>();
+  readonly #plans = new Map<string, MockPlanPolygons>();
+
+  /** Keeps the polygons of a component under its Plan-Geometrie-Schlüssel. */
+  holdPlan(geometryKey: string, polygons: MockPlanPolygons): void {
+    if (!this.#plans.has(geometryKey)) {
+      this.#plans.set(geometryKey, polygons);
+    }
+  }
 
   /** Keeps the geometry of `mesh` under its Mesh Key; returns the mesh of an answer that names it. */
   hold(mesh: MockMesh): SceneMesh {
@@ -81,16 +103,20 @@ export class MockMeshes {
   /** The answer of the core to `meshes(keys)`, see {@link meshBytes}. */
   bytes(keys: readonly string[]): ArrayBuffer {
     const meshes = new Map<string, MeshGeometry>();
-    const missing = new Set<string>();
-    for (const key of keys) {
+    const plans = new Map<string, PlanGeometry>();
+    const missing: string[] = [];
+    for (const key of new Set(keys)) {
       const mesh = this.#meshes.get(key);
-      if (mesh === undefined) {
-        missing.add(key);
-      } else if (!meshes.has(key)) {
+      const plan = this.#plans.get(key);
+      if (mesh !== undefined) {
         meshes.set(key, geometryOf(mesh));
+      } else if (plan !== undefined) {
+        plans.set(key, planGeometryOf(plan));
+      } else {
+        missing.push(key);
       }
     }
-    return meshBytes({ meshes, missing: [...missing] });
+    return meshBytes({ meshes, plans, missing });
   }
 }
 
@@ -104,11 +130,35 @@ function geometryOf({ positions, normals, indices, groups }: MockMesh): MeshGeom
   };
 }
 
+/** The triangles of `fills` and `outlines` as the core gives them, from their first point on. */
+function planGeometryOf({ fills, outlines }: MockPlanPolygons): PlanGeometry {
+  const [x0, y0] = [...outlines, ...fills].flat()[0] ?? [0, 0];
+  const positions: number[] = [];
+  const indices: number[] = [];
+  const add = (points: Ring): PlanPolygon => {
+    const firstVertex = positions.length / 2;
+    const start = indices.length;
+    positions.push(...points.flatMap(([x, y]) => [x - x0, y - y0]));
+    const clockwise = signedArea(points.map((point) => ({ point, bulge: 0 }))) < 0;
+    for (const [a, b, c] of points.length < 3 ? [] : trianglesOf(points, [])) {
+      indices.push(...(clockwise ? [a, c, b] : [a, b, c]).map((index) => firstVertex + index));
+    }
+    return { firstVertex, vertexCount: points.length, start, count: indices.length - start };
+  };
+  const polygons = { fills: fills.map(add), outlines: outlines.map(add) };
+  return {
+    anchor: [x0, y0],
+    positions: Float32Array.from(positions),
+    indices: Uint32Array.from(indices),
+    ...polygons,
+  };
+}
+
 /**
  * `found` in the binary format of display meshes (#619), as the core writes it in
  * `crates/application-orchestrator/src/scene/mesh_bytes.rs`; `MeshBytes.ts` reads it.
  */
-export function meshBytes({ meshes, missing }: FoundMeshes): ArrayBuffer {
+export function meshBytes({ meshes, plans, missing }: FoundMeshes): ArrayBuffer {
   let count = 0;
   const section = ({ length }: { length: number }) => {
     const offset = count;
@@ -126,6 +176,17 @@ export function meshBytes({ meshes, missing }: FoundMeshes): ArrayBuffer {
         edges: section(edges),
       })),
       missing,
+      // Left out if there is none, as the core does it.
+      ...(plans.size > 0 && {
+        plans: [...plans].map(([geometryKey, { anchor, fills, outlines, positions, indices }]) => ({
+          geometryKey,
+          anchor,
+          fills,
+          outlines,
+          positions: section(positions),
+          indices: section(indices),
+        })),
+      }),
     }),
   );
   // Identifier, version and length of the header, then the numbers from a multiple of 4 on.
@@ -139,11 +200,18 @@ export function meshBytes({ meshes, missing }: FoundMeshes): ArrayBuffer {
   view.setUint32(8, header.length, true);
   bytes.set(header, beforeHeader);
   let place = firstNumber;
-  for (const { positions, normals, indices, edges } of meshes.values()) {
-    for (const numbers of [positions, normals, indices, edges]) {
-      bytes.set(new Uint8Array(numbers.buffer, numbers.byteOffset, numbers.byteLength), place);
-      place += numbers.byteLength;
-    }
+  const sections = [
+    ...[...meshes.values()].flatMap((mesh) => [
+      mesh.positions,
+      mesh.normals,
+      mesh.indices,
+      mesh.edges,
+    ]),
+    ...[...plans.values()].flatMap((plan) => [plan.positions, plan.indices]),
+  ];
+  for (const numbers of sections) {
+    bytes.set(new Uint8Array(numbers.buffer, numbers.byteOffset, numbers.byteLength), place);
+    place += numbers.byteLength;
   }
   return buffer;
 }

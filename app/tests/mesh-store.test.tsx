@@ -80,17 +80,19 @@ function ok<T>(result: Result<T, ErrorMessage>): T {
   return result.data;
 }
 
-/** The Mesh Keys of the components `entityIds` in `state`, sorted. */
+/** The keys of the meshes and floor plans of the components `entityIds` in `state`, sorted. */
 function keysOf(state: ProjectState, entityIds: readonly string[]): string[] {
-  return state.allStoreysScene.meshes
-    .filter(({ entityId }) => entityIds.includes(entityId))
-    .map(({ meshKey }) => meshKey)
-    .sort();
+  const own = ({ entityId }: { entityId: string }) => entityIds.includes(entityId);
+  const plans = state.scenes.flatMap(({ planKeys }) => planKeys ?? []).filter(own);
+  return [
+    ...state.allStoreysScene.meshes.filter(own).map(({ meshKey }) => meshKey),
+    ...plans.map(({ geometryKey }) => geometryKey!),
+  ].sort();
 }
 
 const ALL = ["slab-001", "wall-001", "wall-002", "wall-003"];
 
-/** The Mesh Keys of each call of the spied `meshes`, each sorted. */
+/** The keys of each call of the spied `meshes`, each sorted. */
 function asked(spy: { mock: { calls: (readonly [readonly string[]])[] } }): string[][] {
   return spy.mock.calls.map(([keys]) => [...keys].sort());
 }
@@ -146,6 +148,33 @@ test("opening asks once for every mesh, a change only for those of the wall, its
     keysOf(moved, ["wall-003", "slab-001"]),
   ]);
   await expectGeometryOf(guard.meshStore, backend, moved.allStoreysScene.meshes);
+});
+
+test("the store has the triangles of every floor plan of the state it holds (#662)", async () => {
+  const { guard, meshes, state } = await opened();
+
+  for (const { entityId, geometryKey } of state.scenes[0]!.planKeys!) {
+    const plan = guard.meshStore.planGeometry(geometryKey!)!;
+    const own = <T extends { entityId: string }>(pieces: readonly T[]) =>
+      pieces.filter((piece) => piece.entityId === entityId);
+    expect(plan.fills).toHaveLength(own(state.scenes[0]!.cutPolygons).length);
+    expect(plan.outlines).toHaveLength(own(state.scenes[0]!.outlines).length);
+    // Numbers of its own, not the bytes of the whole answer.
+    expect(plan.positions.buffer.byteLength).toBe(plan.positions.byteLength);
+    // A mesh and a floor plan are not taken for one another.
+    expect(guard.meshStore.geometry(geometryKey!)).toBeUndefined();
+  }
+  const [{ meshKey }] = state.allStoreysScene.meshes as [SceneMesh];
+  expect(guard.meshStore.planGeometry(meshKey)).toBeUndefined();
+  meshes.mockClear();
+
+  // Only the bodies are another height; the floor plan keeps its triangles.
+  const higher = ok(
+    await guard.client.changeObjectParameters(["wall-003"], [{ key: "height", value: 3 }]),
+  ).state;
+
+  const mesh = higher.allStoreysScene.meshes.find(({ entityId }) => entityId === "wall-003")!;
+  expect(asked(meshes)).toEqual([[mesh.meshKey]]);
 });
 
 test("a state without a new mesh asks for none: a lock, and a branch and back", async () => {
@@ -209,10 +238,12 @@ test("what no state uses any more is given back above the limit, the longest unu
   const backend = musterhausBackend();
   const state = ok(await backend.openProject(FOLDER));
   const meshes = vi.spyOn(backend, "meshes");
-  const bytes = async (keys: string[]) =>
-    [...(await backend.meshes(keys)).meshes.values()]
-      .flatMap((mesh) => [mesh.positions, mesh.normals, mesh.indices, mesh.edges])
+  const bytes = async (keys: string[]) => {
+    const found = await backend.meshes(keys);
+    return [...found.meshes.values(), ...found.plans.values()]
+      .flatMap((geometry) => Object.values(geometry).filter(ArrayBuffer.isView))
       .reduce((sum, numbers) => sum + numbers.byteLength, 0);
+  };
   const wall = await bytes(keysOf(state, ["wall-003"]));
   // Room for the state and one more wall.
   const store = new MeshStore((keys) => backend.meshes(keys), (await bytes(keysOf(state, ALL))) + wall);
@@ -405,7 +436,7 @@ test("a key the backend does not know either leaves the last picture until a new
   const places = shownPlaces("wall-002");
   const meshes = vi.spyOn(backend, "meshes");
   meshes.mockImplementationOnce((keys) =>
-    Promise.resolve({ meshes: new Map(), missing: [...keys] }),
+    Promise.resolve({ meshes: new Map(), plans: new Map(), missing: [...keys] }),
   );
 
   moveWall002(plan);

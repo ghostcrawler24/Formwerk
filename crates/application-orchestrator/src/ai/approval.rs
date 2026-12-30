@@ -638,6 +638,10 @@ impl OpenSet {
         };
         self.preview_geometry = Arc::new(SceneGeometry::from_scenes(
             &self.preview.all_storeys_scene.meshes,
+            self.preview
+                .scenes
+                .iter()
+                .flat_map(|scene| scene.plan_keys.iter().flatten()),
             [&after.geometry, &scenes.geometry],
         ));
     }

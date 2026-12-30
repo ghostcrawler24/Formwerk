@@ -19,7 +19,8 @@ const FOLDER = "C:\\Projekte\\Musterhaus";
 
 /*
  * Plan Key des Mocks (#624): Wie im Kern nennt jede Szene den Grundriss jedes ihrer Bauteile mit
- * einem Schlüssel, der für dieselben Teile und dieselbe Darstellung überall gleich ist.
+ * einem Schlüssel, der für dieselben Teile und dieselbe Darstellung überall gleich ist. Der
+ * Plan-Geometrie-Schlüssel (#662) steht nur für die Form.
  */
 
 function ok<T>(result: Result<T, ErrorMessage>): T {
@@ -38,6 +39,12 @@ function accepted(result: Result<ChangeResult, ErrorMessage>): ProjectState {
 
 const keysOf = (scene: StoreyScene | null | undefined) =>
   Object.fromEntries((scene?.planKeys ?? []).map(({ entityId, planKey }) => [entityId, planKey]));
+
+/** The Plan-Geometrie-Schlüssel of the first Storey of `state` by the component. */
+const geometryKeys = (state: ProjectState) =>
+  Object.fromEntries(
+    (state.scenes[0]!.planKeys ?? []).map(({ entityId, geometryKey }) => [entityId, geometryKey!]),
+  );
 
 const keys = (state: ProjectState) => keysOf(state.scenes[0]);
 
@@ -93,9 +100,13 @@ test("another pen and the colours of „Umbau“ are part of the Plan Key of the
       ],
     },
   });
-  const before = keys(ok(await backend.openProject(FOLDER)));
-  const drawnWith = async (id: string | null) =>
-    keys(ok(await backend.choosePlanPenSet("storey-ground", id)));
+  const start = ok(await backend.openProject(FOLDER));
+  const before = keys(start);
+  const drawnWith = async (id: string | null) => {
+    const state = ok(await backend.choosePlanPenSet("storey-ground", id));
+    expect(geometryKeys(state)).toEqual(geometryKeys(start));
+    return keys(state);
+  };
 
   expect(changed(before, await drawnWith("pen-set-002"))).toEqual(["wall-001", "wall-002"]);
   const renovation = await drawnWith("pen-set-003");
@@ -107,8 +118,23 @@ test("another pen and the colours of „Umbau“ are part of the Plan Key of the
     ),
   );
   expect(changed(renovation, keys(demolished))).toEqual(["wall-001"]);
+  expect(geometryKeys(demolished)).toEqual(geometryKeys(start));
   // Without the colours the status shows nowhere.
   expect(await drawnWith(null)).toEqual(before);
+});
+
+test("the form of a component of the mock has a key of 128 bits that only another form changes", async () => {
+  const backend = windowAndSlabBackend();
+  const before = geometryKeys(ok(await backend.openProject(FOLDER)));
+  for (const key of Object.values(before)) {
+    expect(key).toMatch(/^[0-9a-f]{32}$/);
+  }
+  expect(new Set(Object.values(before)).size).toBe(3);
+
+  const moved = accepted(await backend.moveObjects(["wall-001"], [0, 1]));
+
+  expect(changed(before, geometryKeys(moved))).toEqual(["wall-001", "window-001"]);
+  expect(geometryKeys(ok(await backend.undo()).state)).toEqual(before);
 });
 
 test("a branch names the same floor plan by the key the project had", async () => {

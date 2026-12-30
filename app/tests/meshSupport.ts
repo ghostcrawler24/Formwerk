@@ -21,7 +21,7 @@ export function knowMeshes(backend: MockBackendClient, meshes: readonly MockMesh
   vi.spyOn(backend, "meshes").mockImplementation(async (keys) => {
     const own = await real(keys);
     const more = meshesFromBytes(known.bytes(own.missing));
-    return { meshes: new Map([...own.meshes, ...more.meshes]), missing: more.missing };
+    return { ...more, meshes: new Map([...own.meshes, ...more.meshes]), plans: own.plans };
   });
 }
 

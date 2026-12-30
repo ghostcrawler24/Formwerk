@@ -18,7 +18,8 @@
 //! with them), `mesh_store.rs` (the geometry of the scenes that went out, by Mesh Key),
 //! `mesh_bytes.rs` (the binary format in which that geometry goes to the UI),
 //! `plan.rs` (the floor plan of a Storey from the pieces of its components), `plan_cache.rs`
-//! (those pieces in memory, and the Plan Key of each component).
+//! (those pieces in memory, and the Plan Key of each component), `plan_geometry.rs` (their
+//! polygons as triangles, #662).
 //!
 //! Only changed components are built again (ADR 0004): the meshes stay in memory under the
 //! cache key of the component, for a wall the kernel's, and only a component with a key the
@@ -30,6 +31,7 @@ mod mesh_store;
 mod opening;
 mod plan;
 mod plan_cache;
+mod plan_geometry;
 mod slab;
 mod source;
 mod stair;
@@ -42,6 +44,7 @@ pub(crate) use mesh_cache::{MeshCache, ProjectScenes};
 pub(crate) use mesh_store::SceneGeometry;
 pub use mesh_store::{ComponentMesh, FoundMeshes, MeshGeometry, MeshStore};
 pub use plan::PlanAttributes;
+pub use plan_geometry::{PlanGeometry, PlanPolygon};
 pub(crate) use source::ComponentSources;
 pub use source::{ComponentSource, PlanPieces};
 pub use types::{

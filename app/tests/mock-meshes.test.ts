@@ -4,9 +4,15 @@ import { fileURLToPath } from "node:url";
 import { expect, test } from "vitest";
 
 import type { ErrorMessage, MeshGeometry, Result } from "../src/backend/BackendClient";
-import { meshesFromBytes } from "../src/backend/MeshBytes";
-import { meshBytes } from "../src/backend/mock/Meshes";
+import {
+  meshesFromBytes,
+  trianglesOfPolygon,
+  type PlanGeometry,
+  type PlanPolygon,
+} from "../src/backend/MeshBytes";
+import { MockMeshes, meshBytes } from "../src/backend/mock/Meshes";
 import { windowAndSlabBackend } from "./branchSupport";
+import { areaOf } from "./planGeometrySupport";
 
 /*
  * Der Mesh-Store des Mocks (#620): Wie der Kern antwortet er auf `meshes(keys)` mit der Geometrie
@@ -36,14 +42,98 @@ function box({ positions }: MeshGeometry): [number[], number[]] {
   ];
 }
 
-test("the mock writes the bytes the core writes", () => {
-  const golden = Uint8Array.from(
-    readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), "parity/meshes.bin")),
+const goldenFile = (name: string) =>
+  Uint8Array.from(
+    readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), "parity", name)),
   );
+
+test("the mock writes the bytes the core writes", () => {
+  const golden = goldenFile("meshes.bin");
 
   const written = meshBytes(meshesFromBytes(golden.buffer));
 
   expect(new Uint8Array(written)).toEqual(golden);
+});
+
+test("of the same polygons the mock gives the floor plans the core gives (#662)", () => {
+  const golden = meshesFromBytes(goldenFile("plan-meshes.bin").buffer);
+  // The core writes a whole number of the header as 0.0, so only the content can be the same.
+  expect(meshesFromBytes(meshBytes(golden))).toEqual(golden);
+
+  const mock = new MockMeshes();
+  for (const [key, plan] of golden.plans) {
+    const ringOf = ({ firstVertex, vertexCount }: PlanPolygon) =>
+      Array.from({ length: vertexCount }, (_, index): [number, number] => {
+        const at = 2 * (firstVertex + index);
+        return [plan.anchor[0] + plan.positions[at], plan.anchor[1] + plan.positions[at + 1]];
+      });
+    mock.holdPlan(key, { fills: plan.fills.map(ringOf), outlines: plan.outlines.map(ringOf) });
+  }
+
+  const { plans } = meshesFromBytes(mock.bytes([...golden.plans.keys()]));
+
+  // Which triangles fill a polygon is up to each, not where they lie and what they fill.
+  const contentOf = (plan: PlanGeometry) => ({
+    anchor: plan.anchor,
+    positions: [...plan.positions].map((value) => expect.closeTo(value, 5)),
+    ...Object.fromEntries(
+      (["fills", "outlines"] as const).map((name) => [
+        name,
+        plan[name].map((polygon) => [
+          polygon.firstVertex,
+          polygon.vertexCount,
+          expect.closeTo(areaOf(trianglesOfPolygon(plan, polygon)), 5),
+        ]),
+      ]),
+    ),
+  });
+  const written = (plan: PlanGeometry) => ({
+    anchor: plan.anchor,
+    positions: [...plan.positions],
+    ...Object.fromEntries(
+      (["fills", "outlines"] as const).map((name) => [
+        name,
+        plan[name].map((polygon) => [
+          polygon.firstVertex,
+          polygon.vertexCount,
+          areaOf(trianglesOfPolygon(plan, polygon)),
+        ]),
+      ]),
+    ),
+  });
+  expect([...plans.keys()]).toEqual([...golden.plans.keys()]);
+  expect([...plans.values()].map(written)).toEqual([...golden.plans.values()].map(contentOf));
+});
+
+test("the mock gives the triangles of every floor plan its scenes name (#662)", async () => {
+  const backend = windowAndSlabBackend();
+  const opened = ok(await backend.openProject(FOLDER)).scenes[0]!;
+  ok(await backend.moveObjects(["wall-001"], [0, 1]));
+  const compared = ok(await backend.compareScene("storey-ground", { kind: "lastCommit" }, null));
+  const branch = ok(await backend.branchScene("main", "storey-ground"));
+
+  expect(compared.basePlanKeys!.map(({ entityId }) => entityId)).toContain("wall-001");
+  for (const { planKeys, outlines, cutPolygons } of [
+    opened,
+    branch,
+    { planKeys: compared.basePlanKeys, outlines: compared.baseOutlines, cutPolygons: null },
+  ]) {
+    for (const { entityId, geometryKey } of planKeys!) {
+      const plan = (await backend.meshes([geometryKey!])).plans.get(geometryKey!)!;
+      const own = outlines.filter((outline) => outline.entityId === entityId);
+      expect(plan.outlines.map(({ vertexCount }) => vertexCount)).toEqual(
+        own.map(({ points }) => points.length),
+      );
+      for (const polygon of [...plan.outlines, ...plan.fills]) {
+        expect(areaOf(trianglesOfPolygon(plan, polygon))).toBeGreaterThan(0);
+      }
+      if (cutPolygons !== null) {
+        expect(plan.fills).toHaveLength(
+          cutPolygons.filter((polygon) => polygon.entityId === entityId).length,
+        );
+      }
+    }
+  }
 });
 
 test("the mock gives the geometry of every mesh its scenes name, and names an unknown key", async () => {
