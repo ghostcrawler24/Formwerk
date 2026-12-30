@@ -37,3 +37,9 @@
 .topbar-menu-item:hover:not(:disabled) {
   background: var(--panel2);
 }
+
+/* What cannot be done now; the tooltip says why. */
+.topbar-menu-item:disabled {
+  opacity: 0.35;
+  cursor: default;
+}

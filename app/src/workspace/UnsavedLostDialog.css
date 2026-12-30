@@ -1,0 +1,4 @@
+/* So wide that „Erst speichern“, „Verwerfen und wechseln“ and „Abbrechen“ stand in one row. */
+.dialog:has(.unsaved-lost) {
+  width: 420px;
+}

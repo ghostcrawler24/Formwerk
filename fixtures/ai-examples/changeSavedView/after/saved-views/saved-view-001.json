@@ -1,0 +1,10 @@
+{
+  "id": "saved-view-001",
+  "recordSchemaVersion": 1,
+  "type": "savedView",
+  "name": "Eingabeplan",
+  "viewRef": "view-001",
+  "scale": 50,
+  "penSetRef": "pen-set-002",
+  "modelViewOptionsRef": "model-view-options-002"
+}

@@ -17,8 +17,9 @@
  * instead ({@link moveOwnNewIds}, a Pull, #463). Finishing a merge into `main` gives every object
  * of the result with a Branch ID its Main ID ({@link switchToMainIds}, #458).
  *
- * A Comment Thread (#395) and a Note (#384) are an entry without host after the 3D Objects,
- * merged per field like their record (`entries` by key).
+ * A Comment Thread (#395), a Note (#384) and a View Override (#591) are an entry without host after
+ * the 3D Objects, merged per field like their record (`entries` by key). The views of a merge draw
+ * without View Overrides, so they show everything.
  */
 
 import type {
@@ -44,14 +45,16 @@ import type {
 } from "../bindings";
 import { roundCoordinate } from "../../plan/WallPlan";
 import { fittedOpening } from "./changes/FitOpenings";
-import { commentThreadOf } from "./Comments";
+import { commentThreadOf, commentThreads } from "./Comments";
 import { idForm } from "./Ids";
-import { noteOf } from "./Notes";
+import { noteOf, notes } from "./Notes";
+import { EXCLUSIVE_FIELDS, MERGE_PLANS, savedViewOf, savedViews } from "./SavedViews";
 import type { MockProjectState } from "./MockProject";
 import { findOpening } from "./OpeningSettings";
 import { openingEnds } from "./Openings";
 import { derivedState, rebuiltMesh } from "./Scene";
 import { stairsOf, withStairs } from "./Stairs";
+import { viewOverrideOf, viewOverrides, withoutOverrides, withViewOverrides } from "./ViewOverrides";
 import {
   mockRecords,
   namedParameter,
@@ -94,36 +97,69 @@ interface RawEntry {
 
 /**
  * A kind of Project Record without host the merge takes per field (#395): its kind in the Working
- * Changes, the prefix of its IDs and key of its counter, the field of the state of the mock that
- * holds them, how one is made of its merged record and renamed with its references (#458).
+ * Changes, the prefix of its IDs and key of its counter, `state` with the merged records in place
+ * of its own, and with its own renamed with their references (#458).
  */
-interface RecordWithoutHost<F extends "comments" | "notes"> {
+interface RecordWithoutHost {
   readonly kind: ChangedEntityKind;
-  readonly prefix: "comment" | "note";
-  readonly field: F;
-  readonly of: (id: string, record: JsonValue) => NonNullable<MockProjectState[F]>[number];
-  readonly renamed: (
-    item: NonNullable<MockProjectState[F]>[number],
-    rename: (id: string) => string,
-  ) => NonNullable<MockProjectState[F]>[number];
+  readonly prefix: "comment" | "note" | "saved-view" | "override";
+  readonly withRecords: (
+    state: MockProjectState,
+    records: readonly (readonly [string, JsonValue])[],
+  ) => MockProjectState;
+  readonly withRenamed: (state: MockProjectState, rename: (id: string) => string) => MockProjectState;
 }
 
-/** One of {@link RECORDS_WITHOUT_HOST_KINDS}, checked against its field. */
-function recordWithoutHost<F extends "comments" | "notes">(
-  kind: RecordWithoutHost<F>,
-): RecordWithoutHost<"comments" | "notes"> {
-  return kind as unknown as RecordWithoutHost<"comments" | "notes">;
+/**
+ * One of {@link RECORDS_WITHOUT_HOST_KINDS}: `items` are those of a state, `withItems` puts
+ * others in their place, `of` makes one of its merged record and `renamed` renames one. A state
+ * without any stays as it is.
+ */
+function recordWithoutHost<T>({
+  kind,
+  prefix,
+  items,
+  withItems,
+  of,
+  renamed,
+}: Pick<RecordWithoutHost, "kind" | "prefix"> & {
+  readonly items: (state: MockProjectState) => readonly T[];
+  readonly withItems: (state: MockProjectState, items: T[]) => MockProjectState;
+  readonly of: (id: string, record: JsonValue) => T;
+  readonly renamed: (item: T, rename: (id: string) => string) => T;
+}): RecordWithoutHost {
+  return {
+    kind,
+    prefix,
+    withRecords: (state, records) =>
+      records.length === 0 && items(state).length === 0
+        ? state
+        : withItems(
+            state,
+            records.map(([id, record]) => of(id, record)),
+          ),
+    withRenamed: (state, rename) =>
+      items(state).length === 0
+        ? state
+        : withItems(
+            state,
+            items(state).map((item) => renamed(item, rename)),
+          ),
+  };
 }
 
 /**
  * The kinds of Project Record without host, like `RECORD_FOLDERS` of the kernel: the Comment
- * Threads (#395), their `objectRefs` following renamed components, and the Notes (#384).
+ * Threads (#395), their `objectRefs` following renamed components, the Notes (#384), the Saved
+ * Views (#580), their View following its new ID, and the View Overrides (#591), which follow
+ * their View and their component.
  */
-export const RECORDS_WITHOUT_HOST_KINDS: readonly RecordWithoutHost<"comments" | "notes">[] = [
+export const RECORDS_WITHOUT_HOST_KINDS: readonly RecordWithoutHost[] = [
   recordWithoutHost({
     kind: "commentThread",
     prefix: "comment",
-    field: "comments",
+    items: commentThreads,
+    withItems: (state, comments) => ({ ...state, comments }),
     of: commentThreadOf,
     renamed: (thread, rename) => ({
       ...thread,
@@ -134,9 +170,38 @@ export const RECORDS_WITHOUT_HOST_KINDS: readonly RecordWithoutHost<"comments" |
   recordWithoutHost({
     kind: "note",
     prefix: "note",
-    field: "notes",
+    items: notes,
+    withItems: (state, items) => ({ ...state, notes: items }),
     of: noteOf,
     renamed: (note, rename) => ({ ...note, id: rename(note.id) }),
+  }),
+  recordWithoutHost({
+    kind: "savedView",
+    prefix: "saved-view",
+    items: ({ project }) => savedViews(project),
+    withItems: (state, items) => ({ ...state, project: { ...state.project, savedViews: items } }),
+    of: savedViewOf,
+    renamed: ({ viewId, ...savedView }, rename) => ({
+      ...savedView,
+      id: rename(savedView.id),
+      viewId: viewId === null ? null : rename(viewId),
+    }),
+  }),
+  recordWithoutHost({
+    kind: "viewOverride",
+    prefix: "override",
+    items: ({ project }) => viewOverrides(project),
+    withItems: (state, overrides) => ({
+      ...state,
+      project: withViewOverrides(state.project, overrides),
+    }),
+    of: viewOverrideOf,
+    renamed: (override, rename) => ({
+      ...override,
+      id: rename(override.id),
+      viewId: rename(override.viewId),
+      entityId: override.entityId === null ? null : rename(override.entityId),
+    }),
   }),
 ];
 
@@ -452,7 +517,10 @@ export class MockMerge {
     let view: MergeState["result"] = null;
     let unfixed: Unfixed | null = null;
     if (step2Done) {
-      const records = resultRecords(base, afterStep1, incoming, step2);
+      const records = withoutOverridesOfGone(
+        resultRecords(base, afterStep1, incoming, step2),
+        [base, target, incoming],
+      );
       const unfixedState = resultState(this.#sides, target, records);
       unfixed = {
         state: unfixedState,
@@ -476,7 +544,7 @@ export class MockMerge {
         fixes.length === 0 ? records : objects(fixedState, "target");
       const shown = new Set([...step1, ...step2].flatMap((entry) => entry.shown));
       // Checked like the kernel checks the project after a change.
-      const report = derivedState(fixedState, new Map(), "all", NO_HISTORY).diagnostics;
+      const report = derivedState(fixedState, MERGE_PLANS, undefined, NO_HISTORY).diagnostics;
       const errors = errorsOf(fixedState);
       // The 3D Objects first, then the records without host, like the kernel.
       const withoutHost = (id: string) =>
@@ -516,14 +584,14 @@ export class MockMerge {
 
 /** The scene of the Storey `storeyId` in `state`, as the mock draws it. */
 function sceneOf(state: MockProjectState, storeyId: string): StoreyScene {
-  return derivedState(state, new Map(), "all", NO_HISTORY).scenes.find(
+  return derivedState(state, MERGE_PLANS, undefined, NO_HISTORY).scenes.find(
     (scene) => scene.storeyId === storeyId,
   )!;
 }
 
 /** All Storeys of `state` for the 3D view (#379). */
 function modelSceneOf(state: MockProjectState): AllStoreysScene {
-  return derivedState(state, new Map(), "all", NO_HISTORY).allStoreysScene;
+  return derivedState(state, MERGE_PLANS, undefined, NO_HISTORY).allStoreysScene;
 }
 
 /** The floor plan `scene` with the `marks` on its Storey; what it deleted from `common`. */
@@ -577,7 +645,7 @@ const FIX_LABELS: Record<MergeFix["kind"], string> = {
 /** The components with a Validation Error in `state`, as the kernel checks it. */
 function errorsOf(state: MockProjectState): Set<string> {
   return new Set(
-    derivedState(state, new Map(), "all", NO_HISTORY)
+    derivedState(state, MERGE_PLANS, undefined, NO_HISTORY)
       .diagnostics.filter(({ severity }) => severity === "error")
       .flatMap(({ entityId }) => (entityId === null ? [] : [entityId])),
   );
@@ -606,10 +674,14 @@ function withFix(state: MockProjectState, entityId: string, fix: MergeFix): Mock
       openings: scene.openings?.filter((opening) => !gone.has(opening.entityId)),
     }));
     const geometryHints = state.project.geometryHints.filter((hint) => !gone.has(hint.entityId));
+    const project = withoutOverrides(
+      state.project,
+      (override) => override.entityId !== null && gone.has(override.entityId),
+    );
     const stairs = state.stairs?.filter(({ id }) => !gone.has(id));
     return {
       ...state,
-      project: { ...state.project, scenes, geometryHints },
+      project: { ...project, scenes, geometryHints },
       parameters,
       ...(stairs === undefined ? {} : { stairs }),
     };
@@ -1082,18 +1154,39 @@ function resultState(
     scene.walls.sort((left, right) => order(left.entityId, right.entityId));
     scene.meshes.sort((left, right) => order(left.entityId, right.entityId));
   }
-  const withoutHost = RECORDS_WITHOUT_HOST_KINDS.flatMap(({ kind, field, of }) => {
-    const items = [...records]
-      .filter(([, { record }]) => record.entityKind === kind)
-      .sort(([left], [right]) => order(left, right))
-      .map(([id, now]) => of(id, now.merged ?? now.record.record!));
-    return items.length > 0 || sides.target[field] !== undefined ? [[field, items] as const] : [];
-  });
   const united = { ...sides.target, project, parameters };
-  return {
-    ...(stairs.length === 0 && united.stairs === undefined ? united : withStairs(united, stairs)),
-    ...(Object.fromEntries(withoutHost) as Partial<MockProjectState>),
-  };
+  return RECORDS_WITHOUT_HOST_KINDS.reduce<MockProjectState>(
+    (state, { kind, withRecords }) =>
+      withRecords(
+        state,
+        [...records]
+          .filter(([, { record }]) => record.entityKind === kind)
+          .sort(([left], [right]) => order(left, right))
+          .map(([id, now]) => [id, now.merged ?? now.record.record!] as const),
+      ),
+    stairs.length === 0 && united.stairs === undefined ? united : withStairs(united, stairs),
+  );
+}
+
+/**
+ * `records`, the result, without the View Overrides of the components it no longer has although
+ * one of `sides` does: they go with them, like in the kernel (#591).
+ */
+function withoutOverridesOfGone(
+  records: Map<string, ResultRecord>,
+  sides: readonly Records[],
+): Map<string, ResultRecord> {
+  return new Map(
+    [...records].filter(([id, { record, merged }]) => {
+      if (record.entityKind !== "viewOverride") {
+        return true;
+      }
+      const { entityId } = viewOverrideOf(id, merged ?? record.record!);
+      return (
+        entityId === null || records.has(entityId) || !sides.some((side) => side.has(entityId))
+      );
+    }),
+  );
 }
 
 /** The scene data of a wall both sides changed, field by field like its record. */
@@ -1151,13 +1244,27 @@ function merged3(
   }
   if (isObject(target) && isObject(incoming) && (base === undefined || isObject(base))) {
     const old = (base ?? {}) as { [key: string]: JsonValue };
+    // A reference and own values of a Saved View are one value (#594).
+    const oneValue =
+      path.length > 0
+        ? []
+        : EXCLUSIVE_FIELDS.filter(([, own]) => own in target !== own in incoming);
     const keys = [
       ...Object.keys(target),
       ...Object.keys(incoming).filter((key) => !(key in target)),
       ...Object.keys(old).filter((key) => !(key in target) && !(key in incoming)),
     ];
     const out: { [key: string]: JsonValue } = {};
+    const taken = new Set<string>();
     for (const key of keys) {
+      const fields = oneValue.find((fields) => fields.includes(key));
+      if (fields !== undefined) {
+        if (!taken.has(fields[0])) {
+          taken.add(fields[0]);
+          Object.assign(out, mergedOne(fields, old, target, incoming, conflicts, takesIncoming));
+        }
+        continue;
+      }
       const value = merged3(old[key], target[key], incoming[key], [...path, key], conflicts, takesIncoming);
       if (value !== undefined) {
         out[key] = value;
@@ -1174,6 +1281,40 @@ function merged3(
     answer: null,
   });
   return takesIncoming(key) ? incoming : target;
+}
+
+/**
+ * The field and the value the sides have in one of `fields`, a reference and own values, merged as
+ * one value like {@link merged3}; a contradiction has the path of the reference.
+ */
+function mergedOne(
+  [reference, own]: readonly [string, string],
+  base: Record<string, JsonValue>,
+  target: Record<string, JsonValue>,
+  incoming: Record<string, JsonValue>,
+  conflicts: ParameterConflict[],
+  takesIncoming: (path: string) => boolean,
+): Record<string, JsonValue> {
+  const side = (record: Record<string, JsonValue>): Record<string, JsonValue> => {
+    const field = [own, reference].find((field) => field in record);
+    return field === undefined ? {} : { [field]: record[field] };
+  };
+  const [old, mine, theirs] = [side(base), side(target), side(incoming)];
+  if (sameJson(theirs, old)) {
+    return mine;
+  }
+  if (sameJson(mine, old)) {
+    return theirs;
+  }
+  const state = (of: Record<string, JsonValue>) => stateOf(Object.values(of)[0]);
+  conflicts.push({
+    path: reference,
+    base: state(old),
+    target: state(mine),
+    incoming: state(theirs),
+    answer: null,
+  });
+  return takesIncoming(reference) ? theirs : mine;
 }
 
 function isObject(value: JsonValue | undefined): value is { [key: string]: JsonValue } {
@@ -1333,7 +1474,7 @@ function renamedState(state: MockProjectState, renamed: ReadonlyMap<string, stri
     }
     return value;
   };
-  return {
+  const withScenes: MockProjectState = {
     ...state,
     project: rename(state.project, "") as MockProjectState["project"],
     parameters: new Map([...state.parameters].map(([id, values]) => [renamed.get(id) ?? id, values])),
@@ -1346,15 +1487,11 @@ function renamedState(state: MockProjectState, renamed: ReadonlyMap<string, stri
             state.stairs.map((stair) => ({ ...stair, id: renamed.get(stair.id) ?? stair.id })),
           ).stairs,
         }),
-    ...(Object.fromEntries(
-      RECORDS_WITHOUT_HOST_KINDS.flatMap(({ field, renamed: renamedItem }) => {
-        const items = state[field];
-        return items === undefined
-          ? []
-          : [[field, items.map((item) => renamedItem(item, (id) => renamed.get(id) ?? id))] as const];
-      }),
-    ) as Partial<MockProjectState>),
   };
+  return RECORDS_WITHOUT_HOST_KINDS.reduce(
+    (now, { withRenamed }) => withRenamed(now, (id) => renamed.get(id) ?? id),
+    withScenes,
+  );
 }
 
 /** The hosts of `id` in `records`, from its own up to the topmost. */
@@ -1475,7 +1612,7 @@ export function takeOver(
     records.set(id, other.get(id)!);
   }
   return {
-    state: resultState(sides, current, records),
+    state: resultState(sides, current, withoutOverridesOfGone(records, [current])),
     created: taken.filter((id) => !current.has(id)),
   };
 }

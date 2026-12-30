@@ -135,6 +135,29 @@ fn the_system_text_names_the_catalogues_with_id_and_name() {
     }
 }
 
+/// What a Saved View names (#595): the Umbau-Filters and Modellansichtsoptionen of the project.
+#[test]
+fn the_system_text_names_what_a_saved_view_can_be_shown_with() {
+    let user_data = UserDataFolder::new();
+    let (orchestrator, _folder) = new_project(&user_data);
+
+    let system = system_text(&orchestrator, "Hallo");
+
+    let filters = entries(&system, "Umbau-Filter");
+    assert_eq!(filters.as_array().unwrap().len(), 10, "{filters}");
+    assert_eq!(
+        filters[1],
+        json!(["renovation-filter-002", "Neu und Bestand"])
+    );
+    assert_eq!(
+        entries(&system, "Modellansichtsoptionen"),
+        json!([
+            ["model-view-options-001", "Detailliert"],
+            ["model-view-options-002", "Übersicht"],
+        ])
+    );
+}
+
 /// The project of the Testaufträge (#564): an order for a slab with „Holz“ above and „Putz“
 /// below finds both, and the Building Materials, in every mode without calling a tool.
 #[test]
@@ -417,7 +440,9 @@ fn a_kind_without_entries_is_named_as_empty() {
     let system = system_text(&orchestrator, "Hallo");
 
     assert!(
-        stable(&system).contains("\nOhne Einträge: Stiftset, Fenstertyp, Türtyp\n"),
+        stable(&system).contains(
+            "\nOhne Einträge: Stiftset, Layer-Kombination, Fenstertyp, Türtyp, Override-Regel\n"
+        ),
         "{system}"
     );
 }

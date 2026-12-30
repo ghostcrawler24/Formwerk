@@ -209,27 +209,13 @@
 
 /* Tabs like those of the template's side panel: the active one in the accent colour,
    underlined. */
-.shell-tabs {
-  display: flex;
-  flex: none;
-  border-bottom: 1px solid var(--line);
-  background: var(--panel);
-  overflow-x: auto;
-}
-
-/* The tabs scroll, so the button „Geschlossene Views“ stands beside them, not inside. */
+/* The tabs scroll (TabStrip.css), so the button „Geschlossene Views“ stands beside them, not inside. */
 .shell-tabbar {
   display: flex;
   flex: none;
   align-items: stretch;
   border-bottom: 1px solid var(--line);
   background: var(--panel);
-}
-
-.shell-tabbar .shell-tabs {
-  flex: 1;
-  min-width: 0;
-  border-bottom: 0;
 }
 
 .shell-empty-views {
@@ -243,82 +229,6 @@
 
 .shell-empty-views .shell-empty {
   margin: 0;
-}
-
-.shell-tab {
-  padding: 8px 14px;
-  border: 0;
-  border-bottom: 2px solid transparent;
-  background: none;
-  color: var(--dim);
-  font: inherit;
-  font-size: 12px;
-  white-space: nowrap;
-  cursor: pointer;
-}
-
-.shell-tab:hover {
-  color: var(--text);
-}
-
-.shell-tab[aria-selected="true"] {
-  border-bottom-color: var(--accent);
-  color: var(--accent);
-}
-
-.shell-tab:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: -2px;
-}
-
-/* The mark of a tab in its colour, e.g. of the Model Branch a view shows (#385). */
-.shell-tab-accent {
-  display: inline-block;
-  width: 8px;
-  height: 8px;
-  margin-right: 6px;
-  border-radius: var(--radius-xs);
-  background: var(--tab-accent);
-  vertical-align: baseline;
-}
-
-/* A tab with its ×; the line under the active tab runs under both. */
-.shell-tab-item {
-  display: flex;
-  align-items: center;
-  border-bottom: 2px solid transparent;
-}
-
-.shell-tab-item--active {
-  border-bottom-color: var(--accent);
-}
-
-.shell-tab-item .shell-tab {
-  padding-right: 4px;
-  border-bottom: 0;
-}
-
-.shell-tab-close {
-  margin-right: 6px;
-  padding: 0 4px;
-  border: 0;
-  border-radius: var(--radius-s);
-  background: none;
-  color: var(--dim);
-  font: inherit;
-  font-size: 14px;
-  line-height: 1.2;
-  cursor: pointer;
-}
-
-.shell-tab-close:hover {
-  background: var(--line);
-  color: var(--text);
-}
-
-.shell-tab-close:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: -2px;
 }
 
 .shell-tabpanel {

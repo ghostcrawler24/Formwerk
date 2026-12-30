@@ -360,13 +360,13 @@ impl Orchestrator {
             });
         }
         let head = vc.head_commit(folder).map_err(version_control_error)?;
-        let merge = self.start_merge(
+        let merge = Box::new(self.start_merge(
             folder,
             &upstream.name,
             Some(upstream_commit),
             branch.to_string(),
             head,
-        )?;
+        )?);
         let moved = self
             .merge
             .as_ref()
@@ -381,10 +381,7 @@ impl Orchestrator {
                     .collect()
             })
             .unwrap_or_default();
-        Ok(PullOutcome::Merging {
-            merge: Box::new(merge),
-            moved,
-        })
+        Ok(PullOutcome::Merging { merge, moved })
     }
 }
 

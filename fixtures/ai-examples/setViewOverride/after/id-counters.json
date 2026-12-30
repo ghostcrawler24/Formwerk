@@ -1,0 +1,13 @@
+{
+  "recordSchemaVersion": 1,
+  "type": "idCounters",
+  "counters": {
+    "line-type": 4,
+    "model-view-options": 2,
+    "override": 2,
+    "pen-set": 2,
+    "renovation-filter": 10,
+    "saved-view": 1,
+    "view": 1
+  }
+}

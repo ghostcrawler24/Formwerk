@@ -77,7 +77,7 @@ Auswählen (Klick, sonst Tab zum Durchschalten). Breite, Höhe und Brüstung ste
 
 ## Beschlossen für M5
 
-**Stand:** Beschlossen am 02.11.2026 (Fragerunde vor dem Spec von M5), gebaut in M5 und M5.1 (siehe [Gebaut in M5](#gebaut-in-m5) und [Gebaut in M5.1](#gebaut-in-m51)). Was mit M5.1 kam, ist markiert. Nicht gebaut sind Falt- und Pendeltür, die vereinfachten Grundriss-Stufen (M14), die Öffnungslinien in Ansicht und Schnitt (M25), die Node-Ansicht (M11) und die Ergänzungs-Nodes (M11.2).
+**Stand:** Beschlossen am 02.11.2026 (Fragerunde vor dem Spec von M5), gebaut in M5 und M5.1 (siehe [Gebaut in M5](#gebaut-in-m5) und [Gebaut in M5.1](#gebaut-in-m51)). Was mit M5.1 kam, ist markiert. Die vereinfachte Stufe im Grundriss kam mit M24 ([#589](https://github.com/ghostcrawler24/Formwerk/issues/589)). Nicht gebaut sind Falt- und Pendeltür, die Öffnungslinien in Ansicht und Schnitt (M25), die Node-Ansicht (M11) und die Ergänzungs-Nodes (M11.2).
 
 ### Gemeinsam für Fenster und Tür
 
@@ -125,7 +125,14 @@ Fenster und Türen verweisen wahlweise auf einen **Fenstertyp** bzw. **Türtyp**
 
 #### Darstellung
 
-- **Grundriss** in M5 voll wie 1:50: Rahmen, Glaslinien, Fensterbank, Laibungslinien und Anschlag im Schnitt, bei der Tür Zarge, Blatt und Aufschlag-Symbol. Einfachere Stufen (1:100, 1:200) kommen mit den Modellansichtsoptionen in M14.
+- **Grundriss** in M5 voll wie 1:50: Rahmen, Glaslinien, Fensterbank, Laibungslinien und Anschlag im Schnitt, bei der Tür Zarge, Blatt und Aufschlag-Symbol.
+- **Grundriss vereinfacht** ([#589](https://github.com/ghostcrawler24/Formwerk/issues/589), M24), gewählt je Art mit den [Modellansichtsoptionen](cad-attribute.md#modellansichtsoptionen):
+  - Der **Umriss der Öffnung** ist eine geschlossene Ansichtslinie (`view`) um das Loch in der gezeichneten Wand, mit schrägen Laibungen, Anschlag und Bogenwand; beim Eckfenster ein Umriss um die Ecke.
+  - **Fenster:** dazu eine **Glaslinie** in der Mitte der Rahmentiefe von Laibung zu Laibung, geschnitten als Kontur, unter der Schnittebene als Ansichtslinie; ein leeres Fenster hat keine.
+  - **Tür:** dazu Blatt und Aufschlag wie in der vollen Stufe, bei der Schiebetür ihr Blatt und der Pfeil; ohne Zarge.
+  - Zeigt der Grundriss von der Wand „nur Kern“, enden in beiden Stufen Umriss, Fensterbänke und Wandtasche mit dem Kern; Rahmen, Zarge, Glas, Blatt und Aufschlag bleiben ganz und an ihrer echten Lage, auch in der Dämmebene.
+  - Liegt die Öffnung ganz über der Schnittebene, fehlt sie wie in der vollen Stufe. Trefferfläche (die Öffnung über die ganze Wanddicke, auch bei „nur Kern“), Fangpunkte, 3D und Mengen sind in beiden Stufen gleich.
+  - Gebaut in `geometry` (`simplified_plan_lines` von `WindowBody` und `DoorBody`, Umriss `OpeningInWall`); die Szene wählt die Stufe. Der Mock zeichnet beide Stufen in `mock/OpeningLines.ts`; Parität `fenster-und-tueren-vereinfacht.json`.
 - **3D:** Flügel und Türblätter geschlossen. Öffnungslinien (Dreieck für Dreh, Kipp) in Ansicht und Schnitt kommen mit M25.
 
 #### Mengen
@@ -179,7 +186,7 @@ M5 speichert alles als Parameter des Haupt-Nodes und seiner werkzeugspezifischen
 **Fenster auswählen und einstellen** ([#332](https://github.com/ghostcrawler24/Formwerk/issues/332)):
 
 - **Im Grundriss** ist eine Öffnung die Fläche ihres Lochs über die ganze Wand (`SceneOutline` mit der ID der Öffnung, Art `cut`, Stift der Wandkontur; `WallOpening::plan_outline`): zwischen den Linien durch ihre Enden quer zur Sehne, von der rechten bis zur linken Wandfläche. Sie hat keine eigenen Linien; sie ist die Fläche, die ein Klick trifft und die Hervorhebung färbt. Geht die Schnittebene durch das Fenster, trifft ein Klick ins Loch nur das Fenster; liegt es darüber oder darunter, trifft der Klick die Wand und **Tab** schaltet zum Fenster weiter. In *3D* wählt ein Klick das Fenster an seinem Körper (seit #333).
-- **Auswahl:** Klick, Shift+Klick, Rechteck, Tab und *Suchen & Auswählen* nehmen Fenster wie andere Bauteile; die Auswahl kennt sie aus `StoreyScene.openings` (`SelectableScene.openings`), auch ohne Mesh. Strg+A und der Markierungsbereich gehen über die Meshes und nehmen Fenster mit ihrem Körper mit (seit #333; ein leeres Fenster ohne Fensterbank hat keinen). Ein Fenster auf einem **gesperrten** Layer ist zu sehen, aber weder auswählbar noch änderbar (der Kernel blockiert jede Änderung mit „Das Fenster window-001 liegt auf dem gesperrten Layer …“); eines auf einem **ausgeblendeten** Layer fehlt in Szene und Grundriss, sein Loch in der Wand bleibt (es gilt der eigene `layerRef` des Fensters, nicht der der Wand).
+- **Auswahl:** Klick, Shift+Klick, Rechteck, Tab und *Suchen & Auswählen* nehmen Fenster wie andere Bauteile; die Auswahl kennt sie aus `StoreyScene.openings` (`SelectableScene.openings`), auch ohne Mesh. Strg+A und der Markierungsbereich gehen über die Meshes und nehmen Fenster mit ihrem Körper mit (seit #333; ein leeres Fenster ohne Fensterbank hat keinen). Ein Fenster auf einem **gesperrten** Layer ist zu sehen, aber weder auswählbar noch änderbar (der Kernel blockiert jede Änderung mit „Das Fenster window-001 liegt auf dem gesperrten Layer …“); eines auf einem **ausgeblendeten** Layer fehlt in Szene und Grundriss, sein Loch in der Wand bleibt (es gilt der eigene `layerRef` des Fensters, nicht der der Wand). Blendet dagegen der [Umbau-Filter](cad-attribute.md#umbau-filter) das Fenster aus, ist die Wand im Grundriss dort ganz (#587).
 - **Einstellungsdialog** (Doppelklick, Strg+T) und **Infobox** aus der Parameterliste des Fensters, gruppiert in *Lage* (`exteriorSide`), *Maße* (`width`, `height`), *Höhe* (`sillHeight`), *Darstellung* (`layerRef`) und *Allgemein* (`renovationStatus`, `description`); seit #333 auch *Rahmen*, *Verglasung* und *Fensterbank*; die übrigen Gruppen kommen mit ihren Tickets. Die Infobox des ausgewählten Fensters zeigt Breite, Höhe, Brüstungshöhe, Außenseite, Layer und Umbau-Status, jede Änderung ist „Einstellungen ändern“. Mehrere Fenster ändert man gemeinsam (verschiedene Werte „verschieden“). Überschneidet ein geändertes Fenster eine andere Öffnung oder berührt es die Wand nicht mehr, ist die Änderung blockiert.
 - **Umbau-Status** (`renovationStatus`, Teil A) wie an Wand und Decke, im Rahmen des Records nach dem Namen.
 - **Löschen** eines Fensters ändert nur seine Datei; die Wand rechnet ihr Loch über den Cache-Key neu. Mit ihrer Wand werden Fenster weiter verschoben, gedreht, gespiegelt, kopiert und gelöscht.

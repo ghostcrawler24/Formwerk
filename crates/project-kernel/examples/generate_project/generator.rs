@@ -168,6 +168,13 @@ pub fn generate(folder: &Path, elements: usize) -> Result<Composition, Box<dyn E
         }),
     )?;
     fs::write(folder.join("storeys.json"), &template.storeys_text)?;
+    for (path, text) in &template.views {
+        let path = folder.join(path);
+        if let Some(view_folder) = path.parent() {
+            fs::create_dir_all(view_folder)?;
+        }
+        fs::write(path, text)?;
+    }
 
     let mut counters = template.counters.clone();
     for (prefix, number) in [
@@ -188,6 +195,8 @@ struct Template {
     storeys_text: String,
     /// IDs of the three Storeys.
     storeys: Vec<String>,
+    /// Path and text of the floor plan View of each Storey.
+    views: Vec<(PathBuf, String)>,
     counters: Value,
     /// The walls in the order of [`WALLS`].
     walls: Vec<Value>,
@@ -328,6 +337,14 @@ impl Template {
                 .storeys()
                 .iter()
                 .map(|storey| storey.id().to_string())
+                .collect(),
+            views: snapshot
+                .views()
+                .iter()
+                .filter_map(|view| {
+                    let record = snapshot.record(view.record_path())?;
+                    Some((view.record_path().to_path_buf(), record.text().to_string()))
+                })
                 .collect(),
             counters: json("id-counters.json")?,
             walls: wall_ids.iter().map(record).collect(),

@@ -688,7 +688,7 @@ fn hosted_bounds_use_first_duplicate_geometry_while_validation_uses_last_duplica
     let view = &outputs.generated_view_geometry()[0];
     assert_eq!(view.entity_id(), "view-duplicate-host");
     assert_eq!(view.view_type(), "plan");
-    assert_eq!(view.display_style(), Some("hiddenLine"));
+    assert_eq!(view.display_style(), "hiddenLine");
     assert_eq!(view.object_references(), &["window-001", "wall-001"]);
     assert_eq!(view.projected_object_count(), 2);
     // Golden metadata captured from the unchanged public derivation API for
@@ -955,7 +955,7 @@ fn cross_kind_host_collision_changes_index_based_quantity_but_preserves_object_b
     let view = &outputs.generated_view_geometry()[1];
     assert_eq!(view.entity_id(), "wall-001");
     assert_eq!(view.view_type(), "plan");
-    assert_eq!(view.display_style(), Some("hiddenLine"));
+    assert_eq!(view.display_style(), "hiddenLine");
     assert_eq!(view.object_references(), &["window-001", "wall-001"]);
     assert_eq!(view.projected_object_count(), 2);
     assert_eq!(

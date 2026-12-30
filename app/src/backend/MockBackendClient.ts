@@ -29,6 +29,8 @@ import type {
   CompareBase,
   CompareModelScene,
   CompareScene,
+  NewSavedView,
+  SavedViewSetting,
   Note,
   ComponentEntry,
   ComponentIssue,
@@ -57,7 +59,6 @@ import type {
   ProgressAction,
   ProjectSettings,
   ProjectState,
-  RenovationFilter,
   RecentProject,
   Result,
   SlabFromWalls,
@@ -96,7 +97,9 @@ import { MockAi, type MockAiState } from "./MockAi";
 import { mockComponentList } from "./MockComponents";
 import {
   MOCK_ATTRIBUTES,
+  MOCK_SUPPLIED_RENOVATION_FILTERS,
   MOCK_ATTRIBUTE_KINDS,
+  MOCK_NEW_PROJECT_PEN_SETS,
   MOCK_SUPPLIED,
   mockStandardAttributeValue,
   withRowPositions,
@@ -114,12 +117,14 @@ import {
 import {
   criterionHolds,
   criterionProblem,
-  idProperties,
-  type CriterionProperties,
+  withRecordId,
 } from "./mock/Criteria";
+import { drawnComponentProperties } from "./mock/ComponentProperties";
+import { NO_LOOKS, overrideLooks } from "./mock/OverrideRules";
 import {
   MOCK_AUTHOR,
   MockProject,
+  invalid,
   noChange,
   refusedWith,
   MERGE_BLOCKED,
@@ -149,17 +154,21 @@ import { AliasedIds, MockGithub, type MockGithubIssue, type MockGithubState } fr
 import { MOCK_PROJECT_SETTINGS_PARAMETERS, projectSettingValues } from "./mock/ProjectSettings";
 import { MOCK_RENOVATION_STATUS, renovationStatusError } from "./mock/RenovationStatus";
 import { newProject } from "./mock/Scene";
-import { HIDES_NEW, hiddenByRenovationFilter } from "./mock/RenovationFilter";
 import {
   MOCK_DESCRIPTION,
   MOCK_WALL_PARAMETERS,
   MOCK_WALL_PRESET_PARAMETERS,
   MOCK_WALL_PRESETS,
   wallParameters,
-  wallsOnLayers,
   type MockWallParameters,
 } from "./mock/WallParameters";
-import { undrawnHits } from "./mock/Undrawn";
+import { undrawnProperties } from "./mock/Undrawn";
+import {
+  resetViewOverrides,
+  setViewOverride,
+  viewOverrideParameters,
+} from "./mock/ViewOverrides";
+import { componentsOnLayers, shownComponents } from "./mock/Visibility";
 import { commitBlocked } from "./mock/WorkingChanges";
 import {
   AUTHOR_NAME_MISSING,
@@ -171,6 +180,14 @@ import {
   resolveComment,
 } from "./mock/Comments";
 import { changeNote, createNote, deleteNote, notes } from "./mock/Notes";
+import { withLayerStates, type MockLayerStates } from "./mock/LayerStates";
+import {
+  createSavedView,
+  deleteSavedView,
+  duplicateSavedView,
+  renameSavedView,
+  viewIdIn,
+} from "./mock/SavedViews";
 import { adjustWalls } from "./mock/changes/AdjustWalls";
 import { changeAiAccess } from "./mock/changes/ChangeAiAccess";
 import { changeCadAttributes } from "./mock/changes/ChangeCadAttributes";
@@ -196,7 +213,7 @@ import {
   MOCK_STAIR_PRESET_PARAMETERS,
   standardStairValues,
 } from "./mock/StairParameters";
-import { alsoStairs, isStair, stairHits, stairParameters, stairsOnLayers } from "./mock/Stairs";
+import { alsoStairs, isStair, stairParameters } from "./mock/Stairs";
 import { MOCK_DOOR_PARAMETERS, MOCK_DOOR_PRESET_PARAMETERS, MOCK_DOOR_PRESETS } from "./mock/Doors";
 import {
   MOCK_SLAB_SIDES,
@@ -215,14 +232,12 @@ import {
   MOCK_WINDOW_PARAMETERS,
   MOCK_WINDOW_PRESET_PARAMETERS,
   MOCK_WINDOW_PRESETS,
-  openingsOf,
 } from "./mock/Openings";
 import {
   changeOpenings,
   isDoor,
   isOpening,
   openingParameters,
-  openingsOnLayers,
   sprayOpening,
 } from "./mock/OpeningSettings";
 import { createSlabCutout } from "./mock/changes/CreateSlabCutout";
@@ -406,6 +421,8 @@ const MOCK_PRESET_TOOLS: Readonly<
  */
 export class MockBackendClient implements BackendClient {
   #recentProjects: RecentProject[];
+  /** The branches each view stands on, by project folder and View ID (#585). */
+  readonly #viewBranches = new Map<string, Map<string, Set<string>>>();
   readonly #folders: Map<string, MockFolder>;
   readonly #folderDialog: (title: string) => string | null;
   readonly #missingAuthorSettings: string[];
@@ -436,6 +453,9 @@ export class MockBackendClient implements BackendClient {
     storeys: new Map(),
     comments: new Map(),
     notes: new Map(),
+    views: new Map(),
+    savedViews: new Map(),
+    overrides: new Map(),
     attributes: new Map(),
   };
   /**
@@ -522,8 +542,14 @@ export class MockBackendClient implements BackendClient {
     const project = newProject(folder);
     // Not committed yet: the first Model Commit of the user is the first commit.
     this.#folders.set(folder, { project, workingChanges: true });
-    // A new project brings the Window and Door Types of the standard set (#346).
-    return this.#open(project, { ...this.#startAttributes, ...MOCK_STANDARD_TYPES });
+    // A new project brings the Window and Door Types of the standard set (#346), all supplied
+    // Umbau-Filters (#587) and all supplied Pen Sets (#583).
+    return this.#open(project, {
+      ...this.#startAttributes,
+      ...MOCK_STANDARD_TYPES,
+      renovationFilter: MOCK_SUPPLIED_RENOVATION_FILTERS,
+      penSet: MOCK_NEW_PROJECT_PEN_SETS,
+    });
   }
 
   openProject(folder: string): Promise<Result<ProjectState, ErrorMessage>> {
@@ -542,6 +568,59 @@ export class MockBackendClient implements BackendClient {
     return this.#open(contents.project, this.#startAttributes, "openProject");
   }
 
+  viewBranches(): Promise<Partial<Record<string, string[]>>> {
+    const project = this.#project;
+    if (project === null) {
+      return Promise.resolve({});
+    }
+    const existing = new Set(project.branches().map((branch) => branch.name));
+    const chosen: Record<string, string[]> = {};
+    for (const [viewId, branches] of this.#viewBranchesOf(project)) {
+      const names = [...branches].filter((branch) => existing.has(branch));
+      if (names.length > 0) {
+        chosen[viewId] = names;
+      }
+    }
+    return Promise.resolve(chosen);
+  }
+
+  rememberViewBranch(viewId: string, branch: string): Promise<void> {
+    if (this.#project !== null) {
+      const views = this.#viewBranchesOf(this.#project);
+      views.set(viewId, (views.get(viewId) ?? new Set()).add(branch));
+    }
+    return Promise.resolve();
+  }
+
+  forgetViewBranch(viewId: string, branch: string): Promise<void> {
+    if (this.#project !== null) {
+      this.#viewBranchesOf(this.#project).get(viewId)?.delete(branch);
+    }
+    return Promise.resolve();
+  }
+
+  /**
+   * The branches each view of `project` stands on, under the IDs its Views have now (#579), as the
+   * core moves them after a merge, a switch and the migration.
+   */
+  #viewBranchesOf(project: MockProject): Map<string, Set<string>> {
+    const aliases = project.idAliases();
+    return this.#renameViewBranches(project, (id) => viewIdIn(project.state.project, aliases, id));
+  }
+
+  /** Keeps the branches of every view of `project` under the ID `idNow` names for its ID. */
+  #renameViewBranches(
+    project: MockProject,
+    idNow: (id: string) => string,
+  ): Map<string, Set<string>> {
+    const views = new Map<string, Set<string>>();
+    for (const [id, branches] of this.#viewBranches.get(project.folder) ?? []) {
+      views.set(idNow(id), new Set([...(views.get(idNow(id)) ?? []), ...branches]));
+    }
+    this.#viewBranches.set(project.folder, views);
+    return views;
+  }
+
   closeProject(): Promise<void> {
     this.#project = null;
     this.#clipboard = null;
@@ -553,9 +632,41 @@ export class MockBackendClient implements BackendClient {
     return this.#query((project) => project.answer());
   }
 
-  /** „Wand anlegen“, see {@link createWall}. */
-  createWall(wall: NewWall): Promise<Result<ChangeResult, ErrorMessage>> {
-    return this.#apply(createWall(wall), "Wand anlegen", "Die Wand wurde nicht angelegt");
+  /** „Wand anlegen“, see {@link createWall}; drawn in the Saved View `savedView`, if any (#593). */
+  createWall(
+    wall: NewWall,
+    savedView: string | null = null,
+  ): Promise<Result<ChangeResult, ErrorMessage>> {
+    return this.#apply(
+      this.#drawnIn(savedView, (seen) => createWall(wall, seen)),
+      "Wand anlegen",
+      "Die Wand wurde nicht angelegt",
+    );
+  }
+
+  /**
+   * The change `change` makes with what the view it is drawn in says of the Layers: the Saved View
+   * `savedView`, without one the floor plan of the Storey. The core's message for an ID that is no
+   * Saved View.
+   */
+  #drawnIn(
+    savedView: string | null,
+    change: (seen: (storeyId: string) => MockLayerStates | null) => MockChange,
+  ): MockChange {
+    return (state, numbers) => {
+      const project = this.#project;
+      if (project === null) {
+        return change(() => null)(state, numbers);
+      }
+      const plans = project.plans();
+      const display = savedView === null ? null : project.displayOfSavedView(savedView);
+      if (typeof display === "string") {
+        return invalid(display);
+      }
+      const seen = (storeyId: string) =>
+        (display ?? plans.storeys.get(storeyId) ?? plans.standard).layers;
+      return change(seen)(state, numbers);
+    };
   }
 
   /** „Verschieben“, see {@link moveObjects}. */
@@ -894,8 +1005,11 @@ export class MockBackendClient implements BackendClient {
     storeyId: string,
     base: CompareBase,
     branch: string | null,
+    savedView: string | null,
   ): Promise<Result<CompareScene, ErrorMessage>> {
-    return this.#query((project) => orFailure(project.compareScene(storeyId, base, branch)));
+    return this.#query((project) =>
+      orFailure(project.compareScene(storeyId, base, branch, savedView)),
+    );
   }
 
   /** The Compare Mode of the 3D view (#390), see {@link MockProject.compareModelScene}. */
@@ -1068,7 +1182,12 @@ export class MockBackendClient implements BackendClient {
   deleteBranch(name: string): Promise<Result<ModelBranch[], ErrorMessage>> {
     return this.#query((project) => {
       const branches = project.deleteBranch(name);
-      return typeof branches === "string" ? failure(branches) : branches;
+      if (typeof branches === "string") {
+        return failure(branches);
+      }
+      // A new branch of this name is another one (#585).
+      this.#viewBranches.get(project.folder)?.forEach((views) => views.delete(name));
+      return branches;
     });
   }
 
@@ -1244,8 +1363,8 @@ export class MockBackendClient implements BackendClient {
   /**
    * For tests (#405): a second computer pushes a Model Commit `title` by `author` to the branch
    * `branch` of the repository at `address`, with the state of the commit before it and the
-   * `walls` it drew on top, each as „Wand anlegen“ does with the numbers of that commit (#463);
-   * a Fetch of a project connected with it brings it. Returns the ID of the commit.
+   * `walls` it drew and the `savedViews` it made (#579) on top, each as „Wand anlegen“ and „Saved
+   * View anlegen“ do with the numbers of that commit (#463); a Fetch of a project connected with it brings it. Returns the ID of the commit.
    */
   commitOnRemote(
     address: string,
@@ -1253,6 +1372,7 @@ export class MockBackendClient implements BackendClient {
     title: string,
     author: string,
     walls: NewWall[] = [],
+    savedViews: NewSavedView[] = [],
   ): string {
     const repository = this.#remotes.get(address);
     const tip = repository?.branches.get(branch);
@@ -1267,10 +1387,14 @@ export class MockBackendClient implements BackendClient {
       storey: 0,
       attributes: new Map(),
     };
-    for (const wall of walls) {
-      const outcome = createWall(wall)(state, numbers);
+    const changes = [
+      ...walls.map((wall) => createWall(wall)),
+      ...savedViews.map((savedView) => createSavedView(savedView)),
+    ];
+    for (const change of changes) {
+      const outcome = change(state, numbers);
       if (outcome.status !== "changed") {
-        throw new Error(`The wall of „${title}“ is not drawn in the mock.`);
+        throw new Error(`A change of „${title}“ is not made in the mock.`);
       }
       state = outcome.state;
       numbers = { ...numbers, ...outcome.numbers, attributes: numbers.attributes };
@@ -1524,6 +1648,8 @@ export class MockBackendClient implements BackendClient {
       return state;
     }
     this.#commitCount += 1;
+    const moved = project.movedIds;
+    this.#renameViewBranches(project, (id) => moved.find(({ from }) => from === id)?.to ?? id);
     return state;
   }
 
@@ -1544,8 +1670,12 @@ export class MockBackendClient implements BackendClient {
   }
 
   /** The floor plan of a Storey on a Model Branch (#385), see {@link MockProject.branchScene}. */
-  branchScene(branch: string, storeyId: string): Promise<Result<StoreyScene, ErrorMessage>> {
-    return this.#query((project) => orFailure(project.branchScene(branch, storeyId)));
+  branchScene(
+    branch: string,
+    storeyId: string,
+    savedView: string | null,
+  ): Promise<Result<StoreyScene, ErrorMessage>> {
+    return this.#query((project) => orFailure(project.branchScene(branch, storeyId, savedView)));
   }
 
   /** The floor plans of a Storey in the merge (#368), see {@link MockProject.mergeScene}. */
@@ -1659,6 +1789,118 @@ export class MockBackendClient implements BackendClient {
   /** „Notiz löschen“ (#384), see {@link deleteNote}. */
   deleteNote(id: string): Promise<Result<ChangeResult, ErrorMessage>> {
     return this.#apply(deleteNote(id), "Notiz löschen", "Die Notiz wurde nicht gelöscht");
+  }
+
+  /** „Saved View anlegen“ (#580), see {@link createSavedView}. */
+  createSavedView(savedView: NewSavedView): Promise<Result<ChangeResult, ErrorMessage>> {
+    return this.#result((project) => {
+      const { ownOf = null } = savedView;
+      const own = ownOf === null ? [] : project.viewSessions.ownOf(project.state.project, ownOf);
+      return project.apply(
+        typeof own === "string" ? () => invalid(own) : createSavedView(savedView, own),
+        "Saved View anlegen",
+        "Die Saved View wurde nicht angelegt",
+      );
+    });
+  }
+
+  /** Shows a Saved View, or a floor plan View (#583), with other settings for the session (#581). */
+  changeSavedView(
+    id: string,
+    settings: SavedViewSetting[],
+  ): Promise<Result<ProjectState, ErrorMessage>> {
+    return this.#query((project) => {
+      const refusal = project.viewSessions.set(project.state, id, settings);
+      return refusal === null ? project.answer() : failure(refusal);
+    });
+  }
+
+  /** „Saved View speichern“ (#581): what is unsaved of it, as one Undo Step. */
+  saveSavedView(id: string): Promise<Result<ChangeResult, ErrorMessage>> {
+    return this.#apply(
+      (state, numbers) =>
+        this.#project?.viewSessions.save(id)(state, numbers) ??
+        invalid(`invalid change: ${id} is no Saved View`),
+      "Saved View speichern",
+      "Die Saved View wurde nicht gespeichert",
+    );
+  }
+
+  /** The Saved Views a switch loses something of, see {@link MockProject.unsavedLostAtCommit}. */
+  unsavedLostAtCommit(commitId: string): Promise<Result<string[], ErrorMessage>> {
+    return this.#query((project) => {
+      const lost = project.unsavedLostAtCommit(commitId);
+      return typeof lost === "string" ? failure(lost) : lost;
+    });
+  }
+
+  /** „Eigene Einstellungen“ of a Saved View (#594). */
+  useOwnSettings(id: string, kind: CadAttributeKind): Promise<Result<ChangeResult, ErrorMessage>> {
+    return this.#ofKind((project) =>
+      project.viewSessions.useOwn(project.state.project, id, kind, (change) =>
+        project.apply(
+          change,
+          "Eigene Einstellungen",
+          "Die Saved View bekam keine eigenen Einstellungen",
+        ),
+      ),
+    );
+  }
+
+  /** „Als Kombination speichern…“ of a Saved View (#594). */
+  saveAsCombination(
+    id: string,
+    kind: CadAttributeKind,
+    names: string[],
+  ): Promise<Result<ChangeResult, ErrorMessage>> {
+    return this.#ofKind((project) =>
+      project.viewSessions.saveAsCombination(project.state.project, id, kind, names, (change) =>
+        project.apply(
+          change,
+          "Als Kombination speichern",
+          "Die Kombination wurde nicht gespeichert",
+        ),
+      ),
+    );
+  }
+
+  /**
+   * What `answer` gives, a change of one kind of a Saved View (#594); blocked, the state has what
+   * was unsaved again.
+   */
+  #ofKind(
+    answer: (project: MockProject) => Result<ChangeResult, ErrorMessage>,
+  ): Promise<Result<ChangeResult, ErrorMessage>> {
+    return this.#result((project) => {
+      const result = answer(project);
+      return result.status === "ok" && result.data.status === "blocked"
+        ? { status: "ok", data: { ...result.data, state: project.answer() } }
+        : result;
+    });
+  }
+
+  /** „Zurücksetzen“ of a Saved View (#581). */
+  resetSavedView(id: string): Promise<Result<ProjectState, ErrorMessage>> {
+    return this.#query((project) => {
+      project.viewSessions.reset(id);
+      return project.answer();
+    });
+  }
+
+  /** Opens a Saved View (#583): the state has a scene of its own for it. */
+  openSavedView(id: string): Promise<Result<ProjectState, ErrorMessage>> {
+    return this.#query((project) => {
+      const refusal = project.viewSessions.open(project.state.project, id);
+      return refusal === null ? project.answer() : failure(refusal);
+    });
+  }
+
+  /** Closes a Saved View (#583) and forgets what is unsaved of it. */
+  closeSavedView(id: string): Promise<Result<ProjectState, ErrorMessage>> {
+    return this.#query((project) => {
+      project.viewSessions.close(id);
+      return project.answer();
+    });
   }
 
   /**
@@ -1803,167 +2045,60 @@ export class MockBackendClient implements BackendClient {
   }
 
   /**
-   * „Nach Kriterien auswählen“ like the core, on what the mock knows of each wall: its type
-   * `wall`, Layer, Assembly, Building Material (`materialRef`; the mock Assemblies have
-   * none), Base Storey, height and thickness; the mock walls have no name, so `name` hits
-   * only with `isNot`. Invalid criteria are an error in the kernel's words. Changes nothing.
+   * „Nach Kriterien auswählen“ like the core, on what the mock knows of each component (see
+   * `ComponentProperties.ts`), and only what the view shows (#593): the Saved View `savedView`
+   * (#599), else the floor plan of `storey`, without both 3D. Invalid criteria are an error in the
+   * kernel's words. Changes nothing.
    */
   selectByCriteria(
     criteria: Criterion[],
     storey: string | null,
+    savedView: string | null,
   ): Promise<Result<string[], ErrorMessage>> {
     return this.#query((project) => {
       const { state } = project;
+      const plans = project.plans();
+      const display =
+        savedView !== null
+          ? project.displayOfSavedView(savedView)
+          : storey === null
+            ? null
+            : (plans.storeys.get(storey) ?? plans.standard);
+      if (typeof display === "string") {
+        return failure(display);
+      }
       for (const [index, criterion] of criteria.entries()) {
         const problem = criterionProblem(criterion);
         if (problem !== null) {
           return failure(`invalid criteria: criterion ${index + 1}: ${problem}`);
         }
       }
-      // `id` and `host` name an entity by its ID: either form finds it (#461), also in a branch
-      // that still has the Branch ID in its records.
       const aliases = project.idAliases();
-      criteria = criteria.map((criterion) => {
-        const alias =
-          (criterion.field === "id" || criterion.field === "host") &&
-          criterion.operator !== "contains" &&
-          typeof criterion.value === "string"
-            ? aliases.find(
-                ({ earlier, current }) => earlier === criterion.value || current === criterion.value,
-              )
-            : undefined;
-        return alias === undefined
-          ? criterion
-          : { ...criterion, value: alias.pending ? alias.earlier : alias.current };
-      });
-      // Like the core, nothing on a hidden or locked Layer (#171).
-      // And none the Umbau-Filter hides (#326).
-      const unselectable = new Set([
-        ...wallsOnLayers(
-          state,
-          (layer) => layer.values.visible === false || layer.values.locked === true,
-        ),
-        ...hiddenByRenovationFilter(state, project.renovationFilter),
-      ]);
-      const unselectableLayers = new Set(
-        state.attributes.layer
-          .filter(({ values }) => values.visible === false || values.locked === true)
-          .map(({ id }) => id),
-      );
-      const lockedOpenings = openingsOnLayers(
-        state,
-        (layer) => layer.values.visible === false || layer.values.locked === true,
-      );
-      return state.project.scenes
-        .filter((scene) => storey === null || scene.storeyId === storey)
-        .flatMap((scene) =>
-          scene.walls
-            .filter((wall) => !unselectable.has(wall.entityId))
-            .filter((wall) => {
-              const values = wallParameters(state, wall.entityId) ?? {};
-              const assembly = typeof values.assemblyRef === "string" ? values.assemblyRef : null;
-              const properties: CriterionProperties = {
-                ...idProperties(wall.entityId, aliases),
-                type: "wall",
-                layer: typeof values.layerRef === "string" ? values.layerRef : null,
-                assembly,
-                buildingMaterial:
-                  assembly === null && typeof values.materialRef === "string"
-                    ? values.materialRef
-                    : null,
-                storey: scene.storeyId,
-                height: typeof values.height === "number" ? values.height : null,
-                thickness: wall.thickness,
-                name: null,
-                renovationStatus:
-                  typeof values.renovationStatus === "string" ? values.renovationStatus : "new",
-                function: null,
-              };
-              return criteria.every((criterion) => criterionHolds(criterion, properties));
-            })
-            .map((wall) => wall.entityId)
-            .concat(
-              (scene.slabs ?? [])
-                .filter((slab) => !unselectable.has(slab.entityId))
-                .filter((slab) => {
-                  const values = slabParameters(state, slab.entityId) ?? {};
-                  const assembly =
-                    values.structure === "assembly" && typeof values.assemblyRef === "string"
-                      ? values.assemblyRef
-                      : null;
-                  const properties: CriterionProperties = {
-                    ...idProperties(slab.entityId, aliases),
-                    type: "slab",
-                    layer: typeof values.layerRef === "string" ? values.layerRef : null,
-                    assembly,
-                    buildingMaterial:
-                      assembly === null && typeof values.materialRef === "string"
-                        ? values.materialRef
-                        : null,
-                    storey: scene.storeyId,
-                    height: null,
-                    thickness: slab.thickness,
-                    name: null,
-                    renovationStatus:
-                      typeof values.renovationStatus === "string" ? values.renovationStatus : "new",
-                    function: typeof values.function === "string" ? values.function : "floor",
-                  };
-                  return criteria.every((criterion) => criterionHolds(criterion, properties));
-                })
-                .map((slab) => slab.entityId),
-            )
-            // Windows and doors (#346, #438): by the type they name and their wall; no height,
-            // thickness or name.
-            .concat(
-              openingsOf(scene)
-                .filter((opening) => !lockedOpenings.has(opening.entityId))
-                .filter((opening) => {
-                  const values = openingParameters(state, opening.entityId) ?? {};
-                  const type = typeof values.typeRef === "string" ? values.typeRef : null;
-                  const properties: CriterionProperties = {
-                    ...idProperties(opening.entityId, aliases),
-                    type: opening.kind,
-                    layer: typeof values.layerRef === "string" ? values.layerRef : null,
-                    assembly: null,
-                    buildingMaterial: null,
-                    storey: scene.storeyId,
-                    height: null,
-                    thickness: null,
-                    name: null,
-                    renovationStatus:
-                      typeof values.renovationStatus === "string" ? values.renovationStatus : "new",
-                    function: null,
-                    windowType: opening.kind === "window" ? type : null,
-                    doorType: opening.kind === "door" ? type : null,
-                    typeRef: type,
-                    host: opening.hostId,
-                  };
-                  return criteria.every((criterion) => criterionHolds(criterion, properties));
-                })
-                .map((opening) => opening.entityId),
-            ),
+      const components = [
+        ...drawnComponentProperties(state, aliases),
+        ...undrawnProperties(state.components, aliases),
+      ];
+      const known = new Set(components.map(({ entityId }) => entityId));
+      const resolved = criteria.map((criterion) => withRecordId(criterion, aliases, known));
+      // Like the core, only what the view shows: nothing on a hidden Layer (#171) and nothing its
+      // Umbau-Filter (#326), an Override-Regel (#590) or a View Override (#591) hides; and nothing
+      // locked.
+      const isShown =
+        display === null
+          ? shownComponents(state, project.renovation, NO_LOOKS).inModel
+          : shownComponents(
+              withLayerStates(state, display.layers),
+              display.renovation,
+              overrideLooks(state, display.rules),
+            ).inPlan;
+      const locked = componentsOnLayers(state, (layer) => layer.values.locked === true);
+      return components
+        .filter(({ storeyId }) => storey === null || storeyId === storey)
+        .filter(({ entityId }) => isShown(entityId) && !locked.has(entityId))
+        .filter(({ properties }) =>
+          resolved.every((criterion) => criterionHolds(criterion, properties)),
         )
-        .concat(
-          HIDES_NEW.includes(project.renovationFilter)
-            ? []
-            : undrawnHits(criteria, project.components, storey, aliases, unselectableLayers),
-        )
-        // The stairs (#604), which the state keeps beside its scenes.
-        .concat(
-          stairHits(
-            state,
-            criteria,
-            storey,
-            aliases,
-            new Set([
-              ...unselectable,
-              ...stairsOnLayers(
-                state,
-                (layer) => layer.values.visible === false || layer.values.locked === true,
-              ),
-            ]),
-          ),
-        );
+        .map(({ entityId }) => entityId);
     });
   }
 
@@ -2158,10 +2293,14 @@ export class MockBackendClient implements BackendClient {
     return this.#apply(editSlabSlope(edit), step, notDone);
   }
 
-  /** „Wände anlegen“, see {@link createWalls}. */
-  createWalls(walls: NewWall[], chain: WallChain): Promise<Result<ChangeResult, ErrorMessage>> {
+  /** „Wände anlegen“, see {@link createWalls}; drawn in the Saved View `savedView`, if any (#593). */
+  createWalls(
+    walls: NewWall[],
+    chain: WallChain,
+    savedView: string | null = null,
+  ): Promise<Result<ChangeResult, ErrorMessage>> {
     return this.#apply(
-      createWalls(walls, chain),
+      this.#drawnIn(savedView, (seen) => createWalls(walls, chain, seen)),
       "Wände anlegen",
       "Die Wände wurden nicht angelegt",
     );
@@ -2185,26 +2324,12 @@ export class MockBackendClient implements BackendClient {
   }
 
   /**
-   * Like the core (#185): draws the floor plan of `storeyId` with the Pen Set `penSetId`
-   * (`null`: the first again), for the session only: no Working Change, no Undo Step.
+   * Like the core (#326): the Umbau-Filter of 3D, for the session only: its scene lacks the
+   * components it hides, and no selection there takes them; no Working Change, no Undo Step.
    */
-  choosePlanPenSet(
-    storeyId: string,
-    penSetId: string | null,
-  ): Promise<Result<ProjectState, ErrorMessage>> {
+  chooseRenovationFilter(filterId: string): Promise<Result<ProjectState, ErrorMessage>> {
     return this.#query((project) => {
-      project.choosePlanPenSet(storeyId, penSetId);
-      return project.answer();
-    });
-  }
-
-  /**
-   * Like the core (#326): the Umbau-Filter of the floor plan, for the session only: the scenes
-   * lack the components it hides, and no selection takes them; no Working Change, no Undo Step.
-   */
-  chooseRenovationFilter(filter: RenovationFilter): Promise<Result<ProjectState, ErrorMessage>> {
-    return this.#query((project) => {
-      project.chooseRenovationFilter(filter);
+      project.chooseRenovationFilter(filterId);
       return project.answer();
     });
   }
@@ -2405,11 +2530,16 @@ export class MockBackendClient implements BackendClient {
       return Promise.resolve(openSet);
     }
     const { meshes } = project.state;
-    const { scenes, allStoreysScene } = openSet.preview;
+    const { scenes, viewScenes, allStoreysScene } = openSet.preview;
     return Promise.resolve({
       ...openSet,
       preview: {
         scenes: scenes.map((scene) => meshes.named(scene)),
+        ...(viewScenes === undefined
+          ? {}
+          : {
+              viewScenes: viewScenes.map((view) => ({ ...view, scene: meshes.named(view.scene) })),
+            }),
         allStoreysScene: meshes.named(allStoreysScene),
       },
     });
@@ -2547,6 +2677,60 @@ export class MockBackendClient implements BackendClient {
 
   resetAiPrices(): Promise<Result<AiPriceList, ErrorMessage>> {
     return Promise.resolve(this.#ai.resetPrices());
+  }
+
+  /** The fields of a View Override (#591), see `mock/ViewOverrides.ts`. */
+  viewOverrideParameters(): Promise<Result<ParameterDefinition[], ErrorMessage>> {
+    return this.#query((project) => viewOverrideParameters(project.state.attributes));
+  }
+
+  /** „Darstellung in View ändern“ (#591), see {@link setViewOverride}. */
+  setViewOverride(
+    viewId: string,
+    entityIds: string[],
+    settings: ParameterSetting[],
+  ): Promise<Result<ChangeResult, ErrorMessage>> {
+    return this.#apply(
+      setViewOverride(viewId, entityIds, settings),
+      "Darstellung in View ändern",
+      "Die Darstellung wurde nicht geändert",
+    );
+  }
+
+  /** „Darstellung in View zurücksetzen“ (#591), see {@link resetViewOverrides}. */
+  resetViewOverrides(viewId: string, ids: string[]): Promise<Result<ChangeResult, ErrorMessage>> {
+    return this.#apply(
+      resetViewOverrides(viewId, ids),
+      "Darstellung in View zurücksetzen",
+      "Die Darstellung wurde nicht zurückgesetzt",
+    );
+  }
+
+  /** „Saved View umbenennen“ (#582), see {@link renameSavedView}. */
+  renameSavedView(id: string, name: string): Promise<Result<ChangeResult, ErrorMessage>> {
+    return this.#apply(
+      renameSavedView(id, name),
+      "Saved View umbenennen",
+      "Die Saved View wurde nicht umbenannt",
+    );
+  }
+
+  /** „Saved View duplizieren“ (#582), see {@link duplicateSavedView}. */
+  duplicateSavedView(id: string): Promise<Result<ChangeResult, ErrorMessage>> {
+    return this.#apply(
+      duplicateSavedView(id),
+      "Saved View duplizieren",
+      "Die Saved View wurde nicht dupliziert",
+    );
+  }
+
+  /** „Saved View löschen“ (#582), see {@link deleteSavedView}. */
+  deleteSavedView(id: string): Promise<Result<ChangeResult, ErrorMessage>> {
+    return this.#apply(
+      deleteSavedView(id),
+      "Saved View löschen",
+      "Die Saved View wurde nicht gelöscht",
+    );
   }
 
   /**

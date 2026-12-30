@@ -1,4 +1,4 @@
-import { createContext, useContext, type ReactNode } from "react";
+import { createContext, useContext, useState, type ReactNode } from "react";
 
 import type { ProjectUnits } from "../backend/BackendClient";
 import { roundCoordinate } from "../plan/WallPlan";
@@ -219,4 +219,14 @@ export function UnitsProvider({ units, children }: { units: ProjectUnits; childr
 /** The units of the open project. */
 export function useUnits(): ProjectUnits {
   return useContext(UnitsContext);
+}
+
+/**
+ * Gives the components inside the units of the open project as they were when it was mounted: a
+ * dialog holds what is typed as text in them until OK, so another state of the project meanwhile
+ * must neither read its fields anew nor give their numbers another unit.
+ */
+export function HeldUnits({ children }: { children: ReactNode }) {
+  const [units] = useState(useUnits());
+  return <UnitsProvider units={units}>{children}</UnitsProvider>;
 }

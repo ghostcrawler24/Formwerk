@@ -95,15 +95,19 @@ function useMaximized(): boolean {
   const appWindow = useAppWindow();
   const [maximized, setMaximized] = useState(false);
   useEffect(() => {
-    let current = true;
-    const stop = appWindow.onMaximizedChange(setMaximized);
+    // The answer to the first question counts only until the window reports something newer.
+    let awaited = true;
+    const stop = appWindow.onMaximizedChange((now) => {
+      awaited = false;
+      setMaximized(now);
+    });
     void appWindow.isMaximized().then((now) => {
-      if (current) {
+      if (awaited) {
         setMaximized(now);
       }
     });
     return () => {
-      current = false;
+      awaited = false;
       stop();
     };
   }, [appWindow]);

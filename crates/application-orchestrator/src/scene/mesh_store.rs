@@ -141,10 +141,13 @@ impl SceneGeometry {
     }
 
     /// The geometry of `meshes`, each from the first of `scenes` that has it.
-    pub(crate) fn from_scenes(meshes: &[SceneMesh], scenes: [&Self; 2]) -> Self {
+    pub(crate) fn from_scenes<'a>(
+        meshes: impl IntoIterator<Item = &'a SceneMesh>,
+        scenes: [&Self; 2],
+    ) -> Self {
         Self(
             meshes
-                .iter()
+                .into_iter()
                 .filter_map(|mesh| {
                     let geometry = scenes
                         .iter()

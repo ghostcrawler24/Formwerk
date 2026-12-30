@@ -3,12 +3,6 @@
   "recordSchemaVersion": 1,
   "type": "view",
   "name": "Ground Plan",
-  "viewType": "plan",
-  "dependencies": {
-    "storeyRefs": ["storey-ground"],
-    "objectRefs": ["wall-001"]
-  },
-  "display": {
-    "style": "hiddenLine"
-  }
+  "viewType": "floorPlan",
+  "storeyRef": "storey-ground"
 }

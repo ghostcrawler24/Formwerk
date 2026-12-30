@@ -25,6 +25,19 @@ export function gitPanel(): HTMLElement {
   return screen.getByRole("region", { name: "Git" });
 }
 
+/**
+ * The band „Neue Nummern“ (#463) of a merge that just started: the tab „Merge“ comes to the front
+ * with it, so the band is only visible back in the tab „Git“.
+ */
+export async function findMovedBand(): Promise<HTMLElement> {
+  const left = screen.getByRole("complementary", { name: "Linkes Panel" });
+  await waitFor(() =>
+    expect(within(left).getByRole("tab", { name: "Merge" })).toHaveAttribute("aria-selected", "true"),
+  );
+  fireEvent.click(within(left).getByRole("tab", { name: "Git" }));
+  return within(gitPanel()).findByRole("note", { name: "Neue Nummern" });
+}
+
 /** The branch button at the top of the panel Git, once the branches are loaded. */
 export function findBranchButton(): Promise<HTMLElement> {
   return within(gitPanel()).findByRole("button", { name: /^Aktueller Branch: / });

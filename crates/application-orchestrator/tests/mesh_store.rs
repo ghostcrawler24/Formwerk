@@ -14,16 +14,20 @@ use application_orchestrator::ai::{
 use application_orchestrator::{
     AiAccess, CadAttributeEdit, CadAttributeKind, ChangeOperation, CompareBase, MergeAnswer,
     MergeSceneSide, MeshStore, NewSlab, NewWall, Orchestrator, OutlinePoint, ParameterSetting,
-    ParameterValue, ProjectState, RenovationFilter, SceneMesh, WallConnections, WallEnd,
-    WallEndRef,
+    ParameterValue, ProjectState, SceneMesh, WallConnections, WallEnd, WallEndRef,
 };
 use geometry::{DisplayMesh, GeometryEngine, GeometryError, Solid};
 
 mod support;
 use support::{
     FakeEngine, ProjectFixture, UserDataFolder, assert_accepted, geometry_of,
-    hide_machine_git_configuration, orchestrator_with, set_test_author, wall_from,
+    hide_machine_git_configuration, orchestrator_with, pen_set, set_test_author, wall_from,
 };
+
+/// The supplied Umbau-Filters „Alle“, „Neu und Bestand“ and „Abbruch und Bestand“.
+const ALL: &str = "renovation-filter-001";
+const NEW_AND_EXISTING: &str = "renovation-filter-002";
+const DEMOLITION_AND_EXISTING: &str = "renovation-filter-003";
 
 /// The Mesh Key of every mesh of the 3D view of `state`, by component and layer. The floor
 /// plans name the same ones.
@@ -369,7 +373,7 @@ fn the_store_gives_every_mesh_of_the_last_two_states_and_names_an_unknown_key_as
     // the state before stays.
     orchestrator.project_state().unwrap();
     orchestrator
-        .choose_plan_pen_set("storey-ground", None)
+        .change_saved_view("view-001", &[pen_set("pen-set-003")])
         .unwrap();
     orchestrator
         .change_object_parameters(
@@ -445,7 +449,7 @@ fn project_comparison_and_branch_give_the_same_key_and_there_and_back_the_same_k
         .compare_model_scene(&CompareBase::LastCommit, None)
         .unwrap();
     let plan = orchestrator
-        .compare_scene("storey-ground", &CompareBase::LastCommit, None)
+        .compare_scene("storey-ground", &CompareBase::LastCommit, None, None)
         .unwrap();
     let old = ("wall-001".to_string(), 0);
     let expected = BTreeMap::from([(old.clone(), committed[&old].clone())]);
@@ -457,7 +461,7 @@ fn project_comparison_and_branch_give_the_same_key_and_there_and_back_the_same_k
     assert_eq!(keys(&back), committed);
     let branch_model = orchestrator.branch_model_scene("variante").unwrap();
     let branch_plan = orchestrator
-        .branch_scene("variante", "storey-ground")
+        .branch_scene("variante", "storey-ground", None)
         .unwrap();
     assert_eq!(keys_of(&branch_model.meshes), higher);
     assert_eq!(keys_of(&branch_plan.meshes), higher);
@@ -508,11 +512,7 @@ fn a_commit_drawn_for_views_that_hide_different_parts_keeps_the_meshes_of_all_of
     }
     orchestrator.model_commit("Umbau", "").unwrap();
 
-    let views = [
-        RenovationFilter::NewAndExisting,
-        RenovationFilter::DemolitionAndExisting,
-    ]
-    .map(|filter| {
+    let views = [NEW_AND_EXISTING, DEMOLITION_AND_EXISTING].map(|filter| {
         orchestrator.choose_renovation_filter(filter).unwrap();
         orchestrator.branch_model_scene("main").unwrap()
     });
@@ -530,9 +530,7 @@ fn a_commit_drawn_for_views_that_hide_different_parts_keeps_the_meshes_of_all_of
     let compared = orchestrator
         .compare_model_scene(&CompareBase::LastCommit, None)
         .unwrap();
-    orchestrator
-        .choose_renovation_filter(RenovationFilter::All)
-        .unwrap();
+    orchestrator.choose_renovation_filter(ALL).unwrap();
     wall(&mut orchestrator, [0.0, 9.0], [4.0, 9.0]);
     wall(&mut orchestrator, [0.0, 12.0], [4.0, 12.0]);
 

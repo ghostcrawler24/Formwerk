@@ -102,6 +102,7 @@ test("the panel „Suchen & Auswählen“ stands on the right and selects every 
   expect(selectByCriteria).toHaveBeenCalledExactlyOnceWith(
     [{ field: "type", operator: "is", value: "wall" }],
     "storey-ground",
+    null,
   );
   // wall-004 lies in the Obergeschoss.
   await waitFor(() =>
@@ -148,6 +149,7 @@ test("all rows hold together, and a row can be taken out again", async () => {
       { field: "thickness", operator: "greaterThan", value: 0.25 },
     ],
     "storey-ground",
+    null,
   );
   await waitFor(() => expect(viewportContent(plan)?.highlightedIds).toEqual(["wall-003"]));
   expect(within(panel()).getByRole("status")).toHaveTextContent("1 Treffer");
@@ -159,6 +161,7 @@ test("all rows hold together, and a row can be taken out again", async () => {
   expect(selectByCriteria).toHaveBeenLastCalledWith(
     [{ field: "type", operator: "is", value: "wall" }],
     "storey-ground",
+    null,
   );
   await waitFor(() =>
     expect(viewportContent(plan)?.highlightedIds).toEqual(["wall-001", "wall-002", "wall-003"]),
@@ -210,6 +213,7 @@ test("with the tab 3D shown, it searches every Storey and selects in 3D", async 
 
   expect(selectByCriteria).toHaveBeenCalledExactlyOnceWith(
     [{ field: "type", operator: "is", value: "wall" }],
+    null,
     null,
   );
   await waitFor(() =>
@@ -340,6 +344,7 @@ test("Layer, Aufbau, Baustoff and Geschoss take their value from the entries of 
   expect(selectByCriteria).toHaveBeenCalledExactlyOnceWith(
     [{ field: "assembly", operator: "is", value: null }],
     "storey-ground",
+    null,
   );
   expect(await within(panel()).findByRole("status")).toHaveTextContent("3 Treffer");
 });
@@ -369,6 +374,7 @@ test("a value that is no length is marked and sends nothing", async () => {
       { field: "height", operator: "lessThan", value: 3.5 },
     ],
     "storey-ground",
+    null,
   );
 });
 
@@ -395,6 +401,7 @@ test("Fenster-/Türtyp and Wand offer the types and the walls of the project and
     expect(selectByCriteria).toHaveBeenLastCalledWith(
       [{ field: "host", operator: "is", value: "wall-001" }],
       "storey-ground",
+      null,
     ),
   );
 
@@ -408,6 +415,7 @@ test("Fenster-/Türtyp and Wand offer the types and the walls of the project and
     expect(selectByCriteria).toHaveBeenLastCalledWith(
       [{ field: "typeRef", operator: "is", value: null }],
       "storey-ground",
+      null,
     ),
   );
 });
@@ -474,6 +482,7 @@ test("of 5000 walls only the visible ones are in the list of „Wand“, which t
     expect(selectByCriteria).toHaveBeenLastCalledWith(
       [{ field: "host", operator: "is", value: "wall-4321" }],
       "storey-ground",
+      null,
     ),
   );
 
@@ -519,6 +528,7 @@ test("„Typ ist Freiform“ finds the Freiform, and no imported Objekt (#554)",
   expect(selectByCriteria).toHaveBeenCalledWith(
     [{ field: "type", operator: "is", value: "freeform" }],
     "storey-ground",
+    null,
   );
   expect(within(panel()).getByRole("status")).toHaveTextContent("1 Treffer");
 });

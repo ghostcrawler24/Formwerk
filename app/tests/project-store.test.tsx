@@ -180,7 +180,7 @@ test("over a sequence of changes the store always has exactly the state of the c
     store.take(state);
     expect(store.project).toEqual(state);
   }
-  const filtered = fromJson(ok(await backend.chooseRenovationFilter("demolitionAndExisting")));
+  const filtered = fromJson(ok(await backend.chooseRenovationFilter("renovation-filter-003")));
   store.take(filtered);
   expect(store.project).toEqual(filtered);
 });
@@ -198,7 +198,7 @@ test("what no Plan Key and no Mesh Key covers is taken from the new state", asyn
         walls: [...ground!.walls].reverse(),
         planKeys: [...ground!.planKeys!].reverse(),
         lines: [...ground!.lines].reverse(),
-        renovationColors: [{ status: "existing", color: "#00ff00", entityIds: ["wall-001"] }],
+        appearances: [{ entityId: "wall-001", color: "#00ff00" }],
       } as ProjectState["scenes"][number],
       upper!,
     ],

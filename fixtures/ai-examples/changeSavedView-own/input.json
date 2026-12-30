@@ -1,0 +1,13 @@
+{
+  "change": {
+    "type": "changeSavedView",
+    "savedViewId": "saved-view-001",
+    "settings": [
+      {
+        "setting": "own",
+        "kind": "modelViewOptions",
+        "entries": [[{ "key": "hatches", "value": false }]]
+      }
+    ]
+  }
+}

@@ -13,7 +13,7 @@ use ai_provider::ScriptedProvider;
 use application_orchestrator::ai::{AiCancel, AiMode, AiOrder, AiOrderStatus, run_ai_order};
 use application_orchestrator::{
     ChangeStatus, MergeIntoMain, Orchestrator, OrchestratorError, ParameterSetting, ProjectState,
-    PullOutcome, RenovationFilter, Stage, SwitchChoice, connect_remote, merge_into_main_finish,
+    PullOutcome, Stage, SwitchChoice, connect_remote, merge_into_main_finish,
     merge_into_main_start, pull_remote, push_remote,
 };
 use git2::{Repository, RepositoryInitOptions};
@@ -152,7 +152,7 @@ fn an_edit_by_hand_shows_in_the_state_read_anew_and_stays_there() {
         ["wall-001"]
     );
     let state = orchestrator
-        .choose_renovation_filter(RenovationFilter::DemolitionAndExisting)
+        .choose_renovation_filter("renovation-filter-003")
         .unwrap();
     assert_eq!(changed(&state), ["wall-001"]);
 

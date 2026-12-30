@@ -16,6 +16,8 @@ export interface ContextMenuItem {
    * greyed out meanwhile, with the reason as its tooltip (#503).
    */
   readonly changesProject?: boolean;
+  /** Why it cannot be done here (#592): greyed out, with the reason as its tooltip. */
+  readonly impossible?: string;
   /** Does it. */
   readonly run: () => void;
 }
@@ -43,7 +45,8 @@ export function ContextMenu({
   label?: string;
 }) {
   const locked = useLockReason();
-  const reasonOf = (item: ContextMenuItem) => (item.changesProject === true ? locked : null);
+  const reasonOf = (item: ContextMenuItem) =>
+    item.impossible ?? (item.changesProject === true ? locked : null);
   const isDisabled = (item: ContextMenuItem) => item.disabled === true || reasonOf(item) !== null;
   const menu = useRef<HTMLDivElement>(null);
   const entries = () => [

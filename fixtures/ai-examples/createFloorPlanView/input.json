@@ -1,0 +1,6 @@
+{
+  "change": {
+    "type": "createFloorPlanView",
+    "storeyId": "storey-ground"
+  }
+}

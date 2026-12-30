@@ -42,6 +42,7 @@ import { useSessionSetting } from "./SessionSettings";
 import { floorPlanId } from "./StoreySwitcher";
 import { TOOLS } from "./ToolRegistry";
 import { useUnits } from "./Units";
+import { viewAppearanceItem } from "./ViewAppearanceDialog";
 import { ViewHead } from "./ViewHead";
 import { readOnlyField } from "./ReadOnlyField";
 import { slabFields } from "./SlabInfobox";
@@ -92,6 +93,7 @@ import "./BranchFloorPlan.css";
  */
 export function BranchFloorPlan({
   storey,
+  viewId,
   branch,
   aids,
   handleChange,
@@ -103,6 +105,8 @@ export function BranchFloorPlan({
   compare,
 }: {
   storey: ProjectStorey;
+  /** The floor plan View of `storey` on the current branch (#577), to go back to. */
+  viewId: string;
   branch: string;
   aids: InputAids;
   handleChange: ChangeHandler;
@@ -121,13 +125,13 @@ export function BranchFloorPlan({
   const contract = useLayoutContract();
   const loadAgain = useBranchReload();
   const target = currentBranch(branches);
-  useReturnWhenDeleted(branch, floorPlanId(storey.id));
+  useReturnWhenDeleted(branch, floorPlanId(viewId));
   const [loaded, setLoaded] = useState<StoreyScene | null>(null);
   // Why the core gives no floor plan, e.g. a branch deleted meanwhile.
   const [refusal, setRefusal] = useState<string | null>(null);
   useEffect(() => {
     let current = true;
-    void backend.branchScene(branch, storey.id).then((result) => {
+    void backend.branchScene(branch, storey.id, null).then((result) => {
       if (!current) {
         return;
       }
@@ -178,7 +182,7 @@ export function BranchFloorPlan({
   const switchToBranch = () =>
     requestBranchSwitch(branch, () => {
       if (loaded !== null) {
-        contract.openTab(floorPlanId(storey.id));
+        contract.openTab(floorPlanId(viewId));
       }
     });
 
@@ -203,6 +207,8 @@ export function BranchFloorPlan({
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
   const menuItems: ContextMenuItem[] = [
     { id: "properties", label: "Eigenschaften", disabled: !selected, run: openSelected },
+    // The View Overrides are those of the branch, which nothing here changes (#592).
+    viewAppearanceItem(`Nur lesbar: ${branch}`, () => {}),
     {
       id: "take-over",
       label: takeOverLabel,

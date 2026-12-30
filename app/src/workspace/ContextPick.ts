@@ -4,6 +4,13 @@ import type { ContextMenuItem } from "./ContextMenu";
 import type { LayerEntries } from "./LayerEntries";
 import { SAMENESS_LABELS, type Sameness } from "./SelectSame";
 import type { Selection } from "./Selection";
+import { viewAppearanceItem } from "./ViewAppearanceDialog";
+
+/** „Darstellung in dieser View…“ of a floor plan (#592): what opens it, or why it cannot. */
+export interface ViewAppearance {
+  readonly open: (entityIds: readonly string[]) => void;
+  readonly impossible: string | null;
+}
 
 /** What a right click in the floor plan does, and the context menu it may open. */
 export interface ContextPick {
@@ -14,7 +21,7 @@ export interface ContextPick {
   readonly onContextPick: (entityId: string | null) => boolean;
   /**
    * The entries of the context menu: „Löschen“, „Bezugsseite“, „Schnittpunkt“,
-   * „Eigenschaften“ and „Alle gleichen auswählen“ with *gleicher Typ*, *gleicher Aufbau* and
+   * „Eigenschaften“, „Darstellung in dieser View…“ and „Alle gleichen auswählen“ with *gleicher Typ*, *gleicher Aufbau* and
    * *gleicher Layer*, „Ausschneiden“, „Kopieren“ and „Einfügen“, „Kommentar…“, „Issue…“, then
    * the Layer entries; on a locked Layer only those.
    */
@@ -30,7 +37,8 @@ export interface ContextPick {
  * it, on a selected one for the whole selection. Its entries are first `actions`, the Edit
  * Actions of the context menu („Löschen“, „Bezugsseite“, „Schnittpunkt“, greyed out where
  * the selection refuses them, see `contextMenuActions`), then `openSettings`
- * („Eigenschaften“, the settings dialog for the selection, as with a double click), and
+ * („Eigenschaften“, the settings dialog for the selection, as with a double click), then
+ * `appearance` („Darstellung in dieser View…“, the View Overrides of the selection, #592), and
  * „Alle gleichen auswählen“ with *gleicher Typ*, *gleicher Aufbau* and *gleicher Layer*
  * runs `selectSame` for the component right-clicked (#142), greyed out where `comparable`
  * says it cannot be compared. Then come the entries of `clipboard`, „Ausschneiden“, „Kopieren“
@@ -48,6 +56,7 @@ export function useContextPick({
   selection,
   actions,
   openSettings,
+  appearance,
   comparable,
   selectSame,
   clipboard,
@@ -61,6 +70,7 @@ export function useContextPick({
   selection: Selection;
   actions: readonly ContextMenuItem[];
   openSettings: (entityIds: readonly string[]) => void;
+  appearance: ViewAppearance;
   comparable: (entityId: string) => boolean;
   selectSame: (entityId: string, sameness: Sameness) => void;
   clipboard: readonly ContextMenuItem[];
@@ -76,6 +86,8 @@ export function useContextPick({
     ...actions,
     // The settings dialog of M3, for the whole selection as with a double click.
     { id: "properties", label: "Eigenschaften", run: () => openSettings([...selection.ids]) },
+    // The View Overrides of the whole selection in the View shown (#592).
+    viewAppearanceItem(appearance.impossible, () => appearance.open([...selection.ids])),
     ...SAMENESS_LABELS.map(({ sameness, label }) => ({
       id: `select-same-${sameness}`,
       label,

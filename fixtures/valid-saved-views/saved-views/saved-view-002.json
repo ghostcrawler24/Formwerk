@@ -1,0 +1,8 @@
+{
+  "id": "saved-view-002",
+  "recordSchemaVersion": 1,
+  "type": "savedView",
+  "name": "Übersicht",
+  "viewRef": "view-001",
+  "scale": 200
+}

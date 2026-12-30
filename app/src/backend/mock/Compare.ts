@@ -2,8 +2,9 @@
  * The Compare Mode of a floor plan in the mock (#386) and of the 3D view (#390), like
  * `Orchestrator::compare_scene`: the state now, or the last commit of the branch of a view,
  * compared with the state of a Model Commit (#394), through the Working Changes of the mock
- * (see `WorkingChanges.ts`) and the scenes of both states, drawn with the Pen Sets and the
- * Umbau-Filter of the session; the base by the Layers of the view.
+ * (see `WorkingChanges.ts`) and the scenes of both states, the floor plans as `plans` say, 3D
+ * with the Umbau-Filter of the session; the base by the Layers of the view. In a Saved View
+ * (#599) `plans` has the Storey as that is shown.
  */
 
 import type {
@@ -12,12 +13,13 @@ import type {
   CompareModelScene,
   CompareScene,
   ChangeOperation,
-  RenovationFilter,
   StoreyScene,
   WorkingChange,
 } from "../BackendClient";
+import type { MockAttributeEntry } from "./Attributes";
 import { storeyMissingOnBranch } from "./Branches";
 import type { MockProjectState } from "./MockProject";
+import type { MockPlans } from "./SavedViews";
 import { derivedState } from "./Scene";
 import { workingChanges } from "./WorkingChanges";
 
@@ -64,11 +66,10 @@ export function compareScene(
   storeyId: string,
   subject: { readonly state: MockProjectState; readonly branch: string | null },
   committed: { readonly id: string; readonly state: MockProjectState } | null,
-  planPenSets: ReadonlyMap<string, string>,
-  renovationFilter: RenovationFilter,
+  plans: MockPlans,
 ): CompareScene | string {
   const sceneOf = (state: MockProjectState): StoreyScene | undefined =>
-    derivedState(state, planPenSets, renovationFilter, NO_HISTORY).scenes.find(
+    derivedState(state, plans, undefined, NO_HISTORY).scenes.find(
       (scene) => scene.storeyId === storeyId,
     );
   const scene = sceneOf(subject.state);
@@ -106,11 +107,11 @@ export function compareScene(
 export function compareModelScene(
   current: MockProjectState,
   committed: { readonly id: string; readonly state: MockProjectState } | null,
-  planPenSets: ReadonlyMap<string, string>,
-  renovationFilter: RenovationFilter,
+  plans: MockPlans,
+  renovation: MockAttributeEntry | undefined,
 ): CompareModelScene {
   const modelOf = (state: MockProjectState) =>
-    derivedState(state, planPenSets, renovationFilter, NO_HISTORY).allStoreysScene;
+    derivedState(state, plans, renovation, NO_HISTORY).allStoreysScene;
   const scene = modelOf(current);
   const base = committed === null ? undefined : modelOf(withLayersOf(committed.state, current));
   const changes = workingChanges(committed?.state ?? null, current).entries;

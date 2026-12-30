@@ -323,16 +323,36 @@ function FieldInput({
     );
   }
   if (parameter.kind === "color") {
-    return (
+    // The colour of a Renovation Status of an Umbau-Filter (#587) and the colour and fill of an
+    // Override-Regel (#590) may be empty: the input has no „none“, so a switch beside it sets or
+    // removes it, with „verschieden“ behind it where the components do not agree (#592).
+    const removable =
+      parameter.optional && /^((existing|demolish|new)\.color|color|fill)$/.test(parameter.key);
+    const input = (
       <input
         className="field-color"
         type="color"
         aria-label={label}
-        disabled={readOnly}
+        disabled={readOnly || (removable && text === "")}
         aria-invalid={invalid}
         value={/^#[0-9a-fA-F]{6}$/.test(text) ? text : "#000000"}
         onChange={(event) => onEdit(event.target.value)}
       />
+    );
+    return !removable ? (
+      input
+    ) : (
+      <span className="field-optional-color">
+        <input
+          type="checkbox"
+          aria-label={`${label} festlegen`}
+          disabled={readOnly}
+          checked={text !== ""}
+          onChange={(event) => onEdit(event.target.checked ? "#000000" : "")}
+        />
+        {input}
+        {varied ? <span className="field-varied">{VARIED}</span> : null}
+      </span>
     );
   }
   return (

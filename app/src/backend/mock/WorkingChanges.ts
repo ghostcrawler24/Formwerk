@@ -4,7 +4,7 @@
  * no Project Records, so it compares record-like values it derives from its states (see
  * {@link mockRecords}): a wall with `references.connections`, `placement.axis` and
  * `parameters.height`/`thickness` as the kernel writes them, an opening with the kernel's paths as near as the scene allows, a Storey
- * with `id`, `name` and `elevation`, a CAD Attribute entry with its values. Other components
+ * with `id`, `name` and `elevation`, a View with its fields (#577), a CAD Attribute entry with its values. Other components
  * (slabs) compare as a whole, like a record that is no JSON: updated without parameters.
  */
 
@@ -26,6 +26,14 @@ import { mockAttributeParameters, mockRecordPath } from "./Attributes";
 import { commentRecord, commentRecordPath, commentThreads } from "./Comments";
 import { idForm } from "./Ids";
 import { noteRecord, noteRecordPath, notes } from "./Notes";
+import { savedViewRecord, savedViewRecordPath, savedViews } from "./SavedViews";
+import {
+  viewOverrideParameters,
+  viewOverrideRecord,
+  viewOverrideRecordPath,
+  viewOverrides,
+} from "./ViewOverrides";
+import { viewRecord, viewRecordPath, views } from "./Views";
 import { mockEntities, type MockProjectState } from "./MockProject";
 import { MOCK_WALL_PARAMETERS } from "./WallParameters";
 
@@ -46,16 +54,18 @@ export interface MockRecord {
  * `item`, a changed parameter or a contradiction at its path in `record`, with the label and
  * kind of its field, like the orchestrator names it after the kernel's parameter lists (#354):
  * for the paths the mock's records have, a wall's parameters under `parameters`, its axis and
- * its connections (#375) and a CAD Attribute entry's fields.
+ * its connections (#375), a CAD Attribute entry's fields and those of a View Override (#591).
  */
 export function namedParameter<T extends { readonly path: string }>(record: MockRecord, item: T): T {
   const field =
     record.entityKind === "object3d" && record.name === "Wand"
       ? (MOCK_WALL_PARAMETERS.find(({ key }) => `parameters.${key}` === item.path) ??
         WALL_RECORD_FIELDS[item.path])
-      : record.attributeKind === undefined
-        ? undefined
-        : mockAttributeParameters(record.attributeKind).find(({ key }) => key === item.path);
+      : record.entityKind === "viewOverride"
+        ? viewOverrideParameters().find(({ key }) => `parameters.${key}` === item.path)
+        : record.attributeKind === undefined
+          ? undefined
+          : mockAttributeParameters(record.attributeKind).find(({ key }) => key === item.path);
   return field === undefined ? item : { ...item, label: field.label, kind: field.kind };
 }
 
@@ -211,6 +221,26 @@ export function mockRecords(state: MockProjectState): Map<string, MockRecord> {
       text: "",
     });
   }
+  for (const view of views(project)) {
+    records.set(view.id, {
+      entityKind: "view",
+      name: "View",
+      hostId: null,
+      recordPath: viewRecordPath(view.id),
+      record: viewRecord(view),
+      text: "",
+    });
+  }
+  for (const override of viewOverrides(project)) {
+    records.set(override.id, {
+      entityKind: "viewOverride",
+      name: `View Override ${override.entityId ?? ""}`,
+      hostId: null,
+      recordPath: viewOverrideRecordPath(override),
+      record: viewOverrideRecord(override),
+      text: "",
+    });
+  }
   for (const kind of Object.keys(attributes) as CadAttributeKind[]) {
     for (const { id, values } of attributes[kind]) {
       records.set(id, {
@@ -241,6 +271,16 @@ export function mockRecords(state: MockProjectState): Map<string, MockRecord> {
       hostId: null,
       recordPath: noteRecordPath(note.id),
       record: noteRecord(note),
+      text: "",
+    });
+  }
+  for (const savedView of savedViews(project)) {
+    records.set(savedView.id, {
+      entityKind: "savedView",
+      name: `Saved View ${savedView.name}`,
+      hostId: null,
+      recordPath: savedViewRecordPath(savedView.id),
+      record: savedViewRecord(savedView),
       text: "",
     });
   }
@@ -295,6 +335,9 @@ const CAD_ATTRIBUTE_LABELS: Record<CadAttributeKind, string> = {
   assembly: "Aufbau",
   lineType: "Linientyp",
   criteriaSet: "Criteria Set",
+  renovationFilter: "Umbau-Filter",
+  modelViewOptions: "Modellansichtsoptionen",
+  overrideRule: "Override-Regel",
   layerCombination: "Layer-Kombination",
   windowType: "Fenstertyp",
   doorType: "Türtyp",

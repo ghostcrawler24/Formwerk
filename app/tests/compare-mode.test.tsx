@@ -7,7 +7,7 @@ import { MockBackendClient, mockProject, mockStoreyScene } from "../src/backend/
 import { viewportContent } from "../src/viewport";
 import { DEFAULT_COMPARE_COLORS } from "../src/workspace/CompareMode";
 import { changeRow, changeTitles, compareSwitch, headOf, lineColours } from "./compareSupport";
-import { clientPoint, type Metres } from "./planSupport";
+import { choiceAtPlan, clientPoint, type Metres } from "./planSupport";
 import { findToolButton } from "./shellButtons";
 
 /*
@@ -264,10 +264,7 @@ test("the Umbau-Filter of the view keeps hiding what it hides in the Compare Mod
   fireEvent.click(compareSwitch(plan));
   await waitFor(() => expect(viewportContent(plan)?.comparison).not.toBeNull());
 
-  fireEvent.change(
-    within(screen.getByRole("main")).getByRole("combobox", { name: "Umbau-Filter" }),
-    { target: { value: "demolitionAndExisting" } },
-  );
+  fireEvent.change(choiceAtPlan("Umbau-Filter"), { target: { value: "renovation-filter-003" } });
 
   // The new walls are hidden, the existing one is drawn in the colours of the comparison.
   await waitFor(() => expect(viewportContent(plan)?.objectIds).toEqual(["wall-002"]));

@@ -121,6 +121,9 @@ afterAll(async () => {
   }
 });
 
+/** The entries of „Projekt“ that stay greyed out while the tab shown is no Saved View (#581). */
+const WITHOUT_SAVED_VIEW = ["Saved View speichern", "Saved View zurücksetzen"] as const;
+
 test("the demo of M26: a project of 1000 components opens with a bar while the window stays usable, zooming builds the plan once, Verschieben and Rückgängig keep their order, and a branch switch shows its bar", async () => {
   await step(`1. „Projekt öffnen“ clicked three times: the bar counts to ${COMPONENTS} Bauteile, 2. meanwhile the window is maximised and restored; the project is opened once`, async () => {
     const open = await browser().$("button=Projekt öffnen").getElement();
@@ -291,7 +294,10 @@ test("the demo of M26: a project of 1000 components opens with a bar while the w
     await savePicture("5-wechsel-auf-main");
     const [switched] = await answersOf("switchBranch", 1);
     await expectCurrentBranch(MAIN, LONG_TIMEOUT_MS);
-    await waitForShown(({ bar, menu }) => bar === null && menu?.locked.length === 0, "the menu free again");
+    await waitForShown(
+      ({ bar, menu }) => bar === null && menu?.locked.join() === WITHOUT_SAVED_VIEW.join(),
+      "the menu free again",
+    );
     const shown = await recorded();
     expectBar(shown, "Branch wird gewechselt");
     const opened = shown.find((entry) => entry.menu !== null)!;
@@ -304,7 +310,12 @@ test("the demo of M26: a project of 1000 components opens with a bar while the w
       "Gerade wird der Branch gewechselt. Änderungen sind danach wieder möglich.",
     );
     expect(shown.at(-1)?.commitLocked).toBeNull();
-    await browser().$('[role="menu"][aria-label="Projekt"]').$("button=Geschosse").waitForEnabled();
+    const projectMenu = browser().$('[role="menu"][aria-label="Projekt"]');
+    await projectMenu.$("button=Geschosse").waitForEnabled();
+    const opacityOf = async (entry: string) =>
+      (await projectMenu.$(`button=${entry}`).getCSSProperty("opacity")).value;
+    expect(await opacityOf("Geschosse")).toBe(1);
+    expect(await opacityOf(WITHOUT_SAVED_VIEW[0]), "a greyed out entry looks so").toBeLessThan(1);
     await menuButton(browser(), "Projekt").click();
     await browser().$('[role="menu"]').waitForExist({ reverse: true });
     expect(axisOf(PARTITION.id)).toEqual(DRAWN_AXIS);

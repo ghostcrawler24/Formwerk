@@ -46,6 +46,7 @@ import {
   readRecord,
   selectAt,
   tabTitles,
+  typeOver,
   WAIT_TIMEOUT_MS,
 } from "./support";
 
@@ -345,7 +346,9 @@ test("the demo of M8 Teil B: a view on variante next to main, the Compare Mode o
     await notes.$('button[aria-label="Neue Notiz"]').click();
     const title = notes.$(".note-editor").$("input");
     await title.waitForDisplayed();
-    await title.setValue(NOTE_TITLE);
+    // Typed over: `setValue` empties the field and leaves it first, and the refusal of the empty
+    // title would bring the old one back while the new one is typed (#600).
+    await typeOver(title, NOTE_TITLE);
     await notes.$(".note-editor").$("textarea").setValue(NOTE_TEXT);
     // Leaving the field saves it.
     await title.click();

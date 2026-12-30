@@ -22,6 +22,7 @@ use crate::corner_join::join_corners;
 use crate::corner_move::move_corner;
 use crate::deletion::delete_objects;
 use crate::door_creation::create_door;
+use crate::floor_plan_view::create_floor_plan_view;
 use crate::merge::take_over_from_branch;
 use crate::moving::move_objects;
 use crate::note::{change_note, create_note, delete_note};
@@ -36,6 +37,10 @@ use crate::project_settings::change_project_settings;
 use crate::record_replacement::replace_records;
 use crate::reference_side_switch::switch_reference_sides;
 use crate::restoration::restore_records;
+use crate::saved_view::{
+    change_saved_view, create_saved_view, delete_saved_view, duplicate_saved_view,
+    rename_saved_view, save_as_combination,
+};
 use crate::slab_creation::create_slab;
 use crate::slab_cutout::create_slab_cutout;
 use crate::slab_edit::edit_slab_outline;
@@ -46,6 +51,7 @@ use crate::stair_creation::create_stair;
 use crate::storey_change::change_storeys;
 use crate::storey_move::move_to_storeys;
 use crate::transform::{Transformation, transform_objects};
+use crate::view_override::{reset_view_overrides, set_view_override};
 use crate::walking_line_edit::edit_walking_line;
 use crate::wall_adjust::adjust_walls;
 use crate::wall_creation::{create_wall, create_walls};
@@ -152,7 +158,7 @@ impl<'c> ChangeDescription<'c> {
 
     /// The name of an entry of an AI Change Set for it, in the chat, the result for the AI
     /// and the Provenance Log: its title, but „Transformieren“ for a transformation without
-    /// copies.
+    /// copies and „Saved View ändern“ for new settings of a Saved View.
     pub fn proposal_title(&self) -> &'static str {
         self.proposal_title.unwrap_or(self.title)
     }
@@ -523,6 +529,18 @@ impl ProjectChange {
             )
             .exempt()
             .blocked_by_new_errors(),
+            Self::SetViewOverride(setting) => ChangeDescription::new(
+                "Darstellung in View ändern",
+                "Die Darstellung wurde nicht geändert",
+                move |snapshot| set_view_override(snapshot, setting),
+            ),
+            Self::ResetViewOverrides(reset) => ChangeDescription::new(
+                "Darstellung in View zurücksetzen",
+                "Die Darstellung wurde nicht zurückgesetzt",
+                move |snapshot| reset_view_overrides(snapshot, reset),
+            )
+            // So one of several invalid overrides can go by itself.
+            .blocked_by_new_errors(),
             Self::TakeOverFromBranch(take_over) => ChangeDescription::new(
                 "Aus Branch übernehmen",
                 "Die Bauteile wurden nicht übernommen",
@@ -533,6 +551,56 @@ impl ProjectChange {
                 "Die Attribute wurden nicht geändert",
                 move |snapshot| change_opening_types(snapshot, edits),
             ),
+            Self::CreateSavedView(saved_view) => ChangeDescription::new(
+                "Saved View anlegen",
+                "Die Saved View wurde nicht angelegt",
+                move |snapshot| create_saved_view(snapshot, saved_view),
+            )
+            .exempt()
+            .blocked_by_new_errors(),
+            Self::ChangeSavedView(edit) => ChangeDescription::new(
+                "Saved View speichern",
+                "Die Saved View wurde nicht gespeichert",
+                move |snapshot| change_saved_view(snapshot, edit),
+            )
+            .proposed_as("Saved View ändern")
+            .exempt()
+            .blocked_by_new_errors(),
+            Self::SaveAsCombination(combination) => ChangeDescription::new(
+                "Als Kombination speichern",
+                "Die Kombination wurde nicht gespeichert",
+                move |snapshot| save_as_combination(snapshot, combination),
+            )
+            .exempt()
+            .blocked_by_new_errors(),
+            Self::RenameSavedView { id, name } => ChangeDescription::new(
+                "Saved View umbenennen",
+                "Die Saved View wurde nicht umbenannt",
+                move |snapshot| rename_saved_view(snapshot, id, name),
+            )
+            .exempt()
+            .blocked_by_new_errors(),
+            Self::DuplicateSavedView(id) => ChangeDescription::new(
+                "Saved View duplizieren",
+                "Die Saved View wurde nicht dupliziert",
+                move |snapshot| duplicate_saved_view(snapshot, id),
+            )
+            .exempt()
+            .blocked_by_new_errors(),
+            Self::DeleteSavedView(id) => ChangeDescription::new(
+                "Saved View löschen",
+                "Die Saved View wurde nicht gelöscht",
+                move |snapshot| delete_saved_view(snapshot, id),
+            )
+            .exempt()
+            .blocked_by_new_errors(),
+            Self::CreateFloorPlanView(storey_id) => ChangeDescription::new(
+                "Grundriss-View anlegen",
+                "Die Grundriss-View wurde nicht angelegt",
+                move |snapshot| create_floor_plan_view(snapshot, storey_id),
+            )
+            .exempt()
+            .blocked_by_new_errors(),
             Self::CreateStair(stair) => ChangeDescription::new(
                 "Treppe anlegen",
                 "Die Treppe wurde nicht angelegt",

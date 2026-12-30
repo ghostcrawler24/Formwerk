@@ -26,6 +26,7 @@ import {
   type MockAttributeEntry,
   type MockAttributes,
 } from "./Attributes";
+import { firstSolidLineType } from "./Contour";
 import type { MockProjectState } from "./MockProject";
 import { newParameters } from "./PresetFallbacks";
 import { MOCK_RENOVATION_STATUS, MOCK_RENOVATION_STATUSES } from "./RenovationStatus";
@@ -217,8 +218,9 @@ export const MOCK_WALL_PRESETS: MockWallParameters = {
 };
 
 /**
- * The values of a new wall from `parameters`, like the core: what the project in `state` lacks
- * falls back, and `notice` says so (see {@link newParameters}).
+ * The values of a new wall from `parameters`; pen and Line Type of the contour they leave out
+ * are pen 1 and the first solid Line Type of the project in `state`, like the core (#178). What
+ * the project lacks falls back, and `notice` says so (see {@link newParameters}).
  */
 export function newWallValues(
   parameters: readonly ParameterSetting[],
@@ -228,9 +230,11 @@ export function newWallValues(
   notice: string | null;
 } {
   const { settings, notice } = newParameters("wall", MOCK_WALL_PARAMETERS, parameters, state);
-  const values: MockWallParameters = Object.fromEntries(
-    settings.map(({ key, value }) => [key, value]),
-  );
+  const values: MockWallParameters = {
+    cutContourPen: 1,
+    cutContourLineTypeRef: firstSolidLineType(state.attributes),
+    ...Object.fromEntries(settings.map(({ key, value }) => [key, value])),
+  };
   // „Seiten einzeln“ follows from the sides.
   values.separateSides = hasSeparateSides(values, MOCK_WALL_SIDES);
   return { values, notice };

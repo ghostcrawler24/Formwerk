@@ -1,0 +1,18 @@
+{
+  "recordSchemaVersion": 1,
+  "entries": [
+    {
+      "id": "layer-combination-001",
+      "name": "Umbau",
+      "layers": [
+        {
+          "layerRef": "layer-001",
+          "visible": true,
+          "locked": false,
+          "wireframe": false,
+          "intersectionGroup": 1
+        }
+      ]
+    }
+  ]
+}

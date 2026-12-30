@@ -9,6 +9,7 @@ import {
   MOCK_SUPPLIED,
 } from "../src/backend/mock/Attributes";
 import { viewportContent } from "../src/viewport";
+import { choiceAtPlan } from "./planSupport";
 
 const FOLDER = "C:\\Projekte\\Musterhaus";
 
@@ -23,6 +24,9 @@ function musterhausBackend(): MockBackendClient {
     mockStoreyScene("storey-ground", [
       { entityId: "wall-001", start: { x: 0, y: 0 }, end: { x: 4, y: 0 } },
     ]),
+  ];
+  project.views = [
+    { id: "view-001", viewType: "floorPlan", name: "Erdgeschoss", storeyId: "storey-ground" },
   ];
   return new MockBackendClient({
     recentProjects: [{ folder: FOLDER, name: "Musterhaus", lastOpened: "2026-10-18T09:30:00Z" }],
@@ -54,9 +58,9 @@ function penGrid(dialog: HTMLElement): HTMLElement {
   return within(dialog).getByRole("group", { name: "Stifte" });
 }
 
-/** The choice of the Pen Set at the floor plan, beside „Dünne Linien“. */
+/** The choice of the Pen Set at the floor plan, in „Darstellung“. */
 function penSetChoice(): HTMLElement {
-  return within(screen.getByRole("main")).getByRole("combobox", { name: "Stiftset" });
+  return choiceAtPlan("Stiftset");
 }
 
 /** Colour and width (m) of each line of the plan in `element`. */
@@ -184,6 +188,9 @@ test("the pen set Umbau is in the list Stiftset and draws every wall in the colo
       { entityId: "wall-002", start: { x: 0, y: 3 }, end: { x: 4, y: 3 } },
       { entityId: "wall-003", start: { x: 0, y: 6 }, end: { x: 4, y: 6 } },
     ]),
+  ];
+  project.views = [
+    { id: "view-001", viewType: "floorPlan", name: "Erdgeschoss", storeyId: "storey-ground" },
   ];
   const umbau = MOCK_SUPPLIED.penSet!.find(({ name }) => name === "Umbau")!;
   const backend = new MockBackendClient({

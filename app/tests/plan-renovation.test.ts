@@ -10,9 +10,10 @@ import {
 import { showingMocks } from "./meshSupport";
 
 /*
- * The floor plan with the Pen Set „Umbau“ (#327) at Seam C, in the data of the viewport: a
- * scene with `renovationColors` draws the contour, the lines and the foreground of the hatch
- * of each component in the colour of its Renovation Status instead of in its pens.
+ * The colours of components at Seam C, in the data of the viewport: a scene with
+ * `appearances` (the Pen Set „Umbau“, #327, the Umbau-Filter, #587, and the Override-Regeln,
+ * #590) draws the contour, the lines and the foreground of the hatch of each component it names
+ * in that colour instead of in its pens, and fills its areas.
  */
 
 const opened: { viewport: Viewport; host: HTMLElement }[] = [];
@@ -85,13 +86,13 @@ const scene: ViewportScene = {
   ],
 };
 
-const RENOVATION_COLORS = [
-  { status: "new", color: "#ff0000", entityIds: ["wall-001"] },
-  { status: "demolish", color: "#ffcc00", entityIds: ["wall-002"] },
-  { status: "existing", color: "#000000", entityIds: ["wall-003"] },
+const APPEARANCES = [
+  { entityId: "wall-001", color: "#ff0000" },
+  { entityId: "wall-002", color: "#ffcc00" },
+  { entityId: "wall-003", color: "#000000" },
 ];
 
-test("a scene without renovationColors draws every component in its pens", () => {
+test("a scene without appearances draws every component in its pens", () => {
   const { viewport, host } = openViewport();
 
   viewport.setScene(scene);
@@ -101,10 +102,10 @@ test("a scene without renovationColors draws every component in its pens", () =>
   expect(plan.areas.map((area) => area.foreground)).toEqual(["#000000", "#000000", "#000000"]);
 });
 
-test("with renovationColors the contour, the lines and the foreground of the hatch take the colour of the status, new red, demolish yellow, existing black; widths and backgrounds stay those of the pens", () => {
+test("with appearances the contour, the lines and the foreground of the hatch take the colour of the component; widths and backgrounds stay those of the pens", () => {
   const { viewport, host } = openViewport();
 
-  viewport.setScene({ ...scene, renovationColors: RENOVATION_COLORS });
+  viewport.setScene({ ...scene, appearances: APPEARANCES });
 
   const plan = viewportContent(host)!.plan!;
   expect(plan.lines).toEqual([
@@ -124,20 +125,13 @@ test("with renovationColors the contour, the lines and the foreground of the hat
   ]);
 });
 
-test("a component that no status names is new, and a scene drawn again without renovationColors returns to its pens", () => {
+test("a component without appearance keeps its pens, and a scene drawn again without appearances returns to them", () => {
   const { viewport, host } = openViewport();
 
-  viewport.setScene({
-    ...scene,
-    renovationColors: [
-      { status: "new", color: "#ff0000", entityIds: [] },
-      { status: "demolish", color: "#ffcc00", entityIds: ["wall-002"] },
-      { status: "existing", color: "#000000", entityIds: ["wall-003"] },
-    ],
-  });
+  viewport.setScene({ ...scene, appearances: APPEARANCES.slice(1) });
 
   expect(viewportContent(host)!.plan!.lines.map((line) => line.color)).toEqual([
-    "#ff0000",
+    "#336699",
     "#ffcc00",
     "#000000",
   ]);
@@ -148,5 +142,43 @@ test("a component that no status names is new, and a scene drawn again without r
     "#336699",
     "#336699",
     "#336699",
+  ]);
+});
+
+test("a fill takes the place of the hatch and its background, also where the pattern is missing", () => {
+  const { viewport, host } = openViewport();
+  const filled = [
+    { entityId: "wall-001", color: "#ff0000", fill: "#222222" },
+    { entityId: "wall-002", fill: "#dddddd" },
+  ];
+
+  viewport.setScene({ ...scene, appearances: filled });
+
+  const areasOf = () =>
+    viewportContent(host)!.plan!.areas.map(({ entityId, foreground, background, segments, width }) => [
+      entityId,
+      foreground,
+      background,
+      segments > 0,
+      width === null,
+    ]);
+  expect(areasOf()).toEqual([
+    ["wall-001", "#222222", null, false, true],
+    ["wall-002", "#dddddd", null, false, true],
+    ["wall-003", "#000000", "#ffffff", true, false],
+  ]);
+  // Only the areas: the lines keep the colour of the component or of its pens.
+  expect(viewportContent(host)!.plan!.lines.map((line) => line.color)).toEqual([
+    "#ff0000",
+    "#336699",
+    "#336699",
+  ]);
+
+  // Modellansichtsoptionen without hatches (#588) send no pattern; the fill stays.
+  viewport.setScene({ ...scene, hatchPatterns: [], appearances: filled });
+
+  expect(areasOf().map(([entityId, foreground]) => [entityId, foreground])).toEqual([
+    ["wall-001", "#222222"],
+    ["wall-002", "#dddddd"],
   ]);
 });

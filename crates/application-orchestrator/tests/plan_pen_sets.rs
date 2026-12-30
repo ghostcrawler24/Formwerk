@@ -1,15 +1,16 @@
-//! The Pen Set of the floor plan, at Seam B (ADR 0001), with a fake geometry engine: the
-//! scene of a Storey holds the pens of the Pen Set chosen for its floor plan, of the first
-//! one without a choice. The choice holds for the session: it writes nothing and is no Undo
-//! Step (#185).
+//! The Pen Set of the floor plan of a Storey, at Seam B (ADR 0001), with a fake geometry
+//! engine: its scene holds the pens of the Pen Set its View is shown with, of the first one
+//! without a choice. The choice holds for the session: it writes nothing and is no Undo Step
+//! (#185). A Saved View keeps its Pen Set (#583, `view_scenes.rs`).
 
 use application_orchestrator::{
     CadAttributeEdit, CadAttributeKind, ChangeStatus, NewWall, OrchestratorError, ParameterSetting,
-    ParameterValue, ProjectPenSet, ScenePen, SceneRenovationColor, StoreyEntry, StoreyScene,
+    ParameterValue, ProjectCadAttribute, SavedViewSetting, SceneAppearance, ScenePen, StoreyEntry,
+    StoreyScene,
 };
 
 mod support;
-use support::{FakeEngine, ProjectFixture, UserDataFolder, orchestrator_with};
+use support::{FakeEngine, ProjectFixture, UserDataFolder, orchestrator_with, pen_set};
 
 /// A wall of 4 m along x on the ground Storey of a new project.
 fn wall() -> NewWall {
@@ -48,7 +49,7 @@ fn the_floor_plan_is_drawn_with_the_pens_of_the_chosen_pen_set_and_without_a_cho
     let engine = FakeEngine::new();
     let mut orchestrator = orchestrator_with(engine.clone(), &user_data);
     assert_eq!(
-        orchestrator.choose_plan_pen_set("storey-ground", Some("pen-set-003")),
+        orchestrator.change_saved_view("view-001", &[pen_set("pen-set-003")]),
         Err(OrchestratorError::NoOpenProject)
     );
     orchestrator.create_project(folder.path()).unwrap();
@@ -57,19 +58,19 @@ fn the_floor_plan_is_drawn_with_the_pens_of_the_chosen_pen_set_and_without_a_cho
     assert_eq!(
         created.pen_sets,
         [
-            ProjectPenSet {
+            ProjectCadAttribute {
                 id: "pen-set-001".to_string(),
                 name: "Standard".to_string(),
             },
-            ProjectPenSet {
+            ProjectCadAttribute {
                 id: "pen-set-002".to_string(),
                 name: "Graustufen".to_string(),
             },
-            ProjectPenSet {
+            ProjectCadAttribute {
                 id: "pen-set-003".to_string(),
                 name: "Entwurf".to_string(),
             },
-            ProjectPenSet {
+            ProjectCadAttribute {
                 id: "pen-set-004".to_string(),
                 name: "Umbau".to_string(),
             },
@@ -85,7 +86,7 @@ fn the_floor_plan_is_drawn_with_the_pens_of_the_chosen_pen_set_and_without_a_cho
     let built = engine.built_walls().len();
 
     let chosen = orchestrator
-        .choose_plan_pen_set("storey-ground", Some("pen-set-003"))
+        .change_saved_view("view-001", &[pen_set("pen-set-003")])
         .unwrap();
 
     // Pen 1 of „Entwurf“; nothing else of the scene changes but the Plan Key of the wall (#624).
@@ -110,15 +111,26 @@ fn the_floor_plan_is_drawn_with_the_pens_of_the_chosen_pen_set_and_without_a_cho
     assert_eq!(engine.built_walls().len(), built);
     assert_eq!(orchestrator.project_state().unwrap(), chosen);
 
-    // Without a choice, and for a Pen Set the project does not have: the first.
-    let first = orchestrator
-        .choose_plan_pen_set("storey-ground", None)
-        .unwrap();
+    // Without a choice: the first. A Pen Set the project does not have changes nothing.
+    let first = orchestrator.reset_saved_view("view-001").unwrap();
     assert_eq!(first.scenes[0], standard);
     let unknown = orchestrator
-        .choose_plan_pen_set("storey-ground", Some("pen-set-999"))
-        .unwrap();
-    assert_eq!(unknown.scenes[0], standard);
+        .change_saved_view("view-001", &[pen_set("pen-set-999")])
+        .unwrap_err();
+    assert_eq!(
+        unknown.to_string(),
+        "invalid change: pen-set-999 is no Pen Set"
+    );
+    // Its scale is up to its tab, and it cannot be saved.
+    let scale = orchestrator
+        .change_saved_view("view-001", &[SavedViewSetting::Scale { value: 50.0 }])
+        .unwrap_err();
+    let saved = orchestrator.save_saved_view("view-001").unwrap_err();
+    assert_eq!(
+        [scale.to_string(), saved.to_string()],
+        ["invalid change: view-001 is no Saved View"; 2]
+    );
+    assert_eq!(orchestrator.project_state().unwrap(), first);
 }
 
 #[test]
@@ -149,7 +161,7 @@ fn the_chosen_pen_set_holds_for_its_storey_through_changes_and_a_changed_pen_sho
     );
     orchestrator.create_wall(&wall()).unwrap();
     orchestrator
-        .choose_plan_pen_set("storey-ground", Some("pen-set-003"))
+        .change_saved_view("view-001", &[pen_set("pen-set-003")])
         .unwrap();
     let built = engine.built_walls().len();
 
@@ -221,7 +233,7 @@ fn a_project_opened_anew_draws_with_the_first_pen_set_again() {
     orchestrator.create_project(folder.path()).unwrap();
     orchestrator.create_wall(&wall()).unwrap();
     orchestrator
-        .choose_plan_pen_set("storey-ground", Some("pen-set-003"))
+        .change_saved_view("view-001", &[pen_set("pen-set-003")])
         .unwrap();
 
     let opened = orchestrator.open_project(folder.path()).unwrap();
@@ -247,11 +259,11 @@ fn wall_with_status(y: f64, status: Option<&str>) -> NewWall {
     wall
 }
 
-fn color(status: &str, color: &str, entity_ids: &[&str]) -> SceneRenovationColor {
-    SceneRenovationColor {
-        status: status.to_string(),
-        color: color.to_string(),
-        entity_ids: entity_ids.iter().map(|id| id.to_string()).collect(),
+fn color(entity_id: &str, color: &str) -> SceneAppearance {
+    SceneAppearance {
+        entity_id: entity_id.to_string(),
+        color: Some(color.to_string()),
+        fill: None,
     }
 }
 
@@ -269,28 +281,27 @@ fn the_pen_set_umbau_colours_the_floor_plan_by_the_renovation_status_and_keeps_t
     orchestrator
         .create_wall(&wall_with_status(1.0, Some("demolish")))
         .unwrap();
-    let state = orchestrator
+    orchestrator
         .create_wall(&wall_with_status(2.0, Some("existing")))
-        .unwrap()
-        .state;
-    let standard = state.scenes[0].clone();
+        .unwrap();
+    let standard = orchestrator.project_state().unwrap().scenes[0].clone();
     // The other Pen Sets draw by their pens.
-    assert_eq!(standard.renovation_colors, None);
+    assert_eq!(standard.appearances, None);
     let built = engine.built_walls().len();
 
     let chosen = orchestrator
-        .choose_plan_pen_set("storey-ground", Some("pen-set-004"))
+        .change_saved_view("view-001", &[pen_set("pen-set-004")])
         .unwrap();
 
-    // Red new, yellow demolish, black existing, each with the components of that status.
+    // Red new, yellow demolish, black existing, each component by its status.
     let umbau = &chosen.scenes[0];
     assert_eq!(umbau.pen_set_id.as_deref(), Some("pen-set-004"));
     assert_eq!(
-        umbau.renovation_colors,
+        umbau.appearances,
         Some(vec![
-            color("new", "#ff0000", &["wall-001"]),
-            color("demolish", "#ffcc00", &["wall-002"]),
-            color("existing", "#000000", &["wall-003"]),
+            color("wall-001", "#ff0000"),
+            color("wall-002", "#ffcc00"),
+            color("wall-003", "#000000"),
         ])
     );
     // Widths and Line Types stay those of the pens, 3D stays as it is.
@@ -301,7 +312,7 @@ fn the_pen_set_umbau_colours_the_floor_plan_by_the_renovation_status_and_keeps_t
 
     // Another Pen Set again draws by its pens.
     let back = orchestrator
-        .choose_plan_pen_set("storey-ground", Some("pen-set-001"))
+        .change_saved_view("view-001", &[pen_set("pen-set-001")])
         .unwrap();
     assert_eq!(back.scenes[0], standard);
 }

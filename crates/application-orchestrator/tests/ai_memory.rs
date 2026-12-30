@@ -341,14 +341,14 @@ fn a_copy_of_a_project_from_before_the_random_ending_keeps_directives_and_conver
     // Its ID, `project-ai-tasks`, has no ending.
     let (orchestrator, _project) = open(&user_data);
     keep(&orchestrator, WALLS);
-    let copy = support::fixture_project("ai-tasks/project");
+    let copy = support::fixture_as_it_is("ai-tasks/project");
     let before = folder_contents(copy.path());
 
     let orchestrator = start(&user_data, &copy);
 
     assert_eq!(texts(&orchestrator)[0], [WALLS]);
     assert_eq!(orchestrator.lock().unwrap().ai_chats().unwrap().len(), 1);
-    // Opening it only sets up its repository.
+    // Opening it only adds files: its repository, and what a project from before lacks.
     let after = folder_contents(copy.path());
     assert!(before.iter().all(|file| after.contains(file)));
 }

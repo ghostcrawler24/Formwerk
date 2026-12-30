@@ -248,11 +248,11 @@ export function ChangeRow({
 
 /**
  * E.g. „Fenster window-001 in wall-001“, „Wand wall-003 mit window-004“; a CAD Attribute by
- * its own name, which the core gives with its kind: „Layer Wand“. What happened to it stands
- * in the letter at the right of the row.
+ * its own name, which the core gives with its kind: „Layer Wand“, and so a Saved View: „Saved
+ * View Umbau 1:50“. What happened to it stands in the letter at the right of the row.
  */
 function entryTitle(entry: WorkingChange): string {
-  if (entry.entityKind === "cadAttribute") {
+  if (entry.entityKind === "cadAttribute" || entry.entityKind === "savedView") {
     return entry.name;
   }
   const host = entry.hostId === null ? "" : ` in ${entry.hostId}`;

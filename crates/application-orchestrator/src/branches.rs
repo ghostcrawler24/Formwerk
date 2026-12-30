@@ -190,8 +190,9 @@ impl Orchestrator {
             }
         } else if self.current_project()?.id_migration_pending.is_some() {
             // The Working Changes came along: the question is about the new branch now.
-            let pending =
-                self.freeforms_waiting_in_working_changes(&self.current_project()?.snapshot);
+            let pending = self
+                .freeforms_waiting_in_working_changes(&self.current_project()?.snapshot)
+                .or_else(|| self.views_waiting(&folder));
             if let Some(project) = &mut self.open_project {
                 project.id_migration_pending = pending;
             }
@@ -204,10 +205,10 @@ impl Orchestrator {
     /// from that commit as with [`Orchestrator::switch_branch`], whose rules for Working
     /// Changes and `choice` apply (#361). The branch has the Branch Code `code` (the suggestion
     /// without one) in a first commit of its own, as with [`Orchestrator::create_branch`]; the
-    /// state of a commit from before the ID system or with an old Freeform is migrated after it
-    /// (#465, #553). Nothing is created if the name breaks a rule of Git or exists already or the code does
-    /// not fit (the error says which), and nothing stays created if the switch does not take
-    /// place. The project loads once, after those commits.
+    /// state of a commit from before the ID system, with an old Freeform or without Views is
+    /// migrated after it (#465, #553, #579). Nothing is created if the name breaks a rule of Git or
+    /// exists already or the code does not fit (the error says which), and nothing stays created if
+    /// the switch does not take place. The project loads once, after those commits.
     pub fn create_branch_at(
         &mut self,
         name: &str,
@@ -267,8 +268,8 @@ impl Orchestrator {
     /// makes a Model Commit first, with the checks of every Model Commit; if it fails, its
     /// error is the answer and nothing is switched. `Discard` puts the folder back to the
     /// last commit first. Without Working Changes, `choice` does nothing. A branch from before
-    /// the ID system of ADR 0019 or with an old Freeform, e.g. one that existed only in the
-    /// Remote, is migrated once it is checked out (#465, #553).
+    /// the ID system of ADR 0019, with an old Freeform or without Views, e.g. one that existed
+    /// only in the Remote, is migrated once it is checked out (#465, #553, #579).
     ///
     /// The AI Change Set lapses only once the switch is made (Story 23: as on closing the
     /// project): a refused switch keeps it open (Story 20, „Abbrechen“), and its Provenance
@@ -362,6 +363,7 @@ impl Orchestrator {
         self.version_control
             .delete_branch(folder, name)
             .map_err(version_control_error)?;
+        self.forget_branch_of_views(name);
         self.branches()
     }
 
