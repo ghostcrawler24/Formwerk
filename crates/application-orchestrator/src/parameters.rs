@@ -171,6 +171,10 @@ pub enum CadAttributeKind {
     /// Umbau-Filter, in `cad/renovation-filters.json` (#586): a name and for each
     /// Renovation Status whether its components are shown, e.g. `existing.visible`.
     RenovationFilter,
+    /// Modellansichtsoptionen, in `cad/model-view-options.json` (#588): a name, whether the
+    /// floor plan hatches (`hatches`) and whether an Assembly shows all layers or its core
+    /// only (`assemblies`: `full`, `core`).
+    ModelViewOptions,
 }
 
 /// Something to choose: the value stored and its label.
@@ -630,6 +634,7 @@ impl From<project_kernel::CadAttributeKind> for CadAttributeKind {
             project_kernel::CadAttributeKind::WindowType => Self::WindowType,
             project_kernel::CadAttributeKind::DoorType => Self::DoorType,
             project_kernel::CadAttributeKind::RenovationFilter => Self::RenovationFilter,
+            project_kernel::CadAttributeKind::ModelViewOptions => Self::ModelViewOptions,
         }
     }
 }

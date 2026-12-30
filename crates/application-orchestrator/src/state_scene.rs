@@ -97,6 +97,8 @@ pub(crate) struct StatePainter<'a> {
     pub(crate) sources: &'a ComponentSources,
     pub(crate) pen_sets: &'a PlanPenSets,
     pub(crate) hidden_statuses: Vec<&'static str>,
+    /// What the Modellansichtsoptionen set (#588).
+    pub(crate) options: project_kernel::ModelViewSettings,
     pub(crate) view: Option<&'a ProjectSnapshot>,
     /// Measures what it draws (`profile.rs`).
     pub(crate) profiler: &'a Profiler,
@@ -308,11 +310,13 @@ impl Orchestrator {
     /// chosen and the Umbau-Filter of the session, and the states kept.
     pub(crate) fn session_painter(&mut self) -> (StatePainter<'_>, &mut KeptStates) {
         let hidden_statuses = self.hidden_renovation_statuses();
+        let options = self.model_view_settings();
         let painter = StatePainter {
             engine: self.geometry_engine.as_ref(),
             sources: &self.component_sources,
             pen_sets: &self.plan_pen_sets,
             hidden_statuses,
+            options,
             view: None,
             profiler: &self.profiler,
         };
@@ -328,11 +332,13 @@ impl Orchestrator {
         view: Option<&'a ProjectSnapshot>,
     ) -> (StatePainter<'a>, &'a mut KeptStates) {
         let hidden_statuses = self.hidden_renovation_statuses();
+        let options = self.model_view_settings();
         let painter = StatePainter {
             engine: self.geometry_engine.as_ref(),
             sources: &self.component_sources,
             pen_sets: &self.plan_pen_sets,
             hidden_statuses,
+            options,
             view: view.or_else(|| self.open_project.as_ref().map(|open| &open.snapshot)),
             profiler: &self.profiler,
         };

@@ -92,6 +92,7 @@ mod merge;
 mod merge_into_main;
 mod merge_scene;
 mod model_commit;
+mod model_view_options;
 mod notes;
 mod opening_fit;
 mod opening_flip;
@@ -208,6 +209,7 @@ pub use slab_cutout::NewSlabCutout;
 pub use slab_edit::{OutlineOperation, OutlineRing, SlabOutlineEdit};
 pub use slab_from_walls::{SlabFromWalls, WallEdge};
 pub use slab_slope::{NewSlope, SlabSlopeEdit, SlopeOperation};
+pub use state::ProjectModelViewOptions;
 pub use state::{DiagnosticSeverity, ProjectDiagnostic, ProjectState, ProjectStorey};
 pub use state::{ProjectIdAlias, ProjectPenSet, ProjectRenovationFilter, ProjectView};
 pub use storey_change::StoreyEntry;
@@ -243,6 +245,8 @@ pub struct Orchestrator {
     /// The Umbau-Filter of the session (#326, `renovation_filter.rs`); kept here for the same
     /// reason.
     renovation_filter: Option<String>,
+    /// The Modellansichtsoptionen of the session (#588, `model_view_options.rs`), likewise.
+    model_view_options: Option<String>,
     /// The AI providers (M10); orders run outside the lock, see [`ai::run_ai_order`].
     ai: ai::AiState,
     /// The Zwischenablage of the open project (#325, `clipboard.rs`); kept here for the same
@@ -356,6 +360,7 @@ impl Orchestrator {
             history: History::default(),
             plan_pen_sets: PlanPenSets::default(),
             renovation_filter: None,
+            model_view_options: None,
             ai: ai::AiState::default(),
             clipboard: None,
             merge: None,
@@ -432,6 +437,8 @@ impl Orchestrator {
             &snapshot,
             self.renovation_filter.as_deref(),
         );
+        let options =
+            project_kernel::model_view_settings(&snapshot, self.model_view_options.as_deref());
         OpenProject {
             agent_guide_failure,
             id_migration_pending,
@@ -445,6 +452,7 @@ impl Orchestrator {
                     sources: &self.component_sources,
                     pen_sets: &self.plan_pen_sets,
                     hidden_statuses,
+                    options,
                     view: None,
                     profiler: &self.profiler,
                 },

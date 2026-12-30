@@ -429,6 +429,7 @@ impl Orchestrator {
             self.geometry_engine.as_ref(),
             &self.plan_pen_sets,
             self.renovation_filter.as_deref(),
+            self.model_view_options.as_deref(),
             &self.component_sources,
             &project.scenes,
             &undecided,
@@ -556,6 +557,7 @@ impl OpenSet {
         engine: &dyn GeometryEngine,
         pen_sets: &PlanPenSets,
         renovation_filter: Option<&str>,
+        model_view_options: Option<&str>,
         sources: &ComponentSources,
         scenes: &ProjectScenes,
         undecided: &[usize],
@@ -568,12 +570,14 @@ impl OpenSet {
             .expect("the set was just checked")
             .clone();
         let hidden_statuses = project_kernel::hidden_renovation_statuses(&after, renovation_filter);
+        let options = project_kernel::model_view_settings(&after, model_view_options);
         let after = self.meshes.scenes(
             &StatePainter {
                 engine,
                 sources,
                 pen_sets,
                 hidden_statuses,
+                options,
                 view: None,
                 profiler,
             },

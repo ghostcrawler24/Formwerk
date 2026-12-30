@@ -113,12 +113,12 @@ impl ComponentSource for WallSource {
         let body = self.body();
         let contour_line_type = attributes.line_type(wall.cut_contour_line_type());
         pieces.lines.extend(
-            SceneLine::of_wall(wall, &body, cut_z)
+            SceneLine::of_wall(wall, &body, cut_z, attributes.core_only())
                 .into_iter()
                 .map(|line| line.with_contour_line_type(contour_line_type))
                 .map(|line| line.with_layer_line(wall, attributes)),
         );
-        match body.plan_cut(cut_z) {
+        match body.plan_cut_shown(cut_z, attributes.core_only()) {
             Ok(PlanCut::Cut(areas)) => {
                 for area in areas {
                     if let Some(fill) = area
@@ -228,9 +228,9 @@ impl SceneLine {
     /// The lines of the floor plan of `wall`, cut at its joints as `body`, with the cut
     /// plane at the height `cut_z`, each in the wall's contour pen; none for a wall with an
     /// inclined axis.
-    fn of_wall(wall: &WallParameters, body: &WallBody, cut_z: f64) -> Vec<Self> {
+    fn of_wall(wall: &WallParameters, body: &WallBody, cut_z: f64, core_only: bool) -> Vec<Self> {
         let layer = |index: usize| Some(u32::try_from(index).unwrap_or(u32::MAX));
-        body.plan_lines(cut_z)
+        body.plan_lines_shown(cut_z, core_only)
             .unwrap_or_default()
             .into_iter()
             .map(|line| {

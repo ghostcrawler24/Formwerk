@@ -44,13 +44,23 @@ pub(super) fn opening_sources(derived: &Arc<DerivedModel>) -> Vec<Box<dyn Compon
             // The area of each leg of a corner window in its wall (#440).
             let leg = opening.corner().and_then(|corner| {
                 let leg = corner.leg()?;
-                Some(plan_outline(leg, derived.wall(leg.host_id())?))
+                Some((leg, derived.wall(leg.host_id())?))
             });
-            Some(Box::new(OpeningSource {
-                outlines: std::iter::once(plan_outline(opening, wall))
+            // Whole, and with the core of its wall only (#588).
+            let outlines = |core_only| {
+                std::iter::once((opening, wall))
                     .chain(leg)
+                    .map(|(opening, wall)| plan_outline(opening, wall, core_only))
                     .filter(|outline| !outline.is_empty())
-                    .collect(),
+                    .collect()
+            };
+            let cut_off = |wall| WallBody::from(wall).plan_faces_cut_off(true);
+            Some(Box::new(OpeningSource {
+                outlines: [outlines(false), outlines(true)],
+                core_cut_off: [
+                    cut_off(wall),
+                    leg.map_or([None; 2], |(_, wall)| cut_off(wall)),
+                ],
                 pen: wall.cut_contour_pen(),
                 base_storey: wall.base_storey().to_string(),
                 index,
@@ -62,22 +72,29 @@ pub(super) fn opening_sources(derived: &Arc<DerivedModel>) -> Vec<Box<dyn Compon
 
 /// The area of the hole of `opening` in the floor plan of `wall` between its ends, of a leg of
 /// a corner window up to the corner and not beyond it like its hole (#440).
-fn plan_outline(opening: &OpeningParameters, wall: &WallParameters) -> Vec<[f64; 2]> {
+fn plan_outline(
+    opening: &OpeningParameters,
+    wall: &WallParameters,
+    core_only: bool,
+) -> Vec<[f64; 2]> {
     let hole = WallOpening {
         ends: opening.ends(),
         ..WallOpening::from(opening)
     };
-    hole.plan_outline(&WallBody::from(wall))
+    hole.plan_outline_shown(&WallBody::from(wall), core_only)
 }
 
 /// A window or door of the scene, the one at `index` of the openings of `derived`, on the Base
 /// Storey `base_storey` of its wall, with the areas `outlines` of its hole in the floor plan
-/// (one, or one per leg of a corner window), drawn with the pen `pen` of the wall's contour.
+/// (one, or one per leg of a corner window), whole and with the core of the wall only, drawn
+/// with the pen `pen` of the wall's contour. `core_cut_off` is where its lines end with the core
+/// only (#588), in its wall and in the one of the second leg.
 struct OpeningSource {
     index: usize,
     derived: Arc<DerivedModel>,
     base_storey: String,
-    outlines: Vec<Vec<[f64; 2]>>,
+    outlines: [Vec<Vec<[f64; 2]>>; 2],
+    core_cut_off: [[Option<f64>; 2]; 2],
     pen: u32,
 }
 
@@ -128,11 +145,17 @@ impl ComponentSource for OpeningSource {
     /// what lies below it as view lines; of a door (#335) likewise its frame, then its symbol,
     /// each opened leaf and its swing arc, as symbol lines in the pen of its swing symbol
     /// (#336), without one in the same pen.
-    fn plan_pieces(&self, cut_z: f64, _attributes: &PlanAttributes) -> PlanPieces {
+    fn plan_pieces(&self, cut_z: f64, attributes: &PlanAttributes) -> PlanPieces {
+        let core_only = attributes.core_only();
+        let [cut_off, leg_cut_off] = if core_only {
+            self.core_cut_off
+        } else {
+            [[None; 2]; 2]
+        };
         let plan_lines: Vec<PlanLine> = if self.opening().window().is_some() {
-            WindowBody::from(self.opening()).plan_lines(cut_z)
+            WindowBody::from(self.opening()).plan_lines_between(cut_z, cut_off, leg_cut_off)
         } else if self.opening().door().is_some() {
-            DoorBody::from(self.opening()).plan_lines(cut_z)
+            DoorBody::from(self.opening()).plan_lines_between(cut_z, cut_off)
         } else {
             Vec::new()
         };
@@ -162,8 +185,7 @@ impl ComponentSource for OpeningSource {
             .collect();
         PlanPieces {
             lines,
-            outlines: self
-                .outlines
+            outlines: self.outlines[usize::from(core_only)]
                 .iter()
                 .map(|outline| SceneOutline {
                     entity_id: self.opening().entity_id().to_string(),

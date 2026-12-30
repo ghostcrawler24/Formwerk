@@ -19,9 +19,10 @@ use crate::cad_attributes::{CadAttributeKind, cad_record_text, lists_use};
 use crate::component::types::{TYPE_REF, all_types, assign, next_code_among, types_of_attribute};
 use crate::connection::RecordEdits;
 use crate::id_counters::IdAssignment;
+use crate::model_view_options;
 use crate::object_parameters::{ParameterDefinition, ParameterSetting, ParameterValue};
 use crate::parameter_schema::ParameterSchema;
-use crate::renovation_filters::{entries_without_file, renovation_filters};
+use crate::renovation_filters;
 use crate::representation::string_field;
 use crate::side_surfaces::side_surface_ids;
 use crate::validation::RECORD_SCHEMA_VERSION;
@@ -274,22 +275,22 @@ pub(crate) fn change_cad_attributes(
     let mut files: BTreeMap<CadAttributeKind, Value> = BTreeMap::new();
     let mut new_ids = Vec::new();
     let mut components = RecordEdits::new(snapshot);
-    // A project without the file of the Umbau-Filters gets the supplied ones with the first
-    // change of an Umbau-Filter (#586), so that they stay beside a new one.
-    let virtual_filters = virtual_renovation_filters(snapshot, edits);
-    if !virtual_filters.is_empty() {
-        let entries = entries_of(snapshot, &mut files, CadAttributeKind::RenovationFilter)?;
-        entries.extend(entries_without_file());
-        for entry in &virtual_filters {
-            ids.retire(entry.id());
+    // A project without the file of the Umbau-Filters or of the Modellansichtsoptionen gets
+    // the supplied ones with the first change of that kind (#586, #588), so that they stay
+    // beside a new one.
+    let mut supplied = Vec::new();
+    for (kind, entries) in supplied_without_file(snapshot, edits) {
+        for entry in &entries {
+            if let Some(id) = string_field(entry, "id") {
+                ids.retire(id);
+                supplied.push((id.to_string(), kind));
+            }
         }
+        entries_of(snapshot, &mut files, kind)?.extend(entries);
     }
-    let kind_of = |id: &str| {
-        if virtual_filters.iter().any(|entry| entry.id() == id) {
-            Ok(CadAttributeKind::RenovationFilter)
-        } else {
-            kind_of(snapshot, id)
-        }
+    let kind_of = |id: &str| match supplied.iter().find(|(supplied, _)| supplied == id) {
+        Some((_, kind)) => Ok(*kind),
+        None => kind_of(snapshot, id),
     };
     for edit in edits {
         match edit {
@@ -350,24 +351,35 @@ pub(crate) fn change_cad_attributes(
     Ok((new_ids, records))
 }
 
-/// The supplied Umbau-Filters that `snapshot` has without their file (#586) if `edits` change
-/// an Umbau-Filter, else none.
-fn virtual_renovation_filters(
+/// The supplied entries that `snapshot` has without their file (#586, #588), for each kind of
+/// those that `edits` change.
+fn supplied_without_file(
     snapshot: &ProjectSnapshot,
     edits: &[CadAttributeEdit],
-) -> Vec<CadAttribute> {
-    let kind = CadAttributeKind::RenovationFilter;
-    if snapshot.record(kind.record_path()).is_some() {
-        return Vec::new();
-    }
-    let supplied = renovation_filters(snapshot);
-    let concerned = edits.iter().any(|edit| match edit {
-        CadAttributeEdit::Create { kind: of, .. } => *of == kind,
-        CadAttributeEdit::Change { id, .. } | CadAttributeEdit::Delete { id } => {
-            supplied.iter().any(|entry| entry.id() == id)
-        }
-    });
-    if concerned { supplied } else { Vec::new() }
+) -> Vec<(CadAttributeKind, Vec<Value>)> {
+    [
+        (
+            CadAttributeKind::RenovationFilter,
+            renovation_filters::entries_without_file as fn() -> Vec<Value>,
+        ),
+        (
+            CadAttributeKind::ModelViewOptions,
+            model_view_options::entries_without_file,
+        ),
+    ]
+    .into_iter()
+    .filter(|(kind, _)| snapshot.record(kind.record_path()).is_none())
+    .filter_map(|(kind, entries_without_file)| {
+        let entries = entries_without_file();
+        let concerned = edits.iter().any(|edit| match edit {
+            CadAttributeEdit::Create { kind: of, .. } => *of == kind,
+            CadAttributeEdit::Change { id, .. } | CadAttributeEdit::Delete { id } => entries
+                .iter()
+                .any(|entry| string_field(entry, "id") == Some(id)),
+        });
+        concerned.then_some((kind, entries))
+    })
+    .collect()
 }
 
 /// „Attribute ändern“ of Window and Door Types only (`ChangeOpeningTypes`, #434), as the AI

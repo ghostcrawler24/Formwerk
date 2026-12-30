@@ -735,6 +735,12 @@ export function derivedState(
       id,
       name: String(values.name ?? ""),
     })),
+    // The first; the choice of the session is put in by the open project (#588).
+    modelViewOptionsId: state.attributes.modelViewOptions[0]?.id ?? "",
+    modelViewOptions: state.attributes.modelViewOptions.map(({ id, values }) => ({
+      id,
+      name: String(values.name ?? ""),
+    })),
   };
 }
 

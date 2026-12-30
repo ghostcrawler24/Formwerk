@@ -14,6 +14,7 @@ import type {
 // The data the kernel supplies, read as it is, so that the mock does not copy it.
 import lineTypes from "../../../../crates/project-kernel/data/line-types.json";
 import renovationFilters from "../../../../crates/project-kernel/data/renovation-filters.json";
+import modelViewOptions from "../../../../crates/project-kernel/data/model-view-options.json";
 import surfaceCatalog from "../../../../crates/project-kernel/data/surface-catalog.json";
 import { criterionProblem } from "./Criteria";
 
@@ -120,6 +121,12 @@ export const MOCK_ATTRIBUTE_KINDS: readonly {
     prefix: "renovation-filter",
     label: "Renovation Filter",
     recordPath: "cad/renovation-filters.json",
+  },
+  {
+    kind: "modelViewOptions",
+    prefix: "model-view-options",
+    label: "Model View Options",
+    recordPath: "cad/model-view-options.json",
   },
 ];
 
@@ -404,6 +411,17 @@ export function mockAttributeParameters(
           parameter(`${status}.visible`, `${label} sichtbar`, "switch"),
         ),
       ];
+    case "modelViewOptions":
+      return [
+        name,
+        parameter("hatches", "Schraffuren", "switch"),
+        parameter("assemblies", "Aufbauten", "choice", {
+          options: [
+            { value: "full", label: "Voll" },
+            { value: "core", label: "Nur Kern" },
+          ],
+        }),
+      ];
     case "layerCombination":
       return [
         name,
@@ -656,7 +674,10 @@ export function mockStandardAttributeValue(kind: CadAttributeKind, key: string):
     case "renovationFilter.existing.visible":
     case "renovationFilter.demolish.visible":
     case "renovationFilter.new.visible":
+    case "modelViewOptions.hatches":
       return true;
+    case "modelViewOptions.assemblies":
+      return "full";
     case "layer.intersectionGroup":
       return 1;
     case "lineType.scale":
@@ -756,6 +777,8 @@ export function mockNewAttributeValues(
         name: "Neuer Umbau-Filter",
         ...Object.fromEntries(MOCK_FILTERED_STATUSES.map(([status]) => [`${status}.visible`, true])),
       };
+    case "modelViewOptions":
+      return { name: "Neue Modellansichtsoptionen", hatches: true, assemblies: "full" };
   }
 }
 
@@ -885,6 +908,11 @@ export const MOCK_ATTRIBUTES: MockAttributes = {
       ),
     },
   })),
+  // The supplied Modellansichtsoptionen of a new project (#588), likewise.
+  modelViewOptions: modelViewOptions.map((entry, index) => ({
+    id: `model-view-options-${String(index + 1).padStart(3, "0")}`,
+    values: { ...entry },
+  })),
 };
 
 /**
@@ -943,6 +971,14 @@ export function mockAttributeErrors(attributes: MockAttributes): ProjectDiagnost
       entityId: null,
       recordPath: "cad/renovation-filters.json",
       message: "cad/renovation-filters.json must contain at least one Renovation Filter",
+    });
+  }
+  if (attributes.modelViewOptions.length === 0) {
+    errors.push({
+      severity: "error",
+      entityId: null,
+      recordPath: "cad/model-view-options.json",
+      message: "cad/model-view-options.json must contain at least one Model View Options",
     });
   }
   for (const entry of attributes.criteriaSet) {

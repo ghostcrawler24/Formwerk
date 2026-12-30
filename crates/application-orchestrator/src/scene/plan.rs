@@ -4,8 +4,8 @@
 use std::collections::HashSet;
 
 use project_kernel::{
-    ProjectSnapshot, RENOVATION_PLAN_COLORS, derive_cut_fills, derive_hatch_patterns,
-    derive_line_types, derive_pens, renovation_plan_status,
+    ModelViewSettings, ProjectSnapshot, RENOVATION_PLAN_COLORS, derive_cut_fills,
+    derive_hatch_patterns, derive_line_types, derive_pens, renovation_plan_status,
 };
 
 use super::source::ComponentSource;
@@ -59,6 +59,8 @@ pub struct PlanAttributes {
     hatch_patterns: Vec<project_kernel::HatchPattern>,
     pens: Vec<project_kernel::Pen>,
     line_types: Vec<project_kernel::LineType>,
+    /// What the Modellansichtsoptionen of the plan set (#588).
+    options: ModelViewSettings,
 }
 
 impl PlanAttributes {
@@ -70,7 +72,18 @@ impl PlanAttributes {
             hatch_patterns: derive_hatch_patterns(snapshot),
             pens: derive_pens(snapshot, pen_set_id),
             line_types: derive_line_types(snapshot),
+            options: ModelViewSettings::default(),
         }
+    }
+
+    /// The attributes drawing with `options`.
+    pub(super) fn with_options(self, options: ModelViewSettings) -> Self {
+        Self { options, ..self }
+    }
+
+    /// Whether an Assembly shows its core layers only (#588).
+    pub fn core_only(&self) -> bool {
+        self.options.core_only
     }
 
     /// The floor plan of `components` with the cut plane at the height `cut_z`: their
@@ -84,6 +97,10 @@ impl PlanAttributes {
             cut_polygons.extend(pieces.cut_polygons);
             outlines.extend(pieces.outlines);
             lines.extend(pieces.lines);
+        }
+        // The outlines stay: they are what a click hits.
+        if !self.options.hatches {
+            cut_polygons.clear();
         }
 
         let hatch_patterns = first_uses(

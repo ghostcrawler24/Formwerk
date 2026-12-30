@@ -207,6 +207,8 @@ fn merge_painter<'a>(
         sources,
         pen_sets,
         hidden_statuses: Vec::new(),
+        // A merge shows everything.
+        options: Default::default(),
         view: None,
         profiler,
     }

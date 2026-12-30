@@ -262,6 +262,13 @@ fn play(
             .map(|_| Value::Null)
             .map_err(ErrorMessage::from);
     }
+    // Choosing Modellansichtsoptionen (#588) answers with the state of the project.
+    if method == "chooseModelViewOptions" {
+        return orchestrator
+            .choose_model_view_options(&arg::<String>(args, 0))
+            .map(|state| state_view(&state))
+            .map_err(ErrorMessage::from);
+    }
     // The Working Changes (#357) answer as they are.
     if method == "workingChanges" {
         return orchestrator

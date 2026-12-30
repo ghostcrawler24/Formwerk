@@ -27,6 +27,7 @@ use crate::component::renovation::STATUSES as RENOVATION_STATUSES;
 use crate::component::types::{all_types, types_of_attribute, value_errors};
 use crate::criteria::{CriterionReference, check_criterion};
 use crate::hatch_orientation::{HATCH_ORIENTATION, is_hatch_orientation};
+use crate::model_view_options::{ASSEMBLIES, ASSEMBLY_DISPLAYS, HATCHES};
 use crate::object_parameters::ParameterDefinition;
 use crate::parameter_schema::ParameterSchema;
 use crate::renovation_filters::VISIBLE;
@@ -59,7 +60,9 @@ pub(crate) fn validate_cad_records(
         }
         if matches!(
             kind,
-            CadAttributeKind::PenSet | CadAttributeKind::RenovationFilter
+            CadAttributeKind::PenSet
+                | CadAttributeKind::RenovationFilter
+                | CadAttributeKind::ModelViewOptions
         ) && cad_entries(record).is_empty()
         {
             diagnostics.push(ValidationDiagnostic::error(
@@ -107,6 +110,7 @@ pub(crate) fn validate_cad_records(
                     check.opening_type(entry, kind);
                 }
                 CadAttributeKind::RenovationFilter => check.renovation_filter(entry),
+                CadAttributeKind::ModelViewOptions => check.model_view_options(entry),
             }
             check.use_with(entry, kind);
         }
@@ -477,6 +481,21 @@ impl<'a> EntryCheck<'a> {
     /// A Layer: `visible`, `wireframe` (standard `false`), `intersectionGroup` (#173, standard
     /// 1), `locked` (#171, standard `false`: open) and `folder` (#174, standard `""`: at the
     /// top).
+    /// Modellansichtsoptionen (#588): `hatches` a switch, `assemblies` one of its values;
+    /// both may be missing.
+    fn model_view_options(&mut self, entry: &Value) {
+        self.optional_boolean(entry, HATCHES);
+        let known = |value: &Value| {
+            ASSEMBLY_DISPLAYS
+                .iter()
+                .any(|(known, _)| value.as_str() == Some(known))
+        };
+        if entry.get(ASSEMBLIES).is_some_and(|value| !known(value)) {
+            let [(full, _), (core, _)] = ASSEMBLY_DISPLAYS;
+            self.error(format_args!(r#"{ASSEMBLIES} must be "{full}" or "{core}""#));
+        }
+    }
+
     /// An Umbau-Filter (#586): for each Renovation Status an object if it has one, whose
     /// `visible` is a switch.
     fn renovation_filter(&mut self, entry: &Value) {

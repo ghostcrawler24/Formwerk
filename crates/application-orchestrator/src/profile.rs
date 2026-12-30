@@ -299,6 +299,7 @@ impl Orchestrator {
                 report,
                 &self.history,
                 self.renovation_filter.as_deref(),
+                self.model_view_options.as_deref(),
             )
         })
     }

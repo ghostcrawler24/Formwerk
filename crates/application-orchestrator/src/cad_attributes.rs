@@ -154,7 +154,7 @@ pub(crate) fn cad_attributes_of(snapshot: &ProjectSnapshot) -> Vec<CadAttributeL
 }
 
 /// The entries of `kind` in `snapshot`; a project without their file has the supplied
-/// Umbau-Filters all the same (#586).
+/// Umbau-Filters and Modellansichtsoptionen all the same (#586, #588).
 fn entries_of(
     snapshot: &ProjectSnapshot,
     kind: project_kernel::CadAttributeKind,
@@ -162,6 +162,9 @@ fn entries_of(
     match kind {
         project_kernel::CadAttributeKind::RenovationFilter => {
             project_kernel::renovation_filters(snapshot)
+        }
+        project_kernel::CadAttributeKind::ModelViewOptions => {
+            project_kernel::model_view_options(snapshot)
         }
         _ => snapshot
             .cad_attributes()
@@ -216,6 +219,7 @@ impl From<CadAttributeKind> for project_kernel::CadAttributeKind {
             CadAttributeKind::WindowType => Self::WindowType,
             CadAttributeKind::DoorType => Self::DoorType,
             CadAttributeKind::RenovationFilter => Self::RenovationFilter,
+            CadAttributeKind::ModelViewOptions => Self::ModelViewOptions,
         }
     }
 }

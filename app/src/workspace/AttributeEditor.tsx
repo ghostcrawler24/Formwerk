@@ -106,6 +106,12 @@ export const ATTRIBUTE_EDITORS: readonly {
     label: "Umbau-Filter",
     title: "Umbau-Filter anlegen und festlegen, welchen Umbau-Status sie zeigen",
   },
+  {
+    kind: "modelViewOptions",
+    id: "attributes-model-view-options",
+    label: "Modellansichtsoptionen",
+    title: "Modellansichtsoptionen mit Schraffuren und Aufbauten bearbeiten",
+  },
 ];
 
 /**

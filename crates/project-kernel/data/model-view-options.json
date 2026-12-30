@@ -1,0 +1,4 @@
+[
+  { "name": "Detailliert", "hatches": true, "assemblies": "full" },
+  { "name": "Übersicht", "hatches": false, "assemblies": "core" }
+]

@@ -7,8 +7,8 @@ use std::sync::Arc;
 
 use geometry::CUT_PLANE_HEIGHT;
 use project_kernel::{
-    DerivedModel, ProjectSnapshot, Storey, colors_by_renovation_status, derive_surfaces,
-    objects_locked_for_ai, objects_on_hidden_layers, objects_on_layers_hidden_in,
+    DerivedModel, ModelViewSettings, ProjectSnapshot, Storey, colors_by_renovation_status,
+    derive_surfaces, objects_locked_for_ai, objects_on_hidden_layers, objects_on_layers_hidden_in,
     objects_on_locked_layers, objects_on_wireframe_layers, objects_with_renovation_status,
 };
 
@@ -47,9 +47,9 @@ impl MeshCache {
     /// longer exist or have changed leave the memory. The floor plan of each Storey is drawn
     /// with the Pen Set `pen_sets` give it (#185). With `view`, the Layers of that state count
     /// for what is hidden instead of those of `snapshot`, e.g. for the commit a view compares
-    /// with (#386). `profiler` measures what is built by the engine and put together. All these
-    /// come with the painter. The components done are reported to `progress`: from 0 to all
-    /// that are shown.
+    /// with (#386). The floor plans are drawn with `options` (#588). `profiler` measures what is
+    /// built by the engine and put together. All these come with the painter. The components
+    /// done are reported to `progress`: from 0 to all that are shown.
     pub(crate) fn scenes(
         &mut self,
         painter: &StatePainter<'_>,
@@ -62,6 +62,7 @@ impl MeshCache {
             sources,
             pen_sets,
             ref hidden_statuses,
+            options,
             view,
             profiler,
         } = painter;
@@ -102,7 +103,7 @@ impl MeshCache {
         }
 
         profiler.time_only(Stage::State, || {
-            self.put_together(snapshot, storeys, &components, pen_sets)
+            self.put_together(snapshot, storeys, &components, pen_sets, options)
         })
     }
 
@@ -114,6 +115,7 @@ impl MeshCache {
         storeys: &[Storey],
         components: &[&dyn ComponentSource],
         pen_sets: &PlanPenSets,
+        options: ModelViewSettings,
     ) -> ProjectScenes {
         let built = |component: &dyn ComponentSource| &self.built[component.cache_key()];
         // From the Layers as they are now, not from the cache (#171, #172).
@@ -169,6 +171,7 @@ impl MeshCache {
                     // With the pens of the Pen Set of the Storey's floor plan (#185).
                     let pen_set_id = pen_sets.of(snapshot, storey.id());
                     let plan = PlanAttributes::of(snapshot, pen_set_id)
+                        .with_options(options)
                         .plan(&shown, storey.elevation() + CUT_PLANE_HEIGHT);
                     // „Umbau“ draws by the Renovation Status of the components (#327).
                     let renovation_colors = colors_by_renovation_status(snapshot, pen_set_id)

@@ -62,6 +62,7 @@ import {
   withTakenOver,
   takeOver,
 } from "./Merge";
+import { mockModelViewOptions } from "./ModelViewOptions";
 import { NO_PROJECT_INFO, type MockProjectInfo } from "./ProjectSettings";
 import { detachedErrors } from "./Openings";
 import { pocketErrors } from "./Pockets";
@@ -411,6 +412,7 @@ export class MockProject {
   /** The Pen Set chosen for the floor plan of each Storey, by its ID, for the session (#185). */
   readonly #planPenSets = new Map<string, string>();
   #renovationFilter: string | null = null;
+  #modelViewOptions: string | null = null;
 
   constructor(
     folder: string,
@@ -1844,6 +1846,11 @@ export class MockProject {
     this.#renovationFilter = filterId;
   }
 
+  /** Draws the plans with the options `optionsId`, for the session only (#588). */
+  chooseModelViewOptions(optionsId: string): void {
+    this.#modelViewOptions = optionsId;
+  }
+
   /**
    * The state of the project for an answer: a copy with the names of its next Undo Steps and
    * the scenes derived from it (see `derivedState`).
@@ -1854,6 +1861,8 @@ export class MockProject {
       undoSteps: this.#undoSteps.map((step) => step.name).reverse(),
       redo: this.#redoSteps.at(-1)?.name ?? null,
     });
+    state.modelViewOptionsId =
+      mockModelViewOptions(this.#state, this.#modelViewOptions)?.id ?? "";
     if (this.#currentBranch === "main") {
       state.diagnostics = [...state.diagnostics, ...branchIdsOnMain(state)];
     }

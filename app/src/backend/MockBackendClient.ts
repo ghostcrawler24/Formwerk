@@ -2157,6 +2157,17 @@ export class MockBackendClient implements BackendClient {
     });
   }
 
+  /**
+   * Like the core (#588): the Modellansichtsoptionen of the floor plan, for the session only;
+   * no Working Change, no Undo Step.
+   */
+  chooseModelViewOptions(optionsId: string): Promise<Result<ProjectState, ErrorMessage>> {
+    return this.#query((project) => {
+      project.chooseModelViewOptions(optionsId);
+      return project.answer();
+    });
+  }
+
   /** The Bauteil-Liste (#224): see {@link mockComponentList}. */
   componentList(): Promise<Result<ComponentEntry[], ErrorMessage>> {
     return this.#query(({ state, components }) =>

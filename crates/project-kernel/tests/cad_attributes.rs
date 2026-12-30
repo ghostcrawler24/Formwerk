@@ -85,6 +85,7 @@ fn a_new_project_writes_the_standard_set_of_cad_attributes_with_ids_from_the_cou
             "cad/hatch-patterns.json",
             "cad/layers.json",
             "cad/line-types.json",
+            "cad/model-view-options.json",
             "cad/pen-sets.json",
             "cad/renovation-filters.json",
             "cad/surfaces.json",

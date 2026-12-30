@@ -60,6 +60,10 @@ impl Orchestrator {
             &project.snapshot,
             self.renovation_filter.as_deref(),
         );
+        let options = project_kernel::model_view_settings(
+            &project.snapshot,
+            self.model_view_options.as_deref(),
+        );
         match pen_set_id {
             Some(id) => {
                 self.plan_pen_sets
@@ -76,6 +80,7 @@ impl Orchestrator {
                 sources: &self.component_sources,
                 pen_sets: &self.plan_pen_sets,
                 hidden_statuses,
+                options,
                 view: None,
                 profiler: &self.profiler,
             },

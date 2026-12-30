@@ -1054,6 +1054,12 @@ backend_commands! {
     fn choose_renovation_filter(filter_id: String) -> Result<ProjectState, ErrorMessage>
         => choose_renovation_filter(&filter_id);
 
+    /// Draws every floor plan with the Modellansichtsoptionen `options_id` of the project
+    /// (#588). The choice holds for the session, like the Umbau-Filter; nothing is written, so
+    /// there is neither a Working Change nor an Undo Step. An error without an open project.
+    fn choose_model_view_options(options_id: String) -> Result<ProjectState, ErrorMessage>
+        => choose_model_view_options(&options_id);
+
     /// Whether presets of the tool `tool` are saved in the user-local folder, e.g. by an earlier
     /// session; without, `tool_presets` gives the standard values. An error for a tool without a
     /// list.

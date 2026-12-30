@@ -5361,3 +5361,23 @@ fn oberflaeche_aller_seiten_neben_einer_seite() {
         ],
     );
 }
+
+#[test]
+fn modellansichtsoptionen() {
+    check_parity(
+        "modellansichtsoptionen",
+        "Modellansichtsoptionen (#588): „Übersicht“ wählen (ohne Wirkung auf die Wand ohne \
+         Aufbau), dann beide mitgelieferten Einträge löschen (blockiert).",
+        &[
+            call("createWall", json!([wall([0.0, 0.0], [4.0, 0.0])])),
+            call("chooseModelViewOptions", json!(["model-view-options-002"])),
+            call(
+                "changeCadAttributes",
+                json!([[
+                    { "action": "delete", "id": "model-view-options-001" },
+                    { "action": "delete", "id": "model-view-options-002" },
+                ]]),
+            ),
+        ],
+    );
+}

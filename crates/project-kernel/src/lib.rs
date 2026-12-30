@@ -41,6 +41,7 @@ mod intersection_group;
 mod layer_lock;
 mod line_types;
 mod merge;
+mod model_view_options;
 mod moving;
 mod note;
 mod numerical_interpretation;
@@ -183,6 +184,9 @@ pub use merge::{
     revert_merge_outcome, write_merge_outcome,
 };
 pub use merge::{MergePart, OtherFiles};
+pub use model_view_options::{
+    ModelViewSettings, model_view_option, model_view_options, model_view_settings,
+};
 pub use note::{NewNote, Note, NoteEdit};
 pub use object_parameters::{
     ParameterBound, ParameterCondition, ParameterDefinition, ParameterGroup, ParameterKind,

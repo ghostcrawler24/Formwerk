@@ -469,6 +469,7 @@ pub(crate) fn cad_attribute_label(kind: CadAttributeKind) -> &'static str {
         CadAttributeKind::WindowType => "Fenstertyp",
         CadAttributeKind::DoorType => "Türtyp",
         CadAttributeKind::RenovationFilter => "Umbau-Filter",
+        CadAttributeKind::ModelViewOptions => "Modellansichtsoptionen",
     }
 }
 

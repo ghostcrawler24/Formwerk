@@ -37,7 +37,8 @@ fn listing(kind: CadAttributeKind) -> Listing {
         | CadAttributeKind::LineType => Listing::Entries(|_| Vec::new()),
         CadAttributeKind::CriteriaSet
         | CadAttributeKind::LayerCombination
-        | CadAttributeKind::RenovationFilter => Listing::Left,
+        | CadAttributeKind::RenovationFilter
+        | CadAttributeKind::ModelViewOptions => Listing::Left,
     }
 }
 

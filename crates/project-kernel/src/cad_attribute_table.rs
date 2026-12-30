@@ -15,6 +15,7 @@ use crate::component::types::{read_type_value, type_fields, types_of_attribute, 
 use crate::criteria::{FIELDS as CRITERION_FIELDS, OPERATORS as CRITERION_OPERATORS};
 use crate::hatch_orientation::{HATCH_ORIENTATION, HatchOrientation};
 use crate::intersection_group::DEFAULT_INTERSECTION_GROUP;
+use crate::model_view_options::{ASSEMBLIES, ASSEMBLY_DISPLAYS, HATCHES};
 use crate::object_parameters::{
     ParameterBound, ParameterCondition, ParameterDefinition, ParameterGroup, ParameterKind,
     ParameterOption, ParameterSetting, ParameterValue, TableGrid,
@@ -43,7 +44,7 @@ pub(crate) struct CadAttributeTable {
 }
 
 /// The table of every kind, in the order of [`CadAttributeKind::ALL`].
-const TABLES: [CadAttributeTable; 12] = [
+const TABLES: [CadAttributeTable; 13] = [
     CadAttributeTable {
         kind: CadAttributeKind::Layer,
         record_path: "cad/layers.json",
@@ -152,6 +153,15 @@ const TABLES: [CadAttributeTable; 12] = [
         label: "Renovation Filter",
         new_name: "Neuer Umbau-Filter",
         fields: renovation_filter_fields,
+        supplied: Vec::new,
+    },
+    CadAttributeTable {
+        kind: CadAttributeKind::ModelViewOptions,
+        record_path: "cad/model-view-options.json",
+        id_prefix: "model-view-options",
+        label: "Model View Options",
+        new_name: "Neue Modellansichtsoptionen",
+        fields: model_view_options_fields,
         supplied: Vec::new,
     },
 ];
@@ -752,6 +762,30 @@ fn renovation_filter_fields() -> Vec<SchemaField> {
             .initial(value(switch(true)))
         })
         .collect()
+}
+
+/// The fields of Modellansichtsoptionen. Those a Component Module adds for how its components
+/// are drawn (#589) join them, below the object of their kind (e.g. `window.…`).
+fn model_view_options_fields() -> Vec<SchemaField> {
+    let [(full, _), _] = ASSEMBLY_DISPLAYS;
+    vec![
+        SchemaField::new(parameter(HATCHES, "Schraffuren", ParameterKind::Switch))
+            // Missing: hatched.
+            .standard(switch(true))
+            .initial(value(switch(true))),
+        SchemaField::new(parameter(
+            ASSEMBLIES,
+            "Aufbauten",
+            ParameterKind::Choice(
+                ASSEMBLY_DISPLAYS
+                    .iter()
+                    .map(|(value, label)| ParameterOption::new(value, label))
+                    .collect(),
+            ),
+        ))
+        .standard(text(full))
+        .initial(value(text(full))),
+    ]
 }
 
 /// The first entry of `snapshot` that the reference `parameter` offers, by its kind and

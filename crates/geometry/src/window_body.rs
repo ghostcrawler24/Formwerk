@@ -11,6 +11,7 @@
 
 use project_kernel::{OpeningParameters, OutlineKind, ShapeOutline, WallSide};
 
+use crate::plan_lines::between_faces;
 use crate::shaped::{self, named_alike};
 use crate::{
     DisplayMesh, FaceNames, GeometryEngine, GeometryError, PlanLine, PlanLineKind, Plane, Profile,
@@ -514,8 +515,21 @@ impl WindowBody {
     /// as view line, seen from above; nothing of the parts above it. Each outline is closed,
     /// its first point repeated at the end.
     pub fn plan_lines(&self, cut_z: f64) -> Vec<PlanLine> {
+        self.plan_lines_between(cut_z, [None; 2], [None; 2])
+    }
+
+    /// [`WindowBody::plan_lines`] cut off at the faces the floor plan shows of its wall (#588,
+    /// `WallBody::plan_faces_cut_off`), those of the second leg of a corner window at
+    /// `leg_cut_off` of the partner wall.
+    pub fn plan_lines_between(
+        &self,
+        cut_z: f64,
+        cut_off: [Option<f64>; 2],
+        leg_cut_off: [Option<f64>; 2],
+    ) -> Vec<PlanLine> {
         let mitre = self.mitre_plane();
-        self.parts()
+        let own = self
+            .parts()
             .iter()
             .filter_map(|part| {
                 let kind = if part.up[1] <= cut_z {
@@ -547,13 +561,12 @@ impl WindowBody {
                 }))
             })
             .flatten()
-            .chain(
-                self.leg
-                    .as_ref()
-                    .map(|leg| leg.plan_lines(cut_z))
-                    .unwrap_or_default(),
-            )
-            .collect()
+            .collect();
+        let mut lines = between_faces(own, self.ends, cut_off);
+        if let Some(leg) = &self.leg {
+            lines.extend(leg.plan_lines_between(cut_z, leg_cut_off, [None; 2]));
+        }
+        lines
     }
 
     /// The length of the chord between the ends (metres).

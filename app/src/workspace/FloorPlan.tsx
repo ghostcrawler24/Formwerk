@@ -4,6 +4,7 @@ import type {
   CompareScene,
   ModelBranch,
   ProjectPenSet,
+  ProjectModelViewOptions,
   ProjectRenovationFilter,
   ProjectState,
   ProjectStorey,
@@ -67,7 +68,8 @@ export function floorPlanTitle(storey: ProjectStorey): string {
  * „Stiftset“ lists `penSets` and shows the one `scene` is drawn with; another goes to
  * `onPenSetChange`, and the backend draws the scene with it for the session (#185). Beside it
  * the choice „Umbau-Filter“ shows `renovationFilter` and hands another to
- * `onRenovationFilterChange` (#326). Its tools hand the
+ * `onRenovationFilterChange` (#326), and the choice „Modellansichtsoptionen“ `modelViewOptions`
+ * with `onModelViewOptionsChange` (#588). Its tools hand the
  * input aids `aids` (Eingabehilfen, e.g. the switch „Fang“, which the caller holds for every
  * tab) on unchanged to the drawing aid; it draws the construction grid of their working
  * environment while it is visible. The Eingabefeld
@@ -116,6 +118,9 @@ export function FloorPlan({
   renovationFilters,
   renovationFilter,
   onRenovationFilterChange,
+  modelViewOptions,
+  modelViewOptionsId,
+  onModelViewOptionsChange,
   paperScale,
   onPaperScaleChange,
   compare,
@@ -150,6 +155,11 @@ export function FloorPlan({
   renovationFilter: string;
   /** Takes the Umbau-Filter chosen; the scenes without the hidden components come back. */
   onRenovationFilterChange: (filterId: string) => void;
+  /** The Modellansichtsoptionen of the project and the one of the session (#588). */
+  modelViewOptions: readonly ProjectModelViewOptions[];
+  modelViewOptionsId: string;
+  /** Takes the options chosen; the plans drawn with them come back. */
+  onModelViewOptionsChange: (optionsId: string) => void;
   /** The paper scale of the tab, 1:`paperScale`, which the caller keeps while it is open (#193). */
   paperScale: number;
   onPaperScaleChange: (paperScale: number) => void;
@@ -346,6 +356,11 @@ export function FloorPlan({
             chosen={renovationFilter}
             onChoose={onRenovationFilterChange}
           />
+          <ModelViewOptionsChoice
+            entries={modelViewOptions}
+            chosen={modelViewOptionsId}
+            onChoose={onModelViewOptionsChange}
+          />
           {marquee !== null && (
             <button type="button" className="btn" onClick={() => setMarquee(null)}>
               Markierungsbereich entfernen
@@ -465,6 +480,37 @@ function RenovationFilterChoice({
       {filters.map((filter) => (
         <option key={filter.id} value={filter.id}>
           {filter.name}
+        </option>
+      ))}
+    </select>
+  );
+}
+
+/**
+ * The choice „Modellansichtsoptionen“ at the plan (#588): the options `entries` of the project
+ * by name, `chosen` the one that applies; another goes to `onChoose`. They change only how the
+ * floor plans are drawn and hold for the session, not in the project.
+ */
+function ModelViewOptionsChoice({
+  entries,
+  chosen,
+  onChoose,
+}: {
+  entries: readonly ProjectModelViewOptions[];
+  chosen: string;
+  onChoose: (optionsId: string) => void;
+}) {
+  return (
+    <select
+      className="field-input floor-plan-pen-set"
+      aria-label="Modellansichtsoptionen"
+      title="Modellansichtsoptionen, mit denen der Grundriss gezeichnet wird"
+      value={chosen}
+      onChange={(event) => onChoose(event.target.value)}
+    >
+      {entries.map((entry) => (
+        <option key={entry.id} value={entry.id}>
+          {entry.name}
         </option>
       ))}
     </select>

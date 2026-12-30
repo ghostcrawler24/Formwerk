@@ -26,6 +26,7 @@ impl Orchestrator {
         }
         self.renovation_filter = Some(filter_id.to_string());
         let hidden_statuses = self.hidden_renovation_statuses();
+        let options = self.model_view_settings();
         let project = self
             .open_project
             .as_mut()
@@ -36,6 +37,7 @@ impl Orchestrator {
                 sources: &self.component_sources,
                 pen_sets: &self.plan_pen_sets,
                 hidden_statuses,
+                options,
                 view: None,
                 profiler: &self.profiler,
             },

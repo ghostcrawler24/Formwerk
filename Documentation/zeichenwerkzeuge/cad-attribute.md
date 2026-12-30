@@ -379,6 +379,22 @@ Anders als der Profil-Manager von Archicad entsteht ein Profil aus dem einfachen
 - **Wahl:** Die Liste „Umbau-Filter“ am Grundriss zeigt die Einträge des Projekts. Die Wahl gilt für die Sitzung; ohne Wahl, oder wenn der gewählte Eintrag fehlt, gilt der erste.
 - **Editor:** *Attribute → Umbau-Filter*.
 
+## Modellansichtsoptionen
+
+**Gebaut mit [#588](https://github.com/ghostcrawler24/Formwerk/issues/588) (M24).** Modellansichtsoptionen sind ein Eintrag in `cad/model-view-options.json` (ID-Präfix `model-view-options`), der nur ändert, wie ein Grundriss gezeichnet wird; Bauteile, 3D und Mengen bleiben:
+
+```json
+{ "id": "model-view-options-002", "name": "Übersicht", "hatches": false, "assemblies": "core" }
+```
+
+- **Felder:** `hatches` (Schalter „Schraffuren“; fehlt das Feld, wird schraffiert). `assemblies` (Auswahl „Aufbauten“: `full` voll, `core` nur Kern; fehlt das Feld, voll). Was ein Component Module für seine Bauteile ergänzt (#589), kommt als Objekt je Bauteilart dazu.
+- **Ohne Schraffuren:** Schnittflächen und Deckschraffuren fehlen; Linien und Umrisse bleiben, ein Klick trifft wie vorher.
+- **Nur Kern:** Ein Aufbau zeigt seine Schichten der Schichtart `core`, so wie die ganze Wand an Ecken, Anschlüssen und Öffnungen geschnitten ist; die Flächen neben einer weggelassenen Schicht sind Kontur. Ein Aufbau ohne Kern bleibt voll. Laibungen, Rahmen, Schwellen, Fensterbänke, Taschen und die Umrisse der Löcher von Fenstern und Türen enden ebenso an den gezeichneten Flächen der Wand; was dort ganz außerhalb liegt, fehlt. Öffnungsbogen und Schiebepfeil bleiben ganz.
+- **Mitgeliefert** (`data/model-view-options.json`): „Detailliert“ (alles) und „Übersicht“ (ohne Schraffuren, nur Kern). Ein neues Projekt bekommt sie in die Datei; ein Projekt ohne die Datei hat sie trotzdem (`model-view-options-001` und `-002`), ohne dass beim Öffnen etwas geschrieben wird; die erste Änderung schreibt sie mit.
+- **Prüfung:** mindestens ein Eintrag; `hatches` Schalter, `assemblies` `full` oder `core`.
+- **Wahl:** Die Liste „Modellansichtsoptionen“ am Grundriss zeigt die Einträge des Projekts. Die Wahl gilt für die Sitzung, bis die Saved View sie hält (#593); ohne Wahl gilt der erste Eintrag. Ein Merge zeigt immer alles.
+- **Editor:** *Attribute → Modellansichtsoptionen*.
+
 ## Node-Vorlagen
 
 **Stand:** Beschlossen am 15.10.2026, nicht gebaut; kommen mit M11.1

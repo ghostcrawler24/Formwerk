@@ -1706,6 +1706,19 @@ async chooseRenovationFilter(filterId: string) : Promise<Result<ProjectState, Er
 }
 },
 /**
+ * Draws every floor plan with the Modellansichtsoptionen `options_id` of the project
+ * (#588). The choice holds for the session, like the Umbau-Filter; nothing is written, so
+ * there is neither a Working Change nor an Undo Step. An error without an open project.
+ */
+async chooseModelViewOptions(optionsId: string) : Promise<Result<ProjectState, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("choose_model_view_options", { optionsId }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
  * Whether presets of the tool `tool` are saved in the user-local folder, e.g. by an earlier
  * session; without, `tool_presets` gives the standard values. An error for a tool without a
  * list.
@@ -3380,7 +3393,13 @@ export type CadAttributeKind = "layer" | "penSet" | "hatchPattern" | "surface" |
  * Umbau-Filter, in `cad/renovation-filters.json` (#586): a name and for each
  * Renovation Status whether its components are shown, e.g. `existing.visible`.
  */
-"renovationFilter"
+"renovationFilter" | 
+/**
+ * Modellansichtsoptionen, in `cad/model-view-options.json` (#588): a name, whether the
+ * floor plan hatches (`hatches`) and whether an Assembly shows all layers or its core
+ * only (`assemblies`: `full`, `core`).
+ */
+"modelViewOptions"
 /**
  * The entries of one kind of CAD Attribute, for its editor.
  */
@@ -4946,6 +4965,18 @@ current: string;
  */
 pending: boolean }
 /**
+ * Modellansichtsoptionen of the open project, to choose for the session.
+ */
+export type ProjectModelViewOptions = { 
+/**
+ * ID of the entry, e.g. `model-view-options-001`.
+ */
+id: string; 
+/**
+ * Name of the entry, e.g. „Übersicht“.
+ */
+name: string }
+/**
  * A Pen Set of the open project, to choose for a floor plan.
  */
 export type ProjectPenSet = { 
@@ -5055,6 +5086,15 @@ renovationFilter?: string;
  * supplied ones for a project without the file. Optional in TypeScript, like `pen_sets`.
  */
 renovationFilters?: ProjectRenovationFilter[]; 
+/**
+ * ID of the Modellansichtsoptionen that apply (#588), which the floor plans follow: those
+ * chosen for the session, else the first of `model_view_options`.
+ */
+modelViewOptionsId?: string; 
+/**
+ * The project's Modellansichtsoptionen, like `renovation_filters`.
+ */
+modelViewOptions?: ProjectModelViewOptions[]; 
 /**
  * The current branch, from before the ID system of ADR 0019, that opening did not migrate
  * because it has Working Changes (#465): the UI asks as before a switch (*Erst

@@ -10,6 +10,7 @@ import type {
   ProjectDiagnostic,
   ProjectState,
   ProjectRenovationFilter,
+  ProjectModelViewOptions,
   ProjectStorey,
   StoreyScene,
 } from "../backend/BackendClient";
@@ -91,6 +92,7 @@ import { ValidationPanel, shownDiagnostics } from "./ValidationPanel";
 /** For a view without overlaid branches: the same empty list every render. */
 const NO_BRANCHES: readonly string[] = [];
 const NO_RENOVATION_FILTERS: readonly ProjectRenovationFilter[] = [];
+const NO_MODEL_VIEW_OPTIONS: readonly ProjectModelViewOptions[] = [];
 
 /**
  * The open project: registers its components with the layout contract and leaves their
@@ -537,6 +539,20 @@ export function Workspace({
       }),
     [backend, onChanged, showToast],
   );
+  // The Modellansichtsoptionen of the session, likewise (#588).
+  const modelViewOptions = project.modelViewOptions ?? NO_MODEL_VIEW_OPTIONS;
+  const modelViewOptionsId = project.modelViewOptionsId ?? "";
+  const chooseModelViewOptions = useCallback(
+    (optionsId: string) =>
+      void backend.chooseModelViewOptions(optionsId).then((result) => {
+        if (result.status === "ok") {
+          onChanged(result.data);
+        } else {
+          showToast(result.error.message);
+        }
+      }),
+    [backend, onChanged, showToast],
+  );
   const placeableRegistrations = useMemo(
     () =>
       workspaceRegistrations({
@@ -569,6 +585,9 @@ export function Workspace({
         renovationFilters,
         renovationFilter,
         chooseRenovationFilter,
+        modelViewOptions,
+        modelViewOptionsId,
+        chooseModelViewOptions,
         paperScales,
         setPaperScale,
         componentListPlacement,
@@ -626,6 +645,9 @@ export function Workspace({
       renovationFilters,
       renovationFilter,
       chooseRenovationFilter,
+      modelViewOptions,
+      modelViewOptionsId,
+      chooseModelViewOptions,
       paperScales,
       setPaperScale,
       componentListPlacement,
@@ -744,6 +766,9 @@ function workspaceRegistrations({
   renovationFilters,
   renovationFilter,
   chooseRenovationFilter,
+  modelViewOptions,
+  modelViewOptionsId,
+  chooseModelViewOptions,
   paperScales,
   setPaperScale,
   componentListPlacement,
@@ -804,6 +829,9 @@ function workspaceRegistrations({
   renovationFilters: readonly ProjectRenovationFilter[];
   renovationFilter: string;
   chooseRenovationFilter: (filterId: string) => void;
+  modelViewOptions: readonly ProjectModelViewOptions[];
+  modelViewOptionsId: string;
+  chooseModelViewOptions: (optionsId: string) => void;
   paperScales: ReadonlyMap<string, number>;
   setPaperScale: (viewId: string, paperScale: number) => void;
   componentListPlacement: ComponentListPlacement;
@@ -885,6 +913,9 @@ function workspaceRegistrations({
           renovationFilters={renovationFilters}
           renovationFilter={renovationFilter}
           onRenovationFilterChange={chooseRenovationFilter}
+          modelViewOptions={modelViewOptions}
+          modelViewOptionsId={modelViewOptionsId}
+          onModelViewOptionsChange={chooseModelViewOptions}
           paperScale={paperScales.get(viewId) ?? DEFAULT_PAPER_SCALE}
           onPaperScaleChange={(paperScale) => setPaperScale(viewId, paperScale)}
           compare={compareOf(viewId, comparisons)}

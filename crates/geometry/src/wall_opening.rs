@@ -141,6 +141,12 @@ impl WallOpening {
     /// left one, counter-clockwise from the right of the end nearer the start. In an arc wall
     /// it lies on the chord like the hole.
     pub fn plan_outline(&self, wall: &WallBody) -> Vec<[f64; 2]> {
+        self.plan_outline_shown(wall, false)
+    }
+
+    /// [`WallOpening::plan_outline`] across what [`WallBody::plan_cut_shown`] shows of `wall`
+    /// (#588).
+    pub fn plan_outline_shown(&self, wall: &WallBody, core_only: bool) -> Vec<[f64; 2]> {
         let [from, to] = self.ends;
         let chord = [to[0] - from[0], to[1] - from[1]];
         let length = chord[0].hypot(chord[1]);
@@ -151,7 +157,9 @@ impl WallOpening {
         let side = |point: [f64; 2], across: f64| {
             [point[0] + left[0] * across, point[1] + left[1] * across]
         };
-        let [right_face, left_face] = wall.faces_across_axis();
+        let whole = wall.faces_across_axis();
+        let cut_off = wall.plan_faces_cut_off(core_only);
+        let [right_face, left_face] = [0, 1].map(|face| cut_off[face].unwrap_or(whole[face]));
         vec![
             side(from, right_face),
             side(to, right_face),

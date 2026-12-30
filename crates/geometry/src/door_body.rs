@@ -16,6 +16,7 @@ mod sliding;
 use project_kernel::{LeafKind, OpeningParameters, SwingArc, WallSide};
 
 use crate::contract::CHORD_TOLERANCE;
+use crate::plan_lines::between_faces;
 use crate::{
     DisplayMesh, FaceNames, GeometryEngine, GeometryError, OpeningPocket, PlanLine, PlanLineKind,
     Profile, Segment, Solid,
@@ -430,6 +431,17 @@ impl DoorBody {
     /// in dashes of 5 cm with 5 cm between them from the opened leaf, each a line of its own;
     /// no arc for `None`. The closed leaves are not drawn.
     pub fn plan_lines(&self, cut_z: f64) -> Vec<PlanLine> {
+        self.plan_lines_between(cut_z, [None; 2])
+    }
+
+    /// [`DoorBody::plan_lines`], frame, leaf and pocket cut off at the faces the floor plan
+    /// shows of its wall (#588, `WallBody::plan_faces_cut_off`); the symbols stay whole.
+    pub fn plan_lines_between(&self, cut_z: f64, cut_off: [Option<f64>; 2]) -> Vec<PlanLine> {
+        between_faces(self.whole_plan_lines(cut_z), self.ends, cut_off)
+    }
+
+    /// The lines of [`DoorBody::plan_lines`] before anything is cut off.
+    fn whole_plan_lines(&self, cut_z: f64) -> Vec<PlanLine> {
         if let Some(sliding) = &self.sliding {
             return self.sliding_plan_lines(sliding, cut_z);
         }

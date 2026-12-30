@@ -316,13 +316,20 @@ impl WallBody {
     /// (#191). Neighbouring layers of the same Building Material are one area only if they
     /// are cut away alike.
     pub fn plan_cut(&self, cut_z: f64) -> Result<PlanCut, GeometryError> {
-        let footprint = match self.section(cut_z)? {
+        self.plan_cut_shown(cut_z, false)
+    }
+
+    /// [`WallBody::plan_cut`], with `core_only` of the core layers only (Modellansichtsoption
+    /// „nur Kern“, #588): their areas, and below the plane the outline across them, as the
+    /// whole wall is joined and cut. A wall without a core layer shows all of them.
+    pub fn plan_cut_shown(&self, cut_z: f64, core_only: bool) -> Result<PlanCut, GeometryError> {
+        let footprint = match self.section(cut_z, core_only)? {
             Section::Above => return Ok(PlanCut::Above),
             Section::Below(outline) => return Ok(PlanCut::Below(outline)),
             Section::Cut(footprint) => footprint,
         };
         Ok(PlanCut::Cut(
-            self.cut_groups(&footprint)
+            self.cut_groups(&footprint, core_only)
                 .into_iter()
                 .flat_map(|group| {
                     footprint
@@ -335,19 +342,53 @@ impl WallBody {
                         })
                         .collect::<Vec<_>>()
                 })
-                .chain(self.wrap_areas(&footprint, cut_z))
+                .chain(self.wrap_areas(&footprint, cut_z, core_only))
                 .collect(),
         ))
+    }
+
+    /// Whether the floor plan shows the layer `index`: with `core_only` the core layers of a
+    /// wall that has one.
+    fn shows_layer(&self, index: usize, core_only: bool) -> bool {
+        !core_only
+            || self.layer_kind(index) == LayerKind::Core
+            || (0..self.layer_thicknesses.len())
+                .all(|layer| self.layer_kind(layer) != LayerKind::Core)
+    }
+
+    /// [`WallBody::faces_across_axis`] of the layers the floor plan shows: from the right face
+    /// of the last one to the left face of the first.
+    fn shown_faces_across_axis(&self, core_only: bool) -> [f64; 2] {
+        let [_, left_face] = self.faces_across_axis();
+        let shown = |index: &usize| self.shows_layer(*index, core_only);
+        let layers = 0..self.layer_thicknesses.len();
+        let (Some(first), Some(last)) = (layers.clone().find(shown), layers.rev().find(shown))
+        else {
+            return self.faces_across_axis();
+        };
+        let up_to = |end: usize| self.layer_thicknesses[..end].iter().sum::<f64>();
+        [left_face - up_to(last + 1), left_face - up_to(first)]
+    }
+
+    /// Where the floor plan of [`WallBody::plan_cut_shown`] cuts off what stands in the wall,
+    /// right then left across the axis: the face of the outermost layer shown where layers
+    /// beyond it are left out, else `None`, so that what reaches beyond the wall there, such as
+    /// a sill, stays.
+    pub fn plan_faces_cut_off(&self, core_only: bool) -> [Option<f64>; 2] {
+        let shown = self.shown_faces_across_axis(core_only);
+        let whole = self.faces_across_axis();
+        [0, 1].map(|side| ((shown[side] - whole[side]).abs() > 1e-9).then_some(shown[side]))
     }
 
     /// The strips of the wrapped layers of the openings the plane at `cut_z` passes through
     /// where they lie on the reveals of the other layers (#302, see
     /// [`WallOpening::plan_wrap`]), each an area of its layer, after the areas of the layers.
-    fn wrap_areas(&self, footprint: &Footprint, cut_z: f64) -> Vec<CutArea> {
+    fn wrap_areas(&self, footprint: &Footprint, cut_z: f64, core_only: bool) -> Vec<CutArea> {
         self.openings
             .iter()
             .filter(|opening| opening.is_cut_at(cut_z - footprint.z))
             .filter_map(|opening| opening.plan_wrap(self, &footprint.body))
+            .filter(|(layer, _)| self.shows_layer(*layer, core_only))
             .flat_map(|(layer, strips)| {
                 let material = self.layer_materials.get(layer).cloned().flatten();
                 strips.map(|polygon| CutArea {
@@ -370,7 +411,17 @@ impl WallBody {
     /// they draw the same. Lines along a face run from the start of the wall towards its
     /// end, lines across an end from the right to the left. An inclined axis has none.
     pub fn plan_lines(&self, cut_z: f64) -> Result<Vec<PlanLine>, GeometryError> {
-        Ok(match self.section(cut_z)? {
+        self.plan_lines_shown(cut_z, false)
+    }
+
+    /// [`WallBody::plan_lines`] of what [`WallBody::plan_cut_shown`] shows: the faces of a core
+    /// layer beside a layer left out are contour.
+    pub fn plan_lines_shown(
+        &self,
+        cut_z: f64,
+        core_only: bool,
+    ) -> Result<Vec<PlanLine>, GeometryError> {
+        Ok(match self.section(cut_z, core_only)? {
             Section::Above => Vec::new(),
             Section::Below(mut outline) => {
                 if let Some(&first) = outline.first() {
@@ -382,9 +433,11 @@ impl WallBody {
                 }]
             }
             Section::Cut(footprint) => {
-                let mut lines = plan_lines::cut_lines(&footprint, &self.cut_groups(&footprint));
+                let mut lines =
+                    plan_lines::cut_lines(&footprint, &self.cut_groups(&footprint, core_only));
                 // The strips of wrapped layers on the reveals in contour, closed (#302).
-                lines.extend(self.wrap_areas(&footprint, cut_z).into_iter().map(|area| {
+                let wraps = self.wrap_areas(&footprint, cut_z, core_only);
+                lines.extend(wraps.into_iter().map(|area| {
                     let mut points = area.polygon;
                     points.push(points[0]);
                     PlanLine {
@@ -399,14 +452,14 @@ impl WallBody {
 
     /// How the plane at the height `cut_z` meets the wall: above it, below it with its
     /// outline, or cutting it at its footprint where it leans to at the plane.
-    fn section(&self, cut_z: f64) -> Result<Section, GeometryError> {
+    fn section(&self, cut_z: f64, core_only: bool) -> Result<Section, GeometryError> {
         let mut footprint = self.footprint()?;
         let bottom = footprint.z;
         if cut_z < bottom {
             return Ok(Section::Above);
         }
         if cut_z >= bottom + self.height {
-            let [right_face, left_face] = self.faces_across_axis();
+            let [right_face, left_face] = self.shown_faces_across_axis(core_only);
             let top_shift = self.lean_per_height() * self.height;
             return Ok(Section::Below(
                 footprint
@@ -441,15 +494,20 @@ impl WallBody {
     /// The groups of neighbouring layers that show as one area in the cut at `footprint`,
     /// from the left face to the right one: layers of the same Building Material that are
     /// cut away alike.
-    fn cut_groups(&self, footprint: &Footprint) -> Vec<CutGroup> {
+    fn cut_groups(&self, footprint: &Footprint, core_only: bool) -> Vec<CutGroup> {
         let mut groups: Vec<CutGroup> = Vec::new();
         let mut layer_left = footprint.left_face;
         for (index, thickness) in self.layer_thicknesses.iter().enumerate() {
             let layer_right = layer_left - thickness;
+            if !self.shows_layer(index, core_only) {
+                layer_left = layer_right;
+                continue;
+            }
             let material = self.layer_materials.get(index).cloned().flatten();
             match groups.last_mut() {
                 Some(group)
-                    if group.material.is_some()
+                    if group.layers.last().map(|last| last + 1) == Some(index)
+                        && group.material.is_some()
                         && group.material == material
                         && footprint.notch_sides(group.layers[0])
                             == footprint.notch_sides(index) =>

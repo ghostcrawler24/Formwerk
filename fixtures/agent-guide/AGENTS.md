@@ -1,5 +1,5 @@
 <!-- Erzeugt von Formwerk, nicht von Hand ändern. -->
-<!-- Version der Agent-Doku: 15 -->
+<!-- Version der Agent-Doku: 16 -->
 
 # Formwerk-Projekt für Agents
 
@@ -632,6 +632,22 @@ Die Einträge stehen in `cad/renovation-filters.json`, unter `entries`, mit IDs 
 **Renovation Filter (Umbau-Filter)**:
 Benannter Eintrag in `cad/renovation-filters.json`, der je Renovation Status sagt, ob seine Bauteile gezeigt werden (`existing.visible`, `demolish.visible`, `new.visible`; fehlt das Feld, gezeigt). Mitgeliefert: „Alle“, „Neu und Bestand“, „Abbruch und Bestand“; ein Projekt ohne die Datei hat sie auch so. Der gewählte Filter gilt für die Sitzung, die Saved View speichert ihn, sobald sie ihn hält; was er ausblendet, fehlt in 2D und 3D und wird nicht ausgewählt.
 _Avoid_: Filter, Phasenfilter
+
+## Attributart `modelViewOptions` (Model View Options)
+
+Die Einträge stehen in `cad/model-view-options.json`, unter `entries`, mit IDs wie `model-view-options-001`.
+
+### Felder eines Eintrags
+
+- `name` (Name): Text
+- `hatches` (Schraffuren): true oder false
+- `assemblies` (Aufbauten): eins von `full` (Voll), `core` (Nur Kern)
+
+### Begriff
+
+**Model View Options (Modellansichtsoptionen)**:
+Benannter Eintrag in `cad/model-view-options.json`, der nur die Darstellung im Grundriss ändert: `hatches` (Schraffuren an oder aus) und `assemblies` (`full`: alle Schichten eines Aufbaus, `core`: nur die der Schichtart `core`; ein Aufbau ohne Kern bleibt voll). Mitgeliefert: „Detailliert“ und „Übersicht“; ein Projekt ohne die Datei hat sie auch so. Die gewählten Optionen gelten für die Sitzung, die Saved View speichert sie, sobald sie sie hält; 3D und Mengen ändern sie nie.
+_Avoid_: Detailgrad, Model View Settings
 
 ## Projekt-Dateien
 
@@ -4517,6 +4533,10 @@ _Avoid_: Phase
 Benannter Eintrag in `cad/renovation-filters.json`, der je Renovation Status sagt, ob seine Bauteile gezeigt werden (`existing.visible`, `demolish.visible`, `new.visible`; fehlt das Feld, gezeigt). Mitgeliefert: „Alle“, „Neu und Bestand“, „Abbruch und Bestand“; ein Projekt ohne die Datei hat sie auch so. Der gewählte Filter gilt für die Sitzung, die Saved View speichert ihn, sobald sie ihn hält; was er ausblendet, fehlt in 2D und 3D und wird nicht ausgewählt.
 _Avoid_: Filter, Phasenfilter
 
+**Model View Options (Modellansichtsoptionen)**:
+Benannter Eintrag in `cad/model-view-options.json`, der nur die Darstellung im Grundriss ändert: `hatches` (Schraffuren an oder aus) und `assemblies` (`full`: alle Schichten eines Aufbaus, `core`: nur die der Schichtart `core`; ein Aufbau ohne Kern bleibt voll). Mitgeliefert: „Detailliert“ und „Übersicht“; ein Projekt ohne die Datei hat sie auch so. Die gewählten Optionen gelten für die Sitzung, die Saved View speichert sie, sobald sie sie hält; 3D und Mengen ändern sie nie.
+_Avoid_: Detailgrad, Model View Settings
+
 **CAD Attribute**:
 Wiederverwendbare Einstellung: Layer, Building Material, Surface, Hatch Pattern, Aufbau, Stift, Profil, Einheit.
 _Avoid_: Style
@@ -4577,8 +4597,8 @@ Gespeicherte Bedingungen, welche Bauteile gemeint sind, z. B. „alle tragenden 
 _Avoid_: Filter, Query
 
 **Model View Options (Modellansichtsoptionen)**:
-Benannte Einstellung, wie detailliert Bauteile in einer Saved View erscheinen.
-_Avoid_: Detail Level, LOD
+Benannter Eintrag in `cad/model-view-options.json`, der nur die Darstellung im Grundriss ändert: `hatches` (Schraffuren an oder aus) und `assemblies` (`full`: alle Schichten eines Aufbaus, `core`: nur die der Schichtart `core`; ein Aufbau ohne Kern bleibt voll). Mitgeliefert: „Detailliert“ und „Übersicht“; ein Projekt ohne die Datei hat sie auch so. Die gewählten Optionen gelten für die Sitzung, die Saved View speichert sie, sobald sie sie hält; 3D und Mengen ändern sie nie.
+_Avoid_: Detailgrad, Model View Settings
 
 **Override Rule (Override-Regel)**:
 View Override, der für alle Bauteile eines Criteria Set gilt; ändert nur die Darstellung. Eine Saved View wählt ihre Override-Regeln wie ihre Layer-Kombination.

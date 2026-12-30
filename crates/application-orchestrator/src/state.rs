@@ -58,6 +58,13 @@ pub struct ProjectState {
     /// supplied ones for a project without the file. Optional in TypeScript, like `pen_sets`.
     #[specta(optional)]
     pub renovation_filters: Vec<ProjectRenovationFilter>,
+    /// ID of the Modellansichtsoptionen that apply (#588), which the floor plans follow: those
+    /// chosen for the session, else the first of `model_view_options`.
+    #[specta(optional)]
+    pub model_view_options_id: String,
+    /// The project's Modellansichtsoptionen, like `renovation_filters`.
+    #[specta(optional)]
+    pub model_view_options: Vec<ProjectModelViewOptions>,
     /// The current branch, from before the ID system of ADR 0019, that opening did not migrate
     /// because it has Working Changes (#465): the UI asks as before a switch (*Erst
     /// committen…*, *Verwerfen*, *Abbrechen*) and answers with
@@ -137,6 +144,16 @@ pub struct ProjectRenovationFilter {
     pub name: String,
 }
 
+/// Modellansichtsoptionen of the open project, to choose for the session.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct ProjectModelViewOptions {
+    /// ID of the entry, e.g. `model-view-options-001`.
+    pub id: String,
+    /// Name of the entry, e.g. „Übersicht“.
+    pub name: String,
+}
+
 /// A Storey of the open project.
 #[derive(Debug, Clone, PartialEq, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
@@ -185,12 +202,14 @@ pub enum DiagnosticSeverity {
 impl ProjectState {
     /// The state of the open `project` with the validation `report` that holds on the current
     /// branch and its `history`, its scenes shown through the Umbau-Filter `renovation_filter`
+    /// and the Modellansichtsoptionen `model_view_options`
     /// chosen for the session.
     pub(crate) fn of(
         project: &OpenProject,
         report: &ValidationReport,
         history: &History,
         renovation_filter: Option<&str>,
+        model_view_options: Option<&str>,
     ) -> Self {
         Self {
             folder: project.snapshot.root().to_path_buf(),
@@ -255,6 +274,19 @@ impl ProjectState {
                 .map(|filter| ProjectRenovationFilter {
                     id: filter.id().to_string(),
                     name: filter.name().to_string(),
+                })
+                .collect(),
+            model_view_options_id: project_kernel::model_view_option(
+                &project.snapshot,
+                model_view_options,
+            )
+            .map(|entry| entry.id().to_string())
+            .unwrap_or_default(),
+            model_view_options: project_kernel::model_view_options(&project.snapshot)
+                .iter()
+                .map(|entry| ProjectModelViewOptions {
+                    id: entry.id().to_string(),
+                    name: entry.name().to_string(),
                 })
                 .collect(),
             id_migration_pending: project.id_migration_pending.clone(),

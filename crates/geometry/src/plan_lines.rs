@@ -58,7 +58,12 @@ pub(crate) fn cut_lines(footprint: &Footprint, groups: &[CutGroup]) -> Vec<PlanL
         .collect();
     let mut lines = Vec::new();
     for (index, (group, own)) in groups.iter().zip(&pieces).enumerate() {
-        if index == 0 {
+        // Whether the group before or after shares a face with this one; not across a layer
+        // left out of the plan (#588).
+        let touches = |left: &CutGroup, right: &CutGroup| {
+            left.layers.last().map(|last| last + 1) == right.layers.first().copied()
+        };
+        if index == 0 || !touches(&groups[index - 1], group) {
             for piece in own {
                 lines.push(piece.left.line(body, group.left(), PlanLineKind::Contour));
             }
@@ -67,7 +72,11 @@ pub(crate) fn cut_lines(footprint: &Footprint, groups: &[CutGroup]) -> Vec<PlanL
             lines.extend(end_lines(body, group, &piece.start, &piece.start_path));
             lines.extend(end_lines(body, group, &piece.end, &piece.end_path));
         }
-        match pieces.get(index + 1) {
+        let next = groups
+            .get(index + 1)
+            .filter(|next| touches(group, next))
+            .and_then(|_| pieces.get(index + 1));
+        match next {
             Some(next) => lines.extend(boundary_lines(body, group, own, next)),
             None => {
                 for piece in own {
@@ -276,4 +285,97 @@ fn polyline(path: &[PathPoint]) -> Vec<[f64; 2]> {
     let mut points = profile.polyline(CHORD_TOLERANCE);
     points.extend(rest.last().map(|point| point.point));
     points
+}
+
+/// The `lines` of what stands in a wall, such as a window, as far as they lie between the
+/// faces `cut_off`, right then left across the chord from `ends[0]` to `ends[1]` (see
+/// [`WallBody::plan_faces_cut_off`](crate::WallBody::plan_faces_cut_off)). Symbol lines, such
+/// as the swing of a door, stay whole.
+pub(crate) fn between_faces(
+    lines: Vec<PlanLine>,
+    ends: [[f64; 2]; 2],
+    cut_off: [Option<f64>; 2],
+) -> Vec<PlanLine> {
+    if cut_off == [None, None] {
+        return lines;
+    }
+    let [from, to] = ends;
+    let length = (to[0] - from[0]).hypot(to[1] - from[1]);
+    let left = [-(to[1] - from[1]) / length, (to[0] - from[0]) / length];
+    let across = |point: [f64; 2]| (point[0] - from[0]) * left[0] + (point[1] - from[1]) * left[1];
+    // How far a point lies beyond each face that cuts off.
+    let beyond: Vec<(f64, f64)> = [-1.0, 1.0]
+        .into_iter()
+        .zip(cut_off)
+        .filter_map(|(outward, face)| Some((outward, face?)))
+        .collect();
+    let mut kept = Vec::new();
+    for line in lines {
+        if line.kind == PlanLineKind::Symbol {
+            kept.push(line);
+            continue;
+        }
+        let closed = line.points.len() > 2 && line.points.first() == line.points.last();
+        if closed {
+            let mut points = line.points[1..].to_vec();
+            for &(outward, face) in &beyond {
+                points = clip_polygon(&points, |point| outward * (across(point) - face));
+            }
+            // One that only touches the face has no area left.
+            let inside = points.iter().any(|&point| {
+                beyond
+                    .iter()
+                    .all(|&(out, face)| out * (across(point) - face) < -1e-9)
+            });
+            if points.len() > 2 && inside {
+                points.push(points[0]);
+                kept.push(PlanLine { points, ..line });
+            }
+            continue;
+        }
+        for segment in line.points.windows(2) {
+            let mut segment = Some([segment[0], segment[1]]);
+            for &(outward, face) in &beyond {
+                segment = segment.and_then(|[a, b]| {
+                    let [here, there] = [a, b].map(|point| outward * (across(point) - face));
+                    if here > 1e-9 && there > 1e-9 {
+                        return None;
+                    }
+                    let at = || between(a, b, here / (here - there));
+                    Some([
+                        if here > 1e-9 { at() } else { a },
+                        if there > 1e-9 { at() } else { b },
+                    ])
+                });
+            }
+            if let Some(segment) = segment {
+                kept.push(PlanLine {
+                    kind: line.kind,
+                    points: segment.to_vec(),
+                });
+            }
+        }
+    }
+    kept
+}
+
+/// The point the share `share` of the way from `a` to `b`.
+fn between(a: [f64; 2], b: [f64; 2], share: f64) -> [f64; 2] {
+    [a[0] + (b[0] - a[0]) * share, a[1] + (b[1] - a[1]) * share]
+}
+
+/// The part of the polygon `points` where `distance` is not positive.
+fn clip_polygon(points: &[[f64; 2]], distance: impl Fn([f64; 2]) -> f64) -> Vec<[f64; 2]> {
+    let mut kept = Vec::new();
+    for (index, &point) in points.iter().enumerate() {
+        let next = points[(index + 1) % points.len()];
+        let [here, there] = [distance(point), distance(next)];
+        if here <= 0.0 {
+            kept.push(point);
+        }
+        if (here < 0.0 && there > 0.0) || (here > 0.0 && there < 0.0) {
+            kept.push(between(point, next, here / (here - there)));
+        }
+    }
+    kept
 }

@@ -117,7 +117,7 @@ async function played(golden: GoldenFile, backend: MockBackendClient): Promise<G
               ? pullView(data as PullOutcome)
             : call === "history"
               ? historyView(data as HistoryCommit[])
-              : call === "switchBranch" || call === "mergeFinish"
+              : call === "switchBranch" || call === "mergeFinish" || call === "chooseModelViewOptions"
                 ? stateView(data as ProjectState)
                 : call === "branchScene"
                   ? sceneView(data as StoreyScene)
