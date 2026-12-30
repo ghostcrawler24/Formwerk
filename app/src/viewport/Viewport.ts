@@ -80,6 +80,7 @@ import {
   type ViewportComparison,
 } from "./Comparison";
 import { MarkShapes, type ViewportMarks } from "./Marks";
+import { hostsOfParts, withHostMarks, withHosts } from "./MeshParts";
 import { MeshTable } from "./MeshTable";
 import { hairlineOf, type PlanScene, PlanShapes, type PlanStyle } from "./PlanShapes";
 import { ProposedShapes, type ViewportProposal } from "./Proposed";
@@ -190,6 +191,13 @@ export class Viewport {
   readonly #highlightOutlineMaterial: LineBasicMaterial;
   /** The IDs to draw highlighted, also in a later scene. */
   #highlighted: ReadonlySet<string> = new Set();
+  /**
+   * The opening of each promoted detail of the scene (#646): the plan draws a detail as part of
+   * its opening, which stands for it when it is highlighted, revealed or compared.
+   */
+  #hosts: ReadonlyMap<string, string> = new Map();
+  /** The same of the base the scene is compared with. */
+  #baseHosts: ReadonlyMap<string, string> = new Map();
   /** The IDs of the components under the pointer as last reported to `onHover`. */
   #hovered: readonly string[] = [];
   /** One line per shape of the preview, for outlines a group of them. */
@@ -439,12 +447,14 @@ export class Viewport {
   }
 
   #showScene(scene: ViewportScene): void {
+    this.#hosts = hostsOfParts(scene.meshes);
     this.#walls = scene.walls ?? [];
     this.#slabs = scene.slabs ?? [];
     if (hasPlan(scene)) {
       if (!this.#plan.shown) {
         this.#clearObjects();
       }
+      this.#plan.setHighlighted(withHosts(this.#highlighted, this.#hosts));
       this.#drawPlan(scene);
       this.#keepMeshes();
       return;
@@ -599,7 +609,8 @@ export class Viewport {
 
   /**
    * Draws the components with the IDs `ids` highlighted, the others as usual; it holds
-   * for later scenes too. An ID the scene does not show highlights nothing.
+   * for later scenes too. A promoted detail highlights its opening (#646), an ID the scene does
+   * not show nothing.
    */
   setHighlighted(ids: ReadonlySet<string>): void {
     this.#highlighted = new Set(ids);
@@ -645,6 +656,7 @@ export class Viewport {
       return;
     }
     this.#comparison = comparisonColouring(comparison);
+    this.#baseHosts = hostsOfParts(comparison?.baseMeshes ?? []);
     this.#comparisonShapes.set(comparison);
     this.#keepMeshes();
     this.#drawPlan();
@@ -790,11 +802,12 @@ export class Viewport {
    * Brings the components `entityIds` into view (#522), also those only the proposal has
    * (see {@link setProposed}): their middle in the middle of the view, which zooms out as far
    * as it takes to show all of them and never in. `places` are points of them to show too,
-   * e.g. for one that draws nothing (#347). With nothing of them to show, or before the
+   * e.g. for one that draws nothing (#347); of a promoted detail it shows the opening (#646).
+   * With nothing of them to show, or before the
    * element has a size, the view stays as it is.
    */
   reveal(entityIds: readonly string[], places: readonly ProjectPoint[] = []): void {
-    const wanted = new Set(entityIds);
+    const wanted = withHosts(new Set(entityIds), this.#hosts);
     const box = bodiesBox(
       [...this.#objects.children, ...this.#proposed.group.children].filter((object) =>
         wanted.has(object.name),
@@ -827,6 +840,7 @@ export class Viewport {
 
   /** What the viewport shows, as plain data. */
   content(): ViewportContent {
+    const highlighted = withHosts(this.#highlighted, this.#hosts);
     return {
       pixelsPerMetre: this.#pixelsPerMetre,
       centre: this.#centre,
@@ -844,7 +858,7 @@ export class Viewport {
       ),
       highlightedIds: this.#objects.children
         .map((object) => object.name)
-        .filter((id) => this.#highlighted.has(id)),
+        .filter((id) => highlighted.has(id)),
       keptPoints: this.#keptPoints,
       proposed: this.#proposed.content(),
       marks: this.#marks.content(),
@@ -1387,12 +1401,13 @@ export class Viewport {
 
   /** Gives every component the materials for highlighted or not. */
   #applyHighlight(): void {
-    this.#plan.setHighlighted(this.#highlighted);
+    const ids = withHosts(this.#highlighted, this.#hosts);
+    this.#plan.setHighlighted(ids);
     if (this.#plan.shown) {
       return;
     }
     for (const object of this.#objects.children) {
-      const highlighted = this.#highlighted.has(object.name);
+      const highlighted = ids.has(object.name);
       for (const part of object.children) {
         if (part instanceof Mesh) {
           part.material = highlighted ? this.#highlightFillMaterial : this.#fillMaterial;
@@ -1420,11 +1435,15 @@ export class Viewport {
   #drawPlan(scene?: PlanScene): void {
     // Drawn now, at the scale of the moment: a redraw still waiting after a zoom is moot.
     this.#cancelPlanRedraw();
+    // An opening of which only a promoted detail differs (#646) differs itself.
+    const comparison = this.#comparison;
+    const hosts = new Map([...this.#baseHosts, ...this.#hosts]);
+    const marks = withHostMarks(comparison?.marks ?? [], hosts, "changed");
     const style: PlanStyle = {
       pixelsPerMetre: this.#pixelsPerMetre,
       paperScale: this.#paperScale,
       lineWeight: this.#lineWeight,
-      comparison: this.#comparison,
+      comparison: comparison === null ? null : { ...comparison, marks },
     };
     if (scene !== undefined) {
       this.#plan.show(scene, style);

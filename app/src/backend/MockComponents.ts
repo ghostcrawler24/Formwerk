@@ -42,8 +42,8 @@ export function mockComponentList(
           })),
         ]);
   const state = { project, components: listed };
-  // The core's list does not name the Layer.
-  return entries.map(({ layerRef: _, ...entry }: MockListedComponent) => {
+  // The core's list names neither the Layer nor the detail of a `part`.
+  return entries.map(({ layerRef: _, detail: _detail, ...entry }: MockListedComponent) => {
     const storeyId = entry.hostId == null ? entry.storeyId : blockOf(state, entry.id).storeyId;
     return {
       ...entry,

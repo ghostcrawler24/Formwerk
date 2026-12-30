@@ -387,7 +387,8 @@ function meshKeysOf({ plans, models }: Answers): ReadonlySet<string> {
 
 /**
  * The box around the meshes of the components `entityIds` among `meshes`, whose geometry
- * `meshStore` has, its corners in project coordinates (metres); `null` if none of them has a mesh.
+ * `meshStore` has, its corners in project coordinates (metres), of a promoted detail around its
+ * own faces (#646); `null` if none of them has a mesh.
  */
 function boxOf(
   meshes: readonly SceneMesh[],
@@ -396,13 +397,30 @@ function boxOf(
 ): { min: Point; max: Point } | null {
   const min: Point = [Infinity, Infinity, Infinity];
   const max: Point = [-Infinity, -Infinity, -Infinity];
-  for (const { meshKey } of meshes.filter(({ entityId }) => entityIds.includes(entityId))) {
-    const positions = meshStore.geometry(meshKey)?.positions ?? [];
-    for (let index = 0; index + 2 < positions.length; index += 3) {
-      for (const axis of [0, 1, 2] as const) {
-        min[axis] = Math.min(min[axis], positions[index + axis]);
-        max[axis] = Math.max(max[axis], positions[index + axis]);
+  const add = (positions: Float32Array, vertex: number) => {
+    for (const axis of [0, 1, 2] as const) {
+      min[axis] = Math.min(min[axis], positions[vertex * 3 + axis]);
+      max[axis] = Math.max(max[axis], positions[vertex * 3 + axis]);
+    }
+  };
+  for (const { entityId, meshKey, parts } of meshes) {
+    const geometry = meshStore.geometry(meshKey);
+    if (geometry === undefined) {
+      continue;
+    }
+    if (entityIds.includes(entityId)) {
+      for (let vertex = 0; vertex * 3 + 2 < geometry.positions.length; vertex += 1) {
+        add(geometry.positions, vertex);
       }
+      continue;
+    }
+    const names = (parts ?? [])
+      .filter((part) => entityIds.includes(part.entityId))
+      .flatMap((part) => part.groups);
+    for (const { start, count } of geometry.groups.filter(({ name }) => names.includes(name))) {
+      geometry.indices.slice(start, start + count).forEach((vertex) => {
+        add(geometry.positions, vertex);
+      });
     }
   }
   return min[0] > max[0] ? null : { min, max };

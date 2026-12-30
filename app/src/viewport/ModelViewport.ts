@@ -29,6 +29,7 @@
 import {
   ACESFilmicToneMapping,
   Box3,
+  type BufferGeometry,
   Color,
   DataTexture,
   DirectionalLight,
@@ -85,6 +86,13 @@ import {
   type ViewportComparisonContent,
   type ViewportModelComparison,
 } from "./Comparison";
+import {
+  componentsOf,
+  cornersOf,
+  hasFace,
+  ownersOf,
+  piecesOf,
+} from "./MeshParts";
 import { type BuiltMesh, MeshTable, type ModelGeometry } from "./MeshTable";
 import { createRenderer } from "./Viewport";
 import {
@@ -95,6 +103,7 @@ import {
 import { PointerLayer } from "./PointerLayer";
 import type {
   ViewportMesh,
+  ViewportMeshPart,
   ViewportPointerShape,
   ViewportPointerStyle,
 } from "./ViewportTypes";
@@ -210,7 +219,9 @@ export interface ModelViewportOptions {
   readonly geometryOf: (meshKey: string) => ModelGeometry | undefined;
   /**
    * A click with the primary button that is no drag: the ID of the component it hits, the
-   * nearest to the camera, or `null` beside every component; and whether Shift was held.
+   * nearest to the camera, or `null` beside every component; and whether Shift was held. On the
+   * faces of a promoted detail that is the detail, on the others of its opening the opening
+   * (#646).
    */
   readonly onPick?: (entityId: string | null, modifiers: { readonly shift: boolean }) => void;
   /** A double click on the component `entityId`, e.g. to open its settings. */
@@ -231,9 +242,15 @@ export interface ModelViewportContent {
   readonly displayMode: ModelDisplayMode;
   /** Whether the model casts shadows: only when fully rendered. */
   readonly shadows: boolean;
-  /** The IDs of the shown components, one object per ID, in the order of the scene. */
+  /**
+   * The IDs of the shown components, one object per ID, in the order of the scene, each with the
+   * promoted details in it (#646) after it.
+   */
   readonly objectIds: readonly string[];
-  /** The IDs of the shown components that are drawn highlighted, in the order of the scene. */
+  /**
+   * The IDs of the shown components that are drawn highlighted, in the order of the scene; with
+   * an opening its promoted details.
+   */
   readonly highlightedIds: readonly string[];
   /**
    * The components of the preview of an open AI Change Set (#223, see
@@ -276,6 +293,12 @@ export interface ModelViewportContent {
       readonly name: string;
       readonly color: string;
       readonly material?: ModelMaterialContent;
+      /**
+       * In a mesh with promoted details (#646): the component the group belongs to and the
+       * colour it is drawn in now, `#rrggbb`; left out in every other.
+       */
+      readonly entityId?: string;
+      readonly drawn?: string;
     }[];
   }[];
   /**
@@ -391,6 +414,8 @@ export class ModelViewport {
   readonly #markMaterials = new MarkMaterials(modelMarkMaterials);
   /** What the marks show deleted, from the common state; never hit by a click. */
   readonly #deleted = new Group();
+  /** The geometry of the promoted details among {@link #deleted}, which is its own (#646). */
+  #deletedPieces: BufferGeometry[] = [];
   /** The Mesh Keys of {@link #deleted}. */
   readonly #deletedKeys = new Set<string>();
   /** The Compare Mode (#390), see {@link setComparison}, and its materials. */
@@ -524,6 +549,8 @@ export class ModelViewport {
           name,
           surface: surfaceOf(surfaceId),
         })),
+        parts: mesh.parts ?? [],
+        built,
       };
     });
     const objects = new Map(this.#objects.children.map((object) => [object.name, object]));
@@ -587,7 +614,10 @@ export class ModelViewport {
     this.#pointer.setStyle(style);
   }
 
-  /** Draws the components with the IDs `ids` highlighted, also in later scenes. */
+  /**
+   * Draws the components with the IDs `ids` highlighted, also in later scenes; an opening with
+   * its promoted details, a detail for itself (#646).
+   */
   setHighlighted(ids: ReadonlySet<string>): void {
     this.#highlighted = new Set(ids);
     this.#applyMaterials();
@@ -611,6 +641,7 @@ export class ModelViewport {
    * diff palette for what was done to it, confirmed ones in that of unchanged; the deleted
    * ones, which the scene does not have, are drawn from the meshes of `marks`, translucent,
    * and cannot be clicked. A highlighted component keeps the highlight; a new scene keeps them.
+   * A promoted detail has the colour of its own mark, without one that of its opening (#646).
    */
   setMarks(marks: ViewportMarks | null): void {
     this.#marks = marks === null ? [] : marks.marks.map((mark) => ({ ...mark }));
@@ -624,11 +655,10 @@ export class ModelViewport {
       this.#marks.filter(({ change }) => change === "deleted").map((mark) => [mark.entityId, mark]),
     );
     for (const mesh of marks?.meshes ?? []) {
-      const mark = deleted.get(mesh.entityId);
-      if (mark === undefined) {
-        continue;
-      }
-      this.#addDeleted(mesh, this.#materialOfMark(mark));
+      this.#addDeleted(mesh, (entityId) => {
+        const mark = deleted.get(entityId);
+        return mark === undefined ? null : this.#materialOfMark(mark);
+      });
     }
     this.#keepMeshes();
     this.#deleted.updateMatrixWorld();
@@ -641,7 +671,8 @@ export class ModelViewport {
    * is in `unchanged` but the added ones and the new state of the changed ones, which are in
    * `added`; what was deleted and the old state of what was changed are drawn from the base,
    * translucent in `deleted`, and cannot be clicked. A highlighted component keeps the
-   * highlight; a new scene keeps the comparison. Not for use with {@link setMarks}.
+   * highlight; a new scene keeps the comparison. A promoted detail is drawn by its own mark,
+   * without one by that of its opening (#646). Not for use with {@link setMarks}.
    */
   setComparison(comparison: ViewportModelComparison | null): void {
     // Without one before and after, the deleted components are those of the marks.
@@ -664,10 +695,7 @@ export class ModelViewport {
           .map(({ entityId }) => entityId),
       );
       for (const mesh of comparison.baseMeshes) {
-        if (!fromBase.has(mesh.entityId)) {
-          continue;
-        }
-        this.#addDeleted(mesh, deleted);
+        this.#addDeleted(mesh, (entityId) => (fromBase.has(entityId) ? deleted : null));
       }
       this.#deleted.updateMatrixWorld();
     }
@@ -725,8 +753,9 @@ export class ModelViewport {
   /**
    * Brings the components `entityIds` into view (#522), also those only the proposal has
    * (see {@link setProposed}): the camera turns to their middle and, from the same direction,
-   * moves away as far as it takes to see all of them, never closer. Without one of them in
-   * the view, or before the element has a size, the camera stays.
+   * moves away as far as it takes to see all of them, never closer; of a promoted detail that is
+   * the extent of its own faces (#646). Without one of them in the view, or before the element
+   * has a size, the camera stays.
    */
   reveal(entityIds: readonly string[]): void {
     const wanted = new Set(entityIds);
@@ -734,6 +763,15 @@ export class ModelViewport {
     for (const object of [...this.#objects.children, ...this.#proposed.group.children]) {
       if (wanted.has(object.name)) {
         box.expandByObject(object);
+      }
+    }
+    for (const { parts, built } of this.#fills) {
+      const groups = built.groups.filter(({ name }) =>
+        parts.some((part) => wanted.has(part.entityId) && part.groups.includes(name)),
+      );
+      const positions = built.faces.getAttribute("position");
+      for (const corner of cornersOf(built, groups)) {
+        box.expandByPoint(new Vector3().fromBufferAttribute(positions, corner));
       }
     }
     if (box.isEmpty() || this.#width === 0 || this.#height === 0) {
@@ -758,19 +796,25 @@ export class ModelViewport {
   content(): ModelViewportContent {
     const vector = (value: Vector3) => [value.x, value.y, value.z] as const;
     const rendered = this.#displayMode === "rendered";
+    const details = new Map(
+      this.#fills.map(({ entityId, parts }) => [entityId, parts.map((part) => part.entityId)]),
+    );
+    const shown = this.#objects.children.flatMap(({ name }) =>
+      [name, ...(details.get(name) ?? [])].map((id) => ({ id, host: name })),
+    );
     return {
       projection: "perspective",
       displayMode: this.#displayMode,
       shadows: rendered,
-      objectIds: this.#objects.children.map((object) => object.name),
-      highlightedIds: this.#objects.children
-        .map((object) => object.name)
-        .filter((id) => this.#highlighted.has(id)),
+      objectIds: shown.map(({ id }) => id),
+      highlightedIds: shown
+        .filter(({ id, host }) => this.#highlighted.has(id) || this.#highlighted.has(host))
+        .map(({ id }) => id),
       proposed: this.#proposed.content(),
       marks: this.#marks.map((mark) => {
-        const drawn = [...this.#objects.children, ...this.#deleted.children].some(
-          (object) => object.name === mark.entityId,
-        );
+        const drawn =
+          shown.some(({ id }) => id === mark.entityId) ||
+          this.#deleted.children.some((object) => object.name === mark.entityId);
         return {
           ...mark,
           colour: drawn ? `#${this.#materialOfMark(mark).color.getHexString()}` : null,
@@ -786,7 +830,7 @@ export class ModelViewport {
               fromBase: [...new Set(this.#deleted.children.map((shape) => shape.name))],
               baseColour: this.#comparison.colours.deleted,
             },
-      layers: this.#fills.map(({ mesh, entityId, layerIndex, surface, edges, groups }) => ({
+      layers: this.#fills.map(({ mesh, entityId, layerIndex, surface, edges, groups, parts }) => ({
         entityId,
         layerIndex,
         color: surface.color,
@@ -799,10 +843,16 @@ export class ModelViewport {
         edges: edges.visible,
         ...(groups.length > 0
           ? {
-              groups: groups.map((group) => ({
+              groups: groups.map((group, index) => ({
                 name: group.name,
                 color: group.surface.color,
                 ...(rendered ? { material: materialContent(group.surface) } : {}),
+                ...(parts.length > 0 && Array.isArray(mesh.material)
+                  ? {
+                      entityId: ownersOf({ entityId, parts }, [group])[0],
+                      drawn: colourOf(mesh.material[index]!),
+                    }
+                  : {}),
               })),
             }
           : {}),
@@ -1002,7 +1052,13 @@ export class ModelViewport {
       this.#fills.map(({ mesh }) => mesh),
       false,
     );
-    return hit?.object.parent?.name ?? null;
+    const fill = this.#fills.find(({ mesh }) => mesh === hit?.object);
+    if (fill === undefined) {
+      return null;
+    }
+    const faceIndex = hit?.faceIndex ?? -1;
+    const group = fill.built.groups.filter((candidate) => hasFace(candidate, faceIndex));
+    return ownersOf(fill, group)[0] ?? fill.entityId;
   }
 
   #resize(): void {
@@ -1068,7 +1124,9 @@ export class ModelViewport {
    * Gives every mesh the material of its Surface in the display mode, a mesh with groups of
    * faces one per group, or the highlight to the whole mesh, or else the colour of its mark
    * (#379), and shows the edges only when simply shaded; a wireframe shows only its edges, in
-   * both display modes.
+   * both display modes. With promoted details in it (#646) each group of a mesh has the material
+   * of the component it belongs to: the highlight and the mark of the detail itself, without
+   * them those of its opening.
    */
   #applyMaterials(): void {
     const rendered = this.#displayMode === "rendered";
@@ -1079,21 +1137,36 @@ export class ModelViewport {
     const changes = new Map(
       (this.#comparison?.marks ?? []).map((mark) => [mark.entityId, mark.change]),
     );
-    for (const { mesh, entityId: id, surface, edges, wireframe, groups } of this.#fills) {
-      const mark = marks.get(id);
-      mesh.material = this.#highlighted.has(id)
-        ? this.#highlightMaterial
-        : comparison !== null
-          ? changes.get(id) === undefined
-            ? comparison.unchanged
-            : changes.get(id) === "changed" && this.#comparison?.changedAsOverlay === false
-              ? comparison.changed
-              : comparison.added
-          : mark !== undefined && mark.change !== "deleted"
-          ? this.#materialOfMark(mark)
-          : groups.length > 0
+    /** The one material of the component `id` in the mesh of `host`; `null`: its Surfaces. */
+    const colouringOf = (id: string, host: string) => {
+      if (this.#highlighted.has(id) || this.#highlighted.has(host)) {
+        return this.#highlightMaterial;
+      }
+      if (comparison !== null) {
+        const change = changes.get(id) ?? changes.get(host);
+        return change === undefined
+          ? comparison.unchanged
+          : change === "changed" && this.#comparison?.changedAsOverlay === false
+            ? comparison.changed
+            : comparison.added;
+      }
+      const mark = marks.get(id) ?? marks.get(host);
+      return mark !== undefined && mark.change !== "deleted" ? this.#materialOfMark(mark) : null;
+    };
+    for (const fill of this.#fills) {
+      const { mesh, entityId: id, surface, edges, wireframe, groups, parts } = fill;
+      if (parts.length > 0 && groups.length > 0) {
+        const owners = ownersOf(fill, groups);
+        mesh.material = groups.map(
+          (group, index) => colouringOf(owners[index]!, id) ?? materialOf(group.surface),
+        );
+      } else {
+        mesh.material =
+          colouringOf(id, id) ??
+          (groups.length > 0
             ? groups.map((group) => materialOf(group.surface))
-            : materialOf(surface);
+            : materialOf(surface));
+      }
       mesh.visible = !wireframe;
       edges.visible = wireframe || !rendered;
     }
@@ -1222,14 +1295,30 @@ export class ModelViewport {
   /** Removes the deleted components drawn from the marks or the Compare Mode. */
   #clearDeleted(): void {
     this.#deleted.clear();
+    this.#deletedPieces.forEach((geometry) => geometry.dispose());
+    this.#deletedPieces = [];
     this.#deletedKeys.clear();
   }
 
-  /** Draws `mesh` in `material` with what the marks or the Compare Mode show deleted. */
-  #addDeleted(mesh: ViewportMesh, material: Material): void {
-    const shape = new Mesh(this.#meshes.get(mesh).faces, material);
-    shape.name = mesh.entityId;
-    this.#deleted.add(shape);
+  /**
+   * Draws `mesh` with what the marks or the Compare Mode show deleted, each component in it
+   * (see {@link piecesOf}) in the material `materialOf` gives it; `null`: not.
+   */
+  #addDeleted(mesh: ViewportMesh, materialOf: (entityId: string) => Material | null): void {
+    if (componentsOf(mesh).every((entityId) => materialOf(entityId) === null)) {
+      return;
+    }
+    // A detail without a colour of its own goes with its opening.
+    const colouring = (entityId: string) => materialOf(entityId) ?? materialOf(mesh.entityId);
+    const wanted = (entityId: string) => colouring(entityId) !== null;
+    for (const piece of piecesOf(mesh, this.#meshes.get(mesh), wanted)) {
+      const shape = new Mesh(piece.faces, colouring(piece.entityId)!);
+      shape.name = piece.entityId;
+      this.#deleted.add(shape);
+      if (piece.owned) {
+        this.#deletedPieces.push(piece.faces, piece.edges);
+      }
+    }
     this.#deletedKeys.add(mesh.meshKey);
   }
 
@@ -1277,6 +1366,15 @@ interface Fill {
   readonly surface: ResolvedSurface;
   readonly wireframe: boolean;
   readonly groups: readonly { readonly name: string; readonly surface: ResolvedSurface }[];
+  /** The promoted details among the groups (#646). */
+  readonly parts: readonly ViewportMeshPart[];
+  /** The geometry it draws. */
+  readonly built: BuiltMesh;
+}
+
+/** The colour of `material` as `#rrggbb`. */
+function colourOf(material: Material): string {
+  return `#${(material as MeshLambertMaterial | MeshStandardMaterial).color.getHexString()}`;
 }
 
 /** A material in `colour` for a component of the scene. */

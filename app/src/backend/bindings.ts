@@ -5412,6 +5412,36 @@ aiAccess?: AiAccess;
 /**
  * Only in the preview of an open AI Change Set (#223), as [`SceneWall::proposed`].
  */
+proposed?: AiProposed | null; 
+/**
+ * The promoted details (`part`, ADR 0022) of a window or door (#646), each with its groups
+ * of the geometry; every other group is of the 3D Object itself. They say who the faces
+ * belong to, not where they lie, so they are not part of the geometry. Left out (`None`) for
+ * a 3D Object without one.
+ */
+parts?: SceneMeshPart[] | null }
+/**
+ * A promoted detail (`part`, ADR 0022) in the mesh of its window or door (#646). Its Layer, and
+ * with it `locked` and `wireframe`, is that of the mesh.
+ */
+export type SceneMeshPart = { 
+/**
+ * ID of the 3D Object of the kind `part`.
+ */
+entityId: string; 
+/**
+ * The names of its groups in the geometry of the mesh
+ * ([`MeshGeometry::groups`](super::MeshGeometry)), each once.
+ */
+groups: string[]; 
+/**
+ * Whether the AI may change it: its own lock or that of its window or door.
+ */
+aiAccess: AiAccess; 
+/**
+ * Only in the preview of an open AI Change Set, as [`SceneMesh::proposed`]. Without it, the
+ * detail is shown as its window or door.
+ */
 proposed?: AiProposed | null }
 /**
  * A window or door of a Storey's scene (#331): where it sits in its wall, as the tools work

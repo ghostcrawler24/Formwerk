@@ -28,6 +28,18 @@ export interface ViewportMesh {
   readonly entityId: string;
   /** The Mesh Key: the same key is the same geometry. */
   readonly meshKey: string;
+  /** The promoted details among its groups of faces (#646); `null` or left out: none. */
+  readonly parts?: readonly ViewportMeshPart[] | null;
+}
+
+/**
+ * A promoted detail (`part`, ADR 0022) in the mesh of its opening: its ID and the names of the
+ * groups of faces that are its own. A `SceneMeshPart` of `BackendClient` is one.
+ */
+export interface ViewportMeshPart {
+  /** ID of the `part` (a Project Entity ID). */
+  readonly entityId: string;
+  readonly groups: readonly string[];
 }
 
 /**

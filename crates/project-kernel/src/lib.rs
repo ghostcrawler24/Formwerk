@@ -130,7 +130,7 @@ pub use component::description::{
 pub use component::opening::Protrusion;
 pub use component::opening::corner::OpeningCorner;
 pub use component::opening::details::{
-    OpeningDetail, opening_detail_of_mesh_group, opening_details,
+    OpeningDetail, opening_detail_of_mesh_group, opening_details, promoted_details,
 };
 pub use component::opening::reveal::OpeningReveal;
 pub use component::opening::shape::{OpeningShape, OutlineKind, ShapeOutline};

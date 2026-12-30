@@ -816,6 +816,40 @@ pub struct SceneMesh {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[specta(optional)]
     pub proposed: Option<AiProposed>,
+    /// The promoted details (`part`, ADR 0022) of a window or door (#646), each with its groups
+    /// of the geometry; every other group is of the 3D Object itself. They say who the faces
+    /// belong to, not where they lie, so they are not part of the geometry. Left out (`None`) for
+    /// a 3D Object without one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[specta(optional)]
+    pub parts: Option<Vec<SceneMeshPart>>,
+}
+
+impl SceneMesh {
+    /// The IDs of the components it shows: its 3D Object and the promoted details in it.
+    pub(crate) fn components(&self) -> impl Iterator<Item = &str> {
+        let parts = self.parts.iter().flatten();
+        std::iter::once(self.entity_id.as_str()).chain(parts.map(|part| part.entity_id.as_str()))
+    }
+}
+
+/// A promoted detail (`part`, ADR 0022) in the mesh of its window or door (#646). Its Layer, and
+/// with it `locked` and `wireframe`, is that of the mesh.
+#[derive(Debug, Clone, PartialEq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct SceneMeshPart {
+    /// ID of the 3D Object of the kind `part`.
+    pub entity_id: String,
+    /// The names of its groups in the geometry of the mesh
+    /// ([`MeshGeometry::groups`](super::MeshGeometry)), each once.
+    pub groups: Vec<String>,
+    /// Whether the AI may change it: its own lock or that of its window or door.
+    pub ai_access: AiAccess,
+    /// Only in the preview of an open AI Change Set, as [`SceneMesh::proposed`]. Without it, the
+    /// detail is shown as its window or door.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[specta(optional)]
+    pub proposed: Option<AiProposed>,
 }
 
 /// The triangles of a [`MeshGeometry`](super::MeshGeometry) on the faces of one name, with

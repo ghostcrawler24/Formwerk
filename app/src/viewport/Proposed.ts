@@ -11,9 +11,10 @@ import {
   Vector3,
 } from "three";
 
+import { componentsOf, piecesOf } from "./MeshParts";
 import type { MeshTable } from "./MeshTable";
 import { edges } from "./PlanGeometry";
-import type { ViewportMesh } from "./ViewportTypes";
+import type { ViewportMesh, ViewportMeshPart } from "./ViewportTypes";
 
 /** What the entries of an open AI Change Set do to a component (#223). */
 export type ViewportProposed = "created" | "updated" | "deleted";
@@ -21,11 +22,16 @@ export type ViewportProposed = "created" | "updated" | "deleted";
 /**
  * The preview of an open AI Change Set (#223) as a view draws it: the components the
  * proposals create, change or delete, as they would be (a deleted one as it is), each wall
- * and mesh with `proposed`. A `StoreyScene` or `AllStoreysScene` of the `preview` of
- * `BackendClient` is one.
+ * and mesh with `proposed`, and so a promoted detail in a mesh (#646). A `StoreyScene` or
+ * `AllStoreysScene` of the `preview` of `BackendClient` is one.
  */
 export interface ViewportProposal {
-  readonly meshes: readonly (ViewportMesh & { readonly proposed?: ViewportProposed | null })[];
+  readonly meshes: readonly (Omit<ViewportMesh, "parts"> & {
+    readonly proposed?: ViewportProposed | null;
+    readonly parts?:
+      | readonly (ViewportMeshPart & { readonly proposed?: ViewportProposed | null })[]
+      | null;
+  })[];
   /** The walls of a floor plan, which name the mark of each component first. */
   readonly walls?: readonly {
     readonly entityId: string;
@@ -59,8 +65,8 @@ export class ProposedShapes {
   readonly #meshes: MeshTable;
   /** The Mesh Keys of the meshes it draws from {@link #meshes}. */
   readonly #meshKeys = new Set<string>();
-  /** The geometry of the outlines it draws, which is its own. */
-  #outlines: BufferGeometry[] = [];
+  /** The geometry of the outlines and the promoted details it draws, which is its own. */
+  #own: BufferGeometry[] = [];
   #components: ViewportProposedComponent[] = [];
   readonly #lineMaterial: LineBasicMaterial;
   readonly #deletedMaterial: LineDashedMaterial;
@@ -112,8 +118,7 @@ export class ProposedShapes {
       }
       return object as Group;
     };
-    const line = (entityId: string, geometry: BufferGeometry) => {
-      const deleted = mark.get(entityId) === "deleted";
+    const line = (deleted: boolean, geometry: BufferGeometry) => {
       const segments = new LineSegments(
         geometry,
         deleted ? this.#deletedMaterial : this.#lineMaterial,
@@ -134,23 +139,34 @@ export class ProposedShapes {
             segment.map(([x, y]) => new Vector3(x, y, 0)),
           ),
         );
-        this.#outlines.push(geometry);
-        objectOf(outline.entityId).add(line(outline.entityId, geometry));
+        this.#own.push(geometry);
+        objectOf(outline.entityId).add(line(mark.get(outline.entityId) === "deleted", geometry));
       }
     } else {
       for (const mesh of proposal.meshes) {
-        if (!mark.has(mesh.entityId)) {
+        const markOf = markIn(mesh, mark);
+        if (!componentsOf(mesh).some((entityId) => markOf(entityId) !== null)) {
           continue;
         }
-        const built = this.#meshes.get(mesh);
         this.#meshKeys.add(mesh.meshKey);
-        const object = objectOf(mesh.entityId);
-        if (mark.get(mesh.entityId) !== "deleted") {
-          const fill = new Mesh(built.faces, this.#fillMaterial);
-          fill.renderOrder = PROPOSED_ORDER;
-          object.add(fill);
+        const drawn = piecesOf(
+          mesh,
+          this.#meshes.get(mesh),
+          (entityId) => markOf(entityId) !== null,
+        );
+        for (const { entityId, faces, edges: modelEdges, owned } of drawn) {
+          if (owned) {
+            this.#own.push(faces, modelEdges);
+          }
+          const deleted = markOf(entityId) === "deleted";
+          const object = objectOf(entityId);
+          if (!deleted) {
+            const fill = new Mesh(faces, this.#fillMaterial);
+            fill.renderOrder = PROPOSED_ORDER;
+            object.add(fill);
+          }
+          object.add(line(deleted, modelEdges));
         }
-        object.add(line(mesh.entityId, built.edges));
       }
     }
     this.group.updateMatrixWorld();
@@ -168,8 +184,8 @@ export class ProposedShapes {
 
   /** Removes what it draws. */
   clear(): void {
-    this.#outlines.forEach((geometry) => geometry.dispose());
-    this.#outlines = [];
+    this.#own.forEach((geometry) => geometry.dispose());
+    this.#own = [];
     this.#meshKeys.clear();
     this.group.clear();
   }
@@ -184,11 +200,36 @@ export class ProposedShapes {
 }
 
 /**
+ * What `mesh` draws each component in it as: without promoted details its component by `marks`,
+ * those of the whole proposal. With some (#646) by the marks of the mesh itself, as the opening
+ * may be there twice, as it would be and, for a detail taken back, as it is; a detail without a
+ * mark of its own is drawn as its opening. `null`: not at all.
+ */
+function markIn(
+  mesh: ViewportProposal["meshes"][number],
+  marks: ReadonlyMap<string, ViewportProposed>,
+): (entityId: string) => ViewportProposed | null {
+  const parts = mesh.parts ?? [];
+  if (parts.length === 0) {
+    return (entityId) => marks.get(entityId) ?? null;
+  }
+  return (entityId) =>
+    parts.find((part) => part.entityId === entityId)?.proposed ?? mesh.proposed ?? null;
+}
+
+/**
  * The components `proposal` marks, each once: first from its walls, then from its meshes, which
- * also hold a window, door or slab without a wall in the proposal (#433).
+ * also hold a window, door or slab without a wall in the proposal (#433), and their promoted
+ * details (#646).
  */
 function proposedComponents(proposal: ViewportProposal | null): ViewportProposedComponent[] {
-  const parts = proposal === null ? [] : [...(proposal.walls ?? []), ...proposal.meshes];
+  const parts =
+    proposal === null
+      ? []
+      : [
+          ...(proposal.walls ?? []),
+          ...proposal.meshes.flatMap((mesh) => [mesh, ...(mesh.parts ?? [])]),
+        ];
   const components: ViewportProposedComponent[] = [];
   for (const part of parts) {
     if (part.proposed != null && !components.some((other) => other.entityId === part.entityId)) {

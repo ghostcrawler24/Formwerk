@@ -36,6 +36,7 @@ import {
   openingsOnLayers,
 } from "./OpeningSettings";
 import { MOCK_DEFAULT_UNITS } from "./ProjectSettings";
+import { withDetailGroups, withParts } from "./MeshParts";
 import { slopeWarnings } from "./SlabSlopes";
 import { hiddenByRenovationFilter } from "./RenovationFilter";
 import { revealSides } from "./Reveal";
@@ -769,7 +770,8 @@ export function derivedState(
         .filter((mesh) => !hidden.has(mesh.entityId))
         .flatMap((mesh) => slabMeshes(state, scene.slabs ?? [], mesh))
         .map((mesh) => withLock({ ...mesh, wireframe: wireframe.has(mesh.entityId) }, locked))
-        .map((mesh) => withMeshKey(withAiAccess(mesh, state.lockedForAi))),
+        .map((mesh) => withMeshKey(withAiAccess(mesh, state.lockedForAi)))
+        .map((mesh) => withParts(state, mesh)),
       walls: scene.walls
         .filter((wall) => !hidden.has(wall.entityId))
         .map((wall) => withAiAccess(withLock(wall, locked), state.lockedForAi)),
@@ -875,9 +877,9 @@ function withSurfaces(state: MockProjectState, scene: MockStoreyScene): MockStor
 /**
  * The body of each window of `scene` with a frame or a sill (#333), as the mock draws it: one
  * mesh with the ID of the window, the box of its rough opening less the installation gap,
- * across its wall and 1 cm beyond either face, since the mock's wall has no hole; without the
- * groups of its parts, which the core names (`frame`, `glass`, `sill-*`). An empty window
- * without sills has none, like in the core.
+ * across its wall and 1 cm beyond either face, since the mock's wall has no hole; its faces in
+ * groups named as in the core (`frame`, `glass`, `sill-*`, see {@link withDetailGroups}). An
+ * empty window without sills has none, like in the core.
  */
 function windowMeshes(state: MockProjectState, scene: MockStoreyScene): MockMesh[] {
   return openingsOf(scene).flatMap((opening) => {
@@ -904,14 +906,13 @@ function windowMeshes(state: MockProjectState, scene: MockStoreyScene): MockMesh
       scene.meshes.find(({ entityId }) => entityId === wall.entityId)?.positions ?? []
     ).filter((_, index) => index % 3 === 2);
     const elevation = heights.length === 0 ? 0 : Math.min(...heights);
-    return [
-      mockWallMesh(opening.entityId, along(gap), along(length - gap), {
-        thickness: wall.thickness + 0.02,
-        height: opening.top - opening.bottom - 2 * gap,
-        elevation: elevation + opening.bottom + gap,
-        referenceOffset: wall.referenceOffset + 0.01,
-      }),
-    ];
+    const box = mockWallMesh(opening.entityId, along(gap), along(length - gap), {
+      thickness: wall.thickness + 0.02,
+      height: opening.top - opening.bottom - 2 * gap,
+      elevation: elevation + opening.bottom + gap,
+      referenceOffset: wall.referenceOffset + 0.01,
+    });
+    return [withDetailGroups(box, values)];
   });
 }
 

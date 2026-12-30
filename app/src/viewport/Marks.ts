@@ -13,6 +13,7 @@ import {
 } from "three";
 
 import type { ViewportCompareColours } from "./Comparison";
+import { hostsOfParts, withHostMarks } from "./MeshParts";
 import type { MeshTable } from "./MeshTable";
 import { edges } from "./PlanGeometry";
 import type { ViewportMesh } from "./ViewportTypes";
@@ -30,7 +31,9 @@ export interface ViewportMark {
 /**
  * The marks of the floor plan of a merge (#368) as a view draws them: each marked component,
  * with the meshes and, where there are some, the outlines it is drawn with. A deleted
- * component is not in the scene; its meshes and outlines come from the common state.
+ * component is not in the scene; its meshes and outlines come from the common state. The 3D view
+ * colours a promoted detail in a mesh for itself (#646); in a floor plan its opening, which draws
+ * it, counts as updated.
  */
 export interface ViewportMarks {
   /** The diff palette of the working environment, that of the Compare Mode (#474). */
@@ -185,7 +188,9 @@ export class MarkShapes {
       return;
     }
     const materials = this.#materials.set(markColours(marks.colours));
-    const byId = new Map(this.#marks.map((mark) => [mark.entityId, mark]));
+    const byId = new Map(
+      withHostMarks(this.#marks, hostsOfParts(marks.meshes), "updated").map((mark) => [mark.entityId, mark]),
+    );
     const objectOf = (entityId: string): Group => {
       let object = this.group.children.find((child) => child.name === entityId);
       if (object === undefined) {

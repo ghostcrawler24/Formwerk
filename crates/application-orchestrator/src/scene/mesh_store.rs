@@ -8,10 +8,12 @@
 //! apart, so a view on a branch never pushes out a mesh of the open project. The geometry is
 //! shared with the mesh caches, not copied.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
-use super::types::{SceneFaceGroup, SceneMesh};
+use project_kernel::OpeningDetail;
+
+use super::types::{SceneFaceGroup, SceneMesh, SceneMeshPart};
 use crate::AiAccess;
 use crate::state_scene::StateKey;
 
@@ -102,7 +104,37 @@ impl KeptMesh {
             locked,
             ai_access,
             proposed: None,
+            parts: None,
         }
+    }
+
+    /// The promoted `details` of its component as [`SceneMesh::parts`], each with the ID of its
+    /// `part` and locked for the AI if that is among `locked_for_ai`. A detail without a group in
+    /// the mesh, e.g. the glazing of an empty window, is left out; `None` without any.
+    pub(super) fn parts(
+        &self,
+        details: &[(&'static OpeningDetail, &str)],
+        locked_for_ai: &BTreeSet<String>,
+    ) -> Option<Vec<SceneMeshPart>> {
+        let parts: Vec<SceneMeshPart> = details
+            .iter()
+            .map(|(detail, id)| {
+                let mut groups: Vec<String> = Vec::new();
+                for SceneFaceGroup { name, .. } in &self.geometry.groups {
+                    if detail.mesh_groups().contains(&name.as_str()) && !groups.contains(name) {
+                        groups.push(name.clone());
+                    }
+                }
+                SceneMeshPart {
+                    entity_id: id.to_string(),
+                    groups,
+                    ai_access: AiAccess::locked_if(locked_for_ai.contains(*id)),
+                    proposed: None,
+                }
+            })
+            .filter(|part| !part.groups.is_empty())
+            .collect();
+        (!parts.is_empty()).then_some(parts)
     }
 
     /// The Surfaces it names: that of its layer, then those of the groups of its geometry.

@@ -136,6 +136,7 @@ fn slab_mesh(entity_id: &str, mesh_key: &str) -> SceneMesh {
         locked: false,
         ai_access: AiAccess::Free,
         proposed: None,
+        parts: None,
     }
 }
 

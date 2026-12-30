@@ -265,7 +265,21 @@ fn promoted_details_leave_the_scene_as_it_was() {
             entity_id: host.to_string(),
             part: detail.name().to_string(),
         }));
-        assert_eq!(scenes(), before, "{} promoted", detail.name());
+        // Only `parts` names the detail (#646).
+        let mut promoted = scenes();
+        let parts: Vec<_> = promoted
+            .0
+            .iter_mut()
+            .flat_map(|scene| &mut scene.meshes)
+            .filter_map(|mesh| Some((mesh.entity_id.clone(), mesh.parts.take()?)))
+            .collect();
+        assert_eq!(promoted, before, "{} promoted", detail.name());
+        let named = parts
+            .iter()
+            .filter(|(id, _)| id == host)
+            .flat_map(|(_, parts)| parts.iter().flat_map(|part| &part.groups))
+            .any(|group| detail.mesh_groups().contains(&group.as_str()));
+        assert!(named, "{} has its groups: {parts:?}", detail.name());
     }
     for number in 1..=opening_details().len() {
         apply(ProjectChange::DemotePart(format!("part-{number:03}")));

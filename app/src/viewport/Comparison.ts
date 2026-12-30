@@ -10,6 +10,7 @@ import {
   Vector3,
 } from "three";
 
+import { hostsOfParts, withHostMarks } from "./MeshParts";
 import type { MeshTable } from "./MeshTable";
 import { edges } from "./PlanGeometry";
 import type { ViewportMesh } from "./ViewportTypes";
@@ -145,7 +146,7 @@ export class ComparisonShapes {
     });
     // Only overlaid has a changed component its old state from the base (#394).
     const changes = new Map(
-      comparison.marks
+      withHostMarks(comparison.marks, hostsOfParts(comparison.baseMeshes), "changed")
         .filter(({ change }) => change !== "changed" || comparison.changedAsOverlay)
         .map((mark) => [mark.entityId, mark.change]),
     );

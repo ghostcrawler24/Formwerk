@@ -45,6 +45,7 @@ fn the_scene_of_a_storey_holds_the_meshes_of_its_walls_and_none_of_another_store
             locked: false,
             ai_access: AiAccess::Free,
             proposed: None,
+            parts: None,
         },
         "the scene names the engine's mesh"
     );

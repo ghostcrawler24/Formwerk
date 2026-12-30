@@ -10,7 +10,7 @@ use geometry::CUT_PLANE_HEIGHT;
 use project_kernel::{
     DerivedModel, ProjectSnapshot, Storey, colors_by_renovation_status, derive_surfaces,
     objects_locked_for_ai, objects_on_hidden_layers, objects_on_layers_hidden_in,
-    objects_on_locked_layers, objects_on_wireframe_layers,
+    objects_on_locked_layers, objects_on_wireframe_layers, promoted_details,
 };
 
 use super::mesh_store::{KeptMesh, SceneGeometry};
@@ -139,6 +139,8 @@ impl MeshCache {
         let wireframe = objects_on_wireframe_layers(snapshot);
         let locked = objects_on_locked_layers(snapshot);
         let locked_for_ai = objects_locked_for_ai(snapshot);
+        // Who the faces belong to is not part of the geometry either (#646).
+        let promoted = promoted_details(snapshot);
         let on_storey = |storey_id: &str| -> Vec<&dyn ComponentSource> {
             components
                 .iter()
@@ -157,9 +159,12 @@ impl MeshCache {
                     let wireframe = wireframe.contains(id);
                     let locked = locked.contains(id);
                     let ai_access = AiAccess::locked_if(locked_for_ai.contains(id));
-                    meshes
-                        .iter()
-                        .map(move |mesh| mesh.as_shown(id, wireframe, locked, ai_access))
+                    let details = promoted.get(id).map_or(&[][..], Vec::as_slice);
+                    let locked_for_ai = &locked_for_ai;
+                    meshes.iter().map(move |mesh| SceneMesh {
+                        parts: mesh.parts(details, locked_for_ai),
+                        ..mesh.as_shown(id, wireframe, locked, ai_access)
+                    })
                 })
                 .collect()
         };

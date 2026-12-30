@@ -15,6 +15,8 @@ import {
 export type MockListedComponent = ComponentEntry & {
   /** The Layer of a component no scene draws, as its file names it; the core's list has none. */
   readonly layerRef?: string;
+  /** Of a promoted detail (`part`) the name of the detail, e.g. `frame` (#646). */
+  readonly detail?: string;
 };
 
 /** The kinds the scenes of the mock have; the others stand only in its Bauteil-Liste. */

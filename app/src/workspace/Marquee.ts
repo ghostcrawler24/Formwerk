@@ -434,7 +434,8 @@ export interface TouchableScene {
  * whole component even if only a part of it does: a triangle of its display mesh, seen from
  * above, overlaps it or meets its edge. A component without a mesh, e.g. an empty window
  * without sills, counts by its outline in the floor plan instead, the area a click hits, and so
- * does one whose geometry `geometryOf` does not have.
+ * does one whose geometry `geometryOf` does not have. The promoted details of an opening (#646)
+ * belong to it.
  */
 export function touchedBy(
   points: readonly ProjectPoint[],
@@ -443,7 +444,7 @@ export function touchedBy(
 ): ReadonlySet<string> {
   const touched = new Set<string>();
   const withMesh = new Set<string>();
-  for (const { entityId, meshKey } of meshes) {
+  for (const { entityId, meshKey, parts } of meshes) {
     const geometry = geometryOf(meshKey);
     if (geometry === undefined) {
       continue;
@@ -451,6 +452,7 @@ export function touchedBy(
     withMesh.add(entityId);
     if (!touched.has(entityId) && meshTouches(geometry, points)) {
       touched.add(entityId);
+      parts?.forEach((part) => touched.add(part.entityId));
     }
   }
   for (const outline of outlines) {

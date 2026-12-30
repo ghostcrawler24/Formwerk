@@ -58,6 +58,7 @@ export type {
   Result,
   SceneCorner,
   SceneMesh,
+  SceneMeshPart,
   SceneOutline,
   SceneOpening,
   ScenePlanKey,

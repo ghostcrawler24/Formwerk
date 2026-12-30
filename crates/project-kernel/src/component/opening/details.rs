@@ -17,6 +17,7 @@
 //! is missing where the opening had none.
 
 use std::borrow::Cow;
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::{Map, Value};
 
@@ -272,6 +273,29 @@ pub(crate) fn parts_of<'s>(
         }
     }
     parts
+}
+
+/// The promoted details of `snapshot` by the ID of the opening each sits in, with the ID of its
+/// `part`, as [`parts_of`] has them. An opening without one is missing.
+pub fn promoted_details(
+    snapshot: &ProjectSnapshot,
+) -> BTreeMap<&str, Vec<(&'static OpeningDetail, &str)>> {
+    let hosts: BTreeSet<&str> = snapshot
+        .objects()
+        .iter()
+        .filter(|object| object.kind() == &ComponentKind::Part)
+        .filter_map(|part| object_host_reference(record_of(snapshot, part)?))
+        .collect();
+    hosts
+        .into_iter()
+        .map(|host| {
+            let parts = parts_of(snapshot, host)
+                .into_iter()
+                .map(|(detail, part)| (detail, part.id()));
+            (host, parts.collect::<Vec<_>>())
+        })
+        .filter(|(_, parts)| !parts.is_empty())
+        .collect()
 }
 
 fn record_of<'s>(snapshot: &'s ProjectSnapshot, object: &Object3d) -> Option<&'s Value> {

@@ -154,11 +154,16 @@ async function undrawnOf(
   if (listed.status === "error") {
     return null;
   }
+  const meshes = [
+    ...project.allStoreysScene.meshes,
+    ...project.scenes.flatMap((scene) => scene.meshes),
+  ];
   const drawn = new Set(
     [
-      ...project.allStoreysScene.meshes,
+      ...meshes,
+      // The promoted details are drawn with their opening (#646).
+      ...meshes.flatMap((mesh) => mesh.parts ?? []),
       ...project.scenes.flatMap((scene) => [
-        ...scene.meshes,
         ...scene.walls,
         ...(scene.slabs ?? []),
         ...(scene.openings ?? []),

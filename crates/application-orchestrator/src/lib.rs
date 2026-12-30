@@ -192,7 +192,6 @@ pub use remote::{
     pull_remote, push_remote, update_branch,
 };
 pub use renovation_filter::RenovationFilter;
-pub use scene::SceneFaceGroup;
 pub use scene::SceneHatchOrientation;
 pub use scene::{
     AllStoreysScene, GeometryHint, HatchKind, HatchScale, OutlineKind, SceneCutPolygon,
@@ -205,6 +204,7 @@ pub use scene::{FoundMeshes, MeshBytesError, MeshGeometry, MeshStore};
 pub use scene::{LineKind, SceneLine};
 pub use scene::{LineTypeKind, LineTypeScale, SceneDash, SceneLineType};
 pub use scene::{OpeningKind, Protrusion, SceneCorner, SceneOpening, SceneReveal};
+pub use scene::{SceneFaceGroup, SceneMeshPart};
 pub use slab_creation::{NewSlab, OutlinePoint};
 pub use slab_cutout::NewSlabCutout;
 pub use slab_edit::{OutlineOperation, OutlineRing, SlabOutlineEdit};

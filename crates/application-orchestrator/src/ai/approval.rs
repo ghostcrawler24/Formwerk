@@ -722,7 +722,8 @@ fn only(scene: &StoreyScene, mark: &dyn Fn(&str) -> Option<AiProposed>) -> Store
     scene
 }
 
-/// The meshes among `meshes` that `mark` gives a mark, marked.
+/// The meshes among `meshes` that `mark` gives a mark, themselves or a promoted detail in them
+/// (#646), each and its details marked.
 fn marked(
     meshes: &[crate::SceneMesh],
     mark: &dyn Fn(&str) -> Option<AiProposed>,
@@ -730,11 +731,13 @@ fn marked(
     meshes
         .iter()
         .filter_map(|mesh| {
-            let proposed = mark(&mesh.entity_id)?;
-            Some(crate::SceneMesh {
-                proposed: Some(proposed),
-                ..mesh.clone()
-            })
+            mesh.components().find_map(mark)?;
+            let mut mesh = mesh.clone();
+            mesh.proposed = mark(&mesh.entity_id);
+            for part in mesh.parts.iter_mut().flatten() {
+                part.proposed = mark(&part.entity_id);
+            }
+            Some(mesh)
         })
         .collect()
 }
