@@ -1,0 +1,20 @@
+{
+  "recordSchemaVersion": 1,
+  "entries": [
+    {
+      "id": "pen-set-001",
+      "name": "Standard",
+      "pens": [
+        { "number": 1, "color": "#000000", "width": 0.25 }
+      ]
+    },
+    {
+      "id": "pen-set-002",
+      "name": "Umbau",
+      "colorBy": "renovationStatus",
+      "pens": [
+        { "number": 1, "color": "#000000", "width": 0.25 }
+      ]
+    }
+  ]
+}

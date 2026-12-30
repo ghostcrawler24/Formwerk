@@ -152,8 +152,8 @@ impl SceneGeometry {
     /// The geometry of `meshes` and the triangles `plans` name, each from the first of `scenes`
     /// that has it.
     pub(crate) fn from_scenes<'a>(
-        meshes: &[SceneMesh],
-        plans: impl Iterator<Item = &'a ScenePlanKey>,
+        meshes: impl IntoIterator<Item = &'a SceneMesh>,
+        plans: impl IntoIterator<Item = &'a ScenePlanKey>,
         scenes: [&Self; 2],
     ) -> Self {
         fn first<T>(key: &str, maps: [&HashMap<String, Arc<T>>; 2]) -> Option<(String, Arc<T>)> {
@@ -162,10 +162,11 @@ impl SceneGeometry {
         }
         Self {
             meshes: meshes
-                .iter()
+                .into_iter()
                 .filter_map(|mesh| first(&mesh.mesh_key, scenes.map(|scene| &scene.meshes)))
                 .collect(),
             plans: plans
+                .into_iter()
                 .filter_map(|plan| plan.geometry_key.as_deref())
                 .filter_map(|key| first(key, scenes.map(|scene| &scene.plans)))
                 .collect(),

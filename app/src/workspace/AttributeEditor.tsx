@@ -15,6 +15,7 @@ import { useAction, useDialogFor, useLayoutContract, useOpenDialog } from "../la
 import { roundCoordinate } from "../plan/WallPlan";
 import { changeHandler } from "./Changes";
 import { DeleteConfirm } from "./DeleteConfirm";
+import { EntryList } from "./EntryList";
 import {
   MaterialPriorityView,
   MaterialViewSwitch,
@@ -23,8 +24,9 @@ import {
 import { NewEntryButton } from "./NewEntryButton";
 import { changedSettings, fieldValue, initialForm, type ParameterForm } from "./ParameterForm";
 import { ParameterList } from "./ParameterList";
+import { RenovationFilterPreview } from "./RenovationFilterPreview";
 import { SURFACE_CATALOG_PANEL } from "./SurfaceCatalogPanel";
-import { lengthSymbol, lengthText, useUnits } from "./Units";
+import { HeldUnits, lengthSymbol, lengthText, useUnits } from "./Units";
 import "./AttributeEditor.css";
 import "./AttributeList.css";
 
@@ -100,6 +102,24 @@ export const ATTRIBUTE_EDITORS: readonly {
     label: "Türtypen",
     title: "Türtypen mit Kürzel, Türblatt, Zarge und Laibung bearbeiten",
   },
+  {
+    kind: "renovationFilter",
+    id: "attributes-renovation-filter",
+    label: "Umbau-Filter",
+    title: "Umbau-Filter anlegen und festlegen, welchen Umbau-Status sie zeigen",
+  },
+  {
+    kind: "modelViewOptions",
+    id: "attributes-model-view-options",
+    label: "Modellansichtsoptionen",
+    title: "Modellansichtsoptionen mit Schraffuren, Aufbauten, Fenstern und Türen bearbeiten",
+  },
+  {
+    kind: "overrideRule",
+    id: "attributes-override-rule",
+    label: "Override-Regeln",
+    title: "Override-Regeln anlegen: ein Kriterien-Set und wie der Grundriss zeichnet, was es trifft",
+  },
 ];
 
 /**
@@ -115,12 +135,14 @@ export function useAttributeActions(onChanged: (state: ProjectState) => void): v
       id: editor.id,
       title: editor.label,
       component: (start) => (
-        <AttributeEditor
-          kind={editor.kind}
-          dialogId={editor.id}
-          onChanged={onChanged}
-          start={start ?? null}
-        />
+        <HeldUnits>
+          <AttributeEditor
+            kind={editor.kind}
+            dialogId={editor.id}
+            onChanged={onChanged}
+            start={start ?? null}
+          />
+        </HeldUnits>
       ),
     });
     useAction({
@@ -325,27 +347,21 @@ export function AttributeEditor({
             value={search}
             onChange={(event) => setSearch(event.target.value)}
           />
-          <ul className="attribute-list" role="listbox" aria-label="Einträge">
-            {shown.map((draft) => (
-              <li
-                key={draft.key}
-                role="option"
-                aria-selected={draft.key === selected}
-                className="attribute-item"
-                onClick={() => setSelected(draft.key)}
-              >
+          <EntryList label="Einträge" entries={shown} selected={selected} onSelect={setSelected}>
+            {(draft) => (
+              <>
                 <span className="attribute-name">{nameOf(draft)}</span>
                 {draft.usages > 0 ? (
                   <span
                     className="attribute-usages"
-                    title={`Verwendet von ${draft.usages} Bauteilen oder Attributen`}
+                    title={`Verwendet von ${draft.usages} Bauteilen, Attributen oder Saved Views`}
                   >
                     {draft.usages}
                   </span>
                 ) : null}
-              </li>
-            ))}
-          </ul>
+              </>
+            )}
+          </EntryList>
           <div className="attribute-buttons">
             <NewEntryButton
               list={list}
@@ -446,6 +462,9 @@ export function AttributeEditor({
               }
             />
           )}
+          {chosen === null || kind !== "renovationFilter" ? null : (
+            <RenovationFilterPreview parameters={parameters} form={chosen.form} />
+          )}
           {chosen === null || kind !== "assembly" ? null : (
             <p className="attribute-total">{totalThickness(parameters, chosen.form, units)}</p>
           )}
@@ -523,13 +542,13 @@ function totalThickness(
 }
 
 /**
- * Why `draft` cannot be deleted, as the tooltip of the greyed out „Löschen“: a component or
- * entry uses it, or it is the last Pen Set of the project (#184); `null` if it can.
+ * Why `draft` cannot be deleted, as the tooltip of the greyed out „Löschen“: a component,
+ * an entry or a Saved View uses it, or it is the last Pen Set of the project (#184); `null` if it can.
  */
 function whyKept(kind: CadAttributeKind, draft: Draft, drafts: readonly Draft[]): string | null {
   // A used Window or Door Type can go: its windows and doors keep its values (#346).
   if (draft.usages > 0 && !isOpeningType(kind)) {
-    return `Wird von ${draft.usages} Bauteilen oder Attributen verwendet`;
+    return `Wird von ${draft.usages} Bauteilen, Attributen oder Saved Views verwendet`;
   }
   if (kind === "penSet" && drafts.length === 1) {
     return "Ein Projekt braucht mindestens ein Stiftset";

@@ -2,7 +2,7 @@
 //! with a fake geometry engine.
 
 use application_orchestrator::{
-    ChangeResult, ChangeStatus, Orchestrator, ProjectState, ProjectStorey, StoreyEntry,
+    ChangeResult, ChangeStatus, Orchestrator, ProjectState, ProjectStorey, ProjectView, StoreyEntry,
 };
 
 mod support;
@@ -207,6 +207,71 @@ fn a_wall_bound_to_a_top_storey_grows_with_its_new_elevation_and_only_it_is_buil
     );
 }
 
+#[test]
+fn a_storey_and_its_floor_plan_view_come_and_go_in_one_undo_step() {
+    let user_data = UserDataFolder::new();
+    let folder = support::ProjectFixture::empty_folder("Musterhaus");
+    let mut orchestrator = orchestrator_with(FakeEngine::new(), &user_data);
+    let ground = || storey(Some("storey-ground"), "Erdgeschoss", 0.0, 3.0);
+    let ground_view = floor_plan_view("view-001", "Erdgeschoss", "storey-ground");
+    let upper_view = floor_plan_view("view-002", "Obergeschoss", "storey-001");
+    let file = folder.path().join("views/view-002/view.json");
+
+    let created = orchestrator.create_project(folder.path()).unwrap();
+    assert_eq!(created.views, std::slice::from_ref(&ground_view));
+
+    let added = orchestrator
+        .change_storeys(&[ground(), storey(None, "Obergeschoss", 3.0, 3.0)])
+        .unwrap();
+    assert_accepted(&added);
+    assert_eq!(added.state.views, [ground_view.clone(), upper_view.clone()]);
+    assert_eq!(added.state.undo_steps, ["Geschosse ändern"]);
+    let undone = undo(&mut orchestrator);
+    assert_eq!(undone.views, std::slice::from_ref(&ground_view));
+    assert_eq!(undone.storeys.len(), 1);
+    assert!(!file.exists());
+    orchestrator.redo().unwrap();
+
+    // Its annotations go with the View and come back with it.
+    let annotation = "views/view-002/annotations/annotation-001.json";
+    let text = r#"{"id":"annotation-001","recordSchemaVersion":1,"type":"annotationObject","annotationType":"text","references":{"viewRef":"view-002"}}"#;
+    folder.write(annotation, text);
+    orchestrator.open_project(folder.path()).unwrap();
+    let deleted = orchestrator.change_storeys(&[ground()]).unwrap();
+    assert_accepted(&deleted);
+    assert_eq!(deleted.state.views, std::slice::from_ref(&ground_view));
+    assert_eq!(deleted.state.diagnostics, []);
+    assert!(!folder.path().join("views/view-002").exists());
+    assert_eq!(deleted.state.undo_steps, ["Geschosse ändern"]);
+
+    let restored = undo(&mut orchestrator);
+    assert_eq!(restored.views, [ground_view, upper_view]);
+    assert_eq!(restored.storeys.len(), 2);
+    assert_eq!(restored.diagnostics, []);
+    assert!(file.is_file());
+    assert_eq!(
+        std::fs::read_to_string(folder.path().join(annotation)).unwrap(),
+        text
+    );
+}
+
+/// The state after Rückgängig.
+fn undo(orchestrator: &mut Orchestrator) -> ProjectState {
+    let result = orchestrator.undo().unwrap();
+    assert_accepted(&result);
+    result.state
+}
+
+fn floor_plan_view(id: &str, name: &str, storey_id: &str) -> ProjectView {
+    ProjectView {
+        id: id.to_string(),
+        view_type: "floorPlan".to_string(),
+        name: name.to_string(),
+        storey_id: Some(storey_id.to_string()),
+        shown: None,
+    }
+}
+
 /// The highest z of the meshes of the wall `entity_id` in `state`, which `orchestrator`
 /// answered, rounded to 1e-6 m.
 fn top_of(orchestrator: &Orchestrator, state: &ProjectState, entity_id: &str) -> Option<f64> {
@@ -239,5 +304,6 @@ fn project_storey(id: &str, name: &str, elevation: f64, height: f64) -> ProjectS
         name: name.to_string(),
         elevation,
         height,
+        shown: None,
     }
 }

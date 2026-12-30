@@ -8,13 +8,15 @@
 //! its two legs, each in its wall; what reaches the corner meets the other leg on the mitre.
 //! An arched or round window (#439) has a frame that follows its outline, and what lies
 //! inside the frame ends at the arch: the mullions, the transoms, the sashes and the glass.
+//! Its simplified floor plan (#589) is the outline of its opening with one line for the glass.
 
 use project_kernel::{OpeningParameters, OutlineKind, ShapeOutline, WallSide};
 
+use crate::plan_lines::between_faces;
 use crate::shaped::{self, named_alike};
 use crate::{
-    DisplayMesh, FaceNames, GeometryEngine, GeometryError, PlanLine, PlanLineKind, Plane, Profile,
-    Segment, Solid,
+    DisplayMesh, FaceNames, GeometryEngine, GeometryError, OpeningInWall, PlanLine, PlanLineKind,
+    Plane, Profile, Segment, Solid,
 };
 
 /// How far the solid a part of an arched or round window loses reaches beyond the part across
@@ -404,15 +406,13 @@ impl WindowBody {
     /// it, so that it meets the same part of the other leg there (#440).
     fn reach_mitre(&self, parts: &mut [Part], corner: CornerBody) {
         let length = self.chord_length();
-        let [m0, m1] = corner.mitre.map(|point| self.local(point));
-        if (m1[1] - m0[1]).abs() < 1e-12 {
-            // A mitre along the chord meets no corner.
-            return;
-        }
-        // Where along the chord the mitre lies at `across`.
-        let mitre_at = |across: f64| m0[0] + (across - m0[1]) * (m1[0] - m0[0]) / (m1[1] - m0[1]);
         for part in parts.iter_mut() {
-            let [a, b] = part.across.map(mitre_at);
+            let [Some(a), Some(b)] = part
+                .across
+                .map(|across| self.along_at_mitre(corner, across))
+            else {
+                return;
+            };
             if corner.at == 0 && part.along[0] <= 1e-9 {
                 part.along[0] = part.along[0].min(a).min(b) - BEYOND_MITRE;
                 part.mitred = true;
@@ -421,6 +421,14 @@ impl WindowBody {
                 part.mitred = true;
             }
         }
+    }
+
+    /// Where along the chord the mitre of `corner` lies at `across`; `None` for a mitre along the
+    /// chord, which meets no corner.
+    fn along_at_mitre(&self, corner: CornerBody, across: f64) -> Option<f64> {
+        let [m0, m1] = corner.mitre.map(|point| self.local(point));
+        ((m1[1] - m0[1]).abs() >= 1e-12)
+            .then(|| m0[0] + (across - m0[1]) * (m1[0] - m0[0]) / (m1[1] - m0[1]))
     }
 
     /// The point `point` in plan as along the chord from its first end and across it towards
@@ -514,8 +522,22 @@ impl WindowBody {
     /// as view line, seen from above; nothing of the parts above it. Each outline is closed,
     /// its first point repeated at the end.
     pub fn plan_lines(&self, cut_z: f64) -> Vec<PlanLine> {
+        self.plan_lines_between(cut_z, [None; 2], [None; 2])
+    }
+
+    /// [`WindowBody::plan_lines`] in a wall whose floor plan ends at the faces `cut_off` (#588,
+    /// `WallBody::plan_faces_cut_off`), of the second leg of a corner window at `leg_cut_off` of
+    /// the partner wall. The sills, which lie on the wall, end there with it; the window itself,
+    /// its frame, division and glass, is drawn whole and where it is (#589).
+    pub fn plan_lines_between(
+        &self,
+        cut_z: f64,
+        cut_off: [Option<f64>; 2],
+        leg_cut_off: [Option<f64>; 2],
+    ) -> Vec<PlanLine> {
         let mitre = self.mitre_plane();
-        self.parts()
+        let mut lines: Vec<PlanLine> = self
+            .parts()
             .iter()
             .filter_map(|part| {
                 let kind = if part.up[1] <= cut_z {
@@ -543,17 +565,77 @@ impl WindowBody {
                         return None;
                     }
                     points.push(points[0]);
-                    Some(PlanLine { kind, points })
+                    let line = PlanLine { kind, points };
+                    Some(if part.name.starts_with("sill-") {
+                        between_faces(vec![line], self.ends, cut_off)
+                    } else {
+                        vec![line]
+                    })
                 }))
             })
             .flatten()
-            .chain(
-                self.leg
-                    .as_ref()
-                    .map(|leg| leg.plan_lines(cut_z))
-                    .unwrap_or_default(),
-            )
-            .collect()
+            .flatten()
+            .collect();
+        if let Some(leg) = &self.leg {
+            lines.extend(leg.plan_lines_between(cut_z, leg_cut_off, [None; 2]));
+        }
+        lines
+    }
+
+    /// The lines of the simplified floor plan of the window (#589) with the cut plane at the
+    /// height `cut_z`: the outline of its opening `placed` in its wall, seen from above, round
+    /// the corner for a corner window with its second leg in `leg`, and one line for the glass
+    /// in the middle of the frame from reveal to reveal, contour where the plane cuts the
+    /// window and view line below it; no frame, no division and no sills. The legs of a corner
+    /// window meet with their glass on the mitre. An empty window is its outline only, one
+    /// above the plane has no lines. With `core_only` the outline runs across the core of the
+    /// wall (#588); the glass is drawn where it is, also beside the core.
+    pub fn simplified_plan_lines(
+        &self,
+        placed: OpeningInWall<'_>,
+        leg: Option<OpeningInWall<'_>>,
+        cut_z: f64,
+        core_only: bool,
+    ) -> Vec<PlanLine> {
+        let second = self.leg.as_deref().zip(leg);
+        let corners = self
+            .corner
+            .zip(second.and_then(|(body, placed)| Some((body.corner?, placed))));
+        let outline = match corners {
+            Some((own, (other, leg))) => {
+                placed.corner_outline(own.at, &leg, other.at, cut_z, core_only)
+            }
+            None => placed.outline(cut_z, core_only),
+        };
+        let mut lines: Vec<PlanLine> = outline.into_iter().collect();
+        lines.extend(self.glass_line(placed, cut_z));
+        if let Some((body, placed)) = second {
+            lines.extend(body.glass_line(placed, cut_z));
+        }
+        lines
+    }
+
+    /// The line of the glass in the simplified floor plan, of a leg of a corner window up to the
+    /// mitre; none for an empty window.
+    fn glass_line(&self, placed: OpeningInWall<'_>, cut_z: f64) -> Option<PlanLine> {
+        let [outer, inner] = self.inset_faces;
+        let middle = (outer + inner) / 2.0;
+        let mut points = self
+            .glass
+            .and_then(|_| placed.line_at(middle, cut_z))?
+            .to_vec();
+        let at_mitre = self
+            .corner
+            .and_then(|corner| Some((corner.at.min(1), self.along_at_mitre(corner, middle)?)));
+        if let Some((at, along)) = at_mitre {
+            points[at] = self.point(along, middle);
+        }
+        let kind = if self.floor + self.top <= cut_z {
+            PlanLineKind::View
+        } else {
+            PlanLineKind::Contour
+        };
+        Some(PlanLine { kind, points })
     }
 
     /// The length of the chord between the ends (metres).

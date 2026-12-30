@@ -19,14 +19,17 @@ import {
 } from "./PlanOutlines";
 import type { ViewportMesh, ViewportPlanKey } from "./ViewportTypes";
 
-/** What the entries of an open AI Change Set do to a component (#223). */
-export type ViewportProposed = "created" | "updated" | "deleted";
+/**
+ * What the entries of an open AI Change Set do to a component (#223); `hidden`: it stays in the
+ * project, but the floor plan no longer shows it (#596).
+ */
+export type ViewportProposed = "created" | "updated" | "deleted" | "hidden";
 
 /**
  * The preview of an open AI Change Set (#223) as a view draws it: the components the
- * proposals create, change or delete, as they would be (a deleted one as it is), each wall
- * and mesh with `proposed`. A `StoreyScene` or `AllStoreysScene` of the `preview` of
- * `BackendClient` is one.
+ * proposals create, change, delete or hide, as they would be (a deleted or hidden one as it
+ * is), each wall and mesh with `proposed`. A `StoreyScene` or `AllStoreysScene` of the
+ * `preview` of `BackendClient` is one.
  */
 export interface ViewportProposal {
   readonly meshes: readonly (ViewportMesh & { readonly proposed?: ViewportProposed | null })[];
@@ -58,8 +61,8 @@ const DELETED_OPACITY = 0.7;
 
 /**
  * The preview of an open AI Change Set in the floor plan (#223), apart from its scene: the
- * outlines of created and changed components in the colour of the highlight, of deleted ones
- * dashed and pale; nothing of it can be clicked.
+ * outlines of created and changed components in the colour of the highlight, of those about to be
+ * hidden dashed in it (#596), of deleted ones dashed and pale; nothing of it can be clicked.
  */
 export class ProposedOutlines {
   readonly #outlines: PlanOutlines;
@@ -89,21 +92,24 @@ export class ProposedOutlines {
     const proposed = new Map(this.#components.map((part) => [part.entityId, part.proposed]));
     return outlinedComponents(outlines, planKeys)
       .filter(({ entityId }) => proposed.has(entityId))
-      .map((component) => ({
-        ...component,
-        line:
-          proposed.get(component.entityId) === "deleted"
-            ? { color: this.#dim, opacity: DELETED_OPACITY, dashed: true }
-            : { color: this.#accent, opacity: 1, dashed: false },
-        fill: null,
-      }));
+      .map((component) => {
+        const mark = proposed.get(component.entityId);
+        return {
+          ...component,
+          line:
+            mark === "deleted"
+              ? { color: this.#dim, opacity: DELETED_OPACITY, dashed: true }
+              : { color: this.#accent, opacity: 1, dashed: mark === "hidden" },
+          fill: null,
+        };
+      });
   }
 }
 
 /**
  * The preview of an open AI Change Set in the 3D view (#223), apart from its scene: the meshes of
  * created and changed components with their model edges in the colour of the highlight, the edges
- * of deleted ones dashed and pale, from the {@link MeshTable} of the view (#622); nothing of it
+ * of those about to be hidden dashed in it (#596), of deleted ones dashed and pale, from the {@link MeshTable} of the view (#622); nothing of it
  * can be clicked.
  */
 export class ProposedShapes {
@@ -115,6 +121,7 @@ export class ProposedShapes {
   #components: ViewportProposedComponent[] = [];
   readonly #lineMaterial: LineBasicMaterial;
   readonly #deletedMaterial: LineDashedMaterial;
+  readonly #hiddenMaterial: LineDashedMaterial;
   readonly #fillMaterial: MeshBasicMaterial;
 
   /**
@@ -134,6 +141,13 @@ export class ProposedShapes {
       gapSize: 0.1,
       transparent: true,
       opacity: DELETED_OPACITY,
+      depthTest: false,
+    });
+    this.#hiddenMaterial = new LineDashedMaterial({
+      color: new Color(accent),
+      dashSize: 0.15,
+      gapSize: 0.1,
+      transparent: true,
       depthTest: false,
     });
     this.#fillMaterial = new MeshBasicMaterial({
@@ -164,12 +178,9 @@ export class ProposedShapes {
       return object as Group;
     };
     const line = (entityId: string, geometry: BufferGeometry) => {
-      const deleted = mark.get(entityId) === "deleted";
-      const segments = new LineSegments(
-        geometry,
-        deleted ? this.#deletedMaterial : this.#lineMaterial,
-      );
-      if (deleted) {
+      const dashed = this.#dashedMaterial(mark.get(entityId));
+      const segments = new LineSegments(geometry, dashed ?? this.#lineMaterial);
+      if (dashed !== null) {
         segments.computeLineDistances();
       }
       segments.renderOrder = PROPOSED_ORDER;
@@ -182,7 +193,7 @@ export class ProposedShapes {
       const built = this.#meshes.get(mesh);
       this.#meshKeys.add(mesh.meshKey);
       const object = objectOf(mesh.entityId);
-      if (mark.get(mesh.entityId) !== "deleted") {
+      if (this.#dashedMaterial(mark.get(mesh.entityId)) === null) {
         const fill = new Mesh(built.faces, this.#fillMaterial);
         fill.renderOrder = PROPOSED_ORDER;
         object.add(fill);
@@ -190,6 +201,18 @@ export class ProposedShapes {
       object.add(line(mesh.entityId, built.edges));
     }
     this.group.updateMatrixWorld();
+  }
+
+  /** The line of a component that goes from the view; `null` for one that stays in it. */
+  #dashedMaterial(mark: ViewportProposed | undefined): LineDashedMaterial | null {
+    switch (mark) {
+      case "deleted":
+        return this.#deletedMaterial;
+      case "hidden":
+        return this.#hiddenMaterial;
+      default:
+        return null;
+    }
   }
 
   /** The proposed components as last set, each once, in the order of the proposal. */
@@ -213,6 +236,7 @@ export class ProposedShapes {
     this.clear();
     this.#lineMaterial.dispose();
     this.#deletedMaterial.dispose();
+    this.#hiddenMaterial.dispose();
     this.#fillMaterial.dispose();
   }
 }

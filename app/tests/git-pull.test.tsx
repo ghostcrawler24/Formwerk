@@ -4,11 +4,8 @@ import { afterEach, expect, test, vi } from "vitest";
 import { App } from "../src/App";
 import { MockBackendClient, mockProject, mockStoreyScene } from "../src/backend/MockBackendClient";
 import { viewportContent } from "../src/viewport";
-import { findBranchButton, gitPanel } from "./branchSupport";
+import { findBranchButton, findMovedBand, gitPanel } from "./branchSupport";
 import { findToolButton } from "./shellButtons";
-
-/** The band in the panel Git, behind the tab „Merge“, which comes to the front with it. */
-const BEHIND_MERGE = { name: "Neue Nummern", hidden: true };
 
 // Pull (#406): das Icon Pull in der Kopfzeile des Verlaufs holt die Commits des Upstream in
 // den aktuellen Branch. Ohne eigene neue Commits spult es vor und zeigt den neuen Stand wie
@@ -184,7 +181,7 @@ test("Pull auf main: die eigene neue Wand rückt nach, das Hinweisband nennt es 
 
   fireEvent.click(historyAction("Pull"));
 
-  const band = await within(gitPanel()).findByRole("note", BEHIND_MERGE);
+  const band = await findMovedBand();
   expect(band).toHaveTextContent(
     "Auf main wurde gleichzeitig gearbeitet. Deine noch nicht gepushten Objekte haben neue Nummern: wall-002 → wall-003.",
   );
@@ -197,12 +194,7 @@ test("Pull auf main: die eigene neue Wand rückt nach, das Hinweisband nennt es 
   expect((await backend.mergeFinish()).status).toBe("ok");
   const history = await backend.history(0, 1);
   expect(history.status === "ok" && history.data[0].description).toBe("- wall-002 heißt jetzt wall-003");
-  // The tab „Merge“ came to the front; back in „Git“ the band is still there.
-  const left = screen.getByRole("complementary", { name: "Linkes Panel" });
-  await waitFor(() =>
-    expect(within(left).getByRole("tab", { name: "Merge" })).toHaveAttribute("aria-selected", "true"),
-  );
-  fireEvent.click(within(left).getByRole("tab", { name: "Git" }));
+  // The merge is done, the band is still there.
   const still = within(gitPanel()).getByRole("note", { name: "Neue Nummern" });
   expect(still).toHaveTextContent("wall-002 → wall-003");
 
@@ -229,7 +221,7 @@ test("Das Hinweisband nennt fünf Objekte und kürzt den Rest mit „und N weite
 
   fireEvent.click(historyAction("Pull"));
 
-  expect(await within(gitPanel()).findByRole("note", BEHIND_MERGE)).toHaveTextContent(
+  expect(await findMovedBand()).toHaveTextContent(
     "Auf main wurde gleichzeitig gearbeitet. Deine noch nicht gepushten Objekte haben neue Nummern: " +
       "wall-002 → wall-008, wall-003 → wall-009, wall-004 → wall-010, wall-005 → wall-011, " +
       "wall-006 → wall-012 und 1 weitere.",

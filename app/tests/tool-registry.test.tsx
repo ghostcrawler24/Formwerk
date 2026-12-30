@@ -35,6 +35,7 @@ const NO_SELECTION: Selection = {
 function context(): ToolContext {
   return {
     storeyId: STOREY_ID,
+    savedViewId: null,
     storeys: [],
     scene: { meshes: [], walls: [] },
     aids: { ...DEFAULT_INPUT_AIDS, snapping: false },

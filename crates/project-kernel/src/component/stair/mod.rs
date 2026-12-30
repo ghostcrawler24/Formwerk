@@ -31,6 +31,7 @@ use super::shape::{aabb_from_points, plan_point, round_length, round_quantity};
 use super::{ComponentModule, CriteriaValues};
 use crate::component_kind::ComponentKind;
 use crate::derived_outputs::BoundingBox;
+use crate::model_view_options::PlanDisplay;
 use crate::numerical_interpretation::round_coordinate;
 use crate::object_parameters::{ParameterDefinition, ParameterSetting, ParameterValue};
 use crate::plan_area::PlanPart;
@@ -272,6 +273,11 @@ impl ComponentModule for Stair {
                 PlanPart::new(corners.collect(), Vec::new())
             })
             .collect()
+    }
+
+    /// With its handrail and the numbers of its steps, or without both (#589).
+    fn plan_displays(&self) -> &'static [PlanDisplay] {
+        &[PlanDisplay::Detailed, PlanDisplay::Simplified]
     }
 
     /// Its record with what every component refers to, then the Building Materials of its

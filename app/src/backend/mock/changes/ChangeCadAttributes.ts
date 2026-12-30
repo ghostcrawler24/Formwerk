@@ -7,14 +7,13 @@ import type {
 import {
   MOCK_ATTRIBUTE_KINDS,
   mockAttributeErrors,
-  mockSettingProblem,
   withoutRowPositions,
   type MockAttributeEntry,
 } from "../Attributes";
 import { attributeUsages } from "../AttributeUsages";
 import {
   isTypeKind,
-  mockKindParameters,
+  mockSettingsProblem,
   nextTypeCode,
   typeErrors,
   withoutDeletedTypes,
@@ -36,6 +35,7 @@ import {
   withSlabValues,
   type MockSlabParameters,
 } from "../SlabParameters";
+import { savedViewErrors } from "../SavedViews";
 import { slopeErrors } from "../SlabSlopes";
 import { stairErrors } from "../Stairs";
 import {
@@ -44,6 +44,7 @@ import {
   wallParameters,
   type MockWallParameters,
 } from "../WallParameters";
+import { viewOverrideErrors } from "../ViewOverrides";
 import { withWallValues } from "./ChangeParameters";
 
 /**
@@ -68,23 +69,13 @@ export function changeCadAttributes(edits: CadAttributeEdit[]): MockChange {
       layerCombination: [...before.layerCombination],
       windowType: [...before.windowType],
       doorType: [...before.doorType],
+      renovationFilter: [...before.renovationFilter],
+      modelViewOptions: [...before.modelViewOptions],
+      overrideRule: [...before.overrideRule],
     };
     const counters = new Map(numbers.attributes);
     const kindOf = (id: string) =>
       MOCK_ATTRIBUTE_KINDS.find(({ kind }) => before[kind].some((entry) => entry.id === id));
-    // Like the kernel, each setting in its order: its key and the kind of its value.
-    const settingProblem = (kind: CadAttributeKind, settings: ParameterSetting[]) => {
-      const list = mockKindParameters(kind, before);
-      const label = MOCK_ATTRIBUTE_KINDS.find((entry) => entry.kind === kind)?.label ?? kind;
-      const owner = `${kind === "assembly" ? "an" : "a"} ${label}`;
-      for (const setting of settings) {
-        const problem = mockSettingProblem(list, setting, owner);
-        if (problem !== null) {
-          return `invalid change: ${problem}`;
-        }
-      }
-      return null;
-    };
     const withSettings = (
       values: MockAttributeEntry["values"],
       settings: ParameterSetting[],
@@ -95,7 +86,7 @@ export function changeCadAttributes(edits: CadAttributeEdit[]): MockChange {
     const deleted: string[] = [];
     for (const edit of edits) {
       if (edit.action === "create") {
-        const problem = settingProblem(edit.kind, edit.settings);
+        const problem = mockSettingsProblem(edit.kind, edit.settings, before);
         if (problem !== null) {
           return invalid(problem);
         }
@@ -120,7 +111,7 @@ export function changeCadAttributes(edits: CadAttributeEdit[]): MockChange {
         return invalid(`invalid change: ${edit.id} is no CAD Attribute of the project`);
       }
       if (edit.action === "change") {
-        const problem = settingProblem(found.kind, edit.settings);
+        const problem = mockSettingsProblem(found.kind, edit.settings, before);
         if (problem !== null) {
           return invalid(problem);
         }
@@ -141,18 +132,22 @@ export function changeCadAttributes(edits: CadAttributeEdit[]): MockChange {
     );
     const errors: ProjectDiagnostic[] = deleted.flatMap((id) =>
       (usages.get(id) ?? [])
-        // Only the walls: the checks below are those of the slabs and stairs, and the kernel
-        // has none of the materials of windows, doors and their types.
+        // Only the walls: the checks below are those of the slabs, the stairs, the
+        // Override-Regeln (#590), the View Overrides (#591) and the own values of a Saved View
+        // (#594); a Saved View whose combination goes only warns (#583), and the kernel has none
+        // of the materials of windows, doors and their types.
         .filter((entityId) => walls.has(entityId))
         .map((entityId) => ({
-        severity: "error" as const,
-        entityId,
-        recordPath: `objects/${entityId}/object.json`,
-        message: `3D Object ${entityId} layerRef references missing Layer ${id}`,
-      })),
+          severity: "error" as const,
+          entityId,
+          recordPath: `objects/${entityId}/object.json`,
+          message: `3D Object ${entityId} layerRef references missing Layer ${id}`,
+        })),
     );
     errors.push(...mockAttributeErrors(after));
     errors.push(...typeErrors(after));
+    errors.push(...savedViewErrors(state.project, after));
+    errors.push(...viewOverrideErrors(state.project, after));
     errors.push(...wallAssemblyErrors(state, after));
     errors.push(...slabReferenceErrors(state, after));
     errors.push(...stairErrors({ ...state, attributes: after }));

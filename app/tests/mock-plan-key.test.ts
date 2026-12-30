@@ -13,6 +13,8 @@ import {
   MOCK_PEN_SET_COLORED_BY_RENOVATION_STATUS,
   MOCK_SUPPLIED,
 } from "../src/backend/mock/Attributes";
+import { mockSavedView } from "../src/backend/mock/SavedViews";
+import { floorPlanView } from "../src/backend/mock/Views";
 import { windowAndSlabBackend } from "./branchSupport";
 
 const FOLDER = "C:\\Projekte\\Musterhaus";
@@ -78,11 +80,19 @@ test("a component of the mock has a Plan Key of 128 bits that only its floor pla
   expect(keys(ok(await backend.undo()).state)).toEqual(before);
 });
 
+const penSet = (id: string, name: string, more = {}) => ({
+  id,
+  values: { ...MOCK_SUPPLIED.penSet!.find((supplied) => supplied.name === name)!.values, ...more },
+});
+const PEN_SETS = {
+  penSet: [
+    ...MOCK_ATTRIBUTES.penSet,
+    penSet("pen-set-002", "Entwurf"),
+    penSet("pen-set-003", "Umbau", MOCK_PEN_SET_COLORED_BY_RENOVATION_STATUS),
+  ],
+};
+
 test("another pen and the colours of „Umbau“ are part of the Plan Key of the mock", async () => {
-  const penSet = (id: string, name: string, more = {}) => ({
-    id,
-    values: { ...MOCK_SUPPLIED.penSet!.find((supplied) => supplied.name === name)!.values, ...more },
-  });
   const project = mockProject(FOLDER, "Musterhaus");
   project.scenes = [
     mockStoreyScene("storey-ground", [
@@ -92,18 +102,16 @@ test("another pen and the colours of „Umbau“ are part of the Plan Key of the
   ];
   const backend = new MockBackendClient({
     folders: { [FOLDER]: { project } },
-    attributes: {
-      penSet: [
-        ...MOCK_ATTRIBUTES.penSet,
-        penSet("pen-set-002", "Entwurf"),
-        penSet("pen-set-003", "Umbau", MOCK_PEN_SET_COLORED_BY_RENOVATION_STATUS),
-      ],
-    },
+    attributes: PEN_SETS,
   });
   const start = ok(await backend.openProject(FOLDER));
   const before = keys(start);
   const drawnWith = async (id: string | null) => {
-    const state = ok(await backend.choosePlanPenSet("storey-ground", id));
+    const state = ok(
+      await backend.changeSavedView("storey-ground", [
+        { setting: "combination", kind: "penSet", id },
+      ]),
+    );
     expect(geometryKeys(state)).toEqual(geometryKeys(start));
     return keys(state);
   };
@@ -141,5 +149,46 @@ test("a branch names the same floor plan by the key the project had", async () =
   const { backend, before } = await opened();
   accepted(await backend.moveObjects(["wall-001"], [0, 1]));
 
-  expect(keysOf(ok(await backend.branchScene("main", "storey-ground")))).toEqual(before);
+  expect(keysOf(ok(await backend.branchScene("main", "storey-ground", null)))).toEqual(before);
+});
+
+test("the open Saved View and what shows through a floor plan name their floor plans and meshes too", async () => {
+  const project = mockProject(FOLDER, "Musterhaus");
+  project.storeys = [
+    ...project.storeys,
+    { id: "storey-upper", name: "Obergeschoss", elevation: 3, height: 3 },
+  ];
+  project.views = project.storeys.map((storey, index) =>
+    floorPlanView(`view-00${index + 1}`, storey),
+  );
+  project.scenes = project.storeys.map(({ id }, index) =>
+    mockStoreyScene(id, [
+      { entityId: `wall-00${index + 1}`, start: { x: 0, y: 0 }, end: { x: 4, y: 0 } },
+    ]),
+  );
+  project.savedViews = [mockSavedView("saved-view-001", "Entwurf", project.views[1].id, 100)];
+  const backend = new MockBackendClient({
+    folders: { [FOLDER]: { project } },
+    attributes: PEN_SETS,
+  });
+  ok(await backend.openProject(FOLDER));
+  ok(await backend.openSavedView("saved-view-001"));
+  const drawnWith = async (id: string | null) =>
+    ok(
+      await backend.changeSavedView("saved-view-001", [
+        { setting: "combination", kind: "penSet", id },
+      ]),
+    );
+  const state = await drawnWith("pen-set-002");
+
+  const [view] = state.viewScenes ?? [];
+  // Drawn with other pens, so with other keys than the floor plan of the Storey.
+  expect(changed(keysOf(state.scenes[1]), keysOf(view.scene))).toEqual(["wall-002"]);
+  expect(changed(keysOf(state.scenes[0]), keysOf(view.sceneBelow))).toEqual(["wall-001"]);
+  const meshes = [...view.scene.meshes, ...(view.sceneBelow?.meshes ?? [])];
+  expect(meshes.map(({ entityId }) => entityId)).toEqual(["wall-002", "wall-001"]);
+  expect((await backend.meshes(meshes.map(({ meshKey }) => meshKey))).missing).toEqual([]);
+
+  const again = await drawnWith(null);
+  expect(keysOf(again.viewScenes?.[0].scene)).toEqual(keysOf(state.scenes[1]));
 });

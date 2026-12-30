@@ -16,7 +16,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use project_kernel::{
-    ChangeSummary, DerivedModel, LoadedRecords, ProjectKernelError, ProjectSnapshot,
+    ChangeSummary, DerivedModel, LayerStates, LoadedRecords, ProjectKernelError, ProjectSnapshot,
     ValidationReport, ValidationRuns, load_project, summarize_project_change_with_runs,
     validate_project,
 };
@@ -85,6 +85,7 @@ pub struct ActionProfile {
     triangulated: u32,
     files_read: usize,
     derived_components: usize,
+    layer_states: u32,
     answer_bytes: Option<usize>,
 }
 
@@ -98,6 +99,7 @@ impl ActionProfile {
             triangulated: 0,
             files_read: 0,
             derived_components: 0,
+            layer_states: 0,
             answer_bytes: None,
         }
     }
@@ -152,6 +154,12 @@ impl ActionProfile {
     /// change only those it concerns, the others are as before (#631).
     pub fn derived_components(&self) -> usize {
         self.derived_components
+    }
+
+    /// How many states a Layer Combination of a view made of the project (#599), each with all its
+    /// records; not in the log.
+    pub fn layer_states(&self) -> u32 {
+        self.layer_states
     }
 
     /// The size of the serialized answer; `None` as long as nobody measured it.
@@ -260,15 +268,15 @@ impl Profiler {
     }
 
     /// The derived model of `snapshot`, a run of [`Stage::Derive`]: once per snapshot, shared
-    /// by all that need it. From the state of `open` only what differs is derived (#631); of
-    /// another project that is all of it.
+    /// by all that need it. From the state `before` with its derived model only what differs is
+    /// derived (#631); of another project that is all of it.
     pub(crate) fn derived(
         &self,
         snapshot: &ProjectSnapshot,
-        open: Option<&OpenProject>,
+        before: Option<(&ProjectSnapshot, &DerivedModel)>,
     ) -> Arc<DerivedModel> {
-        let derived = self.time(Stage::Derive, || match open {
-            Some(open) => open.derived.after(&open.snapshot, snapshot),
+        let derived = self.time(Stage::Derive, || match before {
+            Some((before, derived)) => derived.after(before, snapshot),
             None => DerivedModel::default().after(&ProjectSnapshot::empty(""), snapshot),
         });
         if let Some(profile) = self.running.borrow_mut().as_mut() {
@@ -294,6 +302,21 @@ impl Profiler {
     /// Adds the checks the kernel made inside one of its operations.
     pub(crate) fn validated(&self, runs: ValidationRuns) {
         self.add(Stage::Validate, runs.count, runs.duration);
+    }
+
+    /// `snapshot` with the Layers as `states` say, see [`ProjectSnapshot::with_layer_states`].
+    pub(crate) fn with_layer_states(
+        &self,
+        snapshot: &ProjectSnapshot,
+        states: &LayerStates,
+    ) -> Option<ProjectSnapshot> {
+        let as_in_view = snapshot.with_layer_states(states);
+        if as_in_view.is_some()
+            && let Some(profile) = self.running.borrow_mut().as_mut()
+        {
+            profile.layer_states += 1;
+        }
+        as_in_view
     }
 
     /// A component came from the mesh cache.
@@ -425,7 +448,8 @@ impl Orchestrator {
                 project,
                 report,
                 &self.history,
-                self.renovation_filter,
+                self.renovation_filter.as_deref(),
+                &self.view_sessions,
                 working_changes,
             )
         })

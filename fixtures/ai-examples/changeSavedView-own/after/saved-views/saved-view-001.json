@@ -1,0 +1,22 @@
+{
+  "id": "saved-view-001",
+  "recordSchemaVersion": 1,
+  "type": "savedView",
+  "name": "Eingabeplan",
+  "viewRef": "view-001",
+  "scale": 100,
+  "penSetRef": "pen-set-001",
+  "modelViewOptions": {
+    "hatches": false,
+    "assemblies": "full",
+    "window": {
+      "display": "detailed"
+    },
+    "door": {
+      "display": "detailed"
+    },
+    "stair": {
+      "display": "detailed"
+    }
+  }
+}

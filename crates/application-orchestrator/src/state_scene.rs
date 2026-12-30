@@ -11,11 +11,10 @@ use std::sync::Arc;
 use geometry::GeometryEngine;
 use project_kernel::{DerivedModel, MergeSide, ProjectSnapshot};
 
-use crate::plan_pen_sets::PlanPenSets;
+use crate::plan_views::PlanViews;
 use crate::profile::Profiler;
 use crate::progress::Progress;
-use crate::renovation_filter::RenovationFilter;
-use crate::scene::{ComponentSources, MeshCache, MeshStore, ProjectScenes};
+use crate::scene::{ComponentSources, MeshCache, MeshStore, ProjectScenes, RenovationDisplay};
 use crate::{
     AllStoreysScene, Orchestrator, OrchestratorError, SceneMesh, SceneOutline, ScenePlanKey,
     StoreyScene,
@@ -90,14 +89,16 @@ impl KeptStates {
 }
 
 /// How the scenes of a state, also of the open project, are drawn: by `engine`, with the
-/// components of `sources`, each floor plan with the Pen Set `pen_sets` give it, without what
-/// `renovation_filter` hides and what is on a hidden Layer: of the state itself, or with `view`
-/// of the state a view shows, e.g. for the base of the Compare Mode (#386).
+/// components of `sources`, each floor plan as `views` say, 3D without what `renovation`
+/// (Umbau-Filter) hides, all without what is on a hidden Layer: of the state itself, or with
+/// `view` of the state a view shows, e.g. for the base of the Compare Mode (#386).
 pub(crate) struct StatePainter<'a> {
     pub(crate) engine: &'a dyn GeometryEngine,
     pub(crate) sources: &'a ComponentSources,
-    pub(crate) pen_sets: &'a PlanPenSets,
-    pub(crate) renovation_filter: RenovationFilter,
+    /// What each floor plan is drawn with, and the open Saved Views (#583).
+    pub(crate) views: PlanViews,
+    /// The Umbau-Filter of 3D, that of the session (#593).
+    pub(crate) renovation: RenovationDisplay,
     pub(crate) view: Option<&'a ProjectSnapshot>,
     /// Where the meshes of the scenes that go out are kept for the views (#618).
     pub(crate) mesh_store: &'a MeshStore,
@@ -269,16 +270,18 @@ impl<M: SceneMark> StateModel<M> {
 impl Orchestrator {
     /// The floor plan of the Storey `storey_id` in the commit `commit_id` of the open project,
     /// from its state in memory, without a checkout: the project folder and the
-    /// open project stay as they are. Drawn like the floor plans of the open project, with the
-    /// Pen Set chosen for the Storey and the Umbau-Filter of the session; `None` if its state
-    /// has no such Storey.
+    /// open project stay as they are. Drawn like the floor plans of the open project, as the
+    /// View of the Storey is shown, or as the Saved View `saved_view` is (#599); `None` if its
+    /// state has no such Storey.
     pub(crate) fn commit_storey(
         &mut self,
         commit_id: &str,
         storey_id: &str,
+        saved_view: Option<&str>,
     ) -> Result<Option<StoreyScene>, OrchestratorError> {
         let snapshot = self.commit_snapshot(commit_id)?;
-        let (painter, states) = self.session_painter();
+        let views = self.storey_views(saved_view.map(|id| (storey_id, id)))?;
+        let (painter, states) = self.session_painter(views);
         Ok(painter.storey(
             states,
             StateKey::Commit(commit_id.to_string()),
@@ -294,7 +297,8 @@ impl Orchestrator {
         commit_id: &str,
     ) -> Result<AllStoreysScene, OrchestratorError> {
         let snapshot = self.commit_snapshot(commit_id)?;
-        let (painter, states) = self.session_painter();
+        let views = self.storey_views(None)?;
+        let (painter, states) = self.session_painter(views);
         Ok(painter.all_storeys(states, StateKey::Commit(commit_id.to_string()), &snapshot))
     }
 
@@ -319,14 +323,18 @@ impl Orchestrator {
         Ok(snapshot)
     }
 
-    /// The painter that draws like the floor plans of the open project, with the Pen Sets
-    /// chosen and the Umbau-Filter of the session, and the states kept.
-    pub(crate) fn session_painter(&mut self) -> (StatePainter<'_>, &mut KeptStates) {
+    /// The painter that draws like the open project, its floor plans as `views` say and 3D with
+    /// the Umbau-Filter of the session, and the states kept.
+    pub(crate) fn session_painter(
+        &mut self,
+        views: PlanViews,
+    ) -> (StatePainter<'_>, &mut KeptStates) {
+        let renovation = self.renovation_display();
         let painter = StatePainter {
             engine: self.geometry_engine.as_ref(),
             sources: &self.component_sources,
-            pen_sets: &self.plan_pen_sets,
-            renovation_filter: self.renovation_filter,
+            views,
+            renovation,
             view: None,
             mesh_store: &self.mesh_store,
             profiler: &self.profiler,
@@ -336,17 +344,19 @@ impl Orchestrator {
 
     /// The painter of the base a view compares with (#386): as [`Orchestrator::session_painter`],
     /// and what the base has on a Layer the view hides is hidden too; `view` is the state the
-    /// view shows, `None` the open project. So the Layers, the Umbau-Filter and the Pen Set of
-    /// the view hold for what it draws of the base.
+    /// view shows, `None` the open project, with the Layers as `views` say (#599). So the
+    /// Layers, the Umbau-Filter and the Pen Set of the view hold for what it draws of the base.
     pub(crate) fn base_painter<'a>(
         &'a mut self,
+        views: PlanViews,
         view: Option<&'a ProjectSnapshot>,
     ) -> (StatePainter<'a>, &'a mut KeptStates) {
+        let renovation = self.renovation_display();
         let painter = StatePainter {
             engine: self.geometry_engine.as_ref(),
             sources: &self.component_sources,
-            pen_sets: &self.plan_pen_sets,
-            renovation_filter: self.renovation_filter,
+            views,
+            renovation,
             view: view.or_else(|| self.open_project.as_ref().map(|open| &open.snapshot)),
             mesh_store: &self.mesh_store,
             profiler: &self.profiler,

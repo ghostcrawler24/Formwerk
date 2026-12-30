@@ -97,6 +97,7 @@ import type {
   ViewportPointerTool,
   ViewportReferenceLine,
   ViewportOverlay,
+  ViewportRegion,
   ViewportScene,
   ViewportSlab,
   ViewportStair,
@@ -277,6 +278,11 @@ export class Viewport {
   #secondClick = false;
   /** {@link showAll} waits for the element to get a size. */
   #showAllPending = false;
+  /**
+   * The region the view shows (#584), which it keeps at every size of the element; `null` once
+   * it has moved otherwise.
+   */
+  #region: ViewportRegion | null = null;
   /** The pointer the view draws itself, on its layer over the canvas. */
   readonly #pointer: PointerLayer;
   /**
@@ -509,7 +515,7 @@ export class Viewport {
    * reported to {@link ViewportOptions.onView}.
    */
   setView(view: ViewportCamera): void {
-    this.#showAllPending = false;
+    this.#leaveShown();
     const before = this.#pixelsPerMetre;
     this.#centre = { x: view.centre.x, y: view.centre.y };
     this.#pixelsPerMetre = clampScale(view.pixelsPerMetre);
@@ -600,6 +606,7 @@ export class Viewport {
     if (box.isEmpty()) {
       return;
     }
+    this.#region = null;
     if (this.#width === 0 || this.#height === 0) {
       this.#showAllPending = true;
       return;
@@ -614,10 +621,55 @@ export class Viewport {
   }
 
   /**
+   * Moves and zooms the view so that it shows `region` (#584), as wide as the element. It stays
+   * so when the element gets another size, or its first one, until the view moves otherwise, e.g.
+   * by the wheel. Like every other move it is reported to {@link ViewportOptions.onView}.
+   */
+  showRegion(region: ViewportRegion): void {
+    this.#leaveShown();
+    this.#region = { centre: { x: region.centre.x, y: region.centre.y }, width: region.width };
+    if (this.#fitRegion()) {
+      this.#updateCamera();
+    }
+  }
+
+  /**
+   * The region the view shows now (#584): the one of {@link showRegion} as it was given while the
+   * view has not moved since; `null` before the element has a size.
+   */
+  region(): ViewportRegion | null {
+    if (this.#width === 0 || this.#height === 0) {
+      return null;
+    }
+    return (
+      this.#region ?? { centre: { ...this.#centre }, width: this.#width / this.#pixelsPerMetre }
+    );
+  }
+
+  /** Moves and zooms the view to its region; `false` without one or before there is a size. */
+  #fitRegion(): boolean {
+    if (this.#region === null || this.#width === 0 || this.#height === 0) {
+      return false;
+    }
+    this.#centre = { ...this.#region.centre };
+    this.#pixelsPerMetre = clampScale(this.#width / this.#region.width);
+    return true;
+  }
+
+  /** The view goes elsewhere: it neither waits to show all nor keeps its region. */
+  #leaveShown(): void {
+    this.#showAllPending = false;
+    this.#region = null;
+  }
+
+  /**
    * Moves the view so that `point` is in its middle, the scale staying (#347), e.g. to show
    * a component a panel names.
    */
   centerOn(point: ProjectPoint): void {
+    if (this.#width > 0 && this.#height > 0) {
+      this.#region = null;
+    }
     this.#centre = { x: point.x, y: point.y };
     this.#updateCamera();
   }
@@ -640,7 +692,7 @@ export class Viewport {
     }
     const size = box.getSize(new Vector3());
     const centre = box.getCenter(new Vector3());
-    this.#showAllPending = false;
+    this.#leaveShown();
     this.#pixelsPerMetre = clampScale(
       Math.min(
         this.#pixelsPerMetre,
@@ -956,7 +1008,7 @@ export class Viewport {
           this.#host.setPointerCapture?.(intent.pointerId);
           break;
         case "panStart":
-          this.#showAllPending = false;
+          this.#leaveShown();
           this.#host.setPointerCapture?.(intent.pointerId);
           break;
         case "pan":
@@ -999,7 +1051,7 @@ export class Viewport {
     if (point === null) {
       return;
     }
-    this.#showAllPending = false;
+    this.#leaveShown();
     this.#pixelsPerMetre = clampScale(this.#pixelsPerMetre * factor);
     const { x, y } = this.#offset(event);
     this.#centre = {
@@ -1125,6 +1177,7 @@ export class Viewport {
     if (this.#showAllPending) {
       this.showAll();
     } else {
+      this.#fitRegion();
       this.#updateCamera();
     }
   }

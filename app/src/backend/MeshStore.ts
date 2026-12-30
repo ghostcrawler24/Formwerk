@@ -328,11 +328,21 @@ export class MeshStore {
   }
 }
 
-/** The keys of the meshes and floor plans of every scene of `state`, each once. */
+/**
+ * The keys of the meshes and floor plans of every scene of `state`, each once. An open Saved View
+ * and what shows through a floor plan may have others (#583, #591).
+ */
 function keysOf(state: ProjectState): ReadonlySet<string> {
+  const { viewScenes = [], scenesBelow = [] } = state;
+  const scenes = [
+    ...state.scenes,
+    ...viewScenes.map(({ scene }) => scene),
+    ...viewScenes.flatMap(({ sceneBelow }) => sceneBelow ?? []),
+    ...scenesBelow.map(({ scene }) => scene),
+  ];
   return new Set([
-    ...keysOfMeshes(state.allStoreysScene.meshes, ...state.scenes.map(({ meshes }) => meshes)),
-    ...keysOfPlans(...state.scenes.map(({ planKeys }) => planKeys)),
+    ...keysOfMeshes(state.allStoreysScene.meshes, ...scenes.map(({ meshes }) => meshes)),
+    ...keysOfPlans(...scenes.map(({ planKeys }) => planKeys)),
   ]);
 }
 
@@ -340,7 +350,9 @@ function keysOf(state: ProjectState): ReadonlySet<string> {
 export function keysOfPlans(
   ...lists: readonly (readonly ScenePlanKey[] | null | undefined)[]
 ): ReadonlySet<string> {
-  return new Set(lists.flatMap((keys) => (keys ?? []).flatMap(({ geometryKey }) => geometryKey ?? [])));
+  return new Set(
+    lists.flatMap((keys) => (keys ?? []).flatMap(({ geometryKey }) => geometryKey ?? [])),
+  );
 }
 
 /** The Mesh Keys of the meshes in `lists`, each once. */

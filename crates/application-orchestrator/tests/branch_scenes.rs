@@ -26,7 +26,7 @@ fn the_view_on_another_branch_shows_its_last_commit_without_a_checkout() {
     let files = project_files(folder.path());
 
     let scene = orchestrator
-        .branch_scene("variante", "storey-ground")
+        .branch_scene("variante", "storey-ground", None)
         .expect("variante has the ground Storey");
     let values = orchestrator
         .branch_object_parameters("variante", &["wall-001".to_string()])
@@ -68,7 +68,9 @@ fn the_view_on_the_current_branch_shows_its_last_commit_without_the_working_chan
     let folder = ProjectFixture::empty_folder("Musterhaus");
     let mut orchestrator = variante_higher_without_wall_002(&user_data, &folder);
 
-    let scene = orchestrator.branch_scene("main", "storey-ground").unwrap();
+    let scene = orchestrator
+        .branch_scene("main", "storey-ground", None)
+        .unwrap();
 
     assert_eq!(walls(&scene), ["wall-001", "wall-002"]);
 }
@@ -84,9 +86,11 @@ fn overlaid_branches_each_give_the_scene_of_their_own_commit_again_and_again() {
 
     for _ in 0..3 {
         let variante = orchestrator
-            .branch_scene("variante", "storey-ground")
+            .branch_scene("variante", "storey-ground", None)
             .unwrap();
-        let main = orchestrator.branch_scene("main", "storey-ground").unwrap();
+        let main = orchestrator
+            .branch_scene("main", "storey-ground", None)
+            .unwrap();
         assert_eq!(walls(&variante), ["wall-001"]);
         assert_eq!(height(&variante, "wall-001"), 3.0);
         assert_eq!(walls(&main), ["wall-001", "wall-002"]);
@@ -107,7 +111,7 @@ fn a_view_needs_a_branch_with_a_commit_and_a_storey_of_its_state() {
 
     // Before the first Model Commit main points at nothing.
     assert_eq!(
-        error(orchestrator.branch_scene("main", "storey-ground")),
+        error(orchestrator.branch_scene("main", "storey-ground", None)),
         "Der Branch „main“ hat noch keinen Commit."
     );
     assert_accepted(
@@ -117,7 +121,7 @@ fn a_view_needs_a_branch_with_a_commit_and_a_storey_of_its_state() {
     );
     orchestrator.model_commit("Eine Wand", "").unwrap();
     assert_eq!(
-        error(orchestrator.branch_scene("variante", "storey-ground")),
+        error(orchestrator.branch_scene("variante", "storey-ground", None)),
         "Einen Branch „variante“ gibt es nicht."
     );
     assert_eq!(
@@ -125,7 +129,7 @@ fn a_view_needs_a_branch_with_a_commit_and_a_storey_of_its_state() {
         "Einen Branch „variante“ gibt es nicht."
     );
     assert_eq!(
-        error(orchestrator.branch_scene("main", "storey-x")),
+        error(orchestrator.branch_scene("main", "storey-x", None)),
         "Auf dem Branch „main“ gibt es keinen Storey „storey-x“."
     );
 }

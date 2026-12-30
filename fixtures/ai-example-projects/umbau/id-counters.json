@@ -1,0 +1,10 @@
+{
+  "recordSchemaVersion": 1,
+  "type": "idCounters",
+  "counters": {
+    "override": 1,
+    "pen-set": 2,
+    "saved-view": 1,
+    "view": 1
+  }
+}

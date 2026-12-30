@@ -175,6 +175,7 @@ test("*Suchen & Auswählen* offers the criterion Umbau-Status and selects the wa
   expect(selectByCriteria).toHaveBeenCalledExactlyOnceWith(
     [{ field: "renovationStatus", operator: "is", value: "demolish" }],
     "storey-ground",
+    null,
   );
   await waitFor(() => expect(viewportContent(plan)?.highlightedIds).toEqual(["wall-002"]));
   expect(within(search).getByRole("status")).toHaveTextContent("1 Treffer");

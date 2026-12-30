@@ -2,15 +2,16 @@
 //! tables of the Hatch Patterns, pens and Line Types they are drawn with.
 
 use std::cell::RefCell;
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::sync::Arc;
 
 use project_kernel::{
-    CutFill, HatchPattern, LineType, Pen, ProjectSnapshot, RENOVATION_PLAN_COLORS,
-    derive_cut_fills, derive_hatch_patterns, derive_line_types, derive_pens,
-    renovation_plan_status,
+    Appearance, ComponentKind, CutFill, DisplayStyle, HatchPattern, LineType, ModelViewSettings,
+    Pen, PlanDisplay, ProjectSnapshot, derive_cut_fills, derive_hatch_patterns, derive_line_types,
+    derive_pens,
 };
 use serde::Serialize;
+use serde_json::Value;
 
 use super::mesh_store::MeshStore;
 use super::plan_cache::PlanCache;
@@ -19,7 +20,6 @@ use super::source::{ComponentSource, PlanPieces};
 use super::types::{
     HatchKind, HatchScale, LineTypeKind, LineTypeScale, SceneCutPolygon, SceneDash,
     SceneHatchPattern, SceneLine, SceneLineType, SceneOutline, ScenePen, ScenePlanKey,
-    SceneRenovationColor,
 };
 use crate::profile::Profiler;
 
@@ -69,28 +69,6 @@ pub(super) struct StoreyPlan {
     pub(super) geometry: Vec<(String, Arc<PlanGeometry>)>,
 }
 
-/// The colour of each Renovation Status with the components among `components` that have it
-/// (#327), new, demolish and existing in this order, each also with no component; a
-/// component without the field is new.
-pub(super) fn renovation_colors(
-    snapshot: &ProjectSnapshot,
-    components: &[&dyn ComponentSource],
-) -> Vec<SceneRenovationColor> {
-    RENOVATION_PLAN_COLORS
-        .iter()
-        .map(|(status, color)| SceneRenovationColor {
-            status: status.to_string(),
-            color: color.to_string(),
-            entity_ids: components
-                .iter()
-                .map(|component| component.entity_id())
-                .filter(|id| renovation_plan_status(snapshot, id) == *status)
-                .map(str::to_string)
-                .collect(),
-        })
-        .collect()
-}
-
 /// The IDs `used`, each once, in the order of first use.
 fn first_uses<'a>(used: impl Iterator<Item = &'a str>) -> impl Iterator<Item = &'a str> {
     let mut seen = HashSet::new();
@@ -98,17 +76,25 @@ fn first_uses<'a>(used: impl Iterator<Item = &'a str>) -> impl Iterator<Item = &
 }
 
 /// The CAD Attributes of a project the floor plan is drawn with, with the pens of one Pen
-/// Set. It notes what it is asked, since the pieces of a component depend on the answers
-/// ([`PlanAttributes::answers_to`]).
+/// Set, and what the view of the plan shows. It notes what it is asked, since the pieces of a
+/// component depend on the answers ([`PlanAttributes::answers_to`]).
 pub struct PlanAttributes {
     cut_fills: Vec<Arc<CutFill>>,
     hatch_patterns: Vec<HatchPattern>,
     pens: Vec<Pen>,
     line_types: Vec<Arc<LineType>>,
+    /// What the Modellansichtsoptionen of the plan set (#588).
+    options: ModelViewSettings,
+    /// The style of the plan (#593).
+    style: DisplayStyle,
+    /// The IDs of the windows and doors whose hole the plan does not show (#587).
+    closed_openings: BTreeSet<String>,
     answers: RefCell<Vec<Answer>>,
 }
 
-/// What the [`PlanAttributes`] answered to a question about one CAD Attribute.
+/// What the [`PlanAttributes`] answered to a question about one CAD Attribute or about what the
+/// view of the plan shows. Two views of one component share its pieces only as long as they
+/// answer the same.
 #[derive(Debug, Clone, PartialEq)]
 pub(super) enum Answer {
     /// The cut fill of the Building Material `material`, whatever its Hatch Pattern.
@@ -123,90 +109,202 @@ pub(super) enum Answer {
         id: String,
         line_type: Option<Arc<LineType>>,
     },
+    /// Whether an Assembly shows its core layers only (#588).
+    CoreOnly(bool),
+    /// How detailed the components of `kind` are drawn (#589).
+    PlanDisplay {
+        kind: ComponentKind,
+        display: PlanDisplay,
+    },
+    /// Whether the wall is whole where the window or door `id` is (#587).
+    ClosedOpening { id: String, closed: bool },
+}
+
+/// What a view draws the pieces of a component with beside the [`Answer`]s: it changes the pieces
+/// themselves, unlike a colour or a fill, which the scene names beside them.
+#[derive(Debug, Clone, PartialEq)]
+pub(super) struct PieceLook {
+    /// In the place of the pens of the outlines, the lines and the foreground of the hatch.
+    pen: Option<u32>,
+    /// The ID of the Line Type of the lines, if the project has it.
+    line_type: Option<String>,
+    /// Without them the cut areas stay away, except for a dot like that at the Antritt of a stair
+    /// (#606), which is no hatch.
+    hatches: bool,
+    /// Lines only (#593), so without any cut area.
+    wireframe: bool,
+}
+
+impl PieceLook {
+    /// `pieces` drawn so, the lines and the symbols together in `lines`. The outlines stay: they
+    /// are what a click hits.
+    pub(super) fn drawn(&self, pieces: PlanPieces, attributes: &PlanAttributes) -> PlanPieces {
+        let PlanPieces {
+            mut cut_polygons,
+            mut outlines,
+            mut lines,
+            symbols,
+            areas,
+        } = pieces;
+        if let Some(line_type) = attributes.line_type(self.line_type.as_deref()) {
+            for line in &mut lines {
+                line.line_type = Some(line_type.id().to_string());
+            }
+        }
+        lines.extend(symbols);
+        if self.wireframe {
+            cut_polygons.clear();
+        } else if !self.hatches {
+            cut_polygons.retain(|polygon| polygon.hatch_pattern_id == SOLID_FILL);
+        }
+        if let Some(pen) = self.pen {
+            for polygon in &mut cut_polygons {
+                polygon.foreground_pen = pen;
+            }
+            for outline in &mut outlines {
+                outline.pen = pen;
+            }
+            for line in &mut lines {
+                line.pen = pen;
+            }
+        }
+        PlanPieces {
+            cut_polygons,
+            outlines,
+            lines,
+            symbols: Vec::new(),
+            areas,
+        }
+    }
 }
 
 impl PlanAttributes {
-    /// Those of `snapshot`, with the pens of the Pen Set `pen_set_id`, of the first without
-    /// one.
-    pub(super) fn of(snapshot: &ProjectSnapshot, pen_set_id: Option<&str>) -> Self {
+    /// Those of `snapshot`, with the pens of `pen_set`, the fields of a Pen Set; none without one.
+    pub(super) fn of(snapshot: &ProjectSnapshot, pen_set: Option<&Value>) -> Self {
         Self {
             cut_fills: shared(derive_cut_fills(snapshot)),
             hatch_patterns: derive_hatch_patterns(snapshot),
-            pens: derive_pens(snapshot, pen_set_id),
+            pens: pen_set.map(derive_pens).unwrap_or_default(),
             line_types: shared(derive_line_types(snapshot)),
+            options: ModelViewSettings::default(),
+            style: DisplayStyle::default(),
+            closed_openings: BTreeSet::new(),
             answers: RefCell::default(),
         }
     }
 
+    /// The attributes drawing with `options`.
+    pub(super) fn with_options(self, options: ModelViewSettings) -> Self {
+        Self { options, ..self }
+    }
+
+    /// The attributes drawing in `style`.
+    pub(super) fn with_style(self, style: DisplayStyle) -> Self {
+        Self { style, ..self }
+    }
+
+    /// The attributes drawing the walls whole where the windows and doors `closed_openings` are.
+    pub(super) fn with_closed_openings(self, closed_openings: BTreeSet<String>) -> Self {
+        Self {
+            closed_openings,
+            ..self
+        }
+    }
+
+    /// Whether the plan shows the wall whole where the window or door `id` is, because its
+    /// Umbau-Filter hides it (#587).
+    pub fn closes_opening(&self, id: &str) -> bool {
+        let closed = self.closed_openings.contains(id);
+        self.note(Answer::ClosedOpening {
+            id: id.to_string(),
+            closed,
+        });
+        closed
+    }
+
+    /// Whether an Assembly shows its core layers only (#588).
+    pub fn core_only(&self) -> bool {
+        self.note(Answer::CoreOnly(self.options.core_only));
+        self.options.core_only
+    }
+
+    /// How detailed the components of `kind` are drawn, one of the stages its Component Module
+    /// names (#589).
+    pub fn plan_display(&self, kind: &ComponentKind) -> PlanDisplay {
+        let display = self.options.plan_display(kind);
+        self.note(Answer::PlanDisplay {
+            kind: kind.clone(),
+            display,
+        });
+        display
+    }
+
     /// The floor plan of `components` with the cut plane at the height `cut_z`: their
-    /// pieces in their order, kept in `cache` or made now, the Hatch Patterns, pens and Line
-    /// Types the pieces name, and the Plan Key of each component. `renovation_colors` are the
-    /// colours by the Renovation Status, if the Pen Set draws with them. Triangles that `known`
+    /// pieces in their order, kept in `cache` or made now, drawn with the pen and, if the project
+    /// has it, the Line Type `appearances` give their component, the Hatch Patterns, pens and
+    /// Line Types the pieces name, and the Plan Key of each component. Triangles that `known`
     /// holds are not cut again (`profiler` counts those that are).
     pub(super) fn plan(
         &self,
         components: &[&dyn ComponentSource],
         cut_z: f64,
-        renovation_colors: Option<&[SceneRenovationColor]>,
+        appearances: &BTreeMap<String, Appearance>,
         cache: &mut PlanCache,
         known: &MeshStore,
         profiler: &Profiler,
     ) -> StoreyPlan {
-        let mut cut_polygons = Vec::new();
-        let mut outlines = Vec::new();
-        let mut lines = Vec::new();
+        let mut drawn = PlanPieces::default();
         let mut plan_keys = Vec::new();
         let mut geometry = Vec::new();
-        // The colour of each component by its Renovation Status, if there are any.
-        let colors: HashMap<&str, &str> = renovation_colors
-            .unwrap_or_default()
-            .iter()
-            .flat_map(|color| {
-                let ids = color.entity_ids.iter();
-                ids.map(|id| (id.as_str(), color.color.as_str()))
-            })
-            .collect();
         for component in components {
-            let kept = cache.plan_of(*component, cut_z, self, known, profiler);
             let entity_id = component.entity_id();
-            let color = colors.get(entity_id).copied();
+            let appearance = appearances.get(entity_id);
+            let look = self.piece_look(appearance);
+            let kept = cache.plan_of(*component, cut_z, look, self, known, profiler);
+            let pieces = kept.pieces();
             plan_keys.push(ScenePlanKey {
                 entity_id: entity_id.to_string(),
-                plan_key: kept.plan_key(&self.tables_of(kept.pieces()), color),
+                plan_key: kept.plan_key(
+                    &self.tables_of(pieces),
+                    appearance.and_then(|look| look.color.as_deref()),
+                    appearance.and_then(|look| look.fill.as_deref()),
+                ),
                 geometry_key: Some(kept.geometry_key().to_string()),
             });
             geometry.push((kept.geometry_key().to_string(), Arc::clone(kept.geometry())));
-            let PlanPieces {
-                cut_polygons: polygons,
-                outlines: contours,
-                lines: strokes,
-                areas: _,
-            } = kept.pieces();
-            cut_polygons.extend_from_slice(polygons);
-            outlines.extend_from_slice(contours);
-            lines.extend_from_slice(strokes);
+            drawn.cut_polygons.extend_from_slice(&pieces.cut_polygons);
+            drawn.outlines.extend_from_slice(&pieces.outlines);
+            drawn.lines.extend_from_slice(&pieces.lines);
         }
 
-        let pieces = PlanPieces {
-            cut_polygons,
-            outlines,
-            lines,
-            areas: Vec::new(),
-        };
         let PlanTables {
             hatch_patterns,
             pens,
             line_types,
-        } = self.tables_of(&pieces);
+        } = self.tables_of(&drawn);
         StoreyPlan {
-            cut_polygons: pieces.cut_polygons,
-            outlines: pieces.outlines,
+            cut_polygons: drawn.cut_polygons,
+            outlines: drawn.outlines,
             hatch_patterns,
             pens,
-            lines: pieces.lines,
+            lines: drawn.lines,
             line_types,
             plan_keys,
             geometry,
+        }
+    }
+
+    /// What the plan draws the pieces of a component with whose look is `appearance`. The fill of
+    /// an Override-Regel (#590) is no hatch, so its areas stay without hatches.
+    fn piece_look(&self, appearance: Option<&Appearance>) -> PieceLook {
+        let wireframe = self.style == DisplayStyle::Wireframe;
+        PieceLook {
+            pen: appearance.and_then(|look| look.pen),
+            line_type: appearance.and_then(|look| look.line_type.clone()),
+            hatches: wireframe
+                || self.options.hatches
+                || appearance.is_some_and(|look| look.fill.is_some()),
+            wireframe,
         }
     }
 
@@ -217,6 +315,7 @@ impl PlanAttributes {
             cut_polygons,
             outlines,
             lines,
+            symbols: _,
             areas: _,
         } = pieces;
         let used_pens: HashSet<u32> = cut_polygons
@@ -306,6 +405,9 @@ impl PlanAttributes {
             Answer::CutFill { material, fill } => self.find_cut_fill(material) == fill.as_ref(),
             Answer::HatchPattern { id, exists } => self.find_hatch_pattern(id).is_some() == *exists,
             Answer::LineType { id, line_type } => self.find_line_type(id) == line_type.as_ref(),
+            Answer::CoreOnly(core_only) => self.options.core_only == *core_only,
+            Answer::PlanDisplay { kind, display } => self.options.plan_display(kind) == *display,
+            Answer::ClosedOpening { id, closed } => self.closed_openings.contains(id) == *closed,
         }
     }
 

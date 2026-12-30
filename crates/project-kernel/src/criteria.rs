@@ -285,7 +285,10 @@ impl<'a> Properties<'a> {
 
 /// The Base Storey of the record `json`; for a window or door, which has none, that of its
 /// wall.
-fn base_storey<'a>(snapshot: &'a ProjectSnapshot, json: Option<&'a Value>) -> Option<&'a str> {
+pub(crate) fn base_storey<'a>(
+    snapshot: &'a ProjectSnapshot,
+    json: Option<&'a Value>,
+) -> Option<&'a str> {
     let references = json?.get("references")?;
     string_field(references, "baseStorey").or_else(|| {
         let host = snapshot.first_object(string_field(references, "hostRef")?)?;

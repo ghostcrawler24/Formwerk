@@ -114,7 +114,7 @@ test("the list, the criteria and the CAD Attributes know a stair", async () => {
     },
   ]);
   const hits = (field: string, value: string | number) =>
-    data(backend.selectByCriteria([{ field, operator: "is", value }], null));
+    data(backend.selectByCriteria([{ field, operator: "is", value }], null, null));
   expect(await hits("type", "stair")).toEqual(["stair-001"]);
   expect(await hits("height", 2.8)).toEqual(["stair-001"]);
   expect(await hits("height", 3)).toEqual([]);

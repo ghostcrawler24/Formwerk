@@ -388,6 +388,12 @@ fn retained_projections_default_missing_fields_without_implying_successful_valid
                 Some("graphics"),
                 "views/plan/overrides/graphics.json must contain the overrideType field"
             ),
+            (
+                ValidationSeverity::Warning,
+                Some(Path::new("views/plan/overrides/graphics.json")),
+                Some("graphics"),
+                "View Override graphics names no component in targetObjectRef, so it changes nothing"
+            ),
         ]
     );
 }

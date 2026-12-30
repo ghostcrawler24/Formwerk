@@ -424,7 +424,8 @@ Seit M2 löscht der Project Kernel Bauteile mit der Änderung **„Löschen“**
 
 - löscht die genannten Bauteile und jedes 3D Object, dessen `references.hostRef` auf ein gelöschtes zeigt, wiederholt, bis nichts mehr dazukommt: mit der Wand also ihre Fenster und Türen, auch über mehrere Ebenen (siehe [Verschachtelung](../text-basiertes-speichern/text-basiertes-speichern-README.md#verschachtelung));
 - löscht ihre Project Records. Der Ordner `objects/wall-NNN/` verschwindet, wenn er danach leer ist; liegen andere Dateien darin, bleiben sie samt Ordner;
-- lässt Bemaßungen und View Overrides stehen, die sich auf eine gelöschte Wand beziehen; sie werden wie bisher als orphaned gewarnt;
+- löscht in derselben Änderung die [View Overrides](2d-annotationen.md#view-overrides) der gelöschten Bauteile, in jeder View ([#591](https://github.com/ghostcrawler24/Formwerk/issues/591));
+- lässt Bemaßungen stehen, die sich auf eine gelöschte Wand beziehen; sie werden wie bisher als orphaned gewarnt;
 - entfernt bei jeder Wand, die mit einer gelöschten verknüpft war (auch als T, beim stoßenden Ende wie in der Liste `body`), diese Verknüpfung, in derselben Änderung ([#51](https://github.com/ghostcrawler24/Formwerk/issues/51)); das Ergebnis nennt diese Dateien nach den gelöschten;
 - hebt in derselben Änderung den Zähler eines Präfixes in `id-counters.json` auf die Nummer einer gelöschten ID, wenn er darunter liegt, etwa in einem Projekt aus M1 ohne die Datei; so kommt die ID nie wieder (siehe [Wie IDs vergeben werden](../text-basiertes-speichern/bauteil-datei.md#wie-ids-vergeben-werden));
 - prüft vorher den Stand ohne die Bauteile im Speicher. Ergibt er einen Validation Error, ist das Löschen **blockiert**, und keine Datei ändert sich. Eine unbekannte ID, eine leere Liste oder eine ID, die kein 3D Object ist, ist eine ungültige Änderung (`InvalidChange`, der Text nennt die ID); geschrieben wird nichts.

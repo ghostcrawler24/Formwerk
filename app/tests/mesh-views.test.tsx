@@ -4,7 +4,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import { App } from "../src/App";
 import type {
   AiOpenSet,
-  AiProposed,
+  ChangeOperation,
   FoundMeshes,
   ModelBranch,
   ProjectState,
@@ -185,7 +185,7 @@ test("the floor plan on another branch asks for the triangles the project does n
   await withVariante(backend, "Verschoben", async () => {
     expect((await backend.moveObjects(["wall-001"], [0, -1])).status).toBe("ok");
   });
-  const scene = await backend.branchScene("variante", "storey-ground");
+  const scene = await backend.branchScene("variante", "storey-ground", null);
   if (scene.status !== "ok") {
     throw new Error(scene.error.message);
   }
@@ -367,7 +367,7 @@ function openSet(): AiOpenSet {
     { entityId: "wall-002", start: { x: 0, y: 3.5 }, end: { x: 4, y: 3.5 } },
     { entityId: "wall-003", start: { x: 0, y: 6 }, end: { x: 4, y: 6 } },
   ]);
-  const proposed: Record<string, AiProposed> = {
+  const proposed: Record<string, ChangeOperation> = {
     "wall-004": "created",
     "wall-002": "updated",
     "wall-003": "deleted",

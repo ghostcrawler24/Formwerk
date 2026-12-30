@@ -102,11 +102,13 @@ export function compareCaption(
 
 /**
  * A comparison of a floor plan (#394): of the Storey `storeyId` with `base`, of the state now
- * or, with `branch`, of a view on that branch; `key` names it among the answers.
+ * or, with `branch`, of a view on that branch; `key` names it among the answers. With
+ * `savedViewId`, of the floor plan as that Saved View shows it (#599).
  */
 export interface CompareRequest extends Compared {
   readonly key: string;
   readonly storeyId: string;
+  readonly savedViewId: string | null;
 }
 
 /**
@@ -122,9 +124,9 @@ export function useComparisons(
 
 function compareFloorPlan(
   backend: BackendClient,
-  { storeyId, base, branch }: CompareRequest,
+  { storeyId, base, branch, savedViewId }: CompareRequest,
 ): Promise<Result<CompareScene, ErrorMessage>> {
-  return backend.compareScene(storeyId, base, branch);
+  return backend.compareScene(storeyId, base, branch, savedViewId);
 }
 
 /**

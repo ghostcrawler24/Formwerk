@@ -20,3 +20,4 @@ export { OutlineMaterials } from "./OutlineMaterials";
 export { middleOf, type PlanLayer, PlanOrigin } from "./PlanOrigin";
 export { enableSamples, PenUniforms, type PenView } from "./PlanShader";
 export { type Block, type Place, type RangeWrites, StoreyBuffer } from "./StoreyBuffer";
+export { SOLID } from "./TableRows";

@@ -328,7 +328,11 @@ export const FindSelectPanel = memo(function FindSelectPanel({
     }
     running.current = true;
     try {
-      const found = await backend.selectByCriteria(criteria as Criterion[], target.storeyId);
+      const found = await backend.selectByCriteria(
+        criteria as Criterion[],
+        target.storeyId,
+        target.savedViewId,
+      );
       if (found.status === "error") {
         handleChange(found);
         return;
@@ -459,7 +463,14 @@ export const FindSelectPanel = memo(function FindSelectPanel({
 /** What the {@link Choices} take of the state of the project. */
 const choicesOf = (project: ProjectState): Omit<Choices, "attributes"> => ({
   storeys: project.storeys,
-  walls: project.scenes.flatMap((scene) => scene.walls.map((wall) => wall.entityId)),
+  // Also those only an open Saved View shows, on a Layer hidden in the project (#599).
+  walls: [
+    ...new Set(
+      [...project.scenes, ...(project.viewScenes ?? []).map(({ scene }) => scene)].flatMap(
+        (scene) => scene.walls.map((wall) => wall.entityId),
+      ),
+    ),
+  ],
 });
 
 /** The field, operator and value of one row. */

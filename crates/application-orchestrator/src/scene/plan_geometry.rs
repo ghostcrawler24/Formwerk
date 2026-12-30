@@ -102,14 +102,17 @@ impl PlanGeometry {
     }
 }
 
-/// The Plan-Geometrie-Schlüssel of the component `entity_id` with `pieces`: blake3 over its ID,
-/// the points of its cut areas, outlines, lines and areas without cut-outs, the kinds of outlines
-/// and lines and the orientation of its hatches, 128 bits as hex.
+/// The Plan-Geometrie-Schlüssel of the component `entity_id` with `pieces` as they are drawn:
+/// blake3 over its ID, the points of its cut areas, outlines, lines and areas without cut-outs,
+/// the kinds of outlines and lines and the orientation of its hatches, 128 bits as hex. A hole its
+/// view closes and cut areas it leaves out make another form.
 pub(super) fn geometry_key(entity_id: &str, pieces: &PlanPieces) -> String {
     let PlanPieces {
         cut_polygons,
         outlines,
         lines,
+        // As they are drawn, these are among the lines (`PieceLook::drawn`).
+        symbols: _,
         areas,
     } = pieces;
     let hash = hash_of(&(

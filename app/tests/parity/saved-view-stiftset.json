@@ -1,0 +1,1587 @@
+{
+  "about": "Stiftset in der Saved View (#583): eine Saved View mit dem Stiftset des Grundrisses, eine mit unbekanntem abgelehnt, eine ohne; Öffnen gibt jeder ihre Szene, eine unbekannte nicht; ein Stiftset gilt nur in seiner Saved View und ist ungespeichert, ein unbekanntes und eine Art, die eine Saved View nicht hat, sind abgelehnt; am Grundriss lässt es sich wählen, aber weder Maßstab noch Speichern; Speichern, Rückgängig, zurück auf den Standard; Schließen verwirft Ungespeichertes.",
+  "folder": "saved-view-stiftset",
+  "start": {
+    "status": "ok",
+    "data": {
+      "name": "saved-view-stiftset",
+      "units": {
+        "length": "m",
+        "lengthDecimals": 2,
+        "area": "m2",
+        "areaDecimals": 2,
+        "volume": "m3",
+        "volumeDecimals": 2,
+        "angle": "deg",
+        "angleDecimals": 1
+      },
+      "storeys": [
+        {
+          "id": "storey-ground",
+          "name": "Erdgeschoss",
+          "elevation": 0.0,
+          "height": 3.0
+        }
+      ],
+      "views": [
+        {
+          "id": "view-001",
+          "viewType": "floorPlan",
+          "name": "Erdgeschoss",
+          "storeyId": "storey-ground"
+        }
+      ],
+      "diagnostics": [],
+      "geometryHints": [],
+      "undo": null,
+      "undoSteps": [],
+      "redo": null,
+      "scenes": [
+        {
+          "storeyId": "storey-ground",
+          "walls": [],
+          "outlines": []
+        }
+      ]
+    }
+  },
+  "steps": [
+    {
+      "call": "createSavedView",
+      "args": [
+        {
+          "viewId": "view-001",
+          "name": "Umbau",
+          "scale": 50.0,
+          "combinations": [
+            {
+              "kind": "penSet",
+              "id": "pen-set-002"
+            }
+          ]
+        }
+      ],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "status": "accepted",
+          "report": [],
+          "message": null,
+          "entries": [
+            {
+              "entityId": "saved-view-001",
+              "operation": "created",
+              "recordPath": "saved-views/saved-view-001.json"
+            }
+          ],
+          "state": {
+            "name": "saved-view-stiftset",
+            "units": {
+              "length": "m",
+              "lengthDecimals": 2,
+              "area": "m2",
+              "areaDecimals": 2,
+              "volume": "m3",
+              "volumeDecimals": 2,
+              "angle": "deg",
+              "angleDecimals": 1
+            },
+            "storeys": [
+              {
+                "id": "storey-ground",
+                "name": "Erdgeschoss",
+                "elevation": 0.0,
+                "height": 3.0
+              }
+            ],
+            "views": [
+              {
+                "id": "view-001",
+                "viewType": "floorPlan",
+                "name": "Erdgeschoss",
+                "storeyId": "storey-ground"
+              }
+            ],
+            "diagnostics": [],
+            "geometryHints": [],
+            "undo": "Saved View anlegen",
+            "undoSteps": [
+              "Saved View anlegen"
+            ],
+            "redo": null,
+            "scenes": [
+              {
+                "storeyId": "storey-ground",
+                "walls": [],
+                "outlines": []
+              }
+            ],
+            "savedViews": [
+              {
+                "id": "saved-view-001",
+                "name": "Umbau",
+                "viewId": "view-001",
+                "saved": {
+                  "scale": 50.0,
+                  "combinations": [
+                    {
+                      "kind": "penSet",
+                      "id": "pen-set-002"
+                    }
+                  ]
+                },
+                "shown": {
+                  "scale": 50.0,
+                  "combinations": [
+                    {
+                      "kind": "penSet",
+                      "id": "pen-set-002"
+                    }
+                  ]
+                },
+                "unsaved": false
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "call": "createSavedView",
+      "args": [
+        {
+          "viewId": "view-001",
+          "name": "Fremd",
+          "scale": 50.0,
+          "combinations": [
+            {
+              "kind": "penSet",
+              "id": "pen-set-999"
+            }
+          ]
+        }
+      ],
+      "answer": {
+        "status": "error",
+        "error": {
+          "message": "invalid change: pen-set-999 is no Pen Set"
+        }
+      }
+    },
+    {
+      "call": "createSavedView",
+      "args": [
+        {
+          "viewId": "view-001",
+          "name": "Übersicht",
+          "scale": 50.0,
+          "combinations": []
+        }
+      ],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "status": "accepted",
+          "report": [],
+          "message": null,
+          "entries": [
+            {
+              "entityId": "saved-view-002",
+              "operation": "created",
+              "recordPath": "saved-views/saved-view-002.json"
+            }
+          ],
+          "state": {
+            "name": "saved-view-stiftset",
+            "units": {
+              "length": "m",
+              "lengthDecimals": 2,
+              "area": "m2",
+              "areaDecimals": 2,
+              "volume": "m3",
+              "volumeDecimals": 2,
+              "angle": "deg",
+              "angleDecimals": 1
+            },
+            "storeys": [
+              {
+                "id": "storey-ground",
+                "name": "Erdgeschoss",
+                "elevation": 0.0,
+                "height": 3.0
+              }
+            ],
+            "views": [
+              {
+                "id": "view-001",
+                "viewType": "floorPlan",
+                "name": "Erdgeschoss",
+                "storeyId": "storey-ground"
+              }
+            ],
+            "diagnostics": [],
+            "geometryHints": [],
+            "undo": "Saved View anlegen",
+            "undoSteps": [
+              "Saved View anlegen",
+              "Saved View anlegen"
+            ],
+            "redo": null,
+            "scenes": [
+              {
+                "storeyId": "storey-ground",
+                "walls": [],
+                "outlines": []
+              }
+            ],
+            "savedViews": [
+              {
+                "id": "saved-view-001",
+                "name": "Umbau",
+                "viewId": "view-001",
+                "saved": {
+                  "scale": 50.0,
+                  "combinations": [
+                    {
+                      "kind": "penSet",
+                      "id": "pen-set-002"
+                    }
+                  ]
+                },
+                "shown": {
+                  "scale": 50.0,
+                  "combinations": [
+                    {
+                      "kind": "penSet",
+                      "id": "pen-set-002"
+                    }
+                  ]
+                },
+                "unsaved": false
+              },
+              {
+                "id": "saved-view-002",
+                "name": "Übersicht",
+                "viewId": "view-001",
+                "saved": {
+                  "scale": 50.0,
+                  "combinations": []
+                },
+                "shown": {
+                  "scale": 50.0,
+                  "combinations": []
+                },
+                "unsaved": false
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "call": "openSavedView",
+      "args": [
+        "saved-view-009"
+      ],
+      "answer": {
+        "status": "error",
+        "error": {
+          "message": "invalid change: saved-view-009 is no Saved View"
+        }
+      }
+    },
+    {
+      "call": "openSavedView",
+      "args": [
+        "saved-view-002"
+      ],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "name": "saved-view-stiftset",
+          "units": {
+            "length": "m",
+            "lengthDecimals": 2,
+            "area": "m2",
+            "areaDecimals": 2,
+            "volume": "m3",
+            "volumeDecimals": 2,
+            "angle": "deg",
+            "angleDecimals": 1
+          },
+          "storeys": [
+            {
+              "id": "storey-ground",
+              "name": "Erdgeschoss",
+              "elevation": 0.0,
+              "height": 3.0
+            }
+          ],
+          "views": [
+            {
+              "id": "view-001",
+              "viewType": "floorPlan",
+              "name": "Erdgeschoss",
+              "storeyId": "storey-ground"
+            }
+          ],
+          "diagnostics": [],
+          "geometryHints": [],
+          "undo": "Saved View anlegen",
+          "undoSteps": [
+            "Saved View anlegen",
+            "Saved View anlegen"
+          ],
+          "redo": null,
+          "scenes": [
+            {
+              "storeyId": "storey-ground",
+              "walls": [],
+              "outlines": []
+            }
+          ],
+          "savedViews": [
+            {
+              "id": "saved-view-001",
+              "name": "Umbau",
+              "viewId": "view-001",
+              "saved": {
+                "scale": 50.0,
+                "combinations": [
+                  {
+                    "kind": "penSet",
+                    "id": "pen-set-002"
+                  }
+                ]
+              },
+              "shown": {
+                "scale": 50.0,
+                "combinations": [
+                  {
+                    "kind": "penSet",
+                    "id": "pen-set-002"
+                  }
+                ]
+              },
+              "unsaved": false
+            },
+            {
+              "id": "saved-view-002",
+              "name": "Übersicht",
+              "viewId": "view-001",
+              "saved": {
+                "scale": 50.0,
+                "combinations": []
+              },
+              "shown": {
+                "scale": 50.0,
+                "combinations": []
+              },
+              "unsaved": false
+            }
+          ],
+          "viewScenes": [
+            {
+              "viewId": "saved-view-002",
+              "scene": {
+                "storeyId": "storey-ground",
+                "walls": [],
+                "outlines": [],
+                "penSetId": "pen-set-001"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "call": "openSavedView",
+      "args": [
+        "saved-view-001"
+      ],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "name": "saved-view-stiftset",
+          "units": {
+            "length": "m",
+            "lengthDecimals": 2,
+            "area": "m2",
+            "areaDecimals": 2,
+            "volume": "m3",
+            "volumeDecimals": 2,
+            "angle": "deg",
+            "angleDecimals": 1
+          },
+          "storeys": [
+            {
+              "id": "storey-ground",
+              "name": "Erdgeschoss",
+              "elevation": 0.0,
+              "height": 3.0
+            }
+          ],
+          "views": [
+            {
+              "id": "view-001",
+              "viewType": "floorPlan",
+              "name": "Erdgeschoss",
+              "storeyId": "storey-ground"
+            }
+          ],
+          "diagnostics": [],
+          "geometryHints": [],
+          "undo": "Saved View anlegen",
+          "undoSteps": [
+            "Saved View anlegen",
+            "Saved View anlegen"
+          ],
+          "redo": null,
+          "scenes": [
+            {
+              "storeyId": "storey-ground",
+              "walls": [],
+              "outlines": []
+            }
+          ],
+          "savedViews": [
+            {
+              "id": "saved-view-001",
+              "name": "Umbau",
+              "viewId": "view-001",
+              "saved": {
+                "scale": 50.0,
+                "combinations": [
+                  {
+                    "kind": "penSet",
+                    "id": "pen-set-002"
+                  }
+                ]
+              },
+              "shown": {
+                "scale": 50.0,
+                "combinations": [
+                  {
+                    "kind": "penSet",
+                    "id": "pen-set-002"
+                  }
+                ]
+              },
+              "unsaved": false
+            },
+            {
+              "id": "saved-view-002",
+              "name": "Übersicht",
+              "viewId": "view-001",
+              "saved": {
+                "scale": 50.0,
+                "combinations": []
+              },
+              "shown": {
+                "scale": 50.0,
+                "combinations": []
+              },
+              "unsaved": false
+            }
+          ],
+          "viewScenes": [
+            {
+              "viewId": "saved-view-002",
+              "scene": {
+                "storeyId": "storey-ground",
+                "walls": [],
+                "outlines": [],
+                "penSetId": "pen-set-001"
+              }
+            },
+            {
+              "viewId": "saved-view-001",
+              "scene": {
+                "storeyId": "storey-ground",
+                "walls": [],
+                "outlines": [],
+                "penSetId": "pen-set-002"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "call": "changeSavedView",
+      "args": [
+        "saved-view-002",
+        [
+          {
+            "setting": "combination",
+            "kind": "penSet",
+            "id": "pen-set-003"
+          }
+        ]
+      ],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "name": "saved-view-stiftset",
+          "units": {
+            "length": "m",
+            "lengthDecimals": 2,
+            "area": "m2",
+            "areaDecimals": 2,
+            "volume": "m3",
+            "volumeDecimals": 2,
+            "angle": "deg",
+            "angleDecimals": 1
+          },
+          "storeys": [
+            {
+              "id": "storey-ground",
+              "name": "Erdgeschoss",
+              "elevation": 0.0,
+              "height": 3.0
+            }
+          ],
+          "views": [
+            {
+              "id": "view-001",
+              "viewType": "floorPlan",
+              "name": "Erdgeschoss",
+              "storeyId": "storey-ground"
+            }
+          ],
+          "diagnostics": [],
+          "geometryHints": [],
+          "undo": "Saved View anlegen",
+          "undoSteps": [
+            "Saved View anlegen",
+            "Saved View anlegen"
+          ],
+          "redo": null,
+          "scenes": [
+            {
+              "storeyId": "storey-ground",
+              "walls": [],
+              "outlines": []
+            }
+          ],
+          "savedViews": [
+            {
+              "id": "saved-view-001",
+              "name": "Umbau",
+              "viewId": "view-001",
+              "saved": {
+                "scale": 50.0,
+                "combinations": [
+                  {
+                    "kind": "penSet",
+                    "id": "pen-set-002"
+                  }
+                ]
+              },
+              "shown": {
+                "scale": 50.0,
+                "combinations": [
+                  {
+                    "kind": "penSet",
+                    "id": "pen-set-002"
+                  }
+                ]
+              },
+              "unsaved": false
+            },
+            {
+              "id": "saved-view-002",
+              "name": "Übersicht",
+              "viewId": "view-001",
+              "saved": {
+                "scale": 50.0,
+                "combinations": []
+              },
+              "shown": {
+                "scale": 50.0,
+                "combinations": [
+                  {
+                    "kind": "penSet",
+                    "id": "pen-set-003"
+                  }
+                ]
+              },
+              "unsaved": true
+            }
+          ],
+          "viewScenes": [
+            {
+              "viewId": "saved-view-002",
+              "scene": {
+                "storeyId": "storey-ground",
+                "walls": [],
+                "outlines": [],
+                "penSetId": "pen-set-003"
+              }
+            },
+            {
+              "viewId": "saved-view-001",
+              "scene": {
+                "storeyId": "storey-ground",
+                "walls": [],
+                "outlines": [],
+                "penSetId": "pen-set-002"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "call": "changeSavedView",
+      "args": [
+        "saved-view-002",
+        [
+          {
+            "setting": "combination",
+            "kind": "penSet",
+            "id": "pen-set-999"
+          }
+        ]
+      ],
+      "answer": {
+        "status": "error",
+        "error": {
+          "message": "invalid change: pen-set-999 is no Pen Set"
+        }
+      }
+    },
+    {
+      "call": "changeSavedView",
+      "args": [
+        "saved-view-002",
+        [
+          {
+            "setting": "combination",
+            "kind": "layer",
+            "id": "layer-001"
+          }
+        ]
+      ],
+      "answer": {
+        "status": "error",
+        "error": {
+          "message": "invalid change: a Saved View names no Layer"
+        }
+      }
+    },
+    {
+      "call": "changeSavedView",
+      "args": [
+        "view-001",
+        [
+          {
+            "setting": "combination",
+            "kind": "penSet",
+            "id": "pen-set-004"
+          }
+        ]
+      ],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "name": "saved-view-stiftset",
+          "units": {
+            "length": "m",
+            "lengthDecimals": 2,
+            "area": "m2",
+            "areaDecimals": 2,
+            "volume": "m3",
+            "volumeDecimals": 2,
+            "angle": "deg",
+            "angleDecimals": 1
+          },
+          "storeys": [
+            {
+              "id": "storey-ground",
+              "name": "Erdgeschoss",
+              "elevation": 0.0,
+              "height": 3.0
+            }
+          ],
+          "views": [
+            {
+              "id": "view-001",
+              "viewType": "floorPlan",
+              "name": "Erdgeschoss",
+              "storeyId": "storey-ground",
+              "shown": {
+                "scale": 100.0,
+                "combinations": [
+                  {
+                    "kind": "penSet",
+                    "id": "pen-set-004"
+                  }
+                ]
+              }
+            }
+          ],
+          "diagnostics": [],
+          "geometryHints": [],
+          "undo": "Saved View anlegen",
+          "undoSteps": [
+            "Saved View anlegen",
+            "Saved View anlegen"
+          ],
+          "redo": null,
+          "scenes": [
+            {
+              "storeyId": "storey-ground",
+              "walls": [],
+              "outlines": []
+            }
+          ],
+          "savedViews": [
+            {
+              "id": "saved-view-001",
+              "name": "Umbau",
+              "viewId": "view-001",
+              "saved": {
+                "scale": 50.0,
+                "combinations": [
+                  {
+                    "kind": "penSet",
+                    "id": "pen-set-002"
+                  }
+                ]
+              },
+              "shown": {
+                "scale": 50.0,
+                "combinations": [
+                  {
+                    "kind": "penSet",
+                    "id": "pen-set-002"
+                  }
+                ]
+              },
+              "unsaved": false
+            },
+            {
+              "id": "saved-view-002",
+              "name": "Übersicht",
+              "viewId": "view-001",
+              "saved": {
+                "scale": 50.0,
+                "combinations": []
+              },
+              "shown": {
+                "scale": 50.0,
+                "combinations": [
+                  {
+                    "kind": "penSet",
+                    "id": "pen-set-003"
+                  }
+                ]
+              },
+              "unsaved": true
+            }
+          ],
+          "viewScenes": [
+            {
+              "viewId": "saved-view-002",
+              "scene": {
+                "storeyId": "storey-ground",
+                "walls": [],
+                "outlines": [],
+                "penSetId": "pen-set-003"
+              }
+            },
+            {
+              "viewId": "saved-view-001",
+              "scene": {
+                "storeyId": "storey-ground",
+                "walls": [],
+                "outlines": [],
+                "penSetId": "pen-set-002"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "call": "changeSavedView",
+      "args": [
+        "view-001",
+        [
+          {
+            "setting": "scale",
+            "value": 50.0
+          }
+        ]
+      ],
+      "answer": {
+        "status": "error",
+        "error": {
+          "message": "invalid change: view-001 is no Saved View"
+        }
+      }
+    },
+    {
+      "call": "saveSavedView",
+      "args": [
+        "view-001"
+      ],
+      "answer": {
+        "status": "error",
+        "error": {
+          "message": "invalid change: view-001 is no Saved View"
+        }
+      }
+    },
+    {
+      "call": "saveSavedView",
+      "args": [
+        "saved-view-002"
+      ],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "status": "accepted",
+          "report": [],
+          "message": null,
+          "entries": [
+            {
+              "entityId": "saved-view-002",
+              "operation": "updated",
+              "recordPath": "saved-views/saved-view-002.json"
+            }
+          ],
+          "state": {
+            "name": "saved-view-stiftset",
+            "units": {
+              "length": "m",
+              "lengthDecimals": 2,
+              "area": "m2",
+              "areaDecimals": 2,
+              "volume": "m3",
+              "volumeDecimals": 2,
+              "angle": "deg",
+              "angleDecimals": 1
+            },
+            "storeys": [
+              {
+                "id": "storey-ground",
+                "name": "Erdgeschoss",
+                "elevation": 0.0,
+                "height": 3.0
+              }
+            ],
+            "views": [
+              {
+                "id": "view-001",
+                "viewType": "floorPlan",
+                "name": "Erdgeschoss",
+                "storeyId": "storey-ground",
+                "shown": {
+                  "scale": 100.0,
+                  "combinations": [
+                    {
+                      "kind": "penSet",
+                      "id": "pen-set-004"
+                    }
+                  ]
+                }
+              }
+            ],
+            "diagnostics": [],
+            "geometryHints": [],
+            "undo": "Saved View speichern",
+            "undoSteps": [
+              "Saved View speichern",
+              "Saved View anlegen",
+              "Saved View anlegen"
+            ],
+            "redo": null,
+            "scenes": [
+              {
+                "storeyId": "storey-ground",
+                "walls": [],
+                "outlines": []
+              }
+            ],
+            "savedViews": [
+              {
+                "id": "saved-view-001",
+                "name": "Umbau",
+                "viewId": "view-001",
+                "saved": {
+                  "scale": 50.0,
+                  "combinations": [
+                    {
+                      "kind": "penSet",
+                      "id": "pen-set-002"
+                    }
+                  ]
+                },
+                "shown": {
+                  "scale": 50.0,
+                  "combinations": [
+                    {
+                      "kind": "penSet",
+                      "id": "pen-set-002"
+                    }
+                  ]
+                },
+                "unsaved": false
+              },
+              {
+                "id": "saved-view-002",
+                "name": "Übersicht",
+                "viewId": "view-001",
+                "saved": {
+                  "scale": 50.0,
+                  "combinations": [
+                    {
+                      "kind": "penSet",
+                      "id": "pen-set-003"
+                    }
+                  ]
+                },
+                "shown": {
+                  "scale": 50.0,
+                  "combinations": [
+                    {
+                      "kind": "penSet",
+                      "id": "pen-set-003"
+                    }
+                  ]
+                },
+                "unsaved": false
+              }
+            ],
+            "viewScenes": [
+              {
+                "viewId": "saved-view-002",
+                "scene": {
+                  "storeyId": "storey-ground",
+                  "walls": [],
+                  "outlines": [],
+                  "penSetId": "pen-set-003"
+                }
+              },
+              {
+                "viewId": "saved-view-001",
+                "scene": {
+                  "storeyId": "storey-ground",
+                  "walls": [],
+                  "outlines": [],
+                  "penSetId": "pen-set-002"
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "call": "undo",
+      "args": [],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "status": "accepted",
+          "report": [],
+          "message": null,
+          "entries": [
+            {
+              "entityId": "saved-view-002",
+              "operation": "updated",
+              "recordPath": "saved-views/saved-view-002.json"
+            }
+          ],
+          "state": {
+            "name": "saved-view-stiftset",
+            "units": {
+              "length": "m",
+              "lengthDecimals": 2,
+              "area": "m2",
+              "areaDecimals": 2,
+              "volume": "m3",
+              "volumeDecimals": 2,
+              "angle": "deg",
+              "angleDecimals": 1
+            },
+            "storeys": [
+              {
+                "id": "storey-ground",
+                "name": "Erdgeschoss",
+                "elevation": 0.0,
+                "height": 3.0
+              }
+            ],
+            "views": [
+              {
+                "id": "view-001",
+                "viewType": "floorPlan",
+                "name": "Erdgeschoss",
+                "storeyId": "storey-ground",
+                "shown": {
+                  "scale": 100.0,
+                  "combinations": [
+                    {
+                      "kind": "penSet",
+                      "id": "pen-set-004"
+                    }
+                  ]
+                }
+              }
+            ],
+            "diagnostics": [],
+            "geometryHints": [],
+            "undo": "Saved View anlegen",
+            "undoSteps": [
+              "Saved View anlegen",
+              "Saved View anlegen"
+            ],
+            "redo": "Saved View speichern",
+            "scenes": [
+              {
+                "storeyId": "storey-ground",
+                "walls": [],
+                "outlines": []
+              }
+            ],
+            "savedViews": [
+              {
+                "id": "saved-view-001",
+                "name": "Umbau",
+                "viewId": "view-001",
+                "saved": {
+                  "scale": 50.0,
+                  "combinations": [
+                    {
+                      "kind": "penSet",
+                      "id": "pen-set-002"
+                    }
+                  ]
+                },
+                "shown": {
+                  "scale": 50.0,
+                  "combinations": [
+                    {
+                      "kind": "penSet",
+                      "id": "pen-set-002"
+                    }
+                  ]
+                },
+                "unsaved": false
+              },
+              {
+                "id": "saved-view-002",
+                "name": "Übersicht",
+                "viewId": "view-001",
+                "saved": {
+                  "scale": 50.0,
+                  "combinations": []
+                },
+                "shown": {
+                  "scale": 50.0,
+                  "combinations": []
+                },
+                "unsaved": false
+              }
+            ],
+            "viewScenes": [
+              {
+                "viewId": "saved-view-002",
+                "scene": {
+                  "storeyId": "storey-ground",
+                  "walls": [],
+                  "outlines": [],
+                  "penSetId": "pen-set-001"
+                }
+              },
+              {
+                "viewId": "saved-view-001",
+                "scene": {
+                  "storeyId": "storey-ground",
+                  "walls": [],
+                  "outlines": [],
+                  "penSetId": "pen-set-002"
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "call": "changeSavedView",
+      "args": [
+        "saved-view-001",
+        [
+          {
+            "setting": "combination",
+            "kind": "penSet",
+            "id": null
+          }
+        ]
+      ],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "name": "saved-view-stiftset",
+          "units": {
+            "length": "m",
+            "lengthDecimals": 2,
+            "area": "m2",
+            "areaDecimals": 2,
+            "volume": "m3",
+            "volumeDecimals": 2,
+            "angle": "deg",
+            "angleDecimals": 1
+          },
+          "storeys": [
+            {
+              "id": "storey-ground",
+              "name": "Erdgeschoss",
+              "elevation": 0.0,
+              "height": 3.0
+            }
+          ],
+          "views": [
+            {
+              "id": "view-001",
+              "viewType": "floorPlan",
+              "name": "Erdgeschoss",
+              "storeyId": "storey-ground",
+              "shown": {
+                "scale": 100.0,
+                "combinations": [
+                  {
+                    "kind": "penSet",
+                    "id": "pen-set-004"
+                  }
+                ]
+              }
+            }
+          ],
+          "diagnostics": [],
+          "geometryHints": [],
+          "undo": "Saved View anlegen",
+          "undoSteps": [
+            "Saved View anlegen",
+            "Saved View anlegen"
+          ],
+          "redo": "Saved View speichern",
+          "scenes": [
+            {
+              "storeyId": "storey-ground",
+              "walls": [],
+              "outlines": []
+            }
+          ],
+          "savedViews": [
+            {
+              "id": "saved-view-001",
+              "name": "Umbau",
+              "viewId": "view-001",
+              "saved": {
+                "scale": 50.0,
+                "combinations": [
+                  {
+                    "kind": "penSet",
+                    "id": "pen-set-002"
+                  }
+                ]
+              },
+              "shown": {
+                "scale": 50.0,
+                "combinations": []
+              },
+              "unsaved": true
+            },
+            {
+              "id": "saved-view-002",
+              "name": "Übersicht",
+              "viewId": "view-001",
+              "saved": {
+                "scale": 50.0,
+                "combinations": []
+              },
+              "shown": {
+                "scale": 50.0,
+                "combinations": []
+              },
+              "unsaved": false
+            }
+          ],
+          "viewScenes": [
+            {
+              "viewId": "saved-view-002",
+              "scene": {
+                "storeyId": "storey-ground",
+                "walls": [],
+                "outlines": [],
+                "penSetId": "pen-set-001"
+              }
+            },
+            {
+              "viewId": "saved-view-001",
+              "scene": {
+                "storeyId": "storey-ground",
+                "walls": [],
+                "outlines": [],
+                "penSetId": "pen-set-001"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "call": "closeSavedView",
+      "args": [
+        "saved-view-001"
+      ],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "name": "saved-view-stiftset",
+          "units": {
+            "length": "m",
+            "lengthDecimals": 2,
+            "area": "m2",
+            "areaDecimals": 2,
+            "volume": "m3",
+            "volumeDecimals": 2,
+            "angle": "deg",
+            "angleDecimals": 1
+          },
+          "storeys": [
+            {
+              "id": "storey-ground",
+              "name": "Erdgeschoss",
+              "elevation": 0.0,
+              "height": 3.0
+            }
+          ],
+          "views": [
+            {
+              "id": "view-001",
+              "viewType": "floorPlan",
+              "name": "Erdgeschoss",
+              "storeyId": "storey-ground",
+              "shown": {
+                "scale": 100.0,
+                "combinations": [
+                  {
+                    "kind": "penSet",
+                    "id": "pen-set-004"
+                  }
+                ]
+              }
+            }
+          ],
+          "diagnostics": [],
+          "geometryHints": [],
+          "undo": "Saved View anlegen",
+          "undoSteps": [
+            "Saved View anlegen",
+            "Saved View anlegen"
+          ],
+          "redo": "Saved View speichern",
+          "scenes": [
+            {
+              "storeyId": "storey-ground",
+              "walls": [],
+              "outlines": []
+            }
+          ],
+          "savedViews": [
+            {
+              "id": "saved-view-001",
+              "name": "Umbau",
+              "viewId": "view-001",
+              "saved": {
+                "scale": 50.0,
+                "combinations": [
+                  {
+                    "kind": "penSet",
+                    "id": "pen-set-002"
+                  }
+                ]
+              },
+              "shown": {
+                "scale": 50.0,
+                "combinations": [
+                  {
+                    "kind": "penSet",
+                    "id": "pen-set-002"
+                  }
+                ]
+              },
+              "unsaved": false
+            },
+            {
+              "id": "saved-view-002",
+              "name": "Übersicht",
+              "viewId": "view-001",
+              "saved": {
+                "scale": 50.0,
+                "combinations": []
+              },
+              "shown": {
+                "scale": 50.0,
+                "combinations": []
+              },
+              "unsaved": false
+            }
+          ],
+          "viewScenes": [
+            {
+              "viewId": "saved-view-002",
+              "scene": {
+                "storeyId": "storey-ground",
+                "walls": [],
+                "outlines": [],
+                "penSetId": "pen-set-001"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "call": "closeSavedView",
+      "args": [
+        "saved-view-009"
+      ],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "name": "saved-view-stiftset",
+          "units": {
+            "length": "m",
+            "lengthDecimals": 2,
+            "area": "m2",
+            "areaDecimals": 2,
+            "volume": "m3",
+            "volumeDecimals": 2,
+            "angle": "deg",
+            "angleDecimals": 1
+          },
+          "storeys": [
+            {
+              "id": "storey-ground",
+              "name": "Erdgeschoss",
+              "elevation": 0.0,
+              "height": 3.0
+            }
+          ],
+          "views": [
+            {
+              "id": "view-001",
+              "viewType": "floorPlan",
+              "name": "Erdgeschoss",
+              "storeyId": "storey-ground",
+              "shown": {
+                "scale": 100.0,
+                "combinations": [
+                  {
+                    "kind": "penSet",
+                    "id": "pen-set-004"
+                  }
+                ]
+              }
+            }
+          ],
+          "diagnostics": [],
+          "geometryHints": [],
+          "undo": "Saved View anlegen",
+          "undoSteps": [
+            "Saved View anlegen",
+            "Saved View anlegen"
+          ],
+          "redo": "Saved View speichern",
+          "scenes": [
+            {
+              "storeyId": "storey-ground",
+              "walls": [],
+              "outlines": []
+            }
+          ],
+          "savedViews": [
+            {
+              "id": "saved-view-001",
+              "name": "Umbau",
+              "viewId": "view-001",
+              "saved": {
+                "scale": 50.0,
+                "combinations": [
+                  {
+                    "kind": "penSet",
+                    "id": "pen-set-002"
+                  }
+                ]
+              },
+              "shown": {
+                "scale": 50.0,
+                "combinations": [
+                  {
+                    "kind": "penSet",
+                    "id": "pen-set-002"
+                  }
+                ]
+              },
+              "unsaved": false
+            },
+            {
+              "id": "saved-view-002",
+              "name": "Übersicht",
+              "viewId": "view-001",
+              "saved": {
+                "scale": 50.0,
+                "combinations": []
+              },
+              "shown": {
+                "scale": 50.0,
+                "combinations": []
+              },
+              "unsaved": false
+            }
+          ],
+          "viewScenes": [
+            {
+              "viewId": "saved-view-002",
+              "scene": {
+                "storeyId": "storey-ground",
+                "walls": [],
+                "outlines": [],
+                "penSetId": "pen-set-001"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "call": "openSavedView",
+      "args": [
+        "saved-view-001"
+      ],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "name": "saved-view-stiftset",
+          "units": {
+            "length": "m",
+            "lengthDecimals": 2,
+            "area": "m2",
+            "areaDecimals": 2,
+            "volume": "m3",
+            "volumeDecimals": 2,
+            "angle": "deg",
+            "angleDecimals": 1
+          },
+          "storeys": [
+            {
+              "id": "storey-ground",
+              "name": "Erdgeschoss",
+              "elevation": 0.0,
+              "height": 3.0
+            }
+          ],
+          "views": [
+            {
+              "id": "view-001",
+              "viewType": "floorPlan",
+              "name": "Erdgeschoss",
+              "storeyId": "storey-ground",
+              "shown": {
+                "scale": 100.0,
+                "combinations": [
+                  {
+                    "kind": "penSet",
+                    "id": "pen-set-004"
+                  }
+                ]
+              }
+            }
+          ],
+          "diagnostics": [],
+          "geometryHints": [],
+          "undo": "Saved View anlegen",
+          "undoSteps": [
+            "Saved View anlegen",
+            "Saved View anlegen"
+          ],
+          "redo": "Saved View speichern",
+          "scenes": [
+            {
+              "storeyId": "storey-ground",
+              "walls": [],
+              "outlines": []
+            }
+          ],
+          "savedViews": [
+            {
+              "id": "saved-view-001",
+              "name": "Umbau",
+              "viewId": "view-001",
+              "saved": {
+                "scale": 50.0,
+                "combinations": [
+                  {
+                    "kind": "penSet",
+                    "id": "pen-set-002"
+                  }
+                ]
+              },
+              "shown": {
+                "scale": 50.0,
+                "combinations": [
+                  {
+                    "kind": "penSet",
+                    "id": "pen-set-002"
+                  }
+                ]
+              },
+              "unsaved": false
+            },
+            {
+              "id": "saved-view-002",
+              "name": "Übersicht",
+              "viewId": "view-001",
+              "saved": {
+                "scale": 50.0,
+                "combinations": []
+              },
+              "shown": {
+                "scale": 50.0,
+                "combinations": []
+              },
+              "unsaved": false
+            }
+          ],
+          "viewScenes": [
+            {
+              "viewId": "saved-view-002",
+              "scene": {
+                "storeyId": "storey-ground",
+                "walls": [],
+                "outlines": [],
+                "penSetId": "pen-set-001"
+              }
+            },
+            {
+              "viewId": "saved-view-001",
+              "scene": {
+                "storeyId": "storey-ground",
+                "walls": [],
+                "outlines": [],
+                "penSetId": "pen-set-002"
+              }
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

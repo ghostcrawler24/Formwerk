@@ -101,7 +101,7 @@ test("„Branch aktualisieren“ merges main into the branch and recognises the 
   expect(history.status === "ok" && history.data.map(({ title }) => title)).toEqual([
     "main in variante aktualisiert",
   ]);
-  const variante = await backend.branchScene("variante", "storey-ground");
+  const variante = await backend.branchScene("variante", "storey-ground", null);
   expect(variante.status === "ok" && variante.data.walls.map(({ entityId }) => entityId)).toEqual([
     "wall-001",
     "wall-002",

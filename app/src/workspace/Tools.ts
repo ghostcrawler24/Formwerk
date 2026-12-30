@@ -26,7 +26,7 @@ import { useClipboardActions } from "./Clipboard";
 import { useCommentDialog } from "./CommentDialog";
 import { useUndrawnIds } from "./ComponentListSource";
 import { useOpenIssueDialog } from "./IssueDialog";
-import { useContextPick } from "./ContextPick";
+import { useContextPick, type ViewAppearance } from "./ContextPick";
 import { drawingAid, snapRadiusAt, snapsToPoints } from "./DrawingAid";
 import { useEditActions } from "./EditActions";
 import { type EyedropperAction, useEyedropper } from "./Eyedropper";
@@ -154,7 +154,7 @@ export interface Tools {
   ) => boolean;
   /**
    * The entries of the context menu: „Löschen“, „Bezugsseite“, „Schnittpunkt“,
-   * „Eigenschaften“, „Alle gleichen auswählen“ and the Layer entries (see
+   * „Eigenschaften“, „Darstellung in dieser View…“, „Alle gleichen auswählen“ and the Layer entries (see
    * {@link useContextPick}).
    */
   readonly contextMenu: readonly ContextMenuItem[];
@@ -230,6 +230,7 @@ export interface Tools {
  */
 export function useTools({
   storeyId,
+  savedViewId = null,
   scene,
   cancelInputSignal,
   aids,
@@ -237,8 +238,11 @@ export function useTools({
   handleChange,
   storeys,
   onChanged,
+  appearance,
 }: {
   storeyId: string;
+  /** The Saved View whose floor plan it is (#599); left out for that of a Storey. */
+  savedViewId?: string | null;
   scene: SelectableScene & {
     readonly meshes: readonly SceneMesh[];
     readonly outlines: readonly SceneOutline[];
@@ -259,6 +263,8 @@ export function useTools({
   /** Takes a new user origin (Benutzerursprung), `null` for the project zero point. */
   onUserOriginChange: (userOrigin: ProjectPoint | null) => void;
   handleChange: ChangeHandler;
+  /** „Darstellung in dieser View…“ of the context menu (#592). */
+  appearance: ViewAppearance;
   /** The Storeys of the project, for the popup „Auf Geschoss“ and the elevation of this one. */
   storeys: readonly ProjectStorey[];
   /**
@@ -282,7 +288,7 @@ export function useTools({
   const editable = REGISTRY[indexOf(tool)].editsSelection === true;
   const [selectionMethod] = useSessionSetting(SELECTION_METHOD);
   // What the project has on the Storey without a drawing, e.g. a Freiform (#554).
-  const undrawn = useUndrawnIds(storeyId);
+  const undrawn = useUndrawnIds(storeyId, savedViewId);
   const selection = useSelection(scene, selectionMethod, undrawn);
   const [marquee] = useMarquee(storeyId);
   // The track of this tab; the tools get it with the input aids.
@@ -418,6 +424,7 @@ export function useTools({
     instances.push(
       description.use({
         storeyId,
+        savedViewId,
         elevation: storeys.find(({ id }) => id === storeyId)?.elevation,
         storeys,
         scene,
@@ -607,6 +614,7 @@ export function useTools({
 
   const { comparable, selectSame } = useSelectSame({
     storeyId,
+    savedViewId,
     walls: scene.walls,
     selection,
     within,
@@ -630,6 +638,7 @@ export function useTools({
     selection,
     actions: contextMenu,
     openSettings,
+    appearance,
     comparable,
     selectSame,
     clipboard,

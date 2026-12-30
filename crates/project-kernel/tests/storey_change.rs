@@ -97,6 +97,7 @@ fn a_storey_inserted_between_two_gets_storey_001_the_upper_one_moves_up_and_its_
         outcome.report().diagnostics()
     );
     assert_eq!(outcome.new_entity_ids(), ["storey-001"]);
+    // The project is from before the floor plan Views (#577), so only the new Storey has one.
     let mut expected = files_before
         .into_iter()
         .filter(|(path, _)| path != "storeys.json" && path != "objects/wall-002/object.json")
@@ -174,8 +175,22 @@ fn a_storey_inserted_between_two_gets_storey_001_the_upper_one_moves_up_and_its_
   "recordSchemaVersion": 1,
   "type": "idCounters",
   "counters": {
-    "storey": 1
+    "storey": 1,
+    "view": 1
   }
+}
+"#
+            .to_string(),
+        ),
+        (
+            "views/view-001/view.json".to_string(),
+            r#"{
+  "id": "view-001",
+  "recordSchemaVersion": 1,
+  "type": "view",
+  "viewType": "floorPlan",
+  "name": "Neues Geschoss",
+  "storeyRef": "storey-001"
 }
 "#
             .to_string(),

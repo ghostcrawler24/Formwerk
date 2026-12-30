@@ -176,6 +176,7 @@ test("a set „Aufbau Außenwand“ is saved as one Undo Step and, loaded again,
       { field: "assembly", operator: "is", value: "assembly-001" },
     ],
     "storey-ground",
+    null,
   );
   await waitFor(() =>
     expect(viewportContent(plan)?.highlightedIds).toEqual(["wall-001", "wall-002"]),

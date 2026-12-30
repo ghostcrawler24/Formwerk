@@ -83,7 +83,7 @@ test("the merge into main shows the Branch IDs until the finish gives the Main I
   expect(history.status === "ok" && history.data.map(({ title, description }) => ({ title, description }))).toEqual([
     { title: "Merge variante in main", description: "- wall~VA-m23ynw heißt jetzt wall-002" },
   ]);
-  const main = await backend.branchScene("main", "storey-ground");
+  const main = await backend.branchScene("main", "storey-ground", null);
   expect(main.status === "ok" && main.data.walls.map(({ entityId }) => entityId)).toEqual([
     "wall-001",
     "wall-002",

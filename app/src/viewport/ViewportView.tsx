@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef } from "react";
+import { useImperativeHandle, useLayoutEffect, useRef, type Ref } from "react";
 
 import { DEFAULT_PAPER_SCALE } from "./PlanGeometry";
 import type { ViewportComparison } from "./Comparison";
@@ -18,13 +18,23 @@ import type {
   ViewportPointerTool,
   ViewportOverlay,
   ViewportPlanTriangles,
+  ViewportRegion,
   ViewportReveal,
   ViewportScene,
   ViewportUnderlay,
 } from "./ViewportTypes";
 import "./Viewport.css";
 
+/** What a caller asks the viewport of a {@link ViewportView} for, through its `ref` (#584). */
+export interface ViewportHandle {
+  /** See {@link Viewport.region}. */
+  readonly region: () => ViewportRegion | null;
+  /** See {@link Viewport.showRegion}. */
+  readonly showRegion: (region: ViewportRegion) => void;
+}
+
 export interface ViewportViewProps {
+  ref?: Ref<ViewportHandle>;
   /** Names the view for screen readers, e.g. „Grundriss Erdgeschoss“. */
   label: string;
   scene: ViewportScene;
@@ -108,6 +118,11 @@ export interface ViewportViewProps {
    * new value moves the view there. Without it, the view is the viewport's own.
    */
   view?: ViewportCamera | null;
+  /**
+   * The region to show instead of the whole scene (#584, see {@link Viewport.showRegion}), when
+   * the view is mounted and with each other centre or width; `null` or left out, the whole scene.
+   */
+  region?: ViewportRegion | null;
   /** See {@link ViewportOptions.onView}. */
   onView?: (view: ViewportCamera) => void;
   /** Each new value brings its components into view (see {@link Viewport.reveal}). */
@@ -128,12 +143,14 @@ const NO_KEPT_POINTS: readonly ProjectPoint[] = [];
  * `underlay`, `preview` and
  * the components in `highlighted` highlighted, the plan's outlines in `lineWeight` at the paper
  * scale 1:`paperScale`, the construction grid `grid` under everything, and
- * reports clicks, drags, the pointer and the components under it. When it is mounted it shows the whole scene; a
+ * reports clicks, drags, the pointer and the components under it. When it is mounted it shows
+ * `region`, without one the whole scene; a
  * later scene keeps the view as it is, so a new wall does not move the plan. Each new value
  * of `showAllSignal` shows the whole scene again. It draws where
  * the browser has WebGL 2 and otherwise only reports.
  */
 export function ViewportView({
+  ref,
   label,
   scene,
   planGeometryOf,
@@ -161,6 +178,7 @@ export function ViewportView({
   marks = null,
   comparison = null,
   view = null,
+  region = null,
   onView,
   reveal = null,
 }: ViewportViewProps) {
@@ -223,6 +241,15 @@ export function ViewportView({
     };
   }, []);
 
+  useImperativeHandle(
+    ref,
+    () => ({
+      region: () => viewport.current?.region() ?? null,
+      showRegion: (shown) => viewport.current?.showRegion(shown),
+    }),
+    [],
+  );
+
   // Before the scene, so that a new viewport draws its first plan in this weight.
   useLayoutEffect(() => {
     viewport.current?.setLineWeight(lineWeight);
@@ -253,13 +280,28 @@ export function ViewportView({
     viewport.current?.setScene(scene);
     if (showAll.current) {
       showAll.current = false;
-      // A coupled view (#368) shows what `view` says instead, see below.
-      if (view === null) {
+      // A coupled view (#368) shows what `view` says instead, and a Saved View its region, see
+      // below.
+      if (view === null && region === null) {
         viewport.current?.showAll();
       }
     }
     // Only the first scene shows all, not a new view.
   }, [scene]);
+
+  // By its numbers: every answer of the backend brings a new object with the same region, which
+  // must not move the view back.
+  const hadRegion = useRef(false);
+  const { x, y } = region?.centre ?? { x: null, y: null };
+  const width = region?.width ?? null;
+  useLayoutEffect(() => {
+    if (x !== null && y !== null && width !== null) {
+      viewport.current?.showRegion({ centre: { x, y }, width });
+    } else if (hadRegion.current) {
+      viewport.current?.showAll();
+    }
+    hadRegion.current = width !== null;
+  }, [x, y, width]);
 
   useLayoutEffect(() => {
     viewport.current?.setUnderlay(underlay);

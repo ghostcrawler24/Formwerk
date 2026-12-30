@@ -1,6 +1,7 @@
 //! Where in the lists of a [`ProjectSnapshot`](crate::ProjectSnapshot) a record, a Storey, a
-//! 3D Object or a CAD Attribute stands (#495), so that a lookup by path or ID does not walk
-//! through them. The lists keep the order of the project; the index holds positions in them.
+//! 3D Object, a floor plan View, a View Override, a Saved View or a CAD Attribute stands (#495),
+//! so that a lookup by path or ID does not walk through them. The lists keep the order of the project;
+//! the index holds positions in them.
 //!
 //! An ID may stand at several positions, which is a Validation Error but no reason not to
 //! load: the index keeps them all, in the order of the list, so the first and the last stay
@@ -17,10 +18,9 @@ use serde_json::Value;
 
 use crate::component::slab::outline::{outline_extent, slab_outline};
 use crate::component_kind::ComponentKind;
+use crate::floor_plan_view::is_floor_plan;
 use crate::plane::Point;
-use crate::representation::{
-    CadAttribute, Object3d, ProjectIndex, ProjectRecord, Storey, string_field,
-};
+use crate::representation::{Object3d, ProjectIndex, ProjectRecord, Projections, string_field};
 
 /// How far outside the bounds of its outline a slab still counts as near (metres): more than
 /// the tolerance of the plan math, within which a point is on the outline, and than the
@@ -44,6 +44,12 @@ struct EntityPositions {
     objects: Positions<String>,
     /// The 3D Objects by the ID in their `references.hostRef`.
     hosted_objects: Positions<String>,
+    /// The floor plan Views by the ID in their `storeyRef` (#577).
+    floor_plan_views: Positions<String>,
+    /// The View Overrides by the ID of the View they lie under (#591).
+    view_overrides: Positions<String>,
+    /// The Saved Views by the ID in their `viewRef` (#578).
+    saved_views: Positions<String>,
     cad_attributes: Positions<String>,
     /// The ID of the one Project Entity of the Project Index in the record at a path; `None`
     /// for a record with several.
@@ -64,20 +70,17 @@ pub(crate) struct Kept {
 impl SnapshotIndex {
     pub(crate) fn build(
         records: &[ProjectRecord],
-        storeys: &[Storey],
-        objects: &[Object3d],
-        cad_attributes: &[CadAttribute],
+        projections: &Projections,
         project_index: &ProjectIndex,
     ) -> Self {
         let record_positions = Arc::new(record_positions(records));
         Self {
-            entities: Arc::new(EntityPositions::build(
-                storeys,
-                objects,
-                cad_attributes,
-                project_index,
+            entities: Arc::new(EntityPositions::build(projections, project_index)),
+            slabs: Arc::new(slabs_in_plan(
+                records,
+                &projections.objects,
+                &record_positions,
             )),
-            slabs: Arc::new(slabs_in_plan(records, objects, &record_positions)),
             records: record_positions,
         }
     }
@@ -88,9 +91,7 @@ impl SnapshotIndex {
         &self,
         kept: Kept,
         records: &[ProjectRecord],
-        storeys: &[Storey],
-        objects: &[Object3d],
-        cad_attributes: &[CadAttribute],
+        projections: &Projections,
         project_index: &ProjectIndex,
     ) -> Self {
         let record_positions = if kept.paths {
@@ -102,17 +103,16 @@ impl SnapshotIndex {
             entities: if kept.entities {
                 self.entities.clone()
             } else {
-                Arc::new(EntityPositions::build(
-                    storeys,
-                    objects,
-                    cad_attributes,
-                    project_index,
-                ))
+                Arc::new(EntityPositions::build(projections, project_index))
             },
             slabs: if kept.entities && kept.slabs {
                 self.slabs.clone()
             } else {
-                Arc::new(slabs_in_plan(records, objects, &record_positions))
+                Arc::new(slabs_in_plan(
+                    records,
+                    &projections.objects,
+                    &record_positions,
+                ))
             },
             records: record_positions,
         }
@@ -144,6 +144,21 @@ impl SnapshotIndex {
         self.entities.hosted_objects.at(host_id)
     }
 
+    /// The positions of the floor plan Views of the Storey `storey_id`.
+    pub(crate) fn floor_plan_views(&self, storey_id: &str) -> &[usize] {
+        self.entities.floor_plan_views.at(storey_id)
+    }
+
+    /// The positions of the View Overrides of the View `view_id`.
+    pub(crate) fn view_overrides(&self, view_id: &str) -> &[usize] {
+        self.entities.view_overrides.at(view_id)
+    }
+
+    /// The positions of the Saved Views of the View `view_id`.
+    pub(crate) fn saved_views(&self, view_id: &str) -> &[usize] {
+        self.entities.saved_views.at(view_id)
+    }
+
     /// The positions of the slabs with the Base Storey `storey_id` that may hold `point` in
     /// plan: it lies in the bounds of their outline.
     pub(crate) fn slabs_near(&self, storey_id: &str, point: Point) -> impl Iterator<Item = usize> {
@@ -167,12 +182,8 @@ impl SnapshotIndex {
 }
 
 impl EntityPositions {
-    fn build(
-        storeys: &[Storey],
-        objects: &[Object3d],
-        cad_attributes: &[CadAttribute],
-        project_index: &ProjectIndex,
-    ) -> Self {
+    fn build(projections: &Projections, project_index: &ProjectIndex) -> Self {
+        let objects = &projections.objects;
         let mut only_entities = HashMap::new();
         for entity in project_index.entities() {
             only_entities
@@ -181,15 +192,38 @@ impl EntityPositions {
                 .or_insert_with(|| Some(entity.id().to_string()));
         }
         Self {
-            storeys: Positions::of(storeys.iter().map(|storey| Some(storey.id().to_string()))),
+            storeys: Positions::of(
+                projections
+                    .storeys
+                    .iter()
+                    .map(|storey| Some(storey.id().to_string())),
+            ),
             objects: Positions::of(objects.iter().map(|object| Some(object.id().to_string()))),
             hosted_objects: Positions::of(
                 objects
                     .iter()
                     .map(|object| object.host_reference().map(str::to_string)),
             ),
+            floor_plan_views: Positions::of(projections.views.iter().map(|view| {
+                view.storey_reference()
+                    .filter(|_| is_floor_plan(view))
+                    .map(str::to_string)
+            })),
+            view_overrides: Positions::of(
+                projections
+                    .view_overrides
+                    .iter()
+                    .map(|view_override| Some(view_override.view_id().to_string())),
+            ),
+            saved_views: Positions::of(
+                projections
+                    .saved_views
+                    .iter()
+                    .map(|saved_view| saved_view.view_reference().map(str::to_string)),
+            ),
             cad_attributes: Positions::of(
-                cad_attributes
+                projections
+                    .cad_attributes
                     .iter()
                     .map(|attribute| Some(attribute.id().to_string())),
             ),

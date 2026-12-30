@@ -4,6 +4,7 @@ import type {
   AllStoreysScene,
   CompareModelScene,
   ModelBranch,
+  ProjectRenovationFilter,
   ProjectState,
 } from "../backend/BackendClient";
 import { useMeshStore } from "../backend/BackendContext";
@@ -27,6 +28,7 @@ import { useObjectSettingsDialog } from "./ObjectSettingsDialog";
 import { useSelection } from "./Selection";
 import { useReveal, useSelectionTarget, type SelectionTargets } from "./SelectionTarget";
 import { sceneOf } from "./StoreyScenes";
+import { ViewChoice } from "./ViewChoice";
 import { ViewHead } from "./ViewHead";
 import "./ThreeDView.css";
 
@@ -41,6 +43,10 @@ const NO_UNDRAWN: readonly string[] = [];
 
 const allStoreysOf = (project: ProjectState): AllStoreysScene => project.allStoreysScene;
 const storeyScenesOf = (project: ProjectState) => project.scenes;
+const NO_RENOVATION_FILTERS: readonly ProjectRenovationFilter[] = [];
+const renovationFiltersOf = (project: ProjectState) =>
+  project.renovationFilters ?? NO_RENOVATION_FILTERS;
+const renovationFilterOf = (project: ProjectState) => project.renovationFilter ?? "";
 
 /** The display modes (Darstellungsarten) of the tab 3D with their names, in this order. */
 const DISPLAY_MODES: readonly { mode: ModelDisplayMode; label: string }[] = [
@@ -76,7 +82,9 @@ const DISPLAY_MODES: readonly { mode: ModelDisplayMode; label: string }[] = [
  * Its head ({@link ViewHead}, a strip over the view) has the parts of the Compare Mode
  * ({@link CompareHead}, #390, #394): while `compare` is on, which the caller keeps for the tab,
  * the model is drawn in `compareColors` by its comparison of the Working Changes with the base
- * the head chose among `branches` and the commits, as the floor plans are.
+ * the head chose among `branches` and the commits, as the floor plans are. Beside them the choice
+ * „Umbau-Filter“ (#326) shows `renovationFilter`, that of 3D alone, for the session (#593); another
+ * goes to `onRenovationFilterChange`.
  *
  * Over the view it draws the pointer of the floor plan (#276), `pointerStyle`, the one the
  * working environment chose.
@@ -97,6 +105,7 @@ export function ThreeDView({
   compareColors,
   compare,
   branches,
+  onRenovationFilterChange,
 }: {
   /** The name of the drawing, by default that of the tab 3D. */
   label?: string;
@@ -120,12 +129,17 @@ export function ThreeDView({
   compare: ViewCompare<CompareModelScene & Compared>;
   /** The Model Branches of the project, to compare with (#394). */
   branches: readonly ModelBranch[];
+  /** Takes the Umbau-Filter chosen for 3D (#326); the scene without the hidden components comes back. */
+  onRenovationFilterChange: (filterId: string) => void;
 }) {
   const contract = useLayoutContract();
   const meshStore = useMeshStore();
   const scene = useProject(allStoreysOf);
   // Where Kopieren finds the originals (#426).
   const storeyScenes = useProject(storeyScenesOf);
+  // The Umbau-Filters of the project and the one of 3D, which hides components (#326).
+  const renovationFilters = useProject(renovationFiltersOf);
+  const renovationFilter = useProject(renovationFilterOf);
   // The meshes the Markierungsbereich can take, `null` without one.
   const markable = useProject((project) =>
     marquee === null || marqueeStoreyId === null
@@ -208,6 +222,13 @@ export function ThreeDView({
     <div className="three-d-view">
       <ViewHead>
         <CompareHead compare={compare} branches={branches} />
+        <ViewChoice
+          label="Umbau-Filter"
+          title="Umbau-Filter, nach dem Bauteile in 3D gezeigt werden"
+          entries={renovationFilters}
+          chosen={renovationFilter}
+          onChoose={onRenovationFilterChange}
+        />
       </ViewHead>
       <div className="three-d-body">
         <ModelViewportView

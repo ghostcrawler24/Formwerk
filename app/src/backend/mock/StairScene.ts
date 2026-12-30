@@ -16,6 +16,7 @@ import {
 } from "../../plan/StairLayout";
 import type { MockMesh } from "./Meshes";
 import type { MockProjectState } from "./MockProject";
+import type { MockPlanDisplay } from "./ModelViewOptions";
 import { mockSlabMesh, withMeshKey } from "./Scene";
 import { handrailAxes } from "./StairHandrail";
 import { stairPlan } from "./StairPlan";
@@ -145,9 +146,13 @@ function stairMesh(
  * the contour pen of the stair: sides, risers and handrail before the break line in its Line Type,
  * the break line, what lies beyond it dashed, Walking Line, arrow and numbers solid, the dot at the Antritt
  * filled. The outlines are the areas of all its runs and landings, or of its wound steps and
- * its column, whatever the cut plane.
+ * its column, whatever the cut plane. Simplified (#589), they have neither numbers nor handrail.
  */
-export function withStairPlans(state: MockProjectState, scene: StoreyScene): StoreyScene {
+export function withStairPlans(
+  state: MockProjectState,
+  scene: StoreyScene,
+  display: MockPlanDisplay,
+): StoreyScene {
   const shown = new Set((scene.stairs ?? []).map(({ entityId }) => entityId));
   const stairs = laidOut(state, scene.storeyId).filter(({ stair }) => shown.has(stair.id));
   if (stairs.length === 0) {
@@ -159,8 +164,8 @@ export function withStairPlans(state: MockProjectState, scene: StoreyScene): Sto
     const pen = Number(values.cutContourPen ?? 1);
     const plan = stairPlan(layout, {
       width: Number(values.width),
-      numbers: values["plan.numbers"] === true,
-      handrails: handrailAxes(layout, values),
+      numbers: display === "detailed" && values["plan.numbers"] === true,
+      handrails: display === "detailed" ? handrailAxes(layout, values) : [],
       cutZ,
     });
     const lineTypeRef = values.cutContourLineTypeRef;

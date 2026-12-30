@@ -88,6 +88,23 @@ fn the_files_in_folders_come_from_every_commit_once() {
 
     assert!(files(&[&first, &wall]).is_empty(), "no folder, no Object");
     assert_eq!(files(&[&object, &changed, &object]), [b"old", b"new"]);
+
+    // The folder may lie deeper, as the View Overrides of a View do.
+    let path = "views/view-001/overrides/override-001.json";
+    fs::create_dir_all(folder.path().join(path).parent().unwrap()).unwrap();
+    fs::write(folder.path().join(path), "override").unwrap();
+    let last = git.commit_file(folder.path(), "override", path).unwrap();
+    let overrides = |view: &str| {
+        git.files_in_folders(
+            folder.path(),
+            std::slice::from_ref(&last),
+            &format!("views/{view}"),
+            "overrides",
+        )
+        .unwrap()
+    };
+    assert_eq!(overrides("view-001"), [b"override"]);
+    assert!(overrides("view-002").is_empty());
 }
 
 fn committed_repository() -> (TemporaryFolder, String) {

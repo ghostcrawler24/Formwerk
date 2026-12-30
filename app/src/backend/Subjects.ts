@@ -7,7 +7,8 @@ import type { ChangeEntry } from "./BackendClient";
  *
  * - `components`: the components with their names and quantities, and which of them a view may
  *   select. A Building Material changes quantities and a Layer what may be selected, so the CAD
- *   Attributes and the Storeys count too.
+ *   Attributes and the Storeys count too, and so do the Views with their View Overrides and the
+ *   Saved Views, which say what a floor plan shows.
  * - `identities`: which components and Storeys there are.
  * - `attributes`: the CAD Attributes, and the parameter lists, which offer them and the Storeys.
  * - `comments`: the Comment Threads, with the titles of their issues.
@@ -41,6 +42,10 @@ export function subjectsOf({ recordPath, operation }: ChangeEntry): readonly Sub
       return ["components", "attributes"];
     case "storeys.json":
       return ["components", "identities", "attributes"];
+    // Each View with its View Overrides in its folder.
+    case "views":
+    case "saved-views":
+      return ["components"];
     case "comments":
       return ["comments"];
     case "notes":

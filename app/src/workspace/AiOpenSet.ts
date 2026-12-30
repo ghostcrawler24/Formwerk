@@ -72,10 +72,11 @@ async function reload(backend: BackendClient, meshStore: MeshStore): Promise<voi
     return;
   }
   store.listeners.forEach((listener) => listener());
-  const { scenes, allStoreysScene } = openSet.preview;
+  const { scenes, viewScenes = [], allStoreysScene } = openSet.preview;
+  const plans = [...scenes, ...viewScenes.map(({ scene }) => scene)];
   const keys = [
-    ...keysOfMeshes(allStoreysScene.meshes, ...scenes.map(({ meshes }) => meshes)),
-    ...keysOfPlans(...scenes.map(({ planKeys }) => planKeys)),
+    ...keysOfMeshes(allStoreysScene.meshes, ...plans.map(({ meshes }) => meshes)),
+    ...keysOfPlans(...plans.map(({ planKeys }) => planKeys)),
   ];
   const hold = await meshStore.load(keys, newest);
   if (newest()) {

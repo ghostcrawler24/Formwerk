@@ -6,15 +6,16 @@ import {
   useRef,
   useState,
   type MouseEvent,
+  type ReactNode,
 } from "react";
 
 import type {
   CompareScene,
   ModelBranch,
-  ProjectPenSet,
-  RenovationFilter,
   ProjectState,
   ProjectStorey,
+  SavedViewSetting,
+  ViewRegion,
 } from "../backend/BackendClient";
 import { useMeshStore } from "../backend/BackendContext";
 import { useLayoutContract, useStatusChoice } from "../layout/contract";
@@ -25,6 +26,7 @@ import {
   type PreviewShape,
   type ProjectPoint,
   type ViewportCamera,
+  type ViewportHandle,
   type ViewportLineWeight,
   type ViewportPointer,
 } from "../viewport";
@@ -39,15 +41,20 @@ import type { InputAids } from "./InputAids";
 import { useCancelInputSignal, type InputCancelling } from "./InputCancelling";
 import { marqueeOutline, useMarquee } from "./Marquee";
 import { OverlayChoice, overlayBranches, useOverlays } from "./Overlays";
+import { paperScaleOptions } from "./PaperScales";
 import { PetPalette } from "./PetPalette";
 import { PointerInput } from "./PointerInput";
 import { usePointerState } from "./PointerState";
+import { projectViews } from "./SavedViews";
 import { SegmentPalette } from "./SegmentPalette";
 import { useReveal, useSelectionTarget, type SelectionTargets } from "./SelectionTarget";
 import { branchColour } from "./BranchViews";
-import { sceneBelow, sceneOf } from "./StoreyScenes";
-import { StoreySwitcher } from "./StoreySwitcher";
+import { useShownRegion, viewportRegion, type ShownRegion } from "./ShownRegion";
+import { planSceneOf, sceneBelow } from "./StoreyScenes";
+import { floorPlanViewId, StoreySwitcher } from "./StoreySwitcher";
 import { useTools } from "./Tools";
+import { useOpenViewAppearance } from "./ViewAppearanceDialog";
+import { ViewDisplay, viewDisplayOf } from "./ViewDisplay";
 import { ViewHead } from "./ViewHead";
 import "./FloorPlan.css";
 
@@ -74,11 +81,10 @@ export function floorPlanTitle(storey: ProjectStorey): string {
  * `onChanged`. It draws its
  * lines in `lineWeight`; the switch „Dünne Linien“ beside „Alles zeigen“ hands the other one
  * to `onLineWeightChange`. The line weight belongs to the tab, not to the project, so the caller
- * keeps it while the tab is not shown and nothing goes to the backend. Beside it the choice
- * „Stiftset“ lists the Pen Sets of the project and shows the one the scene is drawn with;
- * another goes to `onPenSetChange`, and the backend draws the scene with it for the session
- * (#185). Beside it the choice „Umbau-Filter“ shows the one of the project state and hands
- * another to `onRenovationFilterChange` (#326). Its tools hand the
+ * keeps it while the tab is not shown and nothing goes to the backend. Beside it the button
+ * „Darstellung“ folds out what the view shown is drawn with, a Saved View or the floor plan of the
+ * Storey (see {@link ViewDisplay}, #593); another setting goes to `onSettingChange`, and the scene
+ * drawn with it comes with the state. Its tools hand the
  * input aids `aids` (Eingabehilfen, e.g. the switch „Fang“, which the caller holds for every
  * tab) on unchanged to the drawing aid; it draws the construction grid of their working
  * environment while it is visible. The Eingabefeld
@@ -86,7 +92,10 @@ export function floorPlanTitle(storey: ProjectStorey): string {
  * {@link usePointerState}). The Pet Palette of the
  * tools stands beside the click that opened it (see {@link PetPalette}).
  * The button „Alles zeigen“ over its top right corner and the key Pos1 show the whole scene
- * in the middle again. The status bar offers its paper scale „Maßstab“ (`paperScale`,
+ * in the middle again. With a `region` (Ausschnitt), that of the Saved View it shows (#584), it
+ * opens with that instead, goes there with each other one, and the button „Ausschnitt zeigen“
+ * goes back to it; zooming and moving change nothing but the view, and `shownRegion` can be asked
+ * what it shows. The status bar offers its paper scale „Maßstab“ (`paperScale`,
  * which the caller keeps while the tab is open; another goes to `onPaperScaleChange`, #193),
  * the reference of pen widths and patterns bound to paper, and shows the zoom beside it in
  * percent of the paper size at that scale (96 CSS px per inch), anew after every zoom. Over
@@ -111,6 +120,7 @@ export function floorPlanTitle(storey: ProjectStorey): string {
 export function FloorPlan({
   label,
   storey,
+  savedViewId = null,
   storeys,
   inputCancelling,
   aids,
@@ -120,20 +130,24 @@ export function FloorPlan({
   lineWeight,
   onLineWeightChange,
   selectionTargets,
-  onPenSetChange,
-  onRenovationFilterChange,
+  onSettingChange,
   paperScale,
   onPaperScaleChange,
+  region = null,
+  shownRegion,
   compare,
   onShowThread,
   branches,
   overlaid,
   seenBranches,
   onOverlaidChange,
+  headPart,
 }: {
   /** The name of the drawing; left out, the title of the floor plan of `storey`. */
   label?: string;
   storey: ProjectStorey;
+  /** The Saved View the plan shows, by which searches, overlays and new walls go (#599, #593). */
+  savedViewId?: string | null;
   storeys: readonly ProjectStorey[];
   inputCancelling: InputCancelling;
   aids: InputAids;
@@ -143,16 +157,18 @@ export function FloorPlan({
   lineWeight: ViewportLineWeight;
   onLineWeightChange: (lineWeight: ViewportLineWeight) => void;
   selectionTargets: SelectionTargets;
-  /** Takes the Pen Set chosen for the plan (#185); the scene drawn with it comes with the state. */
-  onPenSetChange: (penSetId: string) => void;
   /**
-   * Takes the Umbau-Filter chosen for the plan and 3D (#326); the scenes without the hidden
-   * components come back.
+   * Takes what the plan is drawn with from now on, for the Saved View or the floor plan View with
+   * the ID given (#581, #583); the scene drawn with it comes with the state.
    */
-  onRenovationFilterChange: (filter: RenovationFilter) => void;
+  onSettingChange: (viewId: string, setting: SavedViewSetting) => Promise<void>;
   /** The paper scale of the tab, 1:`paperScale`, which the caller keeps while it is open (#193). */
   paperScale: number;
   onPaperScaleChange: (paperScale: number) => void;
+  /** The part of the plan its Saved View shows (#584); `null` or left out, the whole plan. */
+  region?: ViewRegion | null;
+  /** Where the plan offers the part it shows now, for „Ausschnitt übernehmen“ (#584). */
+  shownRegion: ShownRegion;
   /** The Compare Mode of the plan (#386), which the caller keeps for the tab. */
   compare: ViewCompare<CompareScene & Compared>;
   /** Takes the ID of the thread whose bubble was clicked; the panel Kommentare is shown. */
@@ -168,19 +184,30 @@ export function FloorPlan({
   overlaid: readonly string[];
   seenBranches: readonly string[];
   onOverlaidChange: (overlaid: readonly string[]) => void;
+  /** A further part at the end of the head, e.g. of the Saved View the tab shows (#581). */
+  headPart?: ReactNode;
 }) {
   const contract = useLayoutContract();
   const meshStore = useMeshStore();
-  const scene = useProject((project) => sceneOf(project, storey.id));
-  const underlay = useProject((project) => sceneBelow(project, storey));
-  const penSets = useProject(penSetsOf);
-  const renovationFilter = useProject(renovationFilterOf);
+  const scene = useProject((project) => planSceneOf(project, storey.id, savedViewId));
+  const underlay = useProject((project) => sceneBelow(project, storey, savedViewId));
+  const project = useProject(projectViews);
+  const display = viewDisplayOf(project, storey.id, savedViewId, scene.penSetId, onSettingChange);
   const cancelInputSignal = useCancelInputSignal(inputCancelling);
   const [marquee, setMarquee] = useMarquee(storey.id);
-  // The preview of an open AI Change Set (#223) on this Storey, drawn over the plan.
-  const proposal = useAiPreview()?.scenes.find((scene) => scene.storeyId === storey.id) ?? null;
+  // The View of this Storey, whose View Overrides „Darstellung in dieser View…“ sets (#592).
+  const view = project.views?.find(({ id }) => id === floorPlanViewId(project.views, storey.id));
+  const openAppearance = useOpenViewAppearance();
+  // The preview of an open AI Change Set (#223) on this Storey, as this view shows it (#593),
+  // drawn over the plan.
+  const aiPreview = useAiPreview();
+  const proposal =
+    (savedViewId === null
+      ? aiPreview?.scenes.find((scene) => scene.storeyId === storey.id)
+      : aiPreview?.viewScenes?.find(({ viewId }) => viewId === savedViewId)?.scene) ?? null;
   const tools = useTools({
     storeyId: storey.id,
+    savedViewId,
     scene,
     cancelInputSignal,
     aids,
@@ -188,10 +215,25 @@ export function FloorPlan({
     handleChange,
     storeys,
     onChanged,
+    appearance: {
+      open: (entityIds) => {
+        if (view !== undefined) {
+          openAppearance({ viewId: view.id, entityIds });
+        }
+      },
+      impossible: view === undefined ? "Das Geschoss hat noch keine View im Projekt." : null,
+    },
   });
   // The components a panel or an entry of the AI last moved the plan to (#347, #522).
   const [revealed, reveal] = useReveal((entityId) => placeOf(scene, entityId));
-  useSelectionTarget(selectionTargets, storey.id, tools.selection, tools.within, reveal);
+  useSelectionTarget(
+    selectionTargets,
+    storey.id,
+    tools.selection,
+    tools.within,
+    reveal,
+    savedViewId,
+  );
   const { userOrigin } = aids;
   // Where the last click in the plan was, in px from its top left corner, for the Pet
   // Palette, which a click there opens; a click on the palette itself is none in the plan.
@@ -235,7 +277,7 @@ export function FloorPlan({
     label: "Maßstab",
     title: "Maßstab des Grundrisses: Bezug für Stiftdicken und Muster auf Papier",
     value: String(paperScale),
-    options: PAPER_SCALES.map((scale) => ({ value: String(scale), label: `1:${scale}` })),
+    options: paperScaleOptions(paperScale),
     onChoose: (value) => onPaperScaleChange(Number(value)),
   });
   const pixelsPerMetre = useRef<number | null>(null);
@@ -255,11 +297,18 @@ export function FloorPlan({
   const [showAllSignal, setShowAllSignal] = useState(0);
   const showAll = () => setShowAllSignal((signal) => signal + 1);
   useShortcuts({ Home: showAll });
+  // The region of the Saved View and the one shown (#584).
+  const viewport = useRef<ViewportHandle>(null);
+  useShownRegion(
+    shownRegion,
+    useCallback(() => viewport.current?.region() ?? null, []),
+  );
   // The Compare Mode in the colours of the working environment.
   const viewportComparison = useViewportComparison(compare, aids.environment.compareColors);
   // The overlaid branches as thin lines under the plan (#392), and the branches to choose.
   const overlays = useOverlays({
     storeyId: storey.id,
+    savedViewId,
     overlaid,
     seen: seenBranches,
   });
@@ -286,6 +335,7 @@ export function FloorPlan({
           colourOf={(branch) => branchColour(seenBranches, branch)}
           onChange={onOverlaidChange}
         />
+        {headPart}
       </ViewHead>
       {/* A right click reaches this before the viewport, which reports it without its place on
           the screen. */}
@@ -298,6 +348,7 @@ export function FloorPlan({
         }}
       >
         <ViewportView
+          ref={viewport}
           label={label ?? floorPlanTitle(storey)}
           scene={scene}
           planGeometryOf={(geometryKey) => meshStore.planGeometry(geometryKey)}
@@ -327,11 +378,13 @@ export function FloorPlan({
           onDrag={tools.onDrag}
           onScale={followScale}
           showAllSignal={showAllSignal}
+          region={region === null ? null : viewportRegion(region)}
           reveal={revealed}
           onView={setCamera}
         />
         <CommentBubbles
-          storey={storey}
+          storeyId={storey.id}
+          savedViewId={savedViewId}
           camera={camera}
           onShow={showThread}
         />
@@ -339,23 +392,28 @@ export function FloorPlan({
           <button type="button" className="btn" title="Alles zeigen (Pos1)" onClick={showAll}>
             Alles zeigen
           </button>
+          {region !== null && (
+            <button
+              type="button"
+              className="btn"
+              title="Ausschnitt der Saved View zeigen"
+              onClick={() => viewport.current?.showRegion(viewportRegion(region))}
+            >
+              Ausschnitt zeigen
+            </button>
+          )}
           <ThinLinesSwitch
             thin={lineWeight === "thin"}
             onToggle={() => onLineWeightChange(lineWeight === "thin" ? "pen" : "thin")}
           />
-          <PenSetChoice
-            penSets={penSets}
-            chosen={scene.penSetId ?? penSets[0]?.id ?? ""}
-            onChoose={onPenSetChange}
-          />
-          <RenovationFilterChoice chosen={renovationFilter} onChoose={onRenovationFilterChange} />
+          <ViewDisplay {...display} />
           {marquee !== null && (
             <button type="button" className="btn" onClick={() => setMarquee(null)}>
               Markierungsbereich entfernen
             </button>
           )}
         </div>
-        <StoreySwitcher storeys={storeys} currentId={storey.id} />
+        <StoreySwitcher storeys={storeys} views={project.views} currentId={storey.id} />
         {tools.pointerField !== null && <PointerInput field={tools.pointerField} at={pointer.at} />}
         {tools.petPalette !== null && <PetPalette entries={tools.petPalette} at={clickAt} />}
         {tools.segmentPalette !== null && (
@@ -373,14 +431,6 @@ export function FloorPlan({
     </div>
   );
 }
-
-const NO_PEN_SETS: readonly ProjectPenSet[] = [];
-const penSetsOf = (project: ProjectState) => project.penSets ?? NO_PEN_SETS;
-/** The Umbau-Filter of the session, which hides components in the plan and in 3D (#326). */
-const renovationFilterOf = (project: ProjectState) => project.renovationFilter ?? "all";
-
-/** The paper scales „Maßstab“ offers, 1:n by n, as in Archicad (#193). */
-const PAPER_SCALES: readonly number[] = [1, 2, 5, 10, 20, 25, 50, 100, 200, 250, 500, 1000];
 
 /** CSS pixels per metre at 1:1: 96 per inch of 25.4 mm. */
 const SCREEN_PIXELS_PER_METRE = 96 / 0.0254;
@@ -413,72 +463,5 @@ function ThinLinesSwitch({ thin, onToggle }: { thin: boolean; onToggle: () => vo
         <line x1="2" y1="11" x2="14" y2="11" stroke="currentColor" strokeWidth="3" />
       </svg>
     </button>
-  );
-}
-
-/**
- * The choice „Stiftset“ at the plan (#185): the Pen Sets of the project by name, `chosen`
- * the one the plan is drawn with; another goes to `onChoose`. Until Saved Views (M14) the
- * choice holds for the session, not in the project.
- */
-function PenSetChoice({
-  penSets,
-  chosen,
-  onChoose,
-}: {
-  penSets: readonly ProjectPenSet[];
-  chosen: string;
-  onChoose: (penSetId: string) => void;
-}) {
-  return (
-    <select
-      className="field-input floor-plan-pen-set"
-      aria-label="Stiftset"
-      title="Stiftset, mit dem der Grundriss gezeichnet wird"
-      value={chosen}
-      onChange={(event) => onChoose(event.target.value)}
-    >
-      {penSets.map((penSet) => (
-        <option key={penSet.id} value={penSet.id}>
-          {penSet.name}
-        </option>
-      ))}
-    </select>
-  );
-}
-
-/** The entries of the choice „Umbau-Filter“ (#326), by the Renovation Status they keep. */
-const RENOVATION_FILTERS: readonly { value: RenovationFilter; label: string }[] = [
-  { value: "all", label: "Alle" },
-  { value: "newAndExisting", label: "Neu und Bestand" },
-  { value: "demolitionAndExisting", label: "Abbruch und Bestand" },
-];
-
-/**
- * The choice „Umbau-Filter“ at the plan (#326): `chosen` of „Alle“, „Neu und Bestand“ and
- * „Abbruch und Bestand“; another goes to `onChoose`. What it hides is missing in the plan and
- * in 3D and cannot be selected. Like the Pen Set it holds for the session, not in the project.
- */
-function RenovationFilterChoice({
-  chosen,
-  onChoose,
-}: {
-  chosen: RenovationFilter;
-  onChoose: (filter: RenovationFilter) => void;
-}) {
-  return (
-    <select
-      className="field-input floor-plan-pen-set"
-      aria-label="Umbau-Filter"
-      title="Umbau-Filter, nach dem Bauteile im Grundriss und in 3D gezeigt werden"
-      value={chosen}
-      onChange={(event) => onChoose(event.target.value as RenovationFilter)}
-    >
-      {RENOVATION_FILTERS.map(({ value, label }) => (
-        <option key={value} value={value}>
-          {label}
-        </option>
-      ))}
-    </select>
   );
 }

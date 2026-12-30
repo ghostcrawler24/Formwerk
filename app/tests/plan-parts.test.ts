@@ -283,15 +283,12 @@ function sceneOf(
     hatchPatterns: HATCH_PATTERNS,
     pens: PENS,
     lineTypes: LINE_TYPES,
-    renovationColors:
+    appearances:
       statuses === null
         ? null
-        : STATUSES.map(({ status, color }) => ({
-            status,
-            color,
-            entityIds: walls
-              .map(({ entityId }) => entityId)
-              .filter((entityId) => statusOf(entityId) === status),
+        : walls.map(({ entityId }) => ({
+            entityId,
+            color: STATUSES.find(({ status }) => status === statusOf(entityId))!.color,
           })),
     planKeys: walls.flatMap(({ entityId, keyed, triangulated }, index) =>
       keyed

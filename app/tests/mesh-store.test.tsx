@@ -276,6 +276,32 @@ test("the meshes of the state shown stay, however small the limit", async () => 
   expect(store.holds(state)).toBe(false);
 });
 
+test("the meshes only a Saved View or what shows through a floor plan has are fetched too", async () => {
+  const backend = musterhausBackend();
+  const opened = ok(await backend.openProject(FOLDER));
+  const [ground] = opened.scenes;
+  const only = (entityId: string) => ({
+    ...ground!,
+    meshes: ground!.meshes.filter((mesh) => mesh.entityId === entityId),
+  });
+  const state: ProjectState = {
+    ...opened,
+    allStoreysScene: { ...opened.allStoreysScene, meshes: [] },
+    scenes: [only("wall-001")],
+    viewScenes: [
+      { viewId: "saved-view-001", scene: only("wall-002"), sceneBelow: only("wall-003") },
+    ],
+    scenesBelow: [{ storeyId: ground!.storeyId, scene: only("slab-001") }],
+  };
+  const meshes = vi.spyOn(backend, "meshes");
+  const store = new MeshStore((keys) => backend.meshes(keys));
+
+  await store.ready(state);
+
+  expect(asked(meshes)).toEqual([keysOf(opened, ALL)]);
+  expect(store.holds(state)).toBe(true);
+});
+
 test("a mesh of the store keeps only its own numbers in memory, not the whole answer", async () => {
   const { guard, state } = await opened();
 

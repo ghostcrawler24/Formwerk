@@ -182,6 +182,17 @@ impl IdMove {
     }
 }
 
+/// `moved` followed by `later`, which starts from the IDs after it: what moved twice is one move.
+pub(super) fn moved_on(mut moved: Vec<IdMove>, later: Vec<IdMove>) -> Vec<IdMove> {
+    for next in later {
+        match moved.iter_mut().find(|before| before.to == next.from) {
+            Some(before) => before.to = next.to,
+            None => moved.push(next),
+        }
+    }
+    moved
+}
+
 /// A component of the incoming branch that got a new ID because the target created another
 /// one with the same ID (M8, #367), as the Provenance files from before the Main ID list it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

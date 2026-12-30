@@ -9,7 +9,8 @@
 //! Every operation returns plain data or an [`OrchestratorError`] with a message for the
 //! UI, never a panic. Each group of operations has its own module with an `impl
 //! Orchestrator` block: `projects.rs` (create, open, close, project state),
-//! `recent_projects.rs` (the list of recently used projects), `changes.rs` (changes to
+//! `recent_projects.rs` (the list of recently used projects), `view_branches.rs` (the branch
+//! each view stands on, #585), `changes.rs` (changes to
 //! the open project, like „Wand anlegen“, and Rückgängig and Wiederholen; „Decke anlegen“ in
 //! `slab_creation.rs`, „Aussparung anlegen“ in `slab_cutout.rs`, „Umriss bearbeiten“ in
 //! `slab_edit.rs`, „Decke aus Wänden“ in `slab_from_walls.rs`, the operations on the slope
@@ -28,8 +29,9 @@
 //! Access ändern“, on the path of `changes.rs`). `scene/` builds the scene of each Storey and
 //! of all Storeys together whenever a project is loaded, with the display meshes in
 //! memory, from the components each Component Kind gives it ([`ComponentSource`]);
-//! `history.rs` keeps the Undo Steps of the open project, `plan_pen_sets.rs` the
-//! Pen Set chosen for each floor plan, `renovation_filter.rs` the Umbau-Filter,
+//! `history.rs` keeps the Undo Steps of the open project, `plan_views.rs` what
+//! each floor plan is drawn with, one scene per open Saved View, `renovation_filter.rs` the
+//! Umbau-Filter of 3D,
 //! `clipboard.rs` the Zwischenablage and „Einfügen“. `remote.rs` holds the Remote of the
 //! project with Push, Fetch and Pull, which run outside the lock like an AI order (#405,
 //! #406); `github.rs` the account at GitHub with its sign-in (#409), outside the lock as well, and
@@ -57,10 +59,10 @@ use version_control::VersionControl;
 
 use crate::arrival_in_main::Arrival;
 use crate::history::History;
-use crate::plan_pen_sets::PlanPenSets;
 use crate::profile::Profiler;
 use crate::progress::{Progress, ProgressListener};
-use crate::scene::{ComponentSources, MeshCache, ProjectScenes};
+use crate::saved_views::ViewSessions;
+use crate::scene::{ComponentSources, MeshCache, ProjectScenes, RenovationDisplay};
 use crate::state_scene::StatePainter;
 
 mod agent_guide;
@@ -91,6 +93,7 @@ mod issues;
 mod merge;
 mod merge_into_main;
 mod merge_scene;
+mod migrated_branches;
 mod model_commit;
 mod notes;
 mod opening_fit;
@@ -101,7 +104,7 @@ mod opening_rehost;
 mod opening_type_values;
 mod parameter_names;
 mod parameters;
-mod plan_pen_sets;
+mod plan_views;
 mod profile;
 mod progress;
 mod project_settings;
@@ -109,6 +112,7 @@ mod projects;
 mod recent_projects;
 mod remote;
 mod renovation_filter;
+mod saved_views;
 mod scene;
 mod slab_creation;
 mod slab_cutout;
@@ -124,6 +128,9 @@ mod storey_move;
 mod take_over;
 mod tool_presets;
 mod transform;
+mod view_branches;
+mod view_migration;
+mod view_overrides;
 mod walking_line_edit;
 mod wall_adjust;
 mod wall_creation;
@@ -192,14 +199,19 @@ pub use remote::{
     MovedId, ProjectRemote, PullOutcome, RemotePage, clone_project, connect_remote, fetch_remote,
     pull_remote, push_remote, update_branch,
 };
-pub use renovation_filter::RenovationFilter;
+pub use saved_views::{
+    DisplayStyle, NewSavedView, OwnSettings, ProjectSavedView, SavedViewSetting, SavedViewSettings,
+    ViewCombination, ViewRegion,
+};
+pub use scene::SceneBelow;
 pub use scene::SceneFaceGroup;
 pub use scene::SceneHatchOrientation;
+pub use scene::ViewScene;
 pub use scene::{
-    AllStoreysScene, GeometryHint, HatchKind, HatchScale, OutlineKind, SceneCutPolygon,
-    SceneEmission, SceneHatchLine, SceneHatchPattern, SceneMesh, SceneOutline, ScenePen,
-    ScenePlanKey, SceneRenovationColor, SceneSlab, SceneSlope, SceneSlopeDivider, SceneStair,
-    SceneSurface, SceneWall, StoreyScene, WallConnections, WallEnd, WallEndRef,
+    AllStoreysScene, GeometryHint, HatchKind, HatchScale, OutlineKind, SceneAppearance,
+    SceneCutPolygon, SceneEmission, SceneHatchLine, SceneHatchPattern, SceneMesh, SceneOutline,
+    ScenePen, ScenePlanKey, SceneSlab, SceneSlope, SceneSlopeDivider, SceneStair, SceneSurface,
+    SceneWall, StoreyScene, WallConnections, WallEnd, WallEndRef,
 };
 pub use scene::{ComponentMesh, ComponentSource, PlanAttributes, PlanPieces};
 pub use scene::{FoundMeshes, MeshBytesError, MeshGeometry, MeshStore, PlanGeometry, PlanPolygon};
@@ -214,9 +226,10 @@ pub use slab_from_walls::{SlabFromWalls, WallEdge};
 pub use slab_slope::{NewSlope, SlabSlopeEdit, SlopeOperation};
 pub use stair_creation::NewStair;
 pub use state::{DiagnosticSeverity, ProjectDiagnostic, ProjectState, ProjectStorey};
-pub use state::{ProjectIdAlias, ProjectPenSet};
+pub use state::{ProjectCadAttribute, ProjectIdAlias, ProjectView};
 pub use storey_change::StoreyEntry;
 pub use transform::{ObjectTransform, Transformation};
+pub use view_overrides::ProjectViewOverride;
 pub use walking_line_edit::{WalkingLineEdit, WalkingLineOperation};
 pub use wall_adjust::WallAdjust;
 pub use wall_creation::WallChain;
@@ -246,12 +259,12 @@ pub struct Orchestrator {
     /// Undo Steps of the open project. Kept here, not in [`OpenProject`], which every
     /// change replaces.
     history: History,
-    /// The Pen Set chosen for the floor plan of each Storey, for the session (#185); kept
-    /// here for the same reason.
-    plan_pen_sets: PlanPenSets,
-    /// The Umbau-Filter of the session (#326, `renovation_filter.rs`); kept here for the same
-    /// reason.
-    renovation_filter: RenovationFilter,
+    /// The Umbau-Filter of 3D in the session (#326, `renovation_filter.rs`); kept here for the
+    /// same reason.
+    renovation_filter: Option<String>,
+    /// The open Saved Views (#583), and what was set of a view and is not saved, e.g. its Pen
+    /// Set (#581, `saved_views.rs`), likewise.
+    view_sessions: ViewSessions,
     /// The AI providers (M10); orders run outside the lock, see [`ai::run_ai_order`].
     ai: ai::AiState,
     /// The Zwischenablage of the open project (#325, `clipboard.rs`); kept here for the same
@@ -324,12 +337,15 @@ struct OpenProject {
     agent_guide_failure: Option<String>,
     /// The current branch, from before the ID system of ADR 0019, that opening did not migrate
     /// because of its Working Changes (#465); the state names it so the UI asks. The migration of
-    /// the old Freeforms waits for the same question (#553), so the name, which the UI knows,
-    /// says less than it holds.
+    /// the old Freeforms and of the Views waits for the same question (#553, #579), so the name,
+    /// which the UI knows, says less than it holds.
     id_migration_pending: Option<String>,
     /// What became of the Branch IDs in a `main` without a commit when the project was opened
     /// (#544, `arrival_in_main.rs`).
     arrival: Arrival,
+    /// What has another ID since the merge that gave this state (#463, #579); empty again with the
+    /// next state.
+    moved_ids: Vec<MovedId>,
     /// The IDs the open state also knows under another one (#461, `id_resolution.rs`).
     id_aliases: Vec<project_kernel::IdAlias>,
 }
@@ -365,8 +381,8 @@ impl Orchestrator {
             mesh_store: MeshStore::default(),
             component_sources: ComponentSources::default(),
             history: History::default(),
-            plan_pen_sets: PlanPenSets::default(),
-            renovation_filter: RenovationFilter::default(),
+            renovation_filter: None,
+            view_sessions: ViewSessions::default(),
             ai: ai::AiState::default(),
             clipboard: None,
             merge: None,
@@ -428,15 +444,18 @@ impl Orchestrator {
         self.load_checked(checked, action)
     }
 
-    /// The project of the state `checked`, with the scene of each Storey, its floor plan with
-    /// the Pen Set chosen for it; only components with a new cache key go to the engine. With
-    /// `action`, the components done are reported as its progress (#502).
+    /// The project of the state `checked`, with the scene of each Storey, its floor plan as
+    /// its View is shown, and of each open Saved View, the views settled with it; only
+    /// components with a new cache key go to the engine. With `action`, the components done are
+    /// reported as its progress (#502).
     fn load_checked(
         &mut self,
         checked: CheckedSnapshot,
         action: Option<ProgressAction>,
     ) -> OpenProject {
         let CheckedSnapshot { snapshot, report } = checked;
+        let id_aliases = self.aliases_of(&snapshot);
+        self.view_sessions.settle(&snapshot, &id_aliases);
         // After a change the project keeps the failure of the project that is open.
         let same = self
             .open_project
@@ -445,20 +464,24 @@ impl Orchestrator {
         let agent_guide_failure = same.and_then(|open| open.agent_guide_failure.clone());
         let id_migration_pending = same.and_then(|open| open.id_migration_pending.clone());
         let arrival = same.map(|open| open.arrival.clone()).unwrap_or_default();
-        let derived = self.profiler.derived(&snapshot, same);
+        let before = same.map(|open| (&open.snapshot, open.derived.as_ref()));
+        let derived = self.profiler.derived(&snapshot, before);
+        let renovation = RenovationDisplay::of(&snapshot, self.renovation_filter.as_deref());
+        let views = self.view_sessions.plans(&snapshot, &id_aliases);
         OpenProject {
             agent_guide_failure,
             id_migration_pending,
             arrival,
-            id_aliases: self.aliases_of(&snapshot),
+            moved_ids: Vec::new(),
+            id_aliases,
             report,
             rechecked: RefCell::default(),
             scenes: self.mesh_cache.scenes(
                 &StatePainter {
                     engine: self.geometry_engine.as_ref(),
                     sources: &self.component_sources,
-                    pen_sets: &self.plan_pen_sets,
-                    renovation_filter: self.renovation_filter,
+                    views,
+                    renovation,
                     view: None,
                     mesh_store: &self.mesh_store,
                     profiler: &self.profiler,

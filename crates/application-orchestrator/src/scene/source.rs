@@ -84,6 +84,10 @@ pub struct PlanPieces {
     pub outlines: Vec<SceneOutline>,
     /// The lines by kind, as `StoreyScene::lines`.
     pub lines: Vec<SceneLine>,
+    /// Lines after those that keep their Line Type, whatever an Umbau-Filter, an Override-Regel
+    /// or a View Override draws the component with: it is part of what they say, e.g. that a
+    /// piece of a stair lies above the cut plane, and dashes would break up a number.
+    pub symbols: Vec<SceneLine>,
     /// What the outlines cover without the cut-outs in them, one polygon per outline in their
     /// order, where there are cut-outs; empty: the outlines themselves. The scene does not name
     /// them, only their triangles do (`PlanGeometry::areas`).

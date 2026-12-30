@@ -78,7 +78,7 @@ fn select_by_criteria_hits_no_wall_on_a_hidden_or_locked_layer() {
     let mut orchestrator = orchestrator_with(FakeEngine::new(), &user_data);
     let _project = project_on_three_layers(&mut orchestrator);
     assert_eq!(
-        orchestrator.select_by_criteria(&[], None).unwrap(),
+        orchestrator.select_by_criteria(&[], None, None).unwrap(),
         ["wall-001", "wall-002", "wall-003"]
     );
 
@@ -94,7 +94,7 @@ fn select_by_criteria_hits_no_wall_on_a_hidden_or_locked_layer() {
     );
 
     assert_eq!(
-        orchestrator.select_by_criteria(&[], None).unwrap(),
+        orchestrator.select_by_criteria(&[], None, None).unwrap(),
         ["wall-002"]
     );
 }

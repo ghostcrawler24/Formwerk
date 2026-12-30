@@ -12,17 +12,22 @@ use application_orchestrator::ai::{AiCancel, AiMode, AiOrder, AiOrderStatus, run
 use application_orchestrator::{
     CadAttributeEdit, CadAttributeKind, CompareBase, MergeAnswer, MeshStore, NewSlab,
     NewSlabCutout, Orchestrator, OrchestratorError, OutlinePoint, ParameterSetting, ParameterValue,
-    PlanGeometry, PlanPolygon, ProjectState, RenovationFilter, SceneOutline, ScenePlanKey,
-    StoreyScene,
+    PlanGeometry, PlanPolygon, ProjectState, SceneOutline, ScenePlanKey, StoreyScene,
 };
 
 mod support;
 use support::{
-    FakeEngine, ProjectFixture, UserDataFolder, assert_accepted, hide_machine_git_configuration,
-    orchestrator_with, set_test_author, wall_from,
+    FakeEngine, ProjectFixture, UserDataFolder, assert_accepted, combination,
+    hide_machine_git_configuration, orchestrator_with, pen_set, set_test_author, wall_from,
 };
 
 const GROUND: &str = "storey-ground";
+/// The View of that Storey, which says what its floor plan is drawn with.
+const GROUND_VIEW: &str = "view-001";
+/// The supplied Umbau-Filter „Alle“.
+const ALL: &str = "renovation-filter-001";
+/// The supplied Umbau-Filter „Neu und Bestand“.
+const NEW_AND_EXISTING: &str = "renovation-filter-002";
 
 /// The Plan-Geometrie-Schlüssel of `plan_keys` by the component.
 fn keys_in(plan_keys: &Option<Vec<ScenePlanKey>>) -> BTreeMap<String, String> {
@@ -258,12 +263,12 @@ fn another_pen_set_a_hatch_pattern_and_a_filter_cut_no_triangles() {
     };
 
     // „Entwurf“ with other pens, „Umbau“ in the colours of the Renovation Status.
-    for pen_set in ["pen-set-003", "pen-set-004"] {
+    for id in ["pen-set-003", "pen-set-004"] {
         let (drawn, cut) = cutting(&mut orchestrator, |orchestrator| {
-            orchestrator.choose_plan_pen_set(GROUND, Some(pen_set))
+            orchestrator.change_saved_view(GROUND_VIEW, &[pen_set(id)])
         });
-        assert_ne!(plan_key(&drawn), plan_key(&state), "{pen_set} draws anew");
-        assert_eq!((keys(&drawn), cut), (before.clone(), 0), "{pen_set}");
+        assert_ne!(plan_key(&drawn), plan_key(&state), "{id} draws anew");
+        assert_eq!((keys(&drawn), cut), (before.clone(), 0), "{id}");
     }
 
     let (hatched, cut) = cutting(&mut orchestrator, |orchestrator| {
@@ -276,8 +281,9 @@ fn another_pen_set_a_hatch_pattern_and_a_filter_cut_no_triangles() {
     assert_eq!((keys(&hatched.state), cut), (before.clone(), 0));
 
     // Hidden for longer than the store remembers, wall-001 is back as it was.
+    let filter = |id: &str| combination(CadAttributeKind::RenovationFilter, id);
     let (filtered, cut) = cutting(&mut orchestrator, |orchestrator| {
-        orchestrator.choose_renovation_filter(RenovationFilter::NewAndExisting)
+        orchestrator.change_saved_view(GROUND_VIEW, &[filter(NEW_AND_EXISTING)])
     });
     assert_eq!(
         keys(&filtered).into_keys().collect::<Vec<_>>(),
@@ -288,7 +294,7 @@ fn another_pen_set_a_hatch_pattern_and_a_filter_cut_no_triangles() {
         wall(&mut orchestrator, [0.0, y], [4.0, y]);
     }
     let (back, cut) = cutting(&mut orchestrator, |orchestrator| {
-        orchestrator.choose_renovation_filter(RenovationFilter::All)
+        orchestrator.change_saved_view(GROUND_VIEW, &[filter(ALL)])
     });
     assert_eq!(keys(&back)["wall-001"], before["wall-001"]);
     assert_eq!(cut, 0);
@@ -305,7 +311,7 @@ fn comparison_and_branch_cut_only_what_the_open_project_does_not_have() {
     delete(&mut orchestrator, "wall-002");
 
     let (compared, cut) = cutting(&mut orchestrator, |orchestrator| {
-        orchestrator.compare_scene(GROUND, &CompareBase::LastCommit, None)
+        orchestrator.compare_scene(GROUND, &CompareBase::LastCommit, None, None)
     });
     assert_eq!(cut, 0, "the state before still has wall-002");
     assert_eq!(
@@ -331,7 +337,7 @@ fn comparison_and_branch_cut_only_what_the_open_project_does_not_have() {
         wall(&mut orchestrator, [0.0, y], [4.0, y]);
     }
     let (other, cut) = cutting(&mut orchestrator, |orchestrator| {
-        orchestrator.branch_scene("main", GROUND)
+        orchestrator.branch_scene("main", GROUND, None)
     });
     assert_eq!(keys_in(&other.plan_keys), committed);
     assert!(cut <= 1, "wall-002 is that of the open project: {cut}");

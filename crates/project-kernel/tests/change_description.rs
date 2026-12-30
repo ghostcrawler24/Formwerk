@@ -3,16 +3,18 @@
 //! blocked, and whether the locks (gesperrter Layer, AI Access) leave it alone.
 
 use project_kernel::{
-    AiAccess, Clipboard, CornerMove, MultiplyOpening, NewDoor, NewSlab, NewSlabCutout, NewWall,
-    NewWindow, ObjectTransform, OpeningAnchor, OpeningFlip, OpeningFlipKind, OpeningMove,
-    OpeningRehost, OutlineOperation, OutlineRing, ProjectChange, RecordReplacement, SlabFromWalls,
-    SlabOutlineEdit, SlabSlopeEdit, SlopeOperation, StoreyEntry, Transformation, WallAdjust,
-    WallChain, WallConnections, WallCurve, WallEdge, WallEnd, WallEndRef, WallSide, WallSplit,
-    WallTrim, load_project,
+    AiAccess, CadAttributeKind, Clipboard, CornerMove, MultiplyOpening, NewDoor, NewSlab,
+    NewSlabCutout, NewWall, NewWindow, ObjectTransform, OpeningAnchor, OpeningFlip,
+    OpeningFlipKind, OpeningMove, OpeningRehost, OutlineOperation, OutlineRing, ProjectChange,
+    RecordReplacement, SlabFromWalls, SlabOutlineEdit, SlabSlopeEdit, SlopeOperation, StoreyEntry,
+    Transformation, WallAdjust, WallChain, WallConnections, WallCurve, WallEdge, WallEnd,
+    WallEndRef, WallSide, WallSplit, WallTrim, load_project,
 };
 use project_kernel::{
     CommentIssueLink, CommentReply, CommentResolution, MergeInfo, NewComment, NewCommentEntry,
-    NewNote, NewStair, NoteEdit, OpeningTypeSave, OpeningTypeValue, TakeOver,
+    NewNote, NewSavedView, NewStair, NoteEdit, OpeningTypeSave, OpeningTypeValue,
+    SavedViewCombination, SavedViewEdit, SavedViewSetting, TakeOver, ViewOverrideReset,
+    ViewOverrideSetting,
 };
 use project_kernel::{WalkingLineEdit, WalkingLineOperation};
 
@@ -714,6 +716,83 @@ fn described_changes() -> Vec<(ProjectChange, &'static str, &'static str, bool)>
             true,
         ),
         (
+            ProjectChange::CreateSavedView(NewSavedView {
+                view_id: "view-001".to_string(),
+                name: "Umbau 1:50".to_string(),
+                scale: 50.0,
+                settings: Vec::new(),
+            }),
+            "Saved View anlegen",
+            "Die Saved View wurde nicht angelegt",
+            true,
+        ),
+        (
+            ProjectChange::ChangeSavedView(SavedViewEdit {
+                id: "saved-view-001".to_string(),
+                settings: vec![SavedViewSetting::Scale(20.0)],
+            }),
+            "Saved View speichern",
+            "Die Saved View wurde nicht gespeichert",
+            true,
+        ),
+        (
+            ProjectChange::RenameSavedView {
+                id: "saved-view-001".to_string(),
+                name: "Bad".to_string(),
+            },
+            "Saved View umbenennen",
+            "Die Saved View wurde nicht umbenannt",
+            true,
+        ),
+        (
+            ProjectChange::DuplicateSavedView("saved-view-001".to_string()),
+            "Saved View duplizieren",
+            "Die Saved View wurde nicht dupliziert",
+            true,
+        ),
+        (
+            ProjectChange::DeleteSavedView("saved-view-001".to_string()),
+            "Saved View löschen",
+            "Die Saved View wurde nicht gelöscht",
+            true,
+        ),
+        (
+            ProjectChange::SaveAsCombination(SavedViewCombination {
+                id: "saved-view-001".to_string(),
+                kind: CadAttributeKind::PenSet,
+                values: serde_json::json!({ "pens": [] }),
+                names: vec!["Umbau".to_string()],
+            }),
+            "Als Kombination speichern",
+            "Die Kombination wurde nicht gespeichert",
+            true,
+        ),
+        (
+            ProjectChange::CreateFloorPlanView("storey-ground".to_string()),
+            "Grundriss-View anlegen",
+            "Die Grundriss-View wurde nicht angelegt",
+            true,
+        ),
+        (
+            ProjectChange::SetViewOverride(ViewOverrideSetting {
+                view_id: "view-001".to_string(),
+                entity_ids: ids(),
+                settings: Vec::new(),
+            }),
+            "Darstellung in View ändern",
+            "Die Darstellung wurde nicht geändert",
+            false,
+        ),
+        (
+            ProjectChange::ResetViewOverrides(ViewOverrideReset {
+                view_id: "view-001".to_string(),
+                ids: ids(),
+            }),
+            "Darstellung in View zurücksetzen",
+            "Die Darstellung wurde nicht zurückgesetzt",
+            false,
+        ),
+        (
             ProjectChange::TakeOverFromBranch(Box::new(TakeOver {
                 other: load_project(ProjectFixture::new().path()).unwrap(),
                 common: load_project(ProjectFixture::new().path()).unwrap(),
@@ -788,12 +867,21 @@ fn variant(change: &ProjectChange) -> usize {
         ProjectChange::TakeOverFromBranch(_) => 45,
         ProjectChange::LinkCommentToIssue(_) => 46,
         ProjectChange::ChangeOpeningTypes(_) => 47,
-        ProjectChange::CreateStair(_) => 48,
-        ProjectChange::EditWalkingLine(_) => 49,
+        ProjectChange::CreateSavedView(_) => 48,
+        ProjectChange::ChangeSavedView(_) => 49,
+        ProjectChange::SetViewOverride(_) => 50,
+        ProjectChange::ResetViewOverrides(_) => 51,
+        ProjectChange::RenameSavedView { .. } => 52,
+        ProjectChange::DuplicateSavedView(_) => 53,
+        ProjectChange::DeleteSavedView(_) => 54,
+        ProjectChange::SaveAsCombination(_) => 55,
+        ProjectChange::CreateFloorPlanView(_) => 56,
+        ProjectChange::CreateStair(_) => 57,
+        ProjectChange::EditWalkingLine(_) => 58,
     }
 }
 
-const VARIANTS: usize = 50;
+const VARIANTS: usize = 59;
 
 #[test]
 fn every_variant_is_described() {

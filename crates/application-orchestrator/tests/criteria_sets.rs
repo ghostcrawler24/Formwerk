@@ -153,7 +153,7 @@ fn saving_renaming_and_deleting_a_criteria_set_are_one_undo_step_each() {
     );
     assert_eq!(
         orchestrator
-            .select_by_criteria(&criteria_of(&sets[0]), None)
+            .select_by_criteria(&criteria_of(&sets[0]), None, None)
             .unwrap(),
         ["wall-assembly-001"]
     );

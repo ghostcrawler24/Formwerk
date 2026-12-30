@@ -547,3 +547,50 @@ test("the list of closed views is operated with arrow keys, Enter and Escape, wh
 
   expect(screen.getByRole("tab", { selected: true })).toHaveTextContent("Grundriss OG");
 });
+
+test("tabs that get another id stay active or closed (#579)", () => {
+  const renamed = (name: string): Registration => ({
+    ...tabAt(name),
+    id: `view-${name}`,
+    formerIds: [tabAt(name).id],
+  });
+  const view = render(<Shell registrations={[tabAt("EG"), tabAt("OG"), tabAt("DG")]} />);
+  fireEvent.click(screen.getByRole("tab", { name: "Grundriss OG" }));
+  fireEvent.click(screen.getByRole("button", { name: "Grundriss DG schließen" }));
+
+  view.rerender(<Shell registrations={[renamed("EG"), renamed("OG"), renamed("DG")]} />);
+
+  expect(tabTitles()).toEqual(["Grundriss EG", "Grundriss OG"]);
+  expect(screen.getByRole("tab", { selected: true })).toHaveTextContent("Grundriss OG");
+});
+
+test("a tab whose old id another tab gets stays active with its component, and once only (#579)", () => {
+  const plan = (id: string, title: string, formerIds: string[] = []): Registration => ({
+    id,
+    title,
+    formerIds,
+    place: "center",
+    component: <input aria-label={title} />,
+  });
+  const view = render(<Shell registrations={[plan("view-001", "EG"), plan("view-002", "OG")]} />);
+  fireEvent.click(screen.getByRole("tab", { name: "OG" }));
+  const component = screen.getByRole("textbox", { name: "OG" });
+
+  const moved = [
+    plan("view-001", "EG"),
+    plan("view-002", "Dach"),
+    plan("view-003", "OG", ["view-002"]),
+  ];
+  view.rerender(<Shell registrations={moved} />);
+
+  expect(screen.getByRole("tab", { selected: true })).toHaveTextContent("OG");
+  expect(screen.getByRole("textbox", { name: "OG" })).toBe(component);
+
+  // The other tab is one of its own from then on, also when it goes.
+  fireEvent.click(screen.getByRole("tab", { name: "Dach" }));
+  expect(screen.getByRole("textbox", { name: "Dach" })).not.toBe(component);
+  fireEvent.click(screen.getByRole("button", { name: "Dach schließen" }));
+  view.rerender(<Shell registrations={[moved[0], moved[2]]} />);
+
+  expect(tabTitles()).toEqual(["EG", "OG"]);
+});

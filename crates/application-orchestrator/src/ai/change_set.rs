@@ -19,7 +19,7 @@ use std::path::PathBuf;
 use ai_provider::{AiToolCall, AiToolResult};
 use project_kernel::{
     ChangeOutcome, ChangeSource, EntityKind, IdRandom, LockedForAi, ProjectChange, ProjectSnapshot,
-    ValidationReport, ValidationSeverity, check_change_with_report,
+    ValidationReport, ValidationSeverity, check_change_with_report, saved_view_of,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -83,6 +83,11 @@ pub struct AiEntryChange {
     /// (wall-004)“.
     pub label: String,
     pub operation: ChangeOperation,
+    /// ID of the component a View Override draws (#596), which a click on the entry selects; left
+    /// out for every other entity.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[specta(optional)]
+    pub component: Option<String>,
     /// The changed fields of an updated 3D Object, each with its name and its value before and
     /// after, as the Working Changes give them (#612); none for a created or deleted one and
     /// for any other Project Entity. They are for the user: the AI reads [`change_text`],
@@ -709,11 +714,14 @@ impl ChangeSet {
                 .iter()
                 .flat_map(|change| {
                     let id = change.entity_id();
-                    let host = hosts
+                    let needed = hosts
                         .iter()
-                        .find(|(hosted, _)| hosted == id)
+                        .filter(move |(hosted, _)| hosted == id)
                         .map(|(_, host)| host.as_str());
-                    std::iter::once(id).chain(host)
+                    // Of a View Override also when a later entry removed it from the state.
+                    std::iter::once(id)
+                        .chain(needed)
+                        .chain(overridden_component(change))
                 })
                 .collect();
             entry.depends_on = (0..index)
@@ -803,7 +811,9 @@ fn own(entries: &[project_kernel::ChangeEntry], id: &str) -> bool {
     })
 }
 
-/// Each 3D Object of `snapshot` with a host, with the ID of the host.
+/// Each Project Entity of `snapshot` that needs another one, with the ID of that: a 3D Object its
+/// host, a View its Storey, a Saved View its View, a View Override its View (its component stands in
+/// the Change Entry, [`overridden_component`]).
 fn host_references(snapshot: &ProjectSnapshot) -> Vec<(String, String)> {
     snapshot
         .objects()
@@ -813,6 +823,19 @@ fn host_references(snapshot: &ProjectSnapshot) -> Vec<(String, String)> {
                 .host_reference()
                 .map(|host| (object.id().to_string(), host.to_string()))
         })
+        .chain(snapshot.views().iter().filter_map(|view| {
+            view.storey_reference()
+                .map(|storey| (view.id().to_string(), storey.to_string()))
+        }))
+        .chain(snapshot.saved_views().iter().filter_map(|saved_view| {
+            saved_view
+                .view_reference()
+                .map(|view| (saved_view.id().to_string(), view.to_string()))
+        }))
+        .chain(snapshot.view_overrides().iter().map(|view_override| {
+            let view = view_override.view_id();
+            (view_override.id().to_string(), view.to_string())
+        }))
         .collect()
 }
 
@@ -848,11 +871,13 @@ fn check(
         random_parts: Vec::new(),
     };
     let (change, patch, notice) = match proposal {
-        EntryProposal::Command { change, .. } => (
-            change.kernel_change(snapshot),
-            None,
-            change.notice(snapshot),
-        ),
+        EntryProposal::Command { change, .. } => {
+            let kernel_change = change.kernel_change(snapshot);
+            if let Some(message) = change.refusal(snapshot) {
+                return not_applied(kernel_change, None, EntryCheck::Invalid { message }, None);
+            }
+            (kernel_change, None, change.notice(snapshot))
+        }
         EntryProposal::Patch(patch) => match patch.on(snapshot, allowed) {
             Ok(patched) => match patched.locked {
                 Some(locked) => {
@@ -964,13 +989,24 @@ pub(super) fn entry_change(
         label: label(&change.entity_id, snapshots),
         entity_id: change.entity_id,
         operation: change.operation,
+        component: overridden_component(entry).map(str::to_string),
         parameters,
     }
 }
 
+/// The component whose drawing the Change Entry `entry` of a View Override changes; `None` for
+/// every other entity.
+pub(super) fn overridden_component(entry: &project_kernel::ChangeEntry) -> Option<&str> {
+    (entry.entity_kind() == EntityKind::ViewOverride)
+        .then(|| entry.record_name())
+        .flatten()
+        .filter(|id| !id.is_empty())
+}
+
 /// The name of the Project Entity `id` for the chat: its type in German and its name, or
-/// its ID, e.g. „Wand wall-004“, „Wand „Nord“ (wall-004)“, „Geschoss „EG“ (storey-ground)“;
-/// a name that is just the type is left out.
+/// its ID, e.g. „Wand wall-004“, „Wand „Nord“ (wall-004)“, „Geschoss „EG“ (storey-ground)“,
+/// „Saved View „Umbau 1:50“ (saved-view-001)“, „View Override override-001 von Wand wall-004“; a
+/// name that is just the type is left out.
 pub(super) fn label(id: &str, snapshots: &[&ProjectSnapshot]) -> String {
     let named = |kind: &str, name: Option<&str>| match name {
         // A new wall is named „Wand“, which says nothing beside the type.
@@ -983,6 +1019,20 @@ pub(super) fn label(id: &str, snapshots: &[&ProjectSnapshot]) -> String {
         }
         if let Some(storey) = snapshot.first_storey(id) {
             return named("Geschoss", Some(storey.name()));
+        }
+        if let Some(view) = snapshot.views().iter().find(|view| view.id() == id) {
+            return named(EntityKind::View.label(), view.name());
+        }
+        if let Ok(saved_view) = saved_view_of(snapshot, id) {
+            return named(EntityKind::SavedView.label(), Some(saved_view.name()));
+        }
+        let mut overrides = snapshot.view_overrides().iter();
+        if let Some(view_override) = overrides.find(|view_override| view_override.id() == id) {
+            let name = format!("{} {id}", EntityKind::ViewOverride.label());
+            return match view_override.related_object_reference() {
+                Some(component) => format!("{name} von {}", label(component, snapshots)),
+                None => name,
+            };
         }
     }
     id.to_string()

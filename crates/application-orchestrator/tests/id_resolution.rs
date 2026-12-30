@@ -123,7 +123,9 @@ fn the_criterion_id_finds_an_object_by_its_main_id_and_its_earlier_branch_id() {
 
     for id in ["wall-002", "wall~DV-m23ynw"] {
         assert_eq!(
-            orchestrator.select_by_criteria(&[id_is(id)], None).unwrap(),
+            orchestrator
+                .select_by_criteria(&[id_is(id)], None, None)
+                .unwrap(),
             ["wall-002"],
             "on main: {id}"
         );
@@ -131,7 +133,9 @@ fn the_criterion_id_finds_an_object_by_its_main_id_and_its_earlier_branch_id() {
     orchestrator.switch_branch("dachvariante", None).unwrap();
     for id in ["wall-002", "wall~DV-m23ynw"] {
         assert_eq!(
-            orchestrator.select_by_criteria(&[id_is(id)], None).unwrap(),
+            orchestrator
+                .select_by_criteria(&[id_is(id)], None, None)
+                .unwrap(),
             ["wall~DV-m23ynw"],
             "in the branch not updated: {id}"
         );
@@ -168,7 +172,7 @@ fn the_criterion_connected_to_takes_the_main_id_and_the_earlier_branch_id() {
     for id in [&first_on_main, &first] {
         assert_eq!(
             orchestrator
-                .select_by_criteria(&[connected_to(id)], None)
+                .select_by_criteria(&[connected_to(id)], None, None)
                 .unwrap(),
             [second_on_main.as_str()],
             "on main: {id}"
@@ -178,13 +182,13 @@ fn the_criterion_connected_to_takes_the_main_id_and_the_earlier_branch_id() {
     for id in [&first_on_main, &first] {
         assert_eq!(
             orchestrator
-                .select_by_criteria(&[connected_to(id)], None)
+                .select_by_criteria(&[connected_to(id)], None, None)
                 .unwrap(),
             [second.as_str()],
             "in the branch not updated: {id}"
         );
     }
-    let unknown = orchestrator.select_by_criteria(&[connected_to("wall-999")], None);
+    let unknown = orchestrator.select_by_criteria(&[connected_to("wall-999")], None, None);
     assert!(unknown.is_err(), "{unknown:?}");
 }
 

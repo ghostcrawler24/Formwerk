@@ -158,6 +158,7 @@ fn the_criteria_select_the_windows_of_a_type() {
         orchestrator
             .select_by_criteria(
                 &[criterion("windowType", "is", json!("window-type-001"))],
+                None,
                 None
             )
             .unwrap(),
@@ -170,6 +171,7 @@ fn the_criteria_select_the_windows_of_a_type() {
                     criterion("type", "is", json!("window")),
                     criterion("windowType", "isNot", json!("window-type-001")),
                 ],
+                None,
                 None
             )
             .unwrap(),

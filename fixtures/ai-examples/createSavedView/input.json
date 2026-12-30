@@ -1,0 +1,12 @@
+{
+  "change": {
+    "type": "createSavedView",
+    "viewId": "view-001",
+    "name": "Umbau 1:50",
+    "scale": 50,
+    "settings": [
+      { "setting": "combination", "kind": "penSet", "id": "pen-set-002" },
+      { "setting": "combination", "kind": "renovationFilter", "id": "renovation-filter-002" }
+    ]
+  }
+}

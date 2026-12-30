@@ -58,7 +58,7 @@ pub use solid::{FaceNames, Placement, Plane, Profile, Segment, Solid, circle_thr
 pub use stair_body::StairBody;
 pub use triangulation::triangulated;
 pub use wall_body::{LayerKind, WallBody, WallCorner, WallEnd, WallTee};
-pub use wall_opening::{Reveal, WallOpening};
+pub use wall_opening::{OpeningInWall, Reveal, WallOpening};
 pub use wall_pocket::OpeningPocket;
 pub use window_body::{CornerBody, DivisionBody, FieldBody, SillBody, WindowBody};
 

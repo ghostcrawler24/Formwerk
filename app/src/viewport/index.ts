@@ -15,7 +15,7 @@ export { EDGE_PIXELS, HOTSPOT_PIXELS, REFERENCE_LINE_PIXELS } from "./HitTest";
 // All types of the floor plan, whatever their name: a new one needs no line here.
 export type * from "./ViewportTypes";
 export { DEFAULT_PAPER_SCALE, GRID_MIN_PIXELS, hatchSegments } from "./PlanGeometry";
-export { ViewportView, type ViewportViewProps } from "./ViewportView";
+export { ViewportView, type ViewportHandle, type ViewportViewProps } from "./ViewportView";
 export {
   type ViewportMark,
   type ViewportMarkChange,

@@ -52,6 +52,14 @@ pub(crate) const NOTES: RecordFolder = RecordFolder {
     label: "Note",
 };
 
+/// The Saved Views (#578), `saved-views/saved-view-001.json`.
+pub(crate) const SAVED_VIEWS: RecordFolder = RecordFolder {
+    folder: "saved-views",
+    record_type: "savedView",
+    prefix: "saved-view",
+    label: "Saved View",
+};
+
 impl RecordFolder {
     /// Path of the record of `id`, relative to the project folder: `<folder>/<id>.json`.
     pub(crate) fn record_path(&self, id: &str) -> PathBuf {
@@ -165,4 +173,4 @@ impl RecordFolder {
 
 /// Every kind of Project Record without host, e.g. for the merge, which takes each record of
 /// them as an entry without host by its ID (#395).
-pub(crate) const RECORD_FOLDERS: [RecordFolder; 2] = [COMMENT_THREADS, NOTES];
+pub(crate) const RECORD_FOLDERS: [RecordFolder; 3] = [COMMENT_THREADS, NOTES, SAVED_VIEWS];

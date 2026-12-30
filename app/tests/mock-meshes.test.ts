@@ -135,8 +135,10 @@ test("the mock gives the triangles of every floor plan its scenes name (#662)", 
   const backend = windowAndSlabBackend();
   const opened = ok(await backend.openProject(FOLDER)).scenes[0]!;
   ok(await backend.moveObjects(["wall-001"], [0, 1]));
-  const compared = ok(await backend.compareScene("storey-ground", { kind: "lastCommit" }, null));
-  const branch = ok(await backend.branchScene("main", "storey-ground"));
+  const compared = ok(
+    await backend.compareScene("storey-ground", { kind: "lastCommit" }, null, null),
+  );
+  const branch = ok(await backend.branchScene("main", "storey-ground", null));
 
   expect(compared.basePlanKeys!.map(({ entityId }) => entityId)).toContain("wall-001");
   for (const { planKeys, outlines, cutPolygons } of [
@@ -207,9 +209,9 @@ test("like the core, no answer of the mock holds the numbers of a mesh, it only 
     moved,
     ok(await backend.projectState()),
     ok(await backend.compareModelScene({ kind: "lastCommit" }, null)),
-    ok(await backend.compareScene("storey-ground", { kind: "lastCommit" }, null)),
+    ok(await backend.compareScene("storey-ground", { kind: "lastCommit" }, null, null)),
     ok(await backend.branchModelScene("main")),
-    ok(await backend.branchScene("main", "storey-ground")),
+    ok(await backend.branchScene("main", "storey-ground", null)),
   ];
 
   expect(moved.state.allStoreysScene.meshes).toHaveLength(3);

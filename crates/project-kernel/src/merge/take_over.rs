@@ -49,7 +49,7 @@ use crate::connection::{
 use crate::freeform_migration::{
     freeform_ids, known_freeform_ids, listed_freeform_ids, old_freeforms, with_new_ids,
 };
-use crate::id_counters::ID_COUNTERS_RECORD;
+use crate::id_counters::{ID_COUNTERS_RECORD, numbered_id};
 use crate::id_rewrite::{OldId, main_ids_by_branch_id, with_renamed_ids};
 use crate::id_scheme::is_branch_id;
 use crate::writing::format_project_record;
@@ -242,6 +242,24 @@ pub(crate) fn take_over_from_branch(
 
     let mut changed_records = object_records(snapshot, &current.records, &result);
     let mut counters = current.counters.clone();
+    // What is gone takes its View Overrides along, whose IDs never come back.
+    for view_override in snapshot.view_overrides() {
+        let is_gone = view_override
+            .related_object_reference()
+            .is_some_and(|id| current.records.contains_key(id) && !result.contains_key(id));
+        if !is_gone {
+            continue;
+        }
+        changed_records.push(ChangedRecord::new(
+            snapshot,
+            view_override.record_path(),
+            None,
+        ));
+        if let Some((prefix, number)) = numbered_id(view_override.id()) {
+            let highest = counters.entry(prefix.to_string()).or_insert(0);
+            *highest = (*highest).max(number);
+        }
+    }
     for (prefix, counter) in &other_counters {
         let highest = counters.entry(prefix.clone()).or_insert(0);
         *highest = (*highest).max(*counter);

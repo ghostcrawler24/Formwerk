@@ -251,7 +251,7 @@ fn deleting_the_wall_with_the_highest_number_raises_a_counter_below_it_and_leave
 }
 
 #[test]
-fn a_dimension_on_the_deleted_wall_stays_and_is_warned_as_orphaned() {
+fn a_dimension_on_the_deleted_wall_stays_orphaned_and_its_view_override_goes() {
     let fixture = fixture_project("valid-view-documentation");
     let views = |fixture: &ProjectFixture| {
         fixture
@@ -260,7 +260,7 @@ fn a_dimension_on_the_deleted_wall_stays_and_is_warned_as_orphaned() {
             .filter(|(path, _)| path.starts_with("views/"))
             .collect::<Vec<_>>()
     };
-    let views_before = views(&fixture);
+    let mut views_before = views(&fixture);
 
     let outcome = apply_change(fixture.path(), &delete(&["wall-001"])).unwrap();
 
@@ -268,25 +268,16 @@ fn a_dimension_on_the_deleted_wall_stays_and_is_warned_as_orphaned() {
     assert_eq!(outcome.report().status(), ValidationStatus::Valid);
     assert_eq!(
         diagnostic_tuples(outcome.report()),
-        [
-            (
-                ValidationSeverity::Warning,
-                Some(Path::new(
-                    "views/view-ground-plan/annotations/annotation-wall-dimension.json"
-                )),
-                Some("annotation-wall-dimension"),
-                "annotation annotation-wall-dimension is orphaned: related 3D Object wall-001 is missing",
-            ),
-            (
-                ValidationSeverity::Warning,
-                Some(Path::new(
-                    "views/view-ground-plan/overrides/override-wall-graphics.json"
-                )),
-                Some("override-wall-graphics"),
-                "view override override-wall-graphics is orphaned: related 3D Object wall-001 is missing",
-            ),
-        ]
+        [(
+            ValidationSeverity::Warning,
+            Some(Path::new(
+                "views/view-ground-plan/annotations/annotation-wall-dimension.json"
+            )),
+            Some("annotation-wall-dimension"),
+            "annotation annotation-wall-dimension is orphaned: related 3D Object wall-001 is missing",
+        )]
     );
+    views_before.retain(|(path, _)| !path.contains("/overrides/"));
     assert_eq!(views(&fixture), views_before);
     assert!(!fixture.path().join("objects/wall-001").exists());
 }

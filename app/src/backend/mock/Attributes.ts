@@ -13,8 +13,12 @@ import type {
 } from "../BackendClient";
 // The data the kernel supplies, read as it is, so that the mock does not copy it.
 import lineTypes from "../../../../crates/project-kernel/data/line-types.json";
+import renovationFilters from "../../../../crates/project-kernel/data/renovation-filters.json";
+import modelViewOptions from "../../../../crates/project-kernel/data/model-view-options.json";
 import surfaceCatalog from "../../../../crates/project-kernel/data/surface-catalog.json";
 import { criterionProblem } from "./Criteria";
+import { MOCK_DISPLAYED_KINDS } from "./ModelViewOptions";
+import { overrideRuleErrors } from "./OverrideRuleChecks";
 
 /** An entry of a CAD Attribute in the mock: its ID and its values by parameter key. */
 export interface MockAttributeEntry {
@@ -114,7 +118,32 @@ export const MOCK_ATTRIBUTE_KINDS: readonly {
     recordPath: "cad/window-types.json",
   },
   { kind: "doorType", prefix: "door-type", label: "Door Type", recordPath: "cad/door-types.json" },
+  {
+    kind: "renovationFilter",
+    prefix: "renovation-filter",
+    label: "Renovation Filter",
+    recordPath: "cad/renovation-filters.json",
+  },
+  {
+    kind: "modelViewOptions",
+    prefix: "model-view-options",
+    label: "Model View Options",
+    recordPath: "cad/model-view-options.json",
+  },
+  {
+    kind: "overrideRule",
+    prefix: "override-rule",
+    label: "Override Rule",
+    recordPath: "cad/override-rules.json",
+  },
 ];
+
+/** The Renovation Statuses an Umbau-Filter says something about, with their labels (#586). */
+export const MOCK_FILTERED_STATUSES = [
+  ["existing", "Bestand"],
+  ["demolish", "Abbruch"],
+  ["new", "Neu"],
+] as const;
 
 /** The path of the Project Record of the CAD Attributes of `kind`, e.g. `cad/layers.json`. */
 export function mockRecordPath(kind: CadAttributeKind): string {
@@ -363,6 +392,13 @@ export function mockAttributeParameters(
                 ["height", "Höhe"],
                 ["thickness", "Dicke"],
                 ["name", "Name"],
+                ["renovationStatus", "Umbau-Status"],
+                ["function", "Funktion"],
+                ["windowType", "Fenstertyp"],
+                ["doorType", "Türtyp"],
+                ["typeRef", "Fenster-/Türtyp"],
+                ["host", "Wand"],
+                ["id", "ID"],
               ]),
             }),
             parameter("operator", "Vergleich", "choice", {
@@ -383,6 +419,52 @@ export function mockAttributeParameters(
     case "windowType":
     case "doorType":
       return [parameter("code", "Kürzel", "text"), name];
+    case "renovationFilter":
+      return [
+        name,
+        ...MOCK_FILTERED_STATUSES.flatMap(([status, label]) => [
+          parameter(`${status}.visible`, `${label} sichtbar`, "switch"),
+          pen(`${status}.pen`, `${label} Stift`, true),
+          parameter(`${status}.color`, `${label} Farbe`, "color", { optional: true }),
+          { ...reference(`${status}.lineTypeRef`, `${label} Linientyp`, "lineType"), optional: true },
+        ]),
+      ];
+    case "modelViewOptions":
+      return [
+        name,
+        parameter("hatches", "Schraffuren", "switch"),
+        parameter("assemblies", "Aufbauten", "choice", {
+          options: [
+            { value: "full", label: "Voll" },
+            { value: "core", label: "Nur Kern" },
+          ],
+        }),
+        // How detailed the kinds are drawn whose module names stages (#589).
+        ...MOCK_DISPLAYED_KINDS.map(([kind, label]) =>
+          parameter(`${kind}.display`, label, "choice", {
+            options: [
+              { value: "detailed", label: "Detailliert" },
+              { value: "simplified", label: "Vereinfacht" },
+            ],
+          }),
+        ),
+      ];
+    case "overrideRule":
+      return [
+        name,
+        { ...reference("criteriaSetRef", "Kriterien-Set", "criteriaSet"), optional: true },
+        parameter("visibility", "Sichtbarkeit", "choice", {
+          optional: true,
+          options: [
+            { value: "visible", label: "Sichtbar" },
+            { value: "hidden", label: "Ausgeblendet" },
+          ],
+        }),
+        pen("pen", "Stift", true),
+        parameter("color", "Farbe", "color", { optional: true }),
+        parameter("fill", "Füllung", "color", { optional: true }),
+        { ...reference("lineTypeRef", "Linientyp", "lineType"), optional: true },
+      ];
     case "layerCombination":
       return [
         name,
@@ -607,6 +689,15 @@ export const MOCK_PEN_SET_COLORED_BY_RENOVATION_STATUS = {
   colorBy: "renovationStatus",
 } as const;
 
+/** The Pen Sets of a new project, like the core: all supplied ones, „Umbau“ with its marker. */
+export const MOCK_NEW_PROJECT_PEN_SETS: readonly MockAttributeEntry[] = MOCK_SUPPLIED_PEN_SETS.map(
+  ({ name, values }, index) => ({
+    id: `pen-set-${String(index + 1).padStart(3, "0")}`,
+    values:
+      name === "Umbau" ? { ...values, ...MOCK_PEN_SET_COLORED_BY_RENOVATION_STATUS } : values,
+  }),
+);
+
 /**
  * Whether the Pen Set with the values `values` colours the floor plan by the Renovation
  * Status (#327): it has the marker {@link MOCK_PEN_SET_COLORED_BY_RENOVATION_STATUS}.
@@ -632,6 +723,17 @@ export function mockStandardAttributeValue(kind: CadAttributeKind, key: string):
     case "layer.locked":
     case "surface.textureAlpha":
       return false;
+    case "renovationFilter.existing.visible":
+    case "renovationFilter.demolish.visible":
+    case "renovationFilter.new.visible":
+    case "modelViewOptions.hatches":
+      return true;
+    case "modelViewOptions.assemblies":
+      return "full";
+    case "modelViewOptions.window.display":
+    case "modelViewOptions.door.display":
+    case "modelViewOptions.stair.display":
+      return "detailed";
     case "layer.intersectionGroup":
       return 1;
     case "lineType.scale":
@@ -726,6 +828,20 @@ export function mockNewAttributeValues(
       return { name: "Neuer Fenstertyp" };
     case "doorType":
       return { name: "Neuer Türtyp" };
+    case "renovationFilter":
+      return {
+        name: "Neuer Umbau-Filter",
+        ...Object.fromEntries(MOCK_FILTERED_STATUSES.map(([status]) => [`${status}.visible`, true])),
+      };
+    case "modelViewOptions":
+      return {
+        name: "Neue Modellansichtsoptionen",
+        hatches: true,
+        assemblies: "full",
+        ...Object.fromEntries(MOCK_DISPLAYED_KINDS.map(([kind]) => [`${kind}.display`, "detailed"])),
+      };
+    case "overrideRule":
+      return { name: "Neue Override-Regel", criteriaSetRef: first("criteriaSet") };
   }
 }
 
@@ -845,13 +961,39 @@ export const MOCK_ATTRIBUTES: MockAttributes = {
   // Like a project without `cad/window-types.json` and `cad/door-types.json` (#344).
   windowType: [],
   doorType: [],
+  // Like a project without `cad/renovation-filters.json`: the first three supplied Umbau-Filters,
+  // which only say what is shown (#587).
+  renovationFilter: renovationFilters.slice(0, 3).map((filter, index) => ({
+    id: `renovation-filter-${String(index + 1).padStart(3, "0")}`,
+    values: {
+      name: filter.name,
+      ...Object.fromEntries(
+        MOCK_FILTERED_STATUSES.map(([status]) => [`${status}.visible`, filter[status].visible]),
+      ),
+    },
+  })),
+  // The supplied Modellansichtsoptionen of a new project (#588), likewise.
+  modelViewOptions: modelViewOptions.map((entry, index) => ({
+    id: `model-view-options-${String(index + 1).padStart(3, "0")}`,
+    values: {
+      name: entry.name,
+      hatches: entry.hatches,
+      assemblies: entry.assemblies,
+      ...Object.fromEntries(
+        MOCK_DISPLAYED_KINDS.map(([kind]) => [`${kind}.display`, entry[kind].display]),
+      ),
+    },
+  })),
+  // Like a project without `cad/override-rules.json` (#590).
+  overrideRule: [],
 };
 
 /**
  * The errors with which the kernel's validation blocks `attributes`: a priority outside 0 to
  * 999, an Assembly without a layer, no Pen Set, a pen number used twice, a criterion of a
  * Criteria Set that does not fit, an intersection group of a Layer that is no whole number of
- * at least 0, a Layer Combination naming a Layer twice.
+ * at least 0, a Layer Combination naming a Layer twice, an Override-Regel with a look that does
+ * not fit.
  */
 export function mockAttributeErrors(attributes: MockAttributes): ProjectDiagnostic[] {
   const errors: ProjectDiagnostic[] = [...mockLayerCombinationErrors(attributes)];
@@ -897,6 +1039,22 @@ export function mockAttributeErrors(attributes: MockAttributes): ProjectDiagnost
       seen.add(number);
     }
   }
+  if (attributes.renovationFilter.length === 0) {
+    errors.push({
+      severity: "error",
+      entityId: null,
+      recordPath: "cad/renovation-filters.json",
+      message: "cad/renovation-filters.json must contain at least one Renovation Filter",
+    });
+  }
+  if (attributes.modelViewOptions.length === 0) {
+    errors.push({
+      severity: "error",
+      entityId: null,
+      recordPath: "cad/model-view-options.json",
+      message: "cad/model-view-options.json must contain at least one Model View Options",
+    });
+  }
   for (const entry of attributes.criteriaSet) {
     const rows = Array.isArray(entry.values.criteria) ? entry.values.criteria : [];
     for (const [index, row] of rows.entries()) {
@@ -916,6 +1074,9 @@ export function mockAttributeErrors(attributes: MockAttributes): ProjectDiagnost
     }
   }
   for (const entry of attributes.layer) {
+    if (typeof entry.values.visible !== "boolean") {
+      error("layer", entry.id, `Layer ${entry.id} visible must be true or false`);
+    }
     const group = entry.values.intersectionGroup;
     const whole = typeof group === "number" && Number.isInteger(group) && group >= 0;
     if (group !== undefined && !whole) {
@@ -933,6 +1094,7 @@ export function mockAttributeErrors(attributes: MockAttributes): ProjectDiagnost
       error("layer", entry.id, `Layer ${entry.id} folder must be a path like "Tragwerk/Wände"`);
     }
   }
+  errors.push(...overrideRuleErrors(attributes));
   errors.push(...mockUseWithErrors(attributes));
   return errors;
 }
@@ -989,3 +1151,30 @@ function mockLayerCombinationErrors(attributes: MockAttributes): ProjectDiagnost
     });
   });
 }
+
+/** A status of a supplied Umbau-Filter in the kernel's data; the Line Type by its name. */
+interface SuppliedStatus {
+  readonly visible: boolean;
+  readonly color?: string;
+  readonly lineType?: string;
+}
+
+/** The Umbau-Filters of a new project (#586, #587), read from the kernel's data. */
+export const MOCK_SUPPLIED_RENOVATION_FILTERS: MockAttributes["renovationFilter"] =
+  renovationFilters.map((filter, index) => ({
+    id: `renovation-filter-${String(index + 1).padStart(3, "0")}`,
+    values: {
+      name: filter.name,
+      ...Object.fromEntries(
+        MOCK_FILTERED_STATUSES.flatMap(([status]) => {
+          const { visible, color, lineType }: SuppliedStatus = filter[status];
+          const lineTypeRef = MOCK_LINE_TYPES.find(({ label }) => label === lineType)?.value;
+          return [
+            [`${status}.visible`, visible],
+            ...(color === undefined ? [] : [[`${status}.color`, color]]),
+            ...(lineTypeRef === undefined ? [] : [[`${status}.lineTypeRef`, lineTypeRef]]),
+          ];
+        }),
+      ),
+    },
+  }));

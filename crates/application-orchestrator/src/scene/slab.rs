@@ -203,6 +203,7 @@ impl ComponentSource for SlabSource {
                 kind: outline_kind,
             }],
             lines,
+            symbols: Vec::new(),
             areas: if cutouts.is_empty() {
                 Vec::new()
             } else {

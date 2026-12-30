@@ -618,6 +618,7 @@ fn the_project_state_names_the_project_and_its_storeys_until_the_project_is_clos
             name: "Ground Storey".to_string(),
             elevation: 0.0,
             height: 3.0,
+            shown: None,
         }]
     );
 
@@ -734,6 +735,7 @@ fn ground_storey() -> ProjectStorey {
         name: "Erdgeschoss".to_string(),
         elevation: 0.0,
         height: 3.0,
+        shown: None,
     }
 }
 

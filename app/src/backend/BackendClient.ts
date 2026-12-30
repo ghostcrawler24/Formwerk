@@ -1,5 +1,5 @@
 import type { AiOrder, AiOrderAttachments, AiOrderEnded, CadAttributeEdit } from "./bindings";
-import type { BackendProgress } from "./bindings";
+import type { BackendProgress, NewWall, WallChain } from "./bindings";
 import type { commands } from "./bindings";
 import type { FoundMeshes } from "./MeshBytes";
 
@@ -17,6 +17,7 @@ export type {
   CornerMove,
   Criterion,
   DiagnosticSeverity,
+  DisplayStyle,
   EdgeAngleSetting,
   ErrorMessage,
   GeometryHint,
@@ -54,6 +55,7 @@ export type {
   ProjectState,
   ProjectStorey,
   ProjectUnits,
+  ProjectView,
   Protrusion,
   RecentProject,
   Result,
@@ -87,14 +89,32 @@ export type {
   WallSplit,
   WallTrim,
   ProjectIdAlias,
-  ProjectPenSet,
   TableGrid,
   ValueOrigin,
 } from "./bindings";
 
 export type { AiAccess, ComponentEntry } from "./bindings";
+// What the project has of a kind of CAD Attribute to choose for a view, the same for each kind.
+export type {
+  ProjectCadAttribute as ProjectLayerCombination,
+  ProjectCadAttribute as ProjectModelViewOptions,
+  ProjectCadAttribute as ProjectOverrideRule,
+  ProjectCadAttribute as ProjectPenSet,
+  ProjectCadAttribute as ProjectRenovationFilter,
+} from "./bindings";
+export type {
+  NewSavedView,
+  OwnSettings,
+  ProjectSavedView,
+  SavedViewSetting,
+  SavedViewSettings,
+  SceneBelow,
+  ViewCombination,
+  ViewRegion,
+  ViewScene,
+} from "./bindings";
+export type { ProjectViewOverride } from "./bindings";
 export type { SceneStairShape, WalkingLineEdit, WalkingLineOperation } from "./bindings";
-export type { RenovationFilter } from "./bindings";
 export type { BranchUpstream, HistoryCommit, ModelBranch, SwitchChoice } from "./bindings";
 export type { MovedId, ProjectRemote, PullOutcome, RemotePage } from "./bindings";
 export type { MergeIntoMain } from "./bindings";
@@ -177,7 +197,11 @@ type Commands = typeof commands;
  * app and {@link MockBackendClient} in tests and in the browser. An operation that did not
  * take place answers with `status: "error"` and the message for the user.
  */
-export interface BackendClient extends Omit<Commands, "changeCadAttributes" | "sendAiOrder"> {
+export interface BackendClient
+  extends Omit<
+    Commands,
+    "changeCadAttributes" | "sendAiOrder" | "createWall" | "createWalls"
+  > {
   // An `Option` at the end may be left out: Tauri reads a missing argument as `None`.
   changeCadAttributes(
     edits: CadAttributeEdit[],
@@ -187,6 +211,12 @@ export interface BackendClient extends Omit<Commands, "changeCadAttributes" | "s
     order: AiOrder,
     attachments?: AiOrderAttachments | null,
   ): ReturnType<Commands["sendAiOrder"]>;
+  createWall(wall: NewWall, savedView?: string | null): ReturnType<Commands["createWall"]>;
+  createWalls(
+    walls: NewWall[],
+    chain: WallChain,
+    savedView?: string | null,
+  ): ReturnType<Commands["createWalls"]>;
 
   /**
    * The geometry of the display meshes `keys` (`SceneMesh.meshKey`, #619) and the triangles of the

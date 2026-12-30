@@ -5,7 +5,8 @@
 //! (axis, thickness, reference side, connections). For the floor plan it holds the walls'
 //! cut at the cut plane and its lines by kind, with the tables of the Hatch Patterns and
 //! pens it is drawn with. For the 3D view, the scene of all Storeys holds the meshes of every
-//! Storey together. Components on a hidden Layer are left out of every scene. The meshes of
+//! Storey together. Each open Saved View has a scene of
+//! its Storey of its own (#583). Components on a hidden Layer are left out of every scene. The meshes of
 //! components on a Layer shown as wireframe say so; the 3D view draws only their edges.
 //! Those on a locked Layer stay, their walls and meshes marked `locked` (#171). Walls and
 //! meshes carry the AI Access of their 3D Object (#225).
@@ -25,6 +26,7 @@
 //! cache key of the component, for a wall the kernel's, and only a component with a key the
 //! orchestrator does not know yet goes to the engine. `.cache/` on disk comes later.
 
+mod appearance;
 mod mesh_bytes;
 mod mesh_cache;
 mod mesh_store;
@@ -37,6 +39,7 @@ mod source;
 mod stair;
 mod stair_plan;
 mod types;
+mod visibility;
 mod wall;
 
 pub use mesh_bytes::MeshBytesError;
@@ -49,10 +52,14 @@ pub(crate) use source::ComponentSources;
 pub use source::{ComponentSource, PlanPieces};
 pub use types::{
     AllStoreysScene, GeometryHint, HatchKind, HatchScale, LineKind, LineTypeKind, LineTypeScale,
-    OpeningKind, OutlineKind, Protrusion, SceneCorner, SceneCutPolygon, SceneDash, SceneEmission,
-    SceneFaceGroup, SceneHatchLine, SceneHatchOrientation, SceneHatchPattern, SceneLine,
-    SceneLineType, SceneMesh, SceneOpening, SceneOutline, ScenePen, ScenePlanKey,
-    SceneRenovationColor, SceneReveal, SceneSlab, SceneSlope, SceneSlopeDivider, SceneStair,
-    SceneSurface, SceneWall, StoreyScene, WallConnections, WallEnd, WallEndRef,
+    OpeningKind, OutlineKind, Protrusion, SceneAppearance, SceneBelow, SceneCorner,
+    SceneCutPolygon, SceneDash, SceneEmission, SceneFaceGroup, SceneHatchLine,
+    SceneHatchOrientation, SceneHatchPattern, SceneLine, SceneLineType, SceneMesh, SceneOpening,
+    SceneOutline, ScenePen, ScenePlanKey, SceneReveal, SceneSlab, SceneSlope, SceneSlopeDivider,
+    SceneStair, SceneSurface, SceneWall, StoreyScene, ViewScene, WallConnections, WallEnd,
+    WallEndRef,
 };
 pub use types::{SceneStairRise, SceneStairShape, SceneStairSpiral};
+
+pub(crate) use appearance::{NO_LOOKS, OverrideDisplay, RenovationDisplay};
+pub(crate) use visibility::ShownComponents;

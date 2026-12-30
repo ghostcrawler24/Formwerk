@@ -1,6 +1,6 @@
 # Freiform (`freeform`)
 
-**Rolle:** Block (3D) bzw. Annotation einer View (2D) · **Priorität:** 2 · **Stand:** Beschlossen am 12.10.2026 für das MVP, präzisiert am 23.11.2026 ([ADR 0020](../../docs/adr/0020-grundsaetze-des-node-graphen.md)), als Bauteilart ohne Werkzeug gebaut mit M5.3 ([#552](https://github.com/ghostcrawler24/Formwerk/issues/552)); Haupt-Node, Nodes und Werkzeug kommen mit M11 (3D und 2D; die 2D-Freiform braucht die Views aus M24)
+**Rolle:** Block (3D) bzw. Annotation einer View (2D) · **Priorität:** 2 · **Stand:** Beschlossen am 12.10.2026 für das MVP, präzisiert am 23.11.2026 ([ADR 0020](../../docs/adr/0020-grundsaetze-des-node-graphen.md)), als Bauteilart ohne Werkzeug gebaut mit M5.3 ([#552](https://github.com/ghostcrawler24/Formwerk/issues/552)); Haupt-Node, Nodes und Werkzeug kommen mit M11 (3D und 2D; die 2D-Freiform liegt in ihrer View, die es seit M24 gibt)
 
 Eine **Freiform** (*Freeform*) ist ein Element, das zu **keinem Zeichenwerkzeug** gehört. Es entsteht auf diesen Wegen:
 
