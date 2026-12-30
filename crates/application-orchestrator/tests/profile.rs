@@ -392,5 +392,8 @@ fn the_log_line_is_the_prefix_and_a_json_object_with_the_stages_in_order() {
         (&Value::from(0), &Value::from(2))
     );
     assert_eq!(stages[0].get("cacheHits"), None);
+    let records = load_project(folder.path()).unwrap().record_count();
+    assert_eq!(stages[0]["filesRead"], records);
+    assert_eq!(stages[3].get("filesRead"), None);
     assert_eq!(stages[6]["ms"], 1.5);
 }

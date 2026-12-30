@@ -28,6 +28,7 @@ mod derivation;
 mod derived_model;
 mod derived_outputs;
 mod door_creation;
+mod file_stamp;
 mod freeform_migration;
 mod general_material;
 mod hatch_orientation;
@@ -210,7 +211,7 @@ pub use provenance::{
     write_ai_provenance_to,
 };
 pub use record_diff::{ParameterChange, ParameterState};
-pub use record_files::RecordFiles;
+pub use record_files::{LoadedRecords, RecordFiles};
 pub use record_replacement::RecordReplacement;
 pub use representation::load_other_files;
 pub use representation::{

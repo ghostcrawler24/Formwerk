@@ -2,20 +2,20 @@
 //! them (#499).
 //!
 //! Every change is made on the project as it is on disk now, so before the first one the
-//! folder is loaded once ([`Orchestrator::load_for_change`]). That is how edits by hand in the
-//! folder get into the open project: the kernel checks the change on the loaded state and
-//! builds the state after it from the same one, with the edits. Once it wrote the change, this
-//! state in memory is the one on disk, already validated, and
-//! [`adopt`](Orchestrator::adopt) makes the open project of it without loading or validating
-//! anything again. Several changes in a row (an AI Change Set) each go on the state after the
-//! one before.
+//! folder is loaded once ([`Orchestrator::load_for_change`]); only the files that changed since
+//! they were read last are read for it (#630). That is how edits by hand in the folder get into
+//! the open project: the kernel checks the change on the loaded state and builds the state after
+//! it from the same one, with the edits. Once it wrote the change, this state in memory is the
+//! one on disk, already validated, and [`adopt`](Orchestrator::adopt) makes the open project of
+//! it without loading or validating anything again. Several changes in a row (an AI Change Set)
+//! each go on the state after the one before.
 //!
 //! A blocked change leaves the state it was checked on. If that is the open project, it stays
 //! as it is; if the folder was edited by hand, the loaded state becomes the open one. Only
 //! after a write that failed, when nobody knows for sure what is on disk, is the folder loaded
-//! again. Where version control or a plain file write changed the folder, not the kernel (a
-//! switch of Model Branch, the end of a merge, a Pull, `branch-codes.json`), the project is
-//! loaded as before.
+//! again, with every file. Where version control or a plain file write changed the folder, not
+//! the kernel (a switch of Model Branch, the end of a merge, a Pull, `branch-codes.json`), every
+//! file is read too.
 
 use std::path::Path;
 use std::sync::Arc;
@@ -79,14 +79,18 @@ impl Orchestrator {
     }
 
     /// Loads the project in `folder` as it is on disk now for changes with the ID-Schema of
-    /// the open state.
+    /// the open state; if it is the open project, only the files that changed are read.
     pub(crate) fn load_for_change(&self, folder: &Path) -> Result<StateOnDisk, ProjectKernelError> {
-        let snapshot = self.load_snapshot(folder)?;
-        let scheme = match &self.open_project {
-            Some(project) if project.snapshot.root() == folder => {
-                self.id_scheme_of(&project.snapshot)
+        let (snapshot, scheme) = match &self.open_project {
+            Some(project) if project.snapshot.root() == folder => (
+                self.load_changed(&project.snapshot)?,
+                self.id_scheme_of(&project.snapshot),
+            ),
+            _ => {
+                let snapshot = self.load_snapshot(folder)?;
+                let scheme = self.id_scheme_of(&snapshot);
+                (snapshot, scheme)
             }
-            _ => self.id_scheme_of(&snapshot),
         };
         let (scheme, random) = match scheme.as_ref().and_then(replaying) {
             Some((scheme, random)) => (Some(scheme), Some(random)),
@@ -101,12 +105,13 @@ impl Orchestrator {
     }
 
     /// The state of the project `disk` the next change goes on; after a write that failed the
-    /// folder is loaded again.
+    /// folder is loaded again, with every file.
     pub(crate) fn state_of_disk<'d>(
         &self,
         disk: &'d mut StateOnDisk,
     ) -> Result<&'d ProjectSnapshot, ProjectKernelError> {
         if disk.write_failed {
+            self.record_files.borrow_mut().forget();
             *disk = self.load_for_change(disk.snapshot.root())?;
         }
         Ok(&disk.snapshot)

@@ -540,7 +540,7 @@ flowchart TD
 | Ablauf | heute | Ziel |
 |---|---|---|
 | Öffnen | gebaut (#498): 1× / 1×; vorher 3× `load_project`, 3× `validate_project` | 1× / 1× |
-| Änderung | gebaut (#499): 1× / 1× (Löschen 1× / 3×); vorher 2× / 2× (2× / 4×) | 1× laden, danach weder laden noch prüfen |
+| Änderung | gebaut (#499): 1× / 1× (Löschen 1× / 3×), seit #630 liest das Laden nur geänderte Dateien; vorher 2× / 2× (2× / 4×) | 1× laden, danach weder laden noch prüfen |
 | `workingChanges()` nach jedem Zustand | gebaut (#500): 0× / 0×; vorher 2× / 2×, je Schritt zweimal gerufen | 0× / 0× |
 
 - **Änderung, gebaut (#499).** Vorher lud der Kernel das Projekt für die Änderung, prüfte den
@@ -572,8 +572,36 @@ flowchart TD
     Wänden, in Klammern die Spanne): Wand anlegen bei 1000 Elementen 0,9 (0,7–1,7) → 0,5 s
     (0,4–0,6), bei 2500 2,7 (1,8–4,0) → 1,8 s (1,3–3,4). Im ruhigeren der beiden Durchgänge bei
     2500 verteilt sich das so: Laden 0,8–1,1 → 0,5–0,6 s, Prüfen 0,5–0,6 → 0,3 s, Ableiten
-    unverändert 0,3–0,4 s, Rest 0,1 s. Größter Posten bleibt das eine Laden: Es liest jede Datei
-    des Ordners (`collect_project_records` in `representation.rs`).
+    unverändert 0,3–0,4 s, Rest 0,1 s. Größter Posten blieb das eine Laden, das jede Datei des
+    Ordners las; seit #630 liest es nur die geänderten (nächster Punkt).
+- **Nur geänderte Dateien lesen, gebaut (#630).** Das Laden vor einer Änderung geht den Ordner
+  durch, liest aber nur Dateien, von denen nicht sicher ist, dass sie noch den Text ihres Records
+  im offenen Stand haben; die übrigen Records übernimmt es samt gelesenem JSON
+  (`RecordFiles::load(&snapshot)` in
+  [record_files.rs](../../crates/project-kernel/src/record_files.rs)). Das Ergebnis ist der Stand,
+  den `load_project` gibt. Es nennt dazu die Pfade der geänderten, neuen und fehlenden Records
+  (`LoadedRecords::changed`) und die Zahl der gelesenen Dateien (`files_read`, im Profil
+  `filesRead` an der Stufe `load`).
+  - **Woran eine unveränderte Datei erkannt wird** (`Stamp` in
+    [file_stamp.rs](../../crates/project-kernel/src/file_stamp.rs)): Größe, Zeit des letzten
+    Schreibens, Zeit der letzten Änderung an der Datei (`ctime`, unter Windows `ChangeTime`) und
+    Nummer der Datei auf dem Laufwerk. Größe und Schreibzeit allein reichen nicht: Entpacken und
+    Kopieren behalten die Zeit des Originals, manche Werkzeuge setzen sie zurück, und zwei gleich
+    große Dateien mit gleicher Zeit können die Namen tauschen.
+  - **Im Zweifel wird gelesen:** eine Datei, deren letzte Änderung beim Lesen keine 3 s her war
+    (eine zweite Änderung könnte dieselbe Zeit tragen, wie bei Git), eine mit einer Zeit in der
+    Zukunft, ein Link und eine, zu der das Dateisystem nichts sagt.
+  - **Gefragt wird die Datei, nicht ihr Ordner.** Windows führt Größe und Zeit auch im Ordner,
+    dort bleiben sie aber alt, wenn über einen Hardlink geschrieben wurde. Die Frage je Datei
+    kostet bei 5000 Elementen (5013 Dateien, Rechner unter Last) in einem Thread 0,5–0,8 s, in
+    acht rund 0,12 s; darum fragen bis zu acht Threads, und auch der Gang durch die Ordner läuft
+    so.
+  - **Unbemerkt** bleibt nur, was ein Programm in eine Datei geschrieben hat, die es noch offen
+    hält: Windows setzt die Zeiten erst beim Schließen. Danach wird sie gelesen.
+  - Das Öffnen liest jede Datei und merkt sie sich, sodass schon die erste Änderung danach nur
+    Geändertes liest. Ganz gelesen wird weiter nach einem Schreibfehler, einem Branch-Wechsel,
+    Merge und Pull und beim Schreiben von `branch-codes.json`. Auch die Working Changes lesen
+    nach einer Handänderung nur die geänderten Dateien.
 - **Öffnen, gebaut (#498).** Vorher lud `complete_cad_attributes` das Projekt für das ID-Schema
   und noch einmal für die Ergänzung und prüfte es davor und danach, auch wenn nichts fehlte;
   dann lud und prüfte das Öffnen selbst.
@@ -639,16 +667,13 @@ flowchart TD
   - **Änderungen von Hand im Projektordner** erscheinen wie vorher. `RecordFiles`
     ([record_files.rs](../../crates/project-kernel/src/record_files.rs)) sagt ohne Laden, ob der
     Ordner noch die Records des offenen Stands enthält: Es geht den Ordner durch und merkt sich
-    je gelesener Datei Größe, Änderungszeit und Hash des Texts. Nur Dateien, bei denen Größe
-    oder Zeit neu ist, liest es und vergleicht den Text mit dem Record; so braucht kein
-    Schreiben von Formwerk etwas zu melden. Eine Datei, deren letzte Änderung beim Hinsehen
-    keine 3 s her ist, merkt es sich nicht, denn eine zweite Änderung könnte dieselbe Zeit
-    tragen. Passt der Ordner nicht, wird er geladen und geprüft wie vorher, bis ihn die nächste
-    Änderung in den Zustand nimmt. Unbemerkt bleibt nur, was Größe **und** Zeit einer Datei
-    lässt, z. B. ein Werkzeug, das die Zeit zurücksetzt.
+    je gelesener Datei ihren `Stamp` und den Hash des Texts. Nur Dateien mit einem neuen `Stamp`
+    liest es und vergleicht den Text mit dem Record; so braucht kein Schreiben von Formwerk etwas
+    zu melden. Was der `Stamp` enthält und was unbemerkt bleibt, steht oben bei #630. Passt der
+    Ordner nicht, wird er geladen und geprüft, bis ihn die nächste Änderung in den Zustand nimmt.
   - **Der Model Commit** liest vor dem Commit jede Datei neu und vergleicht sie mit dem offenen
     Stand; nur wenn alle gleich sind, gilt dessen Prüfung. Sonst lädt und prüft er wie vorher.
-    Eine Handänderung mit Fehler kommt so auch mit gleicher Größe und Zeit nicht in die History.
+    Eine Handänderung mit Fehler kommt so in keinem Fall in die History.
   - Eine Branch ID auf `main` (`branchIdOnMain`) ist ein Fehler des offenen Stands und sperrt
     den Model Commit wie jeder andere (#544); auch ein neu geladener Ordner wird mit dem
     ID-Schema des aktuellen Branch geprüft. Bekommt ein `main` ohne Commit beim Öffnen Main IDs

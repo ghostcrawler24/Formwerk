@@ -42,7 +42,7 @@ pub fn load_project(source: impl AsRef<Path>) -> Result<ProjectSnapshot, Project
     require_directory(&root)?;
 
     let mut records = Vec::new();
-    visit_record_files(&root, &root, &mut |path, _| {
+    visit_record_files(&root, &mut |path| {
         let text = fs::read_to_string(path).map_err(read_path_error(&root, path))?;
         records.push(ProjectRecord::new(project_relative_path(&root, path), text));
         Ok(())
@@ -1251,32 +1251,54 @@ fn is_skipped_directory(name: &OsStr, in_project_folder: bool) -> bool {
         || SKIPPED_DIRECTORIES.iter().any(|skipped| name == *skipped)
 }
 
-/// Hands every file in the folder `current` of the project folder `root` that is a Project
-/// Record to `visit`, in no particular order, with its path and what its folder says of it:
-/// the files [`load_project`] reads.
-pub(crate) fn visit_record_files(
+/// Hands every file in the project folder `root` that is a Project Record to `visit`, in no
+/// particular order: the files [`load_project`] reads.
+fn visit_record_files(
     root: &Path,
-    current: &Path,
-    visit: &mut dyn FnMut(&Path, &fs::DirEntry) -> Result<(), ProjectKernelError>,
+    visit: &mut dyn FnMut(&Path) -> Result<(), ProjectKernelError>,
 ) -> Result<(), ProjectKernelError> {
-    for entry in fs::read_dir(current).map_err(read_path_error(root, current))? {
-        let entry = entry.map_err(read_path_error(root, current))?;
+    let mut folders = vec![root.to_path_buf()];
+    while let Some(folder) = folders.pop() {
+        let found = record_files_in(root, &folder)?;
+        for file in &found.files {
+            visit(&file.path())?;
+        }
+        folders.extend(found.folders);
+    }
+    Ok(())
+}
+
+/// What is in one folder of a project folder.
+pub(crate) struct FolderContent {
+    /// The files that are Project Records.
+    pub(crate) files: Vec<fs::DirEntry>,
+    /// The folders in it that may have Project Records.
+    pub(crate) folders: Vec<PathBuf>,
+}
+
+/// The Project Records in the folder `folder` of the project folder `root`, without those in
+/// the folders below it.
+pub(crate) fn record_files_in(
+    root: &Path,
+    folder: &Path,
+) -> Result<FolderContent, ProjectKernelError> {
+    let mut content = FolderContent {
+        files: Vec::new(),
+        folders: Vec::new(),
+    };
+    for entry in fs::read_dir(folder).map_err(read_path_error(root, folder))? {
+        let entry = entry.map_err(read_path_error(root, folder))?;
         let path = entry.path();
         let file_type = entry.file_type().map_err(read_path_error(root, &path))?;
-
         if file_type.is_dir() {
-            if !is_skipped_directory(&entry.file_name(), current == root) {
-                visit_record_files(root, &path, visit)?;
+            if !is_skipped_directory(&entry.file_name(), folder == root) {
+                content.folders.push(path);
             }
-            continue;
-        }
-
-        if is_project_record_path(&path) {
-            visit(&path, &entry)?;
+        } else if is_project_record_path(&path) {
+            content.files.push(entry);
         }
     }
-
-    Ok(())
+    Ok(content)
 }
 
 /// The Agent-Doku in the project folder (#288), no Project Record and not merged: it stays
@@ -1343,7 +1365,10 @@ fn displayed_project_path(root: &Path, path: &Path) -> PathBuf {
 
 /// `map_err` adapter for a failed read inside the project: the `ReadPath` error
 /// names the path as [`displayed_project_path`] shows it.
-fn read_path_error(root: &Path, path: &Path) -> impl FnOnce(io::Error) -> ProjectKernelError {
+pub(crate) fn read_path_error(
+    root: &Path,
+    path: &Path,
+) -> impl FnOnce(io::Error) -> ProjectKernelError {
     move |source| ProjectKernelError::ReadPath {
         path: displayed_project_path(root, path),
         source,

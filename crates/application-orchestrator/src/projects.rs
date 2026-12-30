@@ -82,6 +82,7 @@ impl Orchestrator {
         self.open_project = None;
         self.mesh_cache.clear();
         self.mesh_store.clear();
+        self.record_files.borrow_mut().forget();
     }
 
     /// Forgets what belongs to the open project beside it and its display meshes, before it is
@@ -93,7 +94,7 @@ impl Orchestrator {
         self.forget_into_main();
         self.kept_states.clear();
         self.mesh_store.forget_other_states();
-        self.forget_compared_states();
+        self.forget_last_commit();
         self.history.clear();
         self.plan_pen_sets.clear();
         self.renovation_filter = RenovationFilter::default();

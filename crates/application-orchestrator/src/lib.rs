@@ -262,7 +262,8 @@ pub struct Orchestrator {
     /// The state of the last commit the Working Changes compare with (#500,
     /// `working_changes.rs`). Behind a cell, because the Working Changes only read the project.
     last_commit: RefCell<Option<working_changes::LastCommit>>,
-    /// Tells whether the project folder still holds the open state (#500); behind a cell for
+    /// What is known of the files of the project folder without reading them again: whether it
+    /// still holds the open state (#500) and which files changed since (#630); behind a cell for
     /// the same reason.
     record_files: RefCell<RecordFiles>,
     /// The account at GitHub with the sign-in that runs (#409, `github.rs`).

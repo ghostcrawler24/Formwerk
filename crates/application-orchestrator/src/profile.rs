@@ -16,8 +16,9 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use project_kernel::{
-    ChangeSummary, DerivedModel, ProjectKernelError, ProjectSnapshot, ValidationReport,
-    ValidationRuns, load_project, summarize_project_change_with_runs, validate_project,
+    ChangeSummary, DerivedModel, LoadedRecords, ProjectKernelError, ProjectSnapshot,
+    ValidationReport, ValidationRuns, load_project, summarize_project_change_with_runs,
+    validate_project,
 };
 use serde::Serialize;
 
@@ -81,6 +82,7 @@ pub struct ActionProfile {
     /// By [`Stage::ALL`].
     stages: [StageRuns; Stage::ALL.len()],
     cache_hits: u32,
+    files_read: usize,
     answer_bytes: Option<usize>,
 }
 
@@ -91,6 +93,7 @@ impl ActionProfile {
             duration: Duration::ZERO,
             stages: Default::default(),
             cache_hits: 0,
+            files_read: 0,
             answer_bytes: None,
         }
     }
@@ -129,6 +132,12 @@ impl ActionProfile {
         self.stage(Stage::Occt).count
     }
 
+    /// How many files of Project Records the runs of [`Stage::Load`] read: before a change only
+    /// those that changed since the state before it (#630).
+    pub fn files_read(&self) -> usize {
+        self.files_read
+    }
+
     /// The size of the serialized answer; `None` as long as nobody measured it.
     pub fn answer_bytes(&self) -> Option<usize> {
         self.answer_bytes
@@ -157,6 +166,7 @@ impl ActionProfile {
                         stage,
                         count: runs.count,
                         ms: milliseconds(runs.duration),
+                        files_read: (stage == Stage::Load).then_some(self.files_read()),
                         cache_hits: of_cache(self.cache_hits()),
                         cache_misses: of_cache(self.cache_misses()),
                     }
@@ -190,6 +200,8 @@ struct LogStage {
     stage: Stage,
     count: u32,
     ms: f64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    files_read: Option<usize>,
     #[serde(skip_serializing_if = "Option::is_none")]
     cache_hits: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -243,6 +255,13 @@ impl Profiler {
         }
     }
 
+    /// A run of [`Stage::Load`] read `files` files.
+    fn files_read(&self, files: usize) {
+        if let Some(profile) = self.running.borrow_mut().as_mut() {
+            profile.files_read += files;
+        }
+    }
+
     fn add(&self, stage: Stage, count: u32, duration: Duration) {
         if let Some(profile) = self.running.borrow_mut().as_mut() {
             profile.add(stage, count, duration);
@@ -272,12 +291,41 @@ impl Orchestrator {
         self.last_profile.as_ref()
     }
 
-    /// The project in `folder` as the kernel loads it, a run of [`Stage::Load`].
+    /// The project in the project folder `folder` as it is on disk now, every file of it read, a
+    /// run of [`Stage::Load`]. What was read is known from then on ([`Self::load_changed`]).
     pub(crate) fn load_snapshot(
         &self,
         folder: &Path,
     ) -> Result<ProjectSnapshot, ProjectKernelError> {
-        self.profiler.time(Stage::Load, || load_project(folder))
+        self.counting_files(|| self.record_files.borrow_mut().load_all(folder))
+    }
+
+    /// The project in the folder of its state `before` as it is on disk now, a run of
+    /// [`Stage::Load`] that reads only the files that changed since they were read last (#630,
+    /// [`project_kernel::RecordFiles`]).
+    pub(crate) fn load_changed(
+        &self,
+        before: &ProjectSnapshot,
+    ) -> Result<ProjectSnapshot, ProjectKernelError> {
+        self.counting_files(|| self.record_files.borrow_mut().load(before))
+    }
+
+    /// The state of a commit written to the folder `state`, beside the project folder, a run of
+    /// [`Stage::Load`].
+    pub(crate) fn load_commit(&self, state: &Path) -> Result<ProjectSnapshot, ProjectKernelError> {
+        let snapshot = self.profiler.time(Stage::Load, || load_project(state))?;
+        self.profiler.files_read(snapshot.record_count());
+        Ok(snapshot)
+    }
+
+    /// The state `load` gives, a run of [`Stage::Load`] with the files it read.
+    fn counting_files(
+        &self,
+        load: impl FnOnce() -> Result<LoadedRecords, ProjectKernelError>,
+    ) -> Result<ProjectSnapshot, ProjectKernelError> {
+        let loaded = self.profiler.time(Stage::Load, load)?;
+        self.profiler.files_read(loaded.files_read());
+        Ok(loaded.into_snapshot())
     }
 
     /// `snapshot` validated by the kernel, a run of [`Stage::Validate`].
