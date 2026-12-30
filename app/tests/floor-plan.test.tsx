@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import { afterEach, expect, test, vi } from "vitest";
 
 import { App } from "../src/App";
+import type { ProjectViewOverride } from "../src/backend/BackendClient";
 import {
   MOCK_EMPTY_PLAN,
   MockBackendClient,
@@ -59,15 +60,25 @@ test("the tab of the ground storey is titled „Grundriss Erdgeschoss“ and its
 /**
  * The mock with Musterhaus of three Storeys, in the file not in the order of their
  * elevation: Obergeschoss (2.8 m) with the walls `upper`, Keller (−2.8 m) with wall-001,
- * Erdgeschoss (0 m) with wall-002 on y = 1.
+ * Erdgeschoss (0 m) with wall-002 on y = 1. The View Overrides `viewOverrides` draw in their
+ * floor plans, `view-001` to `view-003` from the lowest.
  */
-function threeStoreysBackend(upper: MockWall[] = []): MockBackendClient {
+function threeStoreysBackend(
+  upper: MockWall[] = [],
+  viewOverrides: ProjectViewOverride[] = [],
+): MockBackendClient {
   const project = mockProject("C:\\Projekte\\Musterhaus", "Musterhaus");
   project.storeys = [
     { id: "storey-upper", name: "Obergeschoss", elevation: 2.8, height: 3 },
     { id: "storey-cellar", name: "Keller", elevation: -2.8, height: 2.8 },
     { id: "storey-ground", name: "Erdgeschoss", elevation: 0, height: 3 },
   ];
+  project.views = [
+    { id: "view-001", viewType: "floorPlan", name: "Keller", storeyId: "storey-cellar" },
+    { id: "view-002", viewType: "floorPlan", name: "Erdgeschoss", storeyId: "storey-ground" },
+    { id: "view-003", viewType: "floorPlan", name: "Obergeschoss", storeyId: "storey-upper" },
+  ];
+  project.viewOverrides = viewOverrides;
   project.scenes = [
     mockStoreyScene("storey-upper", upper),
     mockStoreyScene("storey-cellar", [
@@ -113,6 +124,24 @@ test("each floor plan shows the Storey directly below by elevation pale, the low
   });
   const cellar = await showPlan("Grundriss Keller");
   expect(viewportContent(cellar)).toMatchObject({ objectIds: ["wall-001"], underlayIds: [] });
+});
+
+test("the pale Storey below is all there, whatever a View Override hides in its own floor plan", async () => {
+  await openMusterhaus(
+    threeStoreysBackend([], [
+      {
+        id: "override-001",
+        viewId: "view-002",
+        entityId: "wall-002",
+        values: [{ key: "visibility", value: "hidden" }],
+      },
+    ]),
+  );
+
+  const ground = await showPlan("Grundriss Erdgeschoss");
+  expect(viewportContent(ground)).toMatchObject({ objectIds: [], underlayIds: ["wall-001"] });
+  const upper = await showPlan("Grundriss Obergeschoss");
+  expect(viewportContent(upper)).toMatchObject({ objectIds: [], underlayIds: ["wall-002"] });
 });
 
 test("the pale Storey below cannot be selected, by click or rectangle, nor snapped to", async () => {

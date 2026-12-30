@@ -38,11 +38,11 @@ pub(crate) use source::ComponentSources;
 pub use source::{ComponentSource, PlanPieces};
 pub use types::{
     AllStoreysScene, GeometryHint, HatchKind, HatchScale, LineKind, LineTypeKind, LineTypeScale,
-    OpeningKind, OutlineKind, Protrusion, SceneAppearance, SceneCorner, SceneCutPolygon, SceneDash,
-    SceneEmission, SceneFaceGroup, SceneHatchLine, SceneHatchOrientation, SceneHatchPattern,
-    SceneLine, SceneLineType, SceneMesh, SceneOpening, SceneOutline, ScenePen, SceneReveal,
-    SceneSlab, SceneSlope, SceneSlopeDivider, SceneSurface, SceneWall, StoreyScene, ViewScene,
-    WallConnections, WallEnd, WallEndRef,
+    OpeningKind, OutlineKind, Protrusion, SceneAppearance, SceneBelow, SceneCorner, SceneCutPolygon,
+    SceneDash, SceneEmission, SceneFaceGroup, SceneHatchLine, SceneHatchOrientation,
+    SceneHatchPattern, SceneLine, SceneLineType, SceneMesh, SceneOpening, SceneOutline, ScenePen,
+    SceneReveal, SceneSlab, SceneSlope, SceneSlopeDivider, SceneSurface, SceneWall, StoreyScene,
+    ViewScene, WallConnections, WallEnd, WallEndRef,
 };
 
 pub(crate) use appearance::{NO_LOOKS, OverrideDisplay, RenovationDisplay};

@@ -99,6 +99,14 @@ impl OverrideDisplay {
         }
     }
 
+    /// The same Override-Regeln without the View Overrides.
+    pub(crate) fn without_view_overrides(&self) -> Self {
+        Self {
+            view_overrides: false,
+            ..self.clone()
+        }
+    }
+
     /// What they say of the components of `snapshot`: the criteria of each rule are evaluated
     /// once for the whole state, and the View Overrides are gone through once. Criteria that
     /// are not valid (a Validation Error names them) hit nothing. A component is drawn in the

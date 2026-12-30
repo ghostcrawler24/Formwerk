@@ -45,8 +45,8 @@ import {
   type MockPlanDisplay,
   type MockPlans,
 } from "./SavedViews";
-import { viewOverrideErrors, viewOverrideWarnings } from "./ViewOverrides";
-import { floorPlanView, viewWarnings } from "./Views";
+import { viewOverrideErrors, viewOverrides, viewOverrideWarnings } from "./ViewOverrides";
+import { floorPlanView, views, viewWarnings } from "./Views";
 import { overrideRuleWarnings } from "./OverrideRuleChecks";
 import { NO_LOOKS, overrideLooks } from "./OverrideRules";
 import { mockRenovationStatus } from "./RenovationFilter";
@@ -747,6 +747,24 @@ export function derivedState(
       .scenes.filter((scene) => scene.storeyId === storeyId)
       .map((scene) => structuredClone(scene));
   const displayOf = (storeyId: string) => plans.storeys.get(storeyId) ?? plans.standard;
+  /**
+   * What shows through the floor plan of the Storey `storeyId` drawn with `display`, where that is
+   * not the floor plan below: that Storey as the view shows its own (#599, #593, #591).
+   */
+  const sceneBelow = (storeyId: string, display: MockPlanDisplay): StoreyScene | undefined => {
+    const below = storeyBelow(copy.storeys, storeyId);
+    if (below === null) {
+      return undefined;
+    }
+    const view = views(copy).find((view) => view.storeyId === below);
+    const hasOverrides = viewOverrides(copy).some(({ viewId }) => viewId === view?.id);
+    const shown = displayBelow(display, displayOf(below), hasOverrides);
+    return shown === null ? undefined : planOf(below, shown)[0];
+  };
+  const scenesBelow = copy.storeys.flatMap(({ id }) => {
+    const scene = sceneBelow(id, displayOf(id));
+    return scene === undefined ? [] : [{ storeyId: id, scene }];
+  });
   return {
     ...copy,
     // The warnings of the slopes of flat roofs (#314) follow from the slabs and the Project
@@ -755,14 +773,11 @@ export function derivedState(
     scenes: copy.scenes.flatMap(({ storeyId }) => planOf(storeyId, displayOf(storeyId))),
     viewScenes: plans.open.flatMap(({ viewId, storeyId, display }) =>
       planOf(storeyId, display).map((scene) => {
-        // What shows through is drawn as the view shows its own Storey (#599, #593).
-        const below = storeyBelow(copy.storeys, storeyId);
-        const shownBelow = below === null ? null : displayBelow(display, displayOf(below));
-        const [sceneBelow] =
-          below === null || shownBelow === null ? [] : planOf(below, shownBelow);
-        return { viewId, scene, ...(sceneBelow === undefined ? {} : { sceneBelow }) };
+        const below = sceneBelow(storeyId, display);
+        return { viewId, scene, ...(below === undefined ? {} : { sceneBelow: below }) };
       }),
     ),
+    ...(scenesBelow.length === 0 ? {} : { scenesBelow }),
     allStoreysScene: withPlanHidden(
       mockAllStoreysScene(modelScenes),
       modelScenes,

@@ -1609,14 +1609,18 @@ function countersText(diagnostics: readonly ProjectDiagnostic[]): string {
 
 /**
  * The scene of the Storey directly below `storey` by elevation, whatever the order in the
- * file; `null` for the lowest. Under a Saved View with a Layer Combination it goes by that (#599).
+ * file, as the view above shows its own; `null` for the lowest. The state brings it where that is
+ * not its floor plan, e.g. because View Overrides draw there (#591).
  */
 function sceneBelow(
   project: ProjectState,
   storey: ProjectStorey,
   savedView: ProjectSavedView | undefined,
 ): StoreyScene | null {
-  const own = project.viewScenes?.find(({ viewId }) => viewId === savedView?.id)?.sceneBelow;
+  const own =
+    savedView === undefined
+      ? project.scenesBelow?.find(({ storeyId }) => storeyId === storey.id)?.scene
+      : project.viewScenes?.find(({ viewId }) => viewId === savedView.id)?.sceneBelow;
   if (own != null) {
     return own;
   }

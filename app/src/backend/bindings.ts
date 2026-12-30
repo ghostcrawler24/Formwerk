@@ -5355,6 +5355,12 @@ scenes: StoreyScene[];
  */
 viewScenes?: ViewScene[]; 
 /**
+ * What shows through the floor plan of a Storey from the one directly below, where that is
+ * not the scene of `scenes`: the View below has View Overrides (#591) or is shown with
+ * something else (#593). Left out where there is none.
+ */
+scenesBelow?: SceneBelow[]; 
+/**
  * The scene of all Storeys together, for the 3D view.
  */
 allStoreysScene: AllStoreysScene; 
@@ -5665,6 +5671,19 @@ color?: string | null;
  * their hatch (#590); left out, they are hatched.
  */
 fill?: string | null }
+/**
+ * What shows through the floor plan of a Storey: the Storey directly below it, as that floor plan
+ * shows its own.
+ */
+export type SceneBelow = { 
+/**
+ * ID of the Storey whose floor plan it shows through.
+ */
+storeyId: string; 
+/**
+ * The scene of the Storey below.
+ */
+scene: StoreyScene }
 /**
  * The corner of a corner window of the scene (#440), for its tool and its settings: the
  * partner wall, computed from the L corner at `end`, and the second leg in it.
@@ -6587,10 +6606,10 @@ export type ViewScene = {
  */
 viewId: string; scene: StoreyScene; 
 /**
- * The scene of the Storey directly below it as this view shows its own, e.g. with the Layers
- * of its Layer Combination (#599) and its Umbau-Filter (#593), but with the Pen Set of that
- * Storey's floor plan, for what shows through; left out where that is the one of `scenes`,
- * and for the lowest Storey.
+ * The scene of the Storey directly below it as this view shows its own, e.g. with its Pen
+ * Set, the Layers of its Layer Combination (#599) and its Umbau-Filter (#593), without the
+ * View Overrides of the Storey below (#591), for what shows through; left out where that is
+ * the one of `scenes`, and for the lowest Storey.
  */
 sceneBelow?: StoreyScene | null }
 /**

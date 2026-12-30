@@ -199,17 +199,28 @@ function appliedRules(
 }
 
 /**
- * What the Storey below that of a Saved View drawn with `display` is drawn with where it shines
- * through, like the core: as the view shows its own, with the Pen Set of its own floor plan
- * `own`; `null` if that floor plan is drawn so already.
+ * What the Storey below is drawn with where it shines through the floor plan drawn with `display`,
+ * like the core: as that shows its own, but without the View Overrides of the Storey below, if it
+ * `hasOverrides` (#591); `null` if its own floor plan, drawn with `own`, is drawn so already.
  */
 export function displayBelow(
   display: MockPlanDisplay,
   own: MockPlanDisplay,
+  hasOverrides: boolean,
 ): MockPlanDisplay | null {
-  const below = { ...display, penSetId: own.penSetId, ownPenSet: own.ownPenSet };
-  const text = ({ layers, renovation, options, rules, style }: MockPlanDisplay) =>
-    JSON.stringify([layers && [...layers], renovation, options, rules, style]);
+  const below = hasOverrides
+    ? { ...display, rules: { ...display.rules, viewOverrides: false } }
+    : display;
+  const text = ({ layers, ...others }: MockPlanDisplay) =>
+    JSON.stringify([
+      layers && [...layers],
+      others.penSetId,
+      others.ownPenSet,
+      others.renovation,
+      others.options,
+      others.rules,
+      others.style,
+    ]);
   return text(below) === text(own) ? null : below;
 }
 

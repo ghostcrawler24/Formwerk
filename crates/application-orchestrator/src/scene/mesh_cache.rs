@@ -20,7 +20,7 @@ use super::appearance::{
 use super::plan::PlanAttributes;
 use super::source::ComponentSource;
 use super::types::{
-    AllStoreysScene, GeometryHint, SceneMesh, SceneSurface, StoreyScene, ViewScene,
+    AllStoreysScene, GeometryHint, SceneBelow, SceneMesh, SceneSurface, StoreyScene, ViewScene,
 };
 use super::visibility::ShownComponents;
 use crate::plan_views::{OpenView, PlanDisplay, PlanViews};
@@ -34,11 +34,25 @@ pub(crate) struct ProjectScenes {
     pub(crate) per_storey: Vec<StoreyScene>,
     /// One scene per open Saved View (#583), in the order they were opened.
     pub(crate) per_view: Vec<ViewScene>,
+    /// What shows through the floor plans of the Storeys, where that is not in `per_storey`.
+    pub(crate) below: Vec<SceneBelow>,
     /// The scene of all Storeys together, for the 3D view.
     pub(crate) all_storeys: AllStoreysScene,
     /// The components the engine rejected, in the order of the project's walls and then of
     /// the other components.
     pub(crate) geometry_hints: Vec<GeometryHint>,
+}
+
+/// The Storey that shows through a floor plan and what it is drawn with there; `None` for the
+/// lowest Storey and where it is drawn as in its own floor plan.
+type ShownBelow<'s> = Option<(&'s Storey, PlanDisplay)>;
+
+/// What shows through the floor plans to draw.
+struct AllShownBelow<'s> {
+    /// Through that of each Storey, in the order of the project's Storeys.
+    storeys: Vec<ShownBelow<'s>>,
+    /// Through each open Saved View, in the order they were opened.
+    open: Vec<ShownBelow<'s>>,
 }
 
 /// The bodies of each component in memory, or the hint why they could not be built, under
@@ -258,23 +272,38 @@ impl MeshCache {
             ..
         } = painter;
         let storeys = snapshot.storeys();
-        // What each open Saved View shows of the Storey below, where that is not its floor plan.
-        let below: Vec<Option<(&Storey, PlanDisplay)>> = views
-            .open
-            .iter()
-            .map(|view| {
-                let storey = storeys
-                    .iter()
-                    .find(|storey| storey.id() == view.storey_id)?;
-                let below = storey_below(storeys, storey)?;
-                Some((below, views.below(view, below)?))
-            })
-            .collect();
+        let shown_below = |storey: &Storey, display: &PlanDisplay| {
+            let below = storey_below(storeys, storey)?;
+            Some((below, views.below(display, below, snapshot)?))
+        };
+        let below = AllShownBelow {
+            storeys: storeys
+                .iter()
+                .map(|storey| shown_below(storey, views.of_storey(storey.id())))
+                .collect(),
+            open: views
+                .open
+                .iter()
+                .map(|view| {
+                    let storey = storeys
+                        .iter()
+                        .find(|storey| storey.id() == view.storey_id)?;
+                    shown_below(storey, &view.display)
+                })
+                .collect(),
+        };
         let displays: Vec<&PlanDisplay> = storeys
             .iter()
             .map(|storey| views.of_storey(storey.id()))
             .chain(views.open.iter().map(|view| &view.display))
-            .chain(below.iter().flatten().map(|(_, display)| display))
+            .chain(
+                below
+                    .storeys
+                    .iter()
+                    .chain(&below.open)
+                    .flatten()
+                    .map(|(_, display)| display),
+            )
             .collect();
         // What the Layer Combinations of the views show, beside the state itself.
         self.layer(painter, snapshot, derived);
@@ -414,7 +443,7 @@ impl MeshCache {
         states: &DrawnStates<'_>,
         components: &[&dyn ComponentSource],
         looks: &PlanLooks<'_>,
-        below: &[Option<(&Storey, PlanDisplay)>],
+        below: &AllShownBelow<'_>,
     ) -> ProjectScenes {
         let own = &states.own;
         let snapshot = own.snapshot;
@@ -506,16 +535,19 @@ impl MeshCache {
                 meshes,
             }
         };
-        let view_scene = |(view, below): (&OpenView, &Option<(&Storey, PlanDisplay)>)| {
+        let scene_below = |below: &ShownBelow<'_>| {
+            below
+                .as_ref()
+                .map(|(storey, display)| scene_of(storey, display))
+        };
+        let view_scene = |(view, below): (&OpenView, &ShownBelow<'_>)| {
             let storey = storeys
                 .iter()
                 .find(|storey| storey.id() == view.storey_id)?;
             Some(ViewScene {
                 view_id: view.id.clone(),
                 scene: scene_of(storey, &view.display),
-                scene_below: below
-                    .as_ref()
-                    .map(|(storey, display)| scene_of(storey, display)),
+                scene_below: scene_below(below),
             })
         };
         let hint_of = |component: &dyn ComponentSource| built(component).as_ref().err().cloned();
@@ -537,8 +569,18 @@ impl MeshCache {
             per_view: views
                 .open
                 .iter()
-                .zip(below)
+                .zip(&below.open)
                 .filter_map(view_scene)
+                .collect(),
+            below: storeys
+                .iter()
+                .zip(&below.storeys)
+                .filter_map(|(storey, below)| {
+                    Some(SceneBelow {
+                        storey_id: storey.id().to_string(),
+                        scene: scene_below(below)?,
+                    })
+                })
                 .collect(),
             all_storeys: AllStoreysScene {
                 surfaces: surfaces_of(&all_meshes, &surfaces),

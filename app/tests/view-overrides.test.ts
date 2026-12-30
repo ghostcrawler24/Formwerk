@@ -8,6 +8,7 @@ import type {
   Result,
 } from "../src/backend/BackendClient";
 import { MockBackendClient, mockProject, mockStoreyScene } from "../src/backend/MockBackendClient";
+import { MOCK_ATTRIBUTES } from "../src/backend/mock/Attributes";
 
 /*
  * Die View Overrides (#591) at Seam C: they draw one component differently in one View and in no
@@ -63,6 +64,11 @@ async function musterhaus(): Promise<MockBackendClient> {
   const backend = new MockBackendClient({
     folders: { [FOLDER]: { project } },
     attributes: {
+      penSet: ["Standard", "Graustufen", "Entwurf"].map((name, index) => ({
+        ...MOCK_ATTRIBUTES.penSet[0],
+        id: `pen-set-00${index + 1}`,
+        values: { ...MOCK_ATTRIBUTES.penSet[0].values, name },
+      })),
       criteriaSet: [
         {
           id: "criteria-001",
@@ -397,4 +403,41 @@ test("a merge takes an override with its Main ID, drops one whose component is g
     { id: "override-001", viewId: GROUND, entityId: "wall-001", values: [color("#ff0000")] },
   ]);
   expect(merged.scenes[0].appearances).toEqual([{ entityId: "wall-001", color: "#ff0000" }]);
+});
+
+test("what shows through is drawn as the view above, without an override or a choice of the view below", async () => {
+  const backend = await musterhaus();
+  const view = {
+    viewId: UPPER,
+    name: "Oben",
+    scale: 50,
+    combinations: [{ kind: "penSet" as const, id: "pen-set-002" }],
+  };
+  await accepted(backend.createSavedView(view));
+  const plain = await ok(backend.openSavedView("saved-view-001"));
+  expect(plain.scenesBelow).toBeUndefined();
+  expect(plain.viewScenes?.[0].sceneBelow?.penSetId).toBe("pen-set-002");
+  const [ground] = plain.scenes;
+
+  await accepted(backend.setViewOverride(GROUND, ["wall-001"], [color("#ff0000")]));
+  const { state } = await accepted(
+    backend.setViewOverride(GROUND, ["wall-002"], [{ key: "visibility", value: "hidden" }]),
+  );
+  expect(state.scenes[0].walls.map(({ entityId }) => entityId)).toEqual(["wall-001"]);
+  expect(state.scenesBelow).toEqual([{ storeyId: "storey-001", scene: ground }]);
+  const through = state.viewScenes?.[0].sceneBelow;
+  expect(through?.walls.map(({ entityId }) => entityId)).toEqual(["wall-001", "wall-002"]);
+  expect(through?.appearances).toBeUndefined();
+
+  const { state: reset } = await accepted(
+    backend.resetViewOverrides(GROUND, ["wall-001", "wall-002"]),
+  );
+  expect(reset.scenesBelow).toBeUndefined();
+  const choose = (id: string, penSetId: string) =>
+    ok(backend.changeSavedView(id, [{ setting: "combination", kind: "penSet", id: penSetId }]));
+  const chosen = await choose(GROUND, "pen-set-003");
+  expect(chosen.scenes[0].penSetId).toBe("pen-set-003");
+  expect(chosen.scenesBelow).toEqual([{ storeyId: "storey-001", scene: ground }]);
+  const both = await choose(UPPER, "pen-set-003");
+  expect(both.scenesBelow).toBeUndefined();
 });

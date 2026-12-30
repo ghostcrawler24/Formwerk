@@ -161,16 +161,23 @@ impl PlanViews {
         self.storeys.get(storey_id).unwrap_or(&self.standard)
     }
 
-    /// What the Storey `below` the one of the open Saved View `view` is drawn with where it shines
-    /// through: as the view shows its own, with the Pen Set of its own floor plan. `None` if that
-    /// floor plan is drawn so already.
-    pub(crate) fn below(&self, view: &OpenView, below: &Storey) -> Option<PlanDisplay> {
-        let own = self.of_storey(below.id());
-        let display = PlanDisplay {
-            pen_set: own.pen_set.clone(),
-            ..view.display.clone()
-        };
-        (display != *own).then_some(display)
+    /// What the Storey `below` of `snapshot` is drawn with where it shines through the floor plan
+    /// drawn with `display`: as that shows its own Storey, but without the View Overrides of its
+    /// own View, which count in no other (#591). `None` if its own floor plan is drawn so already.
+    pub(crate) fn below(
+        &self,
+        display: &PlanDisplay,
+        below: &Storey,
+        snapshot: &ProjectSnapshot,
+    ) -> Option<PlanDisplay> {
+        let mut display = display.clone();
+        let has_overrides = snapshot
+            .floor_plan_view(below.id())
+            .is_some_and(|view| snapshot.view_overrides_of(view.id()).next().is_some());
+        if has_overrides {
+            display.overrides = display.overrides.without_view_overrides();
+        }
+        (display != *self.of_storey(below.id())).then_some(display)
     }
 
     /// The floor plans of the Storeys, one of them with the display given for its ID; the Layers

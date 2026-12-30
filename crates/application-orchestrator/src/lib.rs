@@ -200,6 +200,7 @@ pub use saved_views::{
     DisplayStyle, NewSavedView, OwnSettings, ProjectSavedView, SavedViewSetting, SavedViewSettings,
     ViewCombination, ViewRegion,
 };
+pub use scene::SceneBelow;
 pub use scene::SceneFaceGroup;
 pub use scene::SceneHatchOrientation;
 pub use scene::ViewScene;

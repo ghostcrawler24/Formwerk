@@ -16,7 +16,7 @@ use crate::saved_views::{ProjectSavedView, ViewSessions};
 use crate::view_overrides::view_overrides_of;
 use crate::{
     AllStoreysScene, GeometryHint, MovedId, OpenProject, ProjectUnits, ProjectViewOverride,
-    SavedViewSettings, StoreyScene, ViewScene,
+    SavedViewSettings, SceneBelow, StoreyScene, ViewScene,
 };
 
 /// State of the open project after every operation.
@@ -44,6 +44,12 @@ pub struct ProjectState {
     /// open ones. Optional in TypeScript like `saved_views`.
     #[specta(optional)]
     pub view_scenes: Vec<ViewScene>,
+    /// What shows through the floor plan of a Storey from the one directly below, where that is
+    /// not the scene of `scenes`: the View below has View Overrides (#591) or is shown with
+    /// something else (#593). Left out where there is none.
+    // `default` as for `id_aliases`.
+    #[serde(skip_serializing_if = "Vec::is_empty", default)]
+    pub scenes_below: Vec<SceneBelow>,
     /// The scene of all Storeys together, for the 3D view.
     pub all_storeys_scene: AllStoreysScene,
     /// Name of the Undo Step that Rückgängig takes back next, e.g. „Wand anlegen“; `null`
@@ -289,6 +295,7 @@ impl ProjectState {
             geometry_hints: project.scenes.geometry_hints.clone(),
             scenes: project.scenes.per_storey.clone(),
             view_scenes: project.scenes.per_view.clone(),
+            scenes_below: project.scenes.below.clone(),
             all_storeys_scene: project.scenes.all_storeys.clone(),
             undo: history.next_name(Direction::Undo).map(String::from),
             undo_steps: history.names(Direction::Undo),

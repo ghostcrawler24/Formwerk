@@ -7,9 +7,9 @@
 
 use application_orchestrator::{
     CadAttributeEdit, CadAttributeKind, ChangeOperation, ChangeResult, ChangeStatus,
-    ChangedEntityKind, CompareBase, Criterion, NewWall, NewWindow, OpeningAnchor, Orchestrator,
-    ParameterSetting, ParameterState, ParameterValue, ProjectState, SavedViewSetting, StoreyEntry,
-    StoreyScene, WallSide,
+    ChangedEntityKind, CompareBase, Criterion, NewSavedView, NewWall, NewWindow, OpeningAnchor,
+    Orchestrator, ParameterSetting, ParameterState, ParameterValue, ProjectState, SavedViewSetting,
+    StoreyEntry, StoreyScene, WallSide,
 };
 use serde_json::json;
 
@@ -83,6 +83,20 @@ fn two_storeys() -> (Orchestrator, ProjectFixture, UserDataFolder) {
     };
     accepted(orchestrator.create_window(&window).unwrap());
     (orchestrator, folder, user_data)
+}
+
+/// „Saved View anlegen“ of the upper Storey with the standards.
+fn saved_view_above() -> NewSavedView {
+    NewSavedView {
+        view_id: UPPER.to_string(),
+        name: "Oben".to_string(),
+        scale: 50.0,
+        region: None,
+        combinations: Vec::new(),
+        override_rules: Vec::new(),
+        own_of: None,
+        display_style: Default::default(),
+    }
 }
 
 /// The state after the accepted change `result`.
@@ -438,4 +452,87 @@ fn another_state_is_drawn_by_its_own_overrides_and_a_merge_without_any() {
         "{drawn:?}"
     );
     assert_eq!(walls(&merged), ["wall-001"]);
+}
+
+/// „Durchscheinen“ (#85) is part of the view above: the Storey below is drawn as that view draws
+/// its own, so what is set or chosen for the View of the Storey below is not seen there.
+#[test]
+fn what_shows_through_has_no_override_and_no_choice_of_the_view_below() {
+    let (mut orchestrator, _folder, _user_data) = two_storeys();
+    accepted(orchestrator.create_saved_view(&saved_view_above()).unwrap());
+    let plain = orchestrator.open_saved_view("saved-view-001").unwrap();
+    // Without an override or a choice it is the floor plan below, which the state has already.
+    assert_eq!(plain.scenes_below, []);
+    assert_eq!(plain.view_scenes[0].scene_below, None);
+    let ground = plain.scenes[0].clone();
+
+    // An override of the upper View changes nothing below.
+    let above = set(&mut orchestrator, UPPER, &["wall-003"], color("#00ff00"));
+    assert_eq!(above.scenes_below, []);
+    assert_eq!(above.view_scenes[0].scene_below, None);
+
+    set(&mut orchestrator, GROUND, &["wall-001"], color("#ff0000"));
+    let hidden = vec![text("visibility", "hidden")];
+    let state = set(&mut orchestrator, GROUND, &["wall-002"], hidden);
+    assert_eq!(
+        color_in(&state.scenes[0], "wall-001").as_deref(),
+        Some("#ff0000")
+    );
+    assert_eq!(walls(&state), ["wall-001"]);
+    // The floor plan above and the Saved View of it: the Storey below without either.
+    let [below] = state.scenes_below.as_slice() else {
+        panic!("one Storey has one below: {:?}", state.scenes_below);
+    };
+    assert_eq!(below.storey_id, state.storeys[1].id);
+    assert_eq!(below.scene, ground);
+    assert_eq!(state.view_scenes[0].scene_below.as_ref(), Some(&ground));
+
+    let entries = ["wall-001", "wall-002"];
+    let reset = orchestrator
+        .reset_view_overrides(GROUND, &owned(&entries))
+        .unwrap();
+    assert_eq!(accepted(reset).scenes_below, []);
+
+    // A choice for the session at the floor plan below stays there too …
+    let filter = [combination(CadAttributeKind::RenovationFilter, WITHOUT_NEW)];
+    let state = orchestrator.change_saved_view(GROUND, &filter).unwrap();
+    assert_eq!(walls(&state), Vec::<&str>::new());
+    assert_eq!(state.scenes_below[0].scene, ground);
+    assert_eq!(state.view_scenes[0].scene_below.as_ref(), Some(&ground));
+    // … and one at the floor plan above holds for what shows through it.
+    let state = orchestrator.change_saved_view(UPPER, &filter).unwrap();
+    assert_eq!(state.scenes_below, []);
+    assert_eq!(state.view_scenes[0].scene_below.as_ref(), Some(&ground));
+}
+
+#[test]
+fn what_shows_through_is_drawn_with_the_pen_set_of_the_view_above() {
+    let (mut orchestrator, _folder, _user_data) = two_storeys();
+    let pen_set = |id: &str| [combination(CadAttributeKind::PenSet, id)];
+
+    orchestrator
+        .change_saved_view(GROUND, &pen_set("pen-set-002"))
+        .unwrap();
+    let state = orchestrator
+        .change_saved_view(UPPER, &pen_set("pen-set-003"))
+        .unwrap();
+
+    let pen_sets = [
+        &state.scenes[0],
+        &state.scenes[1],
+        &state.scenes_below[0].scene,
+    ]
+    .map(|scene| scene.pen_set_id.as_deref());
+    assert_eq!(
+        pen_sets,
+        [
+            Some("pen-set-002"),
+            Some("pen-set-003"),
+            Some("pen-set-003")
+        ]
+    );
+    accepted(orchestrator.create_saved_view(&saved_view_above()).unwrap());
+    let state = orchestrator.open_saved_view("saved-view-001").unwrap();
+    let below = state.view_scenes[0].scene_below.as_ref().unwrap();
+    assert_eq!(below.pen_set_id.as_deref(), Some("pen-set-001"));
 }

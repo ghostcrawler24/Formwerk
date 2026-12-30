@@ -86,13 +86,24 @@ pub struct ViewScene {
     /// ID of the Saved View, e.g. `saved-view-001`.
     pub view_id: String,
     pub scene: StoreyScene,
-    /// The scene of the Storey directly below it as this view shows its own, e.g. with the Layers
-    /// of its Layer Combination (#599) and its Umbau-Filter (#593), but with the Pen Set of that
-    /// Storey's floor plan, for what shows through; left out where that is the one of `scenes`,
-    /// and for the lowest Storey.
+    /// The scene of the Storey directly below it as this view shows its own, e.g. with its Pen
+    /// Set, the Layers of its Layer Combination (#599) and its Umbau-Filter (#593), without the
+    /// View Overrides of the Storey below (#591), for what shows through; left out where that is
+    /// the one of `scenes`, and for the lowest Storey.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[specta(optional)]
     pub scene_below: Option<StoreyScene>,
+}
+
+/// What shows through the floor plan of a Storey: the Storey directly below it, as that floor plan
+/// shows its own.
+#[derive(Debug, Clone, PartialEq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct SceneBelow {
+    /// ID of the Storey whose floor plan it shows through.
+    pub storey_id: String,
+    /// The scene of the Storey below.
+    pub scene: StoreyScene,
 }
 
 /// Which kind of opening: a window or a door.
