@@ -267,3 +267,34 @@ pub fn records() -> Records {
         .map(|(path, json)| (path.to_string(), json))
         .collect()
 }
+
+/// `records` with an X of two T joints (#209): `wall-011` and `wall-012` end from either side on the body of
+/// `wall-010`, `wall-013` ends on it five metres further on.
+pub fn with_crossing(records: &Records) -> Records {
+    let mut records = records.clone();
+    let mut wall = |id: &str, axis: Value, connections: Value| {
+        let mut wall = records["objects/wall-003/object.json"].clone();
+        wall["id"] = json!(id);
+        wall["placement"]["axis"] = axis;
+        wall["references"]["connections"] = connections;
+        records.insert(format!("objects/{id}/object.json"), wall);
+    };
+    let on_body = || json!({ "end": [{ "wallRef": "wall-010", "end": "body" }] });
+    wall(
+        "wall-010",
+        json!([[0.0, 50.0, 0.0], [10.0, 50.0, 0.0]]),
+        json!({ "body": [
+            { "wallRef": "wall-011", "end": "end" },
+            { "wallRef": "wall-012", "end": "end" },
+            { "wallRef": "wall-013", "end": "end" }
+        ] }),
+    );
+    for (id, x, y) in [
+        ("wall-011", 3.0, 53.0),
+        ("wall-012", 3.0, 47.0),
+        ("wall-013", 8.0, 47.0),
+    ] {
+        wall(id, json!([[x, y, 0.0], [x, 50.0, 0.0]]), on_body());
+    }
+    records
+}

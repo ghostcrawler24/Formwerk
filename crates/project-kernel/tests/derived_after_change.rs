@@ -390,12 +390,19 @@ fn projects_in(folder: &Path, projects: &mut Vec<PathBuf>) {
     }
 }
 
-/// The texts of [`every_dependency::records`].
-fn every_dependency() -> Texts {
-    every_dependency::records()
-        .into_iter()
-        .map(|(path, json)| (path, json.to_string()))
+/// The texts of `records`.
+fn texts_of(records: &every_dependency::Records) -> Texts {
+    records
+        .iter()
+        .map(|(path, json)| (path.clone(), json.to_string()))
         .collect()
+}
+
+/// The texts of [`every_dependency::records`] with walls that cross in a third.
+fn every_dependency() -> Texts {
+    texts_of(&every_dependency::with_crossing(
+        &every_dependency::records(),
+    ))
 }
 
 #[test]
@@ -443,14 +450,17 @@ fn random_changes_of_a_building_derive_few_of_its_components_again() {
 /// The IDs of the components derived again after `change` of the project with every
 /// dependency.
 fn derived_after(change: impl FnOnce(&mut every_dependency::Records)) -> Vec<String> {
-    let mut records = every_dependency::records();
-    let texts = |records: &every_dependency::Records| -> Texts {
-        let text = |(path, json): (&String, &Value)| (path.clone(), json.to_string());
-        records.iter().map(text).collect()
-    };
-    let before = anew(&texts(&records));
+    derived_after_in(every_dependency::records(), change)
+}
+
+/// The same for the project with the Project Records `records`.
+fn derived_after_in(
+    mut records: every_dependency::Records,
+    change: impl FnOnce(&mut every_dependency::Records),
+) -> Vec<String> {
+    let before = anew(&texts_of(&records));
     change(&mut records);
-    let after = changed(&before, &texts(&records));
+    let after = changed(&before, &texts_of(&records));
     let derived = DerivedModel::of(&before).after(&before, &after);
     assert!(derived.model() == &DerivedModel::of(&after));
     let mut components = derived.components().to_vec();
@@ -477,6 +487,25 @@ fn moving_a_wall_derives_only_it_and_what_follows_its_shape_again() {
         ["wall-001", "wall-002", "wall-003", "window-002"]
     );
     assert_eq!(derived_after(|_| {}), Vec::<String>::new());
+}
+
+/// Two walls that end on the body of a third are cut against each other where they overlap in it
+/// (#209), and neither names the other.
+#[test]
+fn a_wall_that_comes_to_cross_another_in_a_third_or_leaves_it_derives_the_other_again() {
+    let records = every_dependency::with_crossing(&every_dependency::records());
+    let move_to = |x: f64| {
+        move |records: &mut every_dependency::Records| {
+            records.get_mut("objects/wall-013/object.json").unwrap()["placement"]["axis"] =
+                json!([[x, 47.0, 0.0], [x, 50.0, 0.0]]);
+        }
+    };
+    let mut crossing = records.clone();
+    move_to(3.0)(&mut crossing);
+
+    let all_four = ["wall-010", "wall-011", "wall-012", "wall-013"];
+    assert_eq!(derived_after_in(records, move_to(3.0)), all_four);
+    assert_eq!(derived_after_in(crossing, move_to(8.0)), all_four);
 }
 
 #[test]
@@ -526,13 +555,9 @@ fn a_change_of_the_project_settings_a_material_or_an_assembly_derives_what_depen
 fn an_entity_a_reference_led_nowhere_to_is_noticed_when_it_comes() {
     let mut records = every_dependency::records();
     let types = records.remove("cad/window-types.json").unwrap();
-    let texts = |records: &every_dependency::Records| -> Texts {
-        let text = |(path, json): (&String, &Value)| (path.clone(), json.to_string());
-        records.iter().map(text).collect()
-    };
-    let before = anew(&texts(&records));
+    let before = anew(&texts_of(&records));
     records.insert("cad/window-types.json".to_string(), types);
-    let after = changed(&before, &texts(&records));
+    let after = changed(&before, &texts_of(&records));
 
     let derived = DerivedModel::of(&before).after(&before, &after);
 

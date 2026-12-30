@@ -194,9 +194,13 @@ impl ComponentModule for Wall {
         inputs
     }
 
-    /// The openings it hosts and the corner windows whose second leg lies in it.
+    /// The openings it hosts, the corner windows whose second leg lies in it, and the walls it
+    /// may cross in a third.
     fn searched_components(&self, snapshot: &ProjectSnapshot, json: &Value) -> Option<Vec<String>> {
-        Some(hosted_ids(snapshot, string_field(json, "id")?))
+        let mut found = hosted_ids(snapshot, string_field(json, "id")?);
+        found.push(String::new());
+        found.extend(inputs::crossing_ids(snapshot, json));
+        Some(found)
     }
 
     /// Its z and height follow its Storeys too.

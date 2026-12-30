@@ -9,7 +9,7 @@ use super::super::cache_inputs::{CacheInput, record_inputs};
 use super::super::thickness::object_thickness;
 use crate::ProjectSnapshot;
 use crate::ai_access::text_without_ai_access;
-use crate::connection::{WallConnections, WallEnd, wall_connections};
+use crate::connection::{WallEnd, wall_connections};
 use crate::numerical_interpretation::{wall_arc_angle, wall_axis};
 use crate::plane::{cross, distance, sub};
 use crate::representation::string_field;
@@ -23,7 +23,7 @@ use crate::representation::string_field;
 pub(super) fn connected_inputs(snapshot: &ProjectSnapshot, json: &Value) -> Vec<CacheInput> {
     let connections = wall_connections(json).unwrap_or_default();
     let partners: BTreeSet<&str> = connections.partner_ids().collect();
-    let crossing = crossing_ids(snapshot, json, &connections);
+    let crossing = crossing_ids(snapshot, json);
     let crossing = crossing
         .iter()
         .map(String::as_str)
@@ -49,11 +49,8 @@ pub(super) fn connected_inputs(snapshot: &ProjectSnapshot, json: &Value) -> Vec<
 /// The walls that butt into a wall the wall `json` butts into where the two may overlap in it
 /// (an X of two T joints, #209): there they are cut against each other, though neither names the
 /// other. One whose values do not tell where it lies counts too.
-fn crossing_ids(
-    snapshot: &ProjectSnapshot,
-    json: &Value,
-    connections: &WallConnections,
-) -> BTreeSet<String> {
+pub(super) fn crossing_ids(snapshot: &ProjectSnapshot, json: &Value) -> BTreeSet<String> {
+    let connections = wall_connections(json).unwrap_or_default();
     let own_id = string_field(json, "id");
     let mut ids = BTreeSet::new();
     for (end, through) in connections.on_bodies() {
