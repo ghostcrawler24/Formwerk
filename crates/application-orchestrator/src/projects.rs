@@ -32,13 +32,13 @@ impl Orchestrator {
     /// project and stays unchanged; otherwise version control makes sure the folder is a
     /// repository, and the project becomes the open one and the first recently used
     /// project. A folder that no longer exists also leaves the recently used projects.
-    /// A project from before the ID system of ADR 0019 is migrated first (#465, see
-    /// `id_migration.rs`). A project from M1 or M2 gets its CAD Attributes and Layers first (see
-    /// [`Self::complete_cad_attributes`]), and the Agent-Doku an earlier Formwerk wrote into the
-    /// folder goes (see [`agent_guide`]). Branch IDs in a `main` without a commit, e.g. in a copy
-    /// of the folder of a branch, get Main IDs last (#544, see `arrival_in_main.rs`). After the
-    /// migration the project is loaded once, and a project that lacks nothing is validated once
-    /// (#498).
+    /// A project from before the ID system of ADR 0019, with old Freeforms or without Views is
+    /// migrated first (#465, #553, #579, see `id_migration.rs`). A project from M1 or M2 gets its
+    /// CAD Attributes and Layers first (see [`Self::complete_cad_attributes`]), and the Agent-Doku
+    /// an earlier Formwerk wrote into the folder goes (see [`agent_guide`]). Branch IDs in a `main`
+    /// without a commit, e.g. in a copy of the folder of a branch, get Main IDs last (#544, see
+    /// `arrival_in_main.rs`). After the migration the project is loaded once, and a project that
+    /// lacks nothing is validated once (#498).
     pub fn open_project(&mut self, folder: &Path) -> Result<ProjectState, OrchestratorError> {
         let folder = absolute(folder);
         let missing_records = match project_kernel::missing_required_records(&folder) {
@@ -66,6 +66,7 @@ impl Orchestrator {
             .and_then(|snapshot| self.migrate_freeforms_without_commit(snapshot))
             .and_then(|snapshot| self.complete_cad_attributes(snapshot))
             .map_err(|error| kernel_error(&folder, error))?;
+        let checked = self.migrate_views_without_commit(checked);
         let (checked, arrival) = self.arrive_in_main(checked);
         let pending =
             pending.or_else(|| self.freeforms_waiting_in_working_changes(&checked.snapshot));
@@ -117,7 +118,7 @@ impl Orchestrator {
     /// without Undo Steps, and the most recently used. `agent_guide_failure` is why the
     /// Agent-Doku could not be removed, if it could not (see [`agent_guide`]);
     /// `id_migration_pending` the current branch whose migration waits for the question
-    /// (#465, #553); `arrival` what became of Branch IDs in a `main` without a commit (#544).
+    /// (#465, #553, #579); `arrival` what became of Branch IDs in a `main` without a commit (#544).
     fn open(
         &mut self,
         checked: CheckedSnapshot,
@@ -133,6 +134,7 @@ impl Orchestrator {
         let state = self.state_of(&project);
         self.remember_project(&state.folder, &state.name);
         self.open_project = Some(project);
+        self.move_view_branches_to_views();
         state
     }
 
@@ -141,10 +143,11 @@ impl Orchestrator {
     /// it does: validated by the kernel, with its scenes and without Undo Steps. Unlike
     /// opening, the Zwischenablage and the choices of the session (Pen Sets, Umbau-Filter, what is
     /// unsaved of the Saved Views the other state has too) stay, and no missing CAD Attributes
-    /// are written. As on opening, the Agent-Doku an earlier Formwerk wrote goes, also when the other state has it committed (#403), and a
-    /// state from before the ID system or with an old Freeform is migrated, or the question about
-    /// its Working Changes waits again (#465, #553); any other state costs no look at the other
-    /// branches for it. The caller lets the open AI Change Set lapse first, with its own reason
+    /// are written. As on opening, the Agent-Doku an earlier Formwerk wrote goes, also when the
+    /// other state has it committed (#403), and a state from before the ID system, with an old
+    /// Freeform or without Views is migrated, or the question about its Working Changes waits
+    /// again (#465, #553, #579); any other state costs no look at the other branches for it. The
+    /// caller lets the open AI Change Set lapse first, with its own reason
     /// ([`Orchestrator::leave_ai_state`]). The components loaded are the progress of `action`
     /// (#503), once and after the migration; `None` if that action reported them already.
     pub(crate) fn reload_after_checkout(
@@ -173,6 +176,7 @@ impl Orchestrator {
         project.id_migration_pending = pending;
         project.arrival = Arrival::default();
         self.open_project = Some(project);
+        self.move_view_branches_to_views();
         self.project_state()
     }
 }

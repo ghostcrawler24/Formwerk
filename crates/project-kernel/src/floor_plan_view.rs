@@ -5,7 +5,8 @@
 //!
 //! A new project and „Geschosse ändern“ write the View together with its Storey, so both come
 //! and go in one Undo Step. Projects from before have no such Views, or Views in the old format
-//! (`viewType` `plan`, the Storeys in `dependencies.storeyRefs`, `display`); both stay valid.
+//! (`viewType` `plan`, the Storeys in `dependencies.storeyRefs`, `display`); both stay valid, and
+//! opening migrates them (`view_migration.rs`, #579).
 
 use std::path::{Path, PathBuf};
 
@@ -20,11 +21,11 @@ use crate::writing::format_project_record;
 use crate::{ChangedRecord, ProjectRecord, ProjectSnapshot};
 
 /// `viewType` of a floor plan View.
-const FLOOR_PLAN: &str = "floorPlan";
+pub(crate) const FLOOR_PLAN: &str = "floorPlan";
 /// `viewType` of a View in the format from before.
-const OLD_PLAN: &str = "plan";
+pub(crate) const OLD_PLAN: &str = "plan";
 /// The ID prefix of a View and its counter in `id-counters.json`.
-const VIEW_PREFIX: &str = "view";
+pub(crate) const VIEW_PREFIX: &str = "view";
 
 /// `view.json` of a new floor plan View.
 #[derive(Serialize)]
@@ -51,17 +52,30 @@ pub(crate) fn new_floor_plan_view(
     storey_id: &str,
     name: &str,
 ) -> ChangedRecord {
-    let id = ids.next_id(VIEW_PREFIX);
+    floor_plan_view_record(snapshot, &ids.next_id(VIEW_PREFIX), storey_id, name)
+}
+
+/// The record of the floor plan View `id` of the Storey `storey_id`, called `name`.
+pub(crate) fn floor_plan_view_record(
+    snapshot: &ProjectSnapshot,
+    id: &str,
+    storey_id: &str,
+    name: &str,
+) -> ChangedRecord {
     let text = format_project_record(&FloorPlanViewJson {
-        id: &id,
+        id,
         record_schema_version: RECORD_SCHEMA_VERSION,
         record_type: "view",
         view_type: FLOOR_PLAN,
         name,
         storey_ref: storey_id,
     });
-    let path = PathBuf::from("views").join(&id).join("view.json");
-    ChangedRecord::new(snapshot, path, Some(text))
+    ChangedRecord::new(snapshot, view_record_path(id), Some(text))
+}
+
+/// Path of the record of the View `id`, relative to the project folder.
+pub(crate) fn view_record_path(id: &str) -> PathBuf {
+    PathBuf::from(format!("views/{id}/view.json"))
 }
 
 /// The floor plan View of the Storey `storey_id` with the Storey's new name `to`; `None` if it

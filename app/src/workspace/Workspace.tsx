@@ -32,7 +32,10 @@ import {
   branchViewId,
   branchViewStorey,
   branchViewTitle,
+  currentTabId,
   viewStorey,
+  withTabIds,
+  withViewIds,
   type BranchView,
 } from "./BranchViews";
 import { changeHandler, type ChangeHandler } from "./Changes";
@@ -469,6 +472,31 @@ export function Workspace({
     },
     [seeBranches],
   );
+  // A Storey that gets its View while the project is open (#579) gives its tabs another ID: what
+  // is kept for them goes along.
+  const namedBranchViews = withViewIds(project, branchViews);
+  if (namedBranchViews !== branchViews) {
+    setBranchViews(namedBranchViews);
+  }
+  const keepForTabs = <T,>(
+    kept: ReadonlyMap<string, T>,
+    set: (kept: ReadonlyMap<string, T>) => void,
+  ) => {
+    const named = withTabIds(project, kept);
+    if (named !== kept) {
+      set(named);
+    }
+  };
+  keepForTabs(paperScales, setPaperScales);
+  keepForTabs(compareBases, setCompareBases);
+  keepForTabs(changedOverlays, setChangedOverlays);
+  keepForTabs(overlaid, setOverlaid);
+  if ([...comparing].some((id) => currentTabId(project, id) !== id)) {
+    setComparingViews(new Set([...comparing].map((id) => currentTabId(project, id))));
+  }
+  if (lastFloorPlan !== null && currentTabId(project, lastFloorPlan.id) !== lastFloorPlan.id) {
+    setLastFloorPlan({ ...lastFloorPlan, id: currentTabId(project, lastFloorPlan.id) });
+  }
   // Closing the tab of a view drops all that is kept for it: its paper scale, its Compare Mode
   // and what its head chose for it, its overlaid branches, and a view on a branch itself.
   const closeView = useCallback((viewId: string) => {
@@ -1197,6 +1225,7 @@ function workspaceRegistrations({
       const id = floorPlanId(floorPlanViewId(project.views, storey.id));
       return {
         id,
+        formerId: floorPlanId(storey.id),
         // With the current branch and its colour (Story 18), once the core named it.
         title: current === null ? floorPlanTitle(storey) : branchViewTitle(storey, current),
         place: "center",
@@ -1217,6 +1246,7 @@ function workspaceRegistrations({
       return [
         {
           id,
+          formerId: branchViewId({ viewId: storey.id, branch: view.branch }),
           title,
           place: "center",
           ...accentOf(view.branch),

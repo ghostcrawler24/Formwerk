@@ -22,8 +22,8 @@ use git2::{
 };
 use project_kernel::{
     IdRandom, IdScheme, ProjectRecord, ProjectSnapshot, ValidationReport, ValidationSeverity,
-    branch_code_of, has_old_freeforms, load_project, summarize_project_change, validate_project,
-    with_migrated_freeforms,
+    branch_code_of, has_old_freeforms, load_project, migrate_views_in_folder,
+    summarize_project_change, validate_project, with_migrated_freeforms,
 };
 use version_control_git::GitVersionControl;
 
@@ -334,8 +334,19 @@ fn first_extrusion(solid: &Solid) -> &Solid {
 
 /// A copy of the fixture project `fixtures/<name>` in a temporary folder named like its last
 /// part (`ai-tasks/project`: `project`), so opening it (which sets up a repository) leaves
-/// the fixture unchanged.
+/// the fixture unchanged. The fixtures are from before the Views, so the copy gets them first
+/// (#579), and opening it makes no commit of its own; [`fixture_as_it_is`] leaves them out.
 pub fn fixture_project(name: &str) -> ProjectFixture {
+    let project = fixture_as_it_is(name);
+    // One that cannot be loaded is for a test of just that.
+    if let Ok(snapshot) = load_project(project.path()) {
+        migrate_views_in_folder(&snapshot).expect("the Views should be written");
+    }
+    project
+}
+
+/// The copy of [`fixture_project`] as the fixture is, from before the Views.
+pub fn fixture_as_it_is(name: &str) -> ProjectFixture {
     fn copy(source: &Path, target: &Path, project: &ProjectFixture) {
         for entry in fs::read_dir(source).expect("fixture folder should be readable") {
             let path = entry.expect("fixture entry should be readable").path();

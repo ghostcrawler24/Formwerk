@@ -36,7 +36,7 @@ const DISPLAY_STYLES: [&str; 2] = [HIDDEN_LINE, "wireframe"];
 /// What the name of a copy has behind that of its original.
 const COPY: &str = " Kopie";
 /// The scale of a View without a Saved View, 1:100.
-const STANDARD_SCALE: f64 = 100.0;
+pub(crate) const STANDARD_SCALE: f64 = 100.0;
 
 /// The fields that name one combination each, with the kind of entry under `cad/`. A kind here
 /// can be read, checked, set and saved ([`SavedViewSetting::Combination`]).

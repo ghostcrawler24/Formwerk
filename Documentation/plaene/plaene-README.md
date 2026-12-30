@@ -171,7 +171,7 @@ projekt/
 
 - Die Darstellung steht **nicht in `view.json`**, sondern in der Saved View (bestätigt am 23.11.2026; im Prototyp des alten Repos stand sie noch in der View). Die View behält Typ, Geschoss bzw. Schnittlinie und ihre Annotationen.
 - **IDs:** Views, Saved Views, Layouts und Plansets sind Project Entities mit Main- oder Branch-ID nach [ADR 0019](../../docs/adr/0019-id-system-branch-id-und-main-id.md), z. B. `view-001`, `layout-001`.
-- **Grundriss-View** (gebaut mit #577): `id`, `viewType` `floorPlan`, `name` (folgt dem Namen des Geschosses, solange er gleich ist) und `storeyRef`. Genau eine je Geschoss.
+- **Grundriss-View** (gebaut mit #577): `id`, `viewType` `floorPlan`, `name` (folgt dem Namen des Geschosses, solange er gleich ist) und `storeyRef`. Genau eine je Geschoss; ein älteres Projekt bekommt sie beim Öffnen ([#579](https://github.com/ghostcrawler24/Formwerk/issues/579)).
 - **Saved View** (gebaut mit #578): `name`, `viewRef`, `scale`, `region`, `penSetRef`, `layerCombinationRef` und `display.style`, siehe [saved-views/](../text-basiertes-speichern/ordnerstruktur.md#saved-views).
 - Die übrigen Feldnamen werden beim Bauen festgelegt (siehe [Ordnerstruktur](../text-basiertes-speichern/ordnerstruktur.md)).
 

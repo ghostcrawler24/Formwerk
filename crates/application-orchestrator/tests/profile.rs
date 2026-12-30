@@ -97,9 +97,10 @@ fn opening_a_project_from_m2_loads_it_once_and_validates_only_for_the_completion
 
     let (orchestrator, _) = opened(&folder, &user_data);
 
-    // The state with the completion and, for new errors, the one before it.
+    // The state with the completion and, for new errors, the one before it; then the one with the
+    // Views (#579).
     let profile = orchestrator.last_profile().unwrap();
-    assert_eq!(counts(profile), [1, 2, 1, 2, 1]);
+    assert_eq!(counts(profile), [1, 3, 1, 2, 1]);
 
     // The opening after it finds nothing to complete.
     let (orchestrator, _) = opened(&folder, &user_data);

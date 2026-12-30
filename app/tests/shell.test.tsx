@@ -547,3 +547,19 @@ test("the list of closed views is operated with arrow keys, Enter and Escape, wh
 
   expect(screen.getByRole("tab", { selected: true })).toHaveTextContent("Grundriss OG");
 });
+
+test("tabs that get another id stay active or closed (#579)", () => {
+  const renamed = (name: string): Registration => ({
+    ...tabAt(name),
+    id: `view-${name}`,
+    formerId: tabAt(name).id,
+  });
+  const view = render(<Shell registrations={[tabAt("EG"), tabAt("OG"), tabAt("DG")]} />);
+  fireEvent.click(screen.getByRole("tab", { name: "Grundriss OG" }));
+  fireEvent.click(screen.getByRole("button", { name: "Grundriss DG schließen" }));
+
+  view.rerender(<Shell registrations={[renamed("EG"), renamed("OG"), renamed("DG")]} />);
+
+  expect(tabTitles()).toEqual(["Grundriss EG", "Grundriss OG"]);
+  expect(screen.getByRole("tab", { selected: true })).toHaveTextContent("Grundriss OG");
+});

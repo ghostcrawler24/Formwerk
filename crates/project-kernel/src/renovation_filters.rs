@@ -7,7 +7,8 @@
 //! them in its file. A project from before has no file; it has the first three all the same,
 //! with the IDs a new project gives them but without a look of their own, so that it is drawn
 //! as before, and nothing is written until an Umbau-Filter is changed (see
-//! `change_cad_attributes`, which then writes them too).
+//! `change_cad_attributes`, which then writes them too) or opening migrates the project, which
+//! gives it all of them with their look (`view_migration.rs`, #579).
 
 use std::path::PathBuf;
 
@@ -31,7 +32,7 @@ pub(crate) const LINE_TYPE: &str = "lineTypeRef";
 const SUPPLIED_LINE_TYPE: &str = "lineType";
 
 /// How many of the supplied filters a project without the file has: those of #586.
-const WITHOUT_FILE: usize = 3;
+pub(crate) const WITHOUT_FILE: usize = 3;
 
 /// The entries of the supplied Umbau-Filters for `cad/renovation-filters.json`, each with the
 /// ID `next_id` gives before its other fields; a Line Type they name by the ID of the entry of

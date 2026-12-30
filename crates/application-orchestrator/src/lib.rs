@@ -94,6 +94,7 @@ mod issues;
 mod merge;
 mod merge_into_main;
 mod merge_scene;
+mod migrated_branches;
 mod model_commit;
 mod model_view_options;
 mod notes;
@@ -130,6 +131,7 @@ mod take_over;
 mod tool_presets;
 mod transform;
 mod view_branches;
+mod view_migration;
 mod view_overrides;
 mod wall_adjust;
 mod wall_creation;
@@ -332,8 +334,8 @@ struct OpenProject {
     agent_guide_failure: Option<String>,
     /// The current branch, from before the ID system of ADR 0019, that opening did not migrate
     /// because of its Working Changes (#465); the state names it so the UI asks. The migration of
-    /// the old Freeforms waits for the same question (#553), so the name, which the UI knows,
-    /// says less than it holds.
+    /// the old Freeforms and of the Views waits for the same question (#553, #579), so the name,
+    /// which the UI knows, says less than it holds.
     id_migration_pending: Option<String>,
     /// What became of the Branch IDs in a `main` without a commit when the project was opened
     /// (#544, `arrival_in_main.rs`).

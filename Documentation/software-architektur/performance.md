@@ -601,6 +601,12 @@ flowchart TD
     Entwurf, der jeden Commit mit dem Ordner verglich, und liest 10 statt 210 Dateien. Dazu
     kommt ein weiteres Auflisten der Branches mit 34 ms (27–54); das ganze Öffnen dauert so
     0,61 s (0,54–0,87).
+  - **Fehlende Views suchen (#579)** liest je Branch nur vier Records und die Dateien unter `views/`
+    des letzten Commits; Stände lädt das Öffnen erst, wenn einem Branch etwas fehlt. Alle drei
+    Suchen (ID-System, Freiform, Views) lesen nur Branches, deren letzter Commit nicht in
+    `migrated-branches.json` steht (nutzerlokal, `migrated_branches.rs`): Ein umgestelltes Projekt
+    ohne neue Commits kostet nur das Auflisten der Branches, danach ein Branch je neuem letztem
+    Commit. Zeiten sind noch nicht gemessen.
   - Nach einem Wechsel des Branch und einem Pull prüft `reload_after_checkout` nur den Stand, den
     es ohnehin lädt; die anderen Branches liest es erst, wenn dieser von vorher ist.
   - **Richtwert** (Release, erzeugte Projekte, ohne OCCT, andere Läufe daneben; die Messung nach

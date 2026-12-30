@@ -23,12 +23,64 @@ export function branchViewStorey(
 }
 
 /**
+ * `views` after a new state `project`: one opened under the ID of its Storey, in a project from
+ * before the Views, stands under the ID of its View once the migration made it (#579), as the core
+ * keeps it. The same array if nothing changes.
+ */
+export function withViewIds(
+  project: Pick<ProjectState, "storeys" | "views">,
+  views: readonly BranchView[],
+): readonly BranchView[] {
+  const named = views.map((view) => {
+    const isStorey = project.storeys.some((storey) => storey.id === view.viewId);
+    const viewId = isStorey ? floorPlanViewId(project.views, view.viewId) : view.viewId;
+    return viewId === view.viewId ? view : { ...view, viewId };
+  });
+  if (named.every((view, index) => view === views[index])) {
+    return views;
+  }
+  const ids = named.map(branchViewId);
+  return named.filter((_, index) => ids.indexOf(ids[index]) === index);
+}
+
+/**
  * The ID of the tab of `view`, beside the same View on the current branch
  * (`floor-plan:<view>`): `floor-plan:<view>:<branch>`. A branch name has no colon (a rule
  * of Git), so the two never meet.
  */
 export function branchViewId(view: BranchView): string {
   return `${floorPlanId(view.viewId)}:${view.branch}`;
+}
+
+/**
+ * The ID the tab `tabId` of a floor plan, also one on a branch, has now: once its Storey got its
+ * View (#579), that of the View instead of that of the Storey; every other tab keeps its ID.
+ */
+export function currentTabId(
+  project: Pick<ProjectState, "storeys" | "views">,
+  tabId: string,
+): string {
+  for (const { id } of project.storeys) {
+    const former = floorPlanId(id);
+    if (tabId === former || tabId.startsWith(`${former}:`)) {
+      return floorPlanId(floorPlanViewId(project.views, id)) + tabId.slice(former.length);
+    }
+  }
+  return tabId;
+}
+
+/**
+ * What is kept for each tab in `kept` by the IDs the tabs have now ({@link currentTabId}); the same
+ * map if nothing changes.
+ */
+export function withTabIds<T>(
+  project: Pick<ProjectState, "storeys" | "views">,
+  kept: ReadonlyMap<string, T>,
+): ReadonlyMap<string, T> {
+  const ids = [...kept.keys()];
+  return ids.every((id) => currentTabId(project, id) === id)
+    ? kept
+    : new Map([...kept].map(([id, value]) => [currentTabId(project, id), value]));
 }
 
 /** Title of the floor plan of `storey` on the branch `branch`, e.g. „Grundriss Erdgeschoss · variante“. */

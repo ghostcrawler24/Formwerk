@@ -140,7 +140,7 @@ impl Orchestrator {
 
     /// Whether a last commit of `tips` has an old Freeform. Most projects have none, so it loads
     /// no state and reads only the records of the Objects.
-    fn have_old_freeforms(
+    pub(crate) fn have_old_freeforms(
         &self,
         folder: &Path,
         tips: &[(String, String)],

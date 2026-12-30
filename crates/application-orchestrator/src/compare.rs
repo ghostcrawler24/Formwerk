@@ -15,7 +15,7 @@
 
 use std::sync::Arc;
 
-use project_kernel::{EntityKind, ProjectSnapshot, with_freeforms_as_in};
+use project_kernel::{EntityKind, ProjectSnapshot, with_freeforms_as_in, with_views_as_in};
 use serde::{Deserialize, Serialize};
 
 use crate::model_commit::version_control_error;
@@ -249,7 +249,7 @@ impl Orchestrator {
         };
         let base =
             base.map(
-                |(key, base)| match (with_freeforms_as_in(&base, current), &base_commit_id) {
+                |(key, base)| match (as_migrated_in(&base, current), &base_commit_id) {
                     (Some(migrated), Some(commit_id)) => (
                         StateKey::MigratedCommit(commit_id.clone()),
                         Arc::new(migrated),
@@ -301,6 +301,13 @@ impl SceneMark for CompareMark {
     fn drawn_from_base(&self) -> bool {
         self.change != CompareMarkChange::Added
     }
+}
+
+/// `base`, an earlier state, as the migrations of `current` would have left it: its old Freeforms
+/// (#553), then its Views (#579); `None` if they change nothing.
+fn as_migrated_in(base: &ProjectSnapshot, current: &ProjectSnapshot) -> Option<ProjectSnapshot> {
+    let freeforms = with_freeforms_as_in(base, current);
+    with_views_as_in(freeforms.as_ref().unwrap_or(base), current).or(freeforms)
 }
 
 /// The floor plan of the Storey `storey_id` with nothing on it.

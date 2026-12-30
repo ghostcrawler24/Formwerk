@@ -6,7 +6,8 @@
 //! kind knows says its Component Module ([`crate::ComponentModule::plan_displays`]), its lines
 //! make the geometry. Formwerk supplies „Detailliert“ and „Übersicht“, as data in
 //! `data/model-view-options.json`; like the Umbau-Filters (`renovation_filters.rs`) a new
-//! project gets them in its file, and a project from before has them without one.
+//! project gets them in its file, and a project from before has them without one until
+//! opening migrates it (`view_migration.rs`, #579).
 
 use std::collections::HashMap;
 use std::path::PathBuf;

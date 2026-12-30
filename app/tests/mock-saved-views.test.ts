@@ -1,8 +1,16 @@
 import { expect, test } from "vitest";
 
-import type { ErrorMessage, ProjectSavedView, Result } from "../src/backend/BackendClient";
-import { MockBackendClient } from "../src/backend/MockBackendClient";
-import { mockSavedView } from "../src/backend/mock/SavedViews";
+import type {
+  ErrorMessage,
+  ProjectSavedView,
+  ProjectState,
+  Result,
+} from "../src/backend/BackendClient";
+import { MockBackendClient, mockProject } from "../src/backend/MockBackendClient";
+import { MOCK_ATTRIBUTES, MOCK_NEW_PROJECT_PEN_SETS } from "../src/backend/mock/Attributes";
+import type { MockProjectState } from "../src/backend/mock/MockProject";
+import { floorPlanView } from "../src/backend/mock/Views";
+import { MockViewSessions, mockSavedView } from "../src/backend/mock/SavedViews";
 
 // Die Saved Views des Mocks (#580) im Merge, wie im Kern (`project-kernel/tests/saved_views.rs`):
 // je Feld wie eine Notiz, eine neue aus dem Branch bekommt in `main` ihre Main ID. Dazu
@@ -176,4 +184,28 @@ test("a copy has the region, the Pen Set and the Layer Combination of the origin
   const undone = await ok(backend.undo());
   expect(undone.state.savedViews).toHaveLength(2);
   expect(undone.state.viewScenes).toEqual(open.viewScenes?.slice(1));
+});
+
+test("until a Storey has its View, its ID takes the Pen Set, which goes to the View then (#579)", async () => {
+  const penSet = { setting: "combination", kind: "penSet", id: "pen-set-003" } as const;
+  const project = mockProject(FOLDER, "Musterhaus");
+  const backend = new MockBackendClient({
+    folders: { [FOLDER]: { project } },
+    attributes: { penSet: MOCK_NEW_PROJECT_PEN_SETS },
+  });
+  await ok(backend.openProject(FOLDER));
+
+  const waiting = await ok(backend.changeSavedView("storey-ground", [penSet]));
+
+  expect(waiting.scenes[0].penSetId).toBe("pen-set-003");
+
+  const attributes = { ...MOCK_ATTRIBUTES, penSet: MOCK_NEW_PROJECT_PEN_SETS };
+  const stateOf = (project: ProjectState) => ({ project, attributes }) as unknown as MockProjectState;
+  const sessions = new MockViewSessions();
+  expect(sessions.set(stateOf(project), "storey-ground", [penSet])).toBeNull();
+  const migrated = stateOf({ ...project, views: [floorPlanView("view-001", project.storeys[0])] });
+  sessions.settle(migrated);
+  expect(sessions.plans(migrated).storeys.get("storey-ground")?.penSetId).toBe("pen-set-003");
+  sessions.reset("view-001");
+  expect(sessions.plans(migrated).storeys.get("storey-ground")?.penSetId).toBeNull();
 });

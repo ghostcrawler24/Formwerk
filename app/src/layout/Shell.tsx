@@ -151,15 +151,30 @@ export function Shell({
 
   const at = (place: Place) => registrations.filter((registration) => registration.place === place);
   const centre = at("center");
+  // A tab that got another id stays open, active or closed (`Registration.formerId`).
+  const newIds = new Map(
+    centre.flatMap(({ id, formerId }) =>
+      formerId !== undefined &&
+      !byId.has(formerId) &&
+      (formerId === activeTabId || closedTabIds.has(formerId))
+        ? [[formerId, id] as const]
+        : [],
+    ),
+  );
+  const renamed = newIds.size > 0;
+  if (renamed) {
+    setActiveTabId((active) => newIds.get(active ?? "") ?? active);
+    setClosedTabIds((closed) => new Set([...closed].map((id) => newIds.get(id) ?? id)));
+  }
   // A closed tab whose registration is gone is forgotten: registered again, it is open.
   const stillClosed = new Set([...closedTabIds].filter((id) => byId.get(id)?.place === "center"));
-  if (stillClosed.size !== closedTabIds.size) {
+  if (!renamed && stillClosed.size !== closedTabIds.size) {
     setClosedTabIds(stillClosed);
   }
   const tabs = centre.filter((tab) => !closedTabIds.has(tab.id));
   const activeTab = tabs.find((tab) => tab.id === activeTabId) ?? tabs[0];
   // Remembers the tab shown, so that a new first tab does not take its place.
-  if (activeTab !== undefined && activeTab.id !== activeTabId) {
+  if (!renamed && activeTab !== undefined && activeTab.id !== activeTabId) {
     setActiveTabId(activeTab.id);
   }
   const closeTab = (id: string) => {
@@ -491,7 +506,7 @@ function Tabs({
         <div className="shell-tabs" role="tablist">
           {tabs.map((tab) => (
             <div
-              key={tab.id}
+              key={tab.formerId ?? tab.id}
               className={tab === active ? "shell-tab-item shell-tab-item--active" : "shell-tab-item"}
               role="presentation"
             >
@@ -538,7 +553,7 @@ function Tabs({
         <ClosedViews closed={closed} onOpen={onReopen} />
       </div>
       <div
-        key={active.id}
+        key={active.formerId ?? active.id}
         id={panelId}
         className="shell-tabpanel"
         role="tabpanel"

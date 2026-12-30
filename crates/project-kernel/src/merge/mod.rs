@@ -60,9 +60,11 @@ mod preview;
 mod provenance;
 mod take_over;
 mod three_way;
+mod views;
 
 pub(crate) use arrival::main_ids_record;
 pub use arrival::{ArrivalInMain, arrive_in_main};
+pub(crate) use outcome::records_between;
 pub use provenance::{
     IdMove, MainId, MergeLog, MergeLogKind, Renumbering, current_id, read_merge_logs,
     resolve_old_id,
@@ -132,11 +134,14 @@ pub struct MergeSession {
     /// e.g. of a branch pulled that nobody migrated: the finish lists them.
     freeforms: Vec<MainId>,
     /// The target as it lies in the project folder when the start gave it other IDs
-    /// (recognised by `branchId`, #459, an old Freeform, #553, or moved up, #463), against which
-    /// the finish gives the records to write; `None` when it kept them (then it is
-    /// `target_snapshot`).
+    /// (recognised by `branchId`, #459, an old Freeform, #553, or moved up, #463) or Views and
+    /// supplied entries it lacked (#579), against which the finish gives the records to write;
+    /// `None` when it kept them (then it is `target_snapshot`).
     loaded_target: Option<ProjectSnapshot>,
 }
+
+/// The branch whose Views count in a merge.
+const MAIN: &str = "main";
 
 /// An answer to an entry of step 1 (keep, revert) or step 2 (take, skip), or to a
 /// contradiction of step 2 (target, incoming); the words of the Provenance file are `keep`,
@@ -650,8 +655,8 @@ impl MergeSession {
     }
 
     /// The start of both: the old Freeforms with their new IDs (#553), recognising by `branchId`
-    /// (#459), then into `main` moving up the own new Main IDs (#463), then the three states per
-    /// component.
+    /// (#459), one View per Storey (#579), then into `main` moving up the own new Main IDs (#463),
+    /// then the three states per component.
     fn begin(
         [base, target, incoming]: [ProjectSnapshot; 3],
         info: MergeInfo,
@@ -689,11 +694,23 @@ impl MergeSession {
             let before = std::mem::replace(&mut target, renamed);
             loaded_target.get_or_insert(before);
         }
-        let mut moved = Vec::new();
+        // A Storey has the same View on both sides, also where a state is from before the Views.
+        let before = target.clone();
+        let incoming_is_main = info.source == MAIN
+            || info
+                .source
+                .rsplit_once('/')
+                .is_some_and(|(_, branch)| branch == MAIN);
+        let shared = views::share_views([base, target, incoming], incoming_is_main);
+        let [base, mut target, incoming] = shared.states;
+        if shared.target_changed {
+            loaded_target.get_or_insert(before);
+        }
+        let mut moved = shared.moved;
         if into_main {
-            let changes;
-            (moved, changes) = moved::move_own_new_ids([&base, &target, &incoming]);
-            if !moved.is_empty() {
+            let (own, changes) = moved::move_own_new_ids([&base, &target, &incoming]);
+            if !own.is_empty() {
+                moved = provenance::moved_on(moved, own);
                 let moved_target = target.with_changes(&changes);
                 let before = std::mem::replace(&mut target, moved_target);
                 loaded_target.get_or_insert(before);
@@ -738,7 +755,8 @@ impl MergeSession {
     }
 
     /// The own new Main IDs of the target that moved up when the merge started, in the order
-    /// of their old IDs; empty unless [`MergeSession::start_into_main`] moved some.
+    /// of their old IDs; empty unless [`MergeSession::start_into_main`] moved some, or a Storey
+    /// had another View on each side and the target took the other one (#579).
     pub fn moved(&self) -> &[IdMove] {
         &self.moved
     }

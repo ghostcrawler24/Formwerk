@@ -521,10 +521,17 @@ export class MockViewSessions {
   /**
    * Goes over to `state`: forgets what was set of a view it no longer has, every value that is
    * the saved one now or that it cannot have any more, and closes a Saved View whose floor plan
-   * is gone.
+   * is gone. What was set under the ID of a Storey goes to the View it has since (#579).
    */
   settle(state: MockProjectState): void {
     const { project } = state;
+    for (const { id, storeyId } of views(project)) {
+      const settings = storeyId === null ? undefined : this.#unsaved.get(storeyId);
+      if (storeyId !== null && settings !== undefined) {
+        this.#unsaved.delete(storeyId);
+        this.#unsaved.set(id, this.#unsaved.get(id) ?? settings);
+      }
+    }
     for (const [id, settings] of [...this.#unsaved]) {
       const saved = savedSettings(project, id);
       const left =
@@ -552,6 +559,11 @@ export class MockViewSessions {
     for (const { id, storeyId } of views(project)) {
       if (storeyId !== null && !storeys.has(storeyId)) {
         storeys.set(storeyId, displayOf(attributes, this.#shown(id, standardSettings())));
+      }
+    }
+    for (const { id } of project.storeys) {
+      if (!storeys.has(id)) {
+        storeys.set(id, displayOf(attributes, this.#shown(id, standardSettings())));
       }
     }
     const open = this.#open.flatMap((viewId) => {
@@ -603,9 +615,18 @@ export class MockViewSessions {
   }
 }
 
-/** What the view `id` of `project` has saved, a floor plan View the standards; `null` without it. */
+/**
+ * What the view `id` of `project` has saved, a floor plan View the standards, as does a Storey
+ * that has no View yet (#579); `null` without it.
+ */
 function savedSettings(project: ProjectState, id: string): SavedViewSettings | null {
-  if (views(project).some((view) => view.id === id && view.storeyId !== null)) {
+  const isStoreyWithoutView =
+    project.storeys.some((storey) => storey.id === id) &&
+    !views(project).some(({ storeyId }) => storeyId === id);
+  if (
+    isStoreyWithoutView ||
+    views(project).some((view) => view.id === id && view.storeyId !== null)
+  ) {
     return standardSettings();
   }
   return savedViews(project).find((savedView) => savedView.id === id)?.saved ?? null;

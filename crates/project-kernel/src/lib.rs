@@ -87,6 +87,7 @@ mod storey_move;
 mod surface_catalog;
 mod transform;
 mod validation;
+mod view_migration;
 mod view_override;
 mod wall_adjust;
 mod wall_creation;
@@ -251,6 +252,9 @@ pub use transform::{ObjectTransform, Transformation};
 pub use validation::{
     ValidationDiagnostic, ValidationReport, ValidationRuns, ValidationSeverity, ValidationStatus,
     validate_project,
+};
+pub use view_migration::{
+    ViewIds, migrate_views, migrate_views_in_folder, needs_view_migration, with_views_as_in,
 };
 pub use view_override::{
     ViewOverrideReset, ViewOverrideSetting, view_override_appearances,

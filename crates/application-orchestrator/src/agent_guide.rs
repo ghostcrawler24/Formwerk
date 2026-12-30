@@ -191,7 +191,7 @@ Werkzeugen vor, die dein Modus dir gibt, z. B. `propose_change`; die Dateien sch
   (`genericObject`); Subblöcke (Fenster, Türen) liegen als `<ID>.json` im Ordner ihres Hosts.
 - `views/<ID>/view.json`: die Grundriss-View eines Geschosses mit `viewType` `floorPlan`, `name`
   und `storeyRef`. Jedes Geschoss hat genau eine: Formwerk legt sie mit dem Geschoss an und löscht
-  sie mit ihm. Ältere Projekte haben keine.
+  sie mit ihm. Ältere Projekte bekommen sie beim Öffnen.
 - `views/<ID>/overrides/<ID>.json`: ein View Override mit `type` `viewOverride`, `overrideType`
   `graphical` und `references` mit `viewRef` und `targetObjectRef` (das Bauteil). Er ändert nur,
   wie die View das Bauteil zeichnet, nie seine Geometrie: Unter `parameters` stehen `visibility`

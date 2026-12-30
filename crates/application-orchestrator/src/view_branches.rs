@@ -3,7 +3,8 @@
 //!
 //! The file holds per project folder the branches each view stands on, by the ID of its View,
 //! in the order they were opened; the 3D view, which has no record, has the key `3d`. A view
-//! can stand on several branches, each in a tab of its own:
+//! can stand on several branches, each in a tab of its own. While a Storey has no View yet, the ID
+//! of the Storey stands for it; once the migration gave it one (#579), the entry moves there:
 //!
 //! ```json
 //! {
@@ -72,6 +73,28 @@ impl Orchestrator {
         self.change_view_branches(|views| {
             if let Some(branches) = views.get_mut(view_id) {
                 branches.retain(|name| name != branch);
+            }
+        });
+    }
+
+    /// Moves what was kept under the ID of a Storey to its floor plan View, which it has since the
+    /// migration (#579), beside what is kept there.
+    pub(crate) fn move_view_branches_to_views(&self) {
+        let Ok(project) = self.current_project() else {
+            return;
+        };
+        let snapshot = &project.snapshot;
+        self.change_view_branches(|views| {
+            for storey in snapshot.storeys() {
+                let Some(view) = snapshot.floor_plan_view(storey.id()) else {
+                    continue;
+                };
+                for branch in views.remove(storey.id()).unwrap_or_default() {
+                    let branches = views.entry(view.id().to_string()).or_default();
+                    if !branches.contains(&branch) {
+                        branches.push(branch);
+                    }
+                }
             }
         });
     }

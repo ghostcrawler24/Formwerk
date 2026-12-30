@@ -9,8 +9,9 @@
 //! [`project_kernel::SavedViewSetting`], and the state gives what is saved, what is shown and
 //! whether they differ ([`ProjectSavedView`]). A floor plan View takes combinations too, e.g.
 //! the Pen Set (#583): it has the standards, and what is chosen for it holds for the session
-//! and cannot be saved. An open Saved View has a scene of its own; what a view is drawn with is
-//! in `plan_views.rs`.
+//! and cannot be saved. Until a project from before the Views is migrated (#579), the ID of a
+//! Storey stands for its View, and what was chosen moves to the View then. An open Saved View
+//! has a scene of its own; what a view is drawn with is in `plan_views.rs`.
 //!
 //! The region (Ausschnitt, #584) is a setting like the others: the UI takes it from the plan
 //! shown only when the user says so. Zooming and moving stay in the viewport and never come here.
@@ -230,6 +231,11 @@ impl ViewSessions {
                     .or_insert_with(|| PlanDisplay::of(snapshot, &shown));
             }
         }
+        for storey in snapshot.storeys() {
+            storeys.entry(storey.id().to_string()).or_insert_with(|| {
+                PlanDisplay::of(snapshot, &self.shown(storey.id(), Default::default()))
+            });
+        }
         let open = self
             .open
             .iter()
@@ -263,8 +269,18 @@ impl ViewSessions {
 
     /// Goes over to the state `snapshot` of the project: forgets a view it has no more, and
     /// every value that is the saved one now, e.g. after „Speichern“, or that it cannot have any
-    /// more, e.g. a Pen Set that is gone. A Saved View whose floor plan is gone is closed.
+    /// more, e.g. a Pen Set that is gone. A Saved View whose floor plan is gone is closed. What
+    /// was set under the ID of a Storey goes to the View it has since (#579).
     pub(crate) fn settle(&mut self, snapshot: &ProjectSnapshot) {
+        for storey in snapshot.storeys() {
+            if let Some(view) = snapshot.floor_plan_view(storey.id())
+                && let Some(settings) = self.unsaved.remove(storey.id())
+            {
+                self.unsaved
+                    .entry(view.id().to_string())
+                    .or_insert(settings);
+            }
+        }
         self.unsaved.retain(|id, settings| {
             let Ok(saved) = saved_settings(snapshot, id) else {
                 return false;
@@ -308,7 +324,7 @@ impl ViewSessions {
 }
 
 /// What the view `id` of `snapshot` has saved: a Saved View its settings, a floor plan View the
-/// standards. An ID that is neither is an invalid change.
+/// standards, as does a Storey that has no View yet (#579). Any other ID is an invalid change.
 fn saved_settings(
     snapshot: &ProjectSnapshot,
     id: &str,
@@ -317,7 +333,9 @@ fn saved_settings(
         .views()
         .iter()
         .any(|view| view.id() == id && view.storey_reference().is_some());
-    if is_floor_plan {
+    let is_storey_without_view =
+        snapshot.first_storey(id).is_some() && snapshot.floor_plan_view(id).is_none();
+    if is_floor_plan || is_storey_without_view {
         return Ok(Default::default());
     }
     saved_view_of(snapshot, id).map(SavedView::settings)

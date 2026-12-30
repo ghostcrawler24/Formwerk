@@ -308,9 +308,9 @@ fn an_own_filter_hides_and_a_changed_entry_takes_effect_at_once() {
 }
 
 #[test]
-fn a_project_from_before_shows_the_supplied_filters_and_writes_nothing() {
+fn a_project_from_before_gets_the_supplied_filters_when_it_is_opened() {
     let user_data = UserDataFolder::new();
-    let folder = support::fixture_project("valid-wall-hosted-opening");
+    let folder = support::fixture_as_it_is("valid-wall-hosted-opening");
     let mut orchestrator = orchestrator_with(FakeEngine::new(), &user_data);
     let state = orchestrator.open_project(folder.path()).unwrap();
 
@@ -319,15 +319,24 @@ fn a_project_from_before_shows_the_supplied_filters_and_writes_nothing() {
         .iter()
         .map(|filter| filter.name.as_str())
         .collect();
-    assert_eq!(names, ["Alle", "Neu und Bestand", "Abbruch und Bestand"]);
+    assert_eq!(names.len(), 9);
+    assert_eq!(
+        names[..4],
+        [
+            "Alle",
+            "Neu und Bestand",
+            "Abbruch und Bestand",
+            "Alle · Graustufen"
+        ]
+    );
     assert_eq!(state.renovation_filter, ALL);
-    assert!(!folder.path().join("cad/renovation-filters.json").exists());
+    assert!(folder.path().join("cad/renovation-filters.json").exists());
     let list = orchestrator
         .cad_attributes()
         .unwrap()
         .into_iter()
         .find(|list| list.kind == CadAttributeKind::RenovationFilter)
         .unwrap();
-    assert_eq!(list.entries.len(), 3);
+    assert_eq!(list.entries.len(), 9);
     assert_eq!(list.entries[1].name, "Neu und Bestand");
 }
