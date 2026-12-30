@@ -68,6 +68,7 @@ impl Orchestrator {
     fn main_logs(&mut self, snapshot: &ProjectSnapshot) -> Vec<MergeLog> {
         let folder = snapshot.root().to_path_buf();
         let vc = self.version_control.clone();
+        // A branch that cannot be read counts as another one (#678), so that it keeps its aliases.
         if vc.current_branch(&folder).ok().flatten().as_deref() == Some(MAIN) {
             return Vec::new();
         }

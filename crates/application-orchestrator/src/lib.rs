@@ -401,9 +401,10 @@ impl Orchestrator {
     }
 
     /// The state `snapshot` the kernel loaded, with the ID-Schema of its branch
-    /// (`id_scheme.rs`) and validated by the kernel.
+    /// ([`Self::id_scheme_or_kept`]) and validated by the kernel.
     fn checked(&self, snapshot: ProjectSnapshot) -> CheckedSnapshot {
-        let snapshot = self.with_id_scheme(snapshot);
+        let scheme = self.id_scheme_or_kept(&snapshot);
+        let snapshot = snapshot.with_optional_id_scheme(scheme);
         let report = self.validated(&snapshot);
         CheckedSnapshot { snapshot, report }
     }

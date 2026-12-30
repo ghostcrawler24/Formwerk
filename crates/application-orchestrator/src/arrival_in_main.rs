@@ -89,8 +89,8 @@ impl Orchestrator {
             return match arrival.take_back() {
                 Ok(()) => (checked, waits),
                 // Nobody knows for sure what is on disk then.
-                Err(_) => match self.load_snapshot(folder) {
-                    Ok(on_disk) => (self.checked(on_disk), waits),
+                Err(_) => match self.checked_again(&checked.snapshot) {
+                    Ok(on_disk) => (on_disk, waits),
                     Err(_) => (checked, waits),
                 },
             };

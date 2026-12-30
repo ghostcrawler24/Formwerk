@@ -11,7 +11,6 @@ use project_kernel::{ChangeStatus, ProjectChange, RecordRestoration};
 use super::OrderStep;
 use super::change_set::{ChangeSet, EntryCheck, blocked};
 use super::provenance::OrderRecord;
-use crate::projects::kernel_error;
 use crate::{Orchestrator, OrchestratorError};
 
 /// Most characters of the order in the name of its Undo Step.
@@ -47,9 +46,7 @@ impl Orchestrator {
         let folder = self.open_folder()?;
         let before = self.current_project()?.snapshot.clone();
         let source = set.source();
-        let mut disk = self
-            .load_for_change(&folder)
-            .map_err(|error| kernel_error(&folder, error))?;
+        let mut disk = self.load_for_change(&folder)?;
         let mut undo = Vec::new();
         let mut redo = Vec::new();
         let mut applied = Vec::new();

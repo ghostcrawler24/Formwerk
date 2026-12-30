@@ -235,8 +235,9 @@ impl Orchestrator {
     ///
     /// A decision that cannot be made (no open set, an unknown or decided entry, a blocked
     /// one, one whose dependency is open) is a result with [`ChangeStatus::Blocked`] and
-    /// changes nothing. An error means there is no open project, or the kernel could not
-    /// read or write the project folder.
+    /// changes nothing. An error means there is no open project, the current branch
+    /// could not be read (#678; the set stays open), or the kernel could not read or write the
+    /// project folder.
     pub fn decide_ai_entries(
         &mut self,
         numbers: &[u32],
@@ -268,7 +269,14 @@ impl Orchestrator {
                 }
             }
             AiDecision::Accept => {
-                let snapshot = self.with_id_scheme(self.current_project()?.snapshot.clone());
+                let snapshot = self.current_project()?.snapshot.clone();
+                let snapshot = match self.with_id_scheme(snapshot) {
+                    Ok(snapshot) => snapshot,
+                    Err(error) => {
+                        self.ai.open_set = Some(open);
+                        return Err(error);
+                    }
+                };
                 open.set.recheck_on(snapshot, &indices, &self.profiler);
                 let applied = self.apply_ai_entries(&mut open.set, &indices, &open.record);
                 let applied = match applied {
@@ -412,7 +420,8 @@ impl Orchestrator {
             .filter(|&index| open.decisions[index].is_none())
             .collect();
         // With the ID-Schema of the branch that is current now, as applying the entries (#544).
-        let snapshot = self.with_id_scheme(project.snapshot.clone());
+        let scheme = self.id_scheme_or_kept(&project.snapshot);
+        let snapshot = project.snapshot.clone().with_optional_id_scheme(scheme);
         open.set.recheck_on(snapshot, &undecided, &self.profiler);
         for &index in &undecided {
             let entry = &open.set.entries()[index];

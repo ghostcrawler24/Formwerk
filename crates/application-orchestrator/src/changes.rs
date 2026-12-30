@@ -21,7 +21,6 @@ use project_kernel::{
 use serde::{Deserialize, Serialize};
 
 use crate::history::Direction;
-use crate::projects::kernel_error;
 use crate::state_on_disk::StateOnDisk;
 use crate::{
     Orchestrator, OrchestratorError, ParameterSetting, ProgressAction, ProjectDiagnostic,
@@ -429,9 +428,7 @@ impl Orchestrator {
         action: Option<ProgressAction>,
     ) -> Result<ChangeResult, OrchestratorError> {
         let folder = self.open_folder()?;
-        let mut disk = self
-            .load_for_change(&folder)
-            .map_err(|error| kernel_error(&folder, error))?;
+        let mut disk = self.load_for_change(&folder)?;
         let outcome = match self.apply_to_disk(&mut disk, change, &ChangeSource::User, &[]) {
             Ok(outcome) => outcome,
             Err(error) => return Err(self.change_failed(disk, error)),
@@ -458,9 +455,7 @@ impl Orchestrator {
         );
         let step = self.history.next(direction).ok_or(nothing)?;
         let change = step.change(direction);
-        let mut disk = self
-            .load_for_change(&folder)
-            .map_err(|error| kernel_error(&folder, error))?;
+        let mut disk = self.load_for_change(&folder)?;
         let outcome = match self.apply_to_disk(&mut disk, change, &ChangeSource::User, &[]) {
             Ok(outcome) => outcome,
             Err(ProjectKernelError::RestoreConflict { path }) => {

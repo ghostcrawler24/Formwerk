@@ -189,9 +189,11 @@ impl Orchestrator {
                 project.id_migration_pending = Some(name.to_string());
             }
         } else if self.current_project()?.id_migration_pending.is_some() {
-            // The Working Changes came along: the question is about the new branch now.
-            let pending =
-                self.freeforms_waiting_in_working_changes(&self.current_project()?.snapshot);
+            // The Working Changes came along: the question is about the new branch now, also if
+            // version control cannot say whether they still wait.
+            let pending = self
+                .freeforms_waiting_in_working_changes(&self.current_project()?.snapshot)
+                .unwrap_or_else(|_| Some(name.to_string()));
             if let Some(project) = &mut self.open_project {
                 project.id_migration_pending = pending;
             }
