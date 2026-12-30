@@ -4,6 +4,7 @@ import type { ProjectSavedView, ProjectState } from "../backend/BackendClient";
 import { useBackend } from "../backend/BackendContext";
 import { useDialogFor, useLayoutContract } from "../layout/contract";
 import { LockableButton } from "./LockableButton";
+import "./UnsavedLostDialog.css";
 
 /** The id of the dialog before the project is left with something unsaved in a Saved View. */
 export const LEAVE_UNSAVED_DIALOG = "leave-with-unsaved";
@@ -211,7 +212,7 @@ function UnsavedLostDialog({
   }
 
   return (
-    <div className="dialog-ask">
+    <div className="dialog-ask unsaved-lost">
       <p>{text(lost.map(({ name }) => `„${name}“`))}</p>
       {refusal === null ? null : (
         <p className="dialog-refusal" role="alert">
