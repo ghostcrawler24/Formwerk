@@ -149,6 +149,20 @@ fn stringers_show_the_surface_of_their_own_building_material() {
 }
 
 #[test]
+fn the_handrail_shows_the_surface_of_its_own_building_material() {
+    let state = state(
+        l_shape(),
+        json!({ "handrail": { "enabled": true, "materialRef": "material-002" } }),
+    );
+
+    assert_eq!(state.geometry_hints, []);
+    assert_eq!(
+        surfaces(&scene(&state, "storey-ground").meshes[0]).last(),
+        Some(&("handrail", Some("surface-002")))
+    );
+}
+
+#[test]
 fn in_the_floor_plan_a_click_hits_runs_and_landings_on_the_base_storey() {
     let state = state(l_shape(), json!({}));
 

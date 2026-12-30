@@ -145,6 +145,69 @@ test("a stair of another branch comes with the merge", async () => {
   ]);
 });
 
+test("the floor plan draws the axis of the handrail with the other lines (#608)", async () => {
+  const backend = await withStair();
+  const railsAt = async (y: number) => {
+    const { lines } = (await data(backend.openProject(FOLDER))).scenes[0];
+    return lines
+      .filter(({ points }) => points.every((point) => Math.abs(point[1] - y) < 1e-6))
+      .map(({ points, lineType }) => [points[0][0], points[points.length - 1][0], lineType]);
+  };
+  // 0.05 m and half of its 0.042 m inside the edges at y = 1.5 and 2.5.
+  const [right, left] = [1.571, 2.429];
+  expect(await railsAt(left)).toEqual([]);
+
+  await accepted(
+    backend.changeObjectParameters(["stair-001"], [{ key: "handrail.enabled", value: true }]),
+  );
+  for (const y of [right, left]) {
+    const [before, beyond, ...others] = await railsAt(y);
+    expect(others).toEqual([]);
+    expect(before[0]).toBe(1);
+    // The Line Type of the cut contour, like sides and risers (`scene/stair.rs`).
+    expect(before[2]).toBe("line-type-001");
+    expect(before[1]).toBeCloseTo(Number(beyond[0]), 9);
+    expect(beyond[1]).toBeCloseTo(5.2, 9);
+    expect(beyond[2]).toBe("builtin:hidden");
+  }
+
+  await accepted(
+    backend.changeObjectParameters(["stair-001"], [{ key: "handrail.side", value: "left" }]),
+  );
+  expect(await railsAt(right)).toEqual([]);
+  expect(await railsAt(left)).toHaveLength(2);
+});
+
+test("a handrail without room in the width or on the steps is refused like in the kernel (#608)", async () => {
+  const backend = await withStair();
+  const refused = async (parameters: Record<string, string | number | boolean>) => {
+    const settings = Object.entries({ "handrail.enabled": true, ...parameters });
+    const { message, status } = await data(
+      backend.changeObjectParameters(
+        ["stair-001"],
+        settings.map(([key, value]) => ({ key, value })),
+      ),
+    );
+    return status === "accepted" ? null : message;
+  };
+
+  expect(await refused({ "handrail.wallOffset": 0.458 })).toContain(
+    "parameters.handrail.wallOffset must be less than the half width without the handrail of 0.458 m",
+  );
+  expect(await refused({ "handrail.side": "left", "handrail.wallOffset": 0.958 })).toContain(
+    "parameters.handrail.wallOffset must be less than the width without the handrail of 0.958 m",
+  );
+  expect(await refused({ "handrail.height": 0.049 })).toContain(
+    "parameters.handrail.height must be at least 0.05 m to clear the steps",
+  );
+  // The stringers reach 0.053762 m above the front edges of the steps.
+  const stringers = { construction: "stringer", "handrail.wallOffset": 0.02 };
+  expect(await refused({ ...stringers, "handrail.height": 0.1 })).toContain(
+    "parameters.handrail.height must be at least 0.104 m to clear the stringers",
+  );
+  expect(await refused({ ...stringers, "handrail.height": 0.104 })).toBeNull();
+});
+
 test("the floor plan draws the stair up to the cut plane solid, beyond it dashed, with break line, arrow and dot (#609)", async () => {
   const backend = await withStair();
 

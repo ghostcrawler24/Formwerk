@@ -41,6 +41,7 @@ mod slab_body;
 mod slab_joint;
 mod solid;
 mod stair_body;
+mod stair_handrail;
 mod wall_body;
 mod wall_opening;
 mod wall_pocket;

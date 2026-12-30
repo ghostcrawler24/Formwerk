@@ -3,11 +3,12 @@
 //! fields (`fields.rs`); how the Walking Line splits into runs, landings and steps stands in one
 //! place (`layout.rs`), from which the check (`validation.rs`), the Kennwerte, the quantities and
 //! the typed parameters for body and plan (`typed.rs`, like the wall's of ADR 0004) read. The
-//! parts of its body with their volume follow from these (`parts.rs`, `band.rs`). A stair
-//! has no types and stores no height.
+//! parts of its body with their volume follow from these (`parts.rs`, `band.rs`,
+//! `handrail.rs`). A stair has no types and stores no height.
 
 mod band;
 mod fields;
+pub(crate) mod handrail;
 pub(crate) mod layout;
 mod parameters;
 pub(crate) mod parts;
@@ -36,6 +37,7 @@ use crate::validation::ValidationDiagnostic;
 use crate::{ChangedRecord, DerivedModel, ProjectKernelError, ProjectRecord, ProjectSnapshot};
 
 pub(crate) use fields::stair_fields;
+use handrail::Handrail;
 use parts::StairPart;
 use typed::{extent, stair_layout, walking_line};
 
@@ -64,6 +66,7 @@ impl ComponentModule for Stair {
             "Die Konstruktionsart (construction) ist solid mit Laufplatte (waist) oder stringer mit Wangen (stringer); die Werte von waist gelten nur bei solid, die von stringer nur bei stringer, riser.thickness nur mit riser.closed und die übrigen von handrail nur mit handrail.enabled.",
             "Wangen (stringer) liegen innerhalb der Laufbreite, links, rechts oder beidseitig (stringer.side, aufwärts gesehen); Stufen und Podeste liegen zwischen ihnen. stringer.height misst quer zur Neigung, stringer.thickness quer zum Lauf: eine Wange ist dünner als width, zwei zusammen auch.",
             "Dicken und Höhen von waist, stringer, tread, riser, landing und handrail sind größer als 0, tread.nosing (Unterschneidung) und handrail.wallOffset mindestens 0; tread.thickness ist kleiner als die Steigungshöhe (riserHeight), riser.thickness einer geschlossenen Setzstufe kleiner als der Auftritt (going).",
+            "Der Handlauf (handrail) ist ein Rundrohr von 0.042 m Durchmesser, links, rechts oder beidseitig (handrail.side, aufwärts gesehen), innerhalb der Laufbreite: handrail.wallOffset ist der lichte Abstand zur Kante der Treppe und lässt ihm Platz in width, beidseitig in der halben. handrail.height misst senkrecht von der Vorderkante der Stufen und vom Podest bis zu seiner Oberkante und reicht, dass er Stufen und Wangen nicht berührt.",
             "Die Treppe liegt auf einem Layer des Projekts (layerRef), und die Baustoffe ihrer Teile (materialRef von tread, landing, waist, stringer und handrail) nennen bestehende Einträge; Profile gibt es im Projekt noch nicht, handrail.profileRef bleibt darum leer (Standardprofil).",
             "Die Übersicht nennt bei der Treppe baseStorey und topStorey (mit baseOffset und topOffset, wenn nicht 0), walkingLine, walkingLineSide, form, construction, width und berechnet totalHeight, riserCount, riserHeight, going, runLength (Lauflänge ohne Podeste) und landings (Anzahl Podeste); die Länge der gezeichneten Lauflinie ist ohne goingOverride runLength plus die Podeste.",
             "createStair legt eine Treppe aus Lauflinie, Base Storey und Top Storey an, ihre übrigen Werte sind Parameter. changeObjectParameters ändert ihre Werte, nicht die Lauflinie; Verschieben, Drehen und Spiegeln nehmen die Lauflinie mit, Spiegeln tauscht dabei links und rechts (walkingLineSide, stringer.side, handrail.side).",
@@ -201,7 +204,8 @@ impl ComponentModule for Stair {
         validation::validate_stair(snapshot, record, json)
     }
 
-    /// Its runs and landings in plan with the nosing of every tread, from its base to its top.
+    /// Its runs and landings in plan with the nosing of every tread, from its base to its top or
+    /// to that of its handrail, which stays inside them in plan.
     fn bounding_box(&self, snapshot: &ProjectSnapshot, json: &Value) -> Option<BoundingBox> {
         let layout = stair_layout(snapshot, json).ok()?;
         let nosing = fields::length_of("tread.nosing", json);
@@ -218,10 +222,16 @@ impl ComponentModule for Stair {
             .landings()
             .iter()
             .flat_map(|landing| landing.outline().iter().copied());
+        let top = Handrail::of(&layout, json)
+            .map(|handrail| handrail.rails())
+            .unwrap_or_default()
+            .iter()
+            .map(|rail| round_coordinate(rail.top()))
+            .fold(layout.top(), f64::max);
         let points: Vec<[f64; 3]> = steps
             .chain(noses)
             .chain(landings)
-            .flat_map(|[x, y]| [[x, y, layout.base()], [x, y, layout.top()]])
+            .flat_map(|[x, y]| [[x, y, layout.base()], [x, y, top]])
             .collect();
         Some(aabb_from_points(&points))
     }

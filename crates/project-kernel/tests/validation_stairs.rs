@@ -233,6 +233,75 @@ fn stringers_that_leave_no_width_for_the_steps_are_an_error() {
 }
 
 #[test]
+fn a_handrail_without_room_in_the_width_is_an_error() {
+    let with_handrail = |enabled: bool, side: &str, offset: f64| {
+        errors(|stair| {
+            stair["parameters"]["handrail"] =
+                json!({ "enabled": enabled, "side": side, "wallOffset": offset });
+        })
+    };
+    // The stair is 1 m wide, the handrail 0.042 m.
+    assert_eq!(
+        with_handrail(true, "both", 0.458),
+        [
+            "stair stair-001 parameters.handrail.wallOffset must be less than the half width without the handrail of 0.458 m"
+        ]
+    );
+    assert_eq!(
+        with_handrail(true, "right", 0.958),
+        [
+            "stair stair-001 parameters.handrail.wallOffset must be less than the width without the handrail of 0.958 m"
+        ]
+    );
+    assert!(with_handrail(true, "both", 0.45).is_empty());
+    assert!(with_handrail(true, "left", 0.95).is_empty());
+    assert!(with_handrail(true, "both", 0.0).is_empty());
+    assert!(with_handrail(false, "both", 0.6).is_empty());
+}
+
+#[test]
+fn a_handrail_on_the_steps_or_stringers_is_an_error() {
+    let with_height = |height: f64, change: &dyn Fn(&mut Value)| {
+        errors(|stair| {
+            stair["parameters"]["handrail"] = json!({ "enabled": true, "height": height });
+            change(&mut stair["parameters"]);
+        })
+    };
+    let needed = |height: &str, below: &str| {
+        [format!(
+            "stair stair-001 parameters.handrail.height must be at least {height} m to clear the {below}"
+        )]
+    };
+    // Upright it is 0.042 × √(1 + 0.625²) = 0.049528 m thick.
+    assert_eq!(with_height(0.049, &|_| {}), needed("0.05", "steps"));
+    assert!(with_height(0.05, &|_| {}).is_empty());
+    // Stringers of 0.3 m reach 0.053762 m above the front edges of the steps (see `stair_body.rs`
+    // of the geometry), but only below a handrail that is as close to the edge.
+    let stringers = |offset: f64, side: &'static str| {
+        move |parameters: &mut Value| {
+            parameters["construction"] = json!("stringer");
+            parameters["stringer"] = json!({ "side": side });
+            parameters["handrail"]["side"] = json!("left");
+            parameters["handrail"]["wallOffset"] = json!(offset);
+        }
+    };
+    assert_eq!(
+        with_height(0.1, &stringers(0.02, "both")),
+        needed("0.104", "stringers")
+    );
+    assert!(with_height(0.104, &stringers(0.02, "both")).is_empty());
+    assert!(with_height(0.1, &stringers(0.05, "both")).is_empty());
+    assert!(with_height(0.1, &stringers(0.02, "right")).is_empty());
+    // At an inner corner the post of the stringer ends 0.175 + 0.01875 m higher.
+    let round_a_corner = errors(|stair| {
+        stair["placement"]["walkingLine"] = json!([[0.0, 0.0], [2.46, 0.0], [2.46, 2.46]]);
+        stair["parameters"]["handrail"] = json!({ "enabled": true, "height": 0.29 });
+        stringers(0.02, "both")(&mut stair["parameters"]);
+    });
+    assert_eq!(round_a_corner, needed("0.298", "stringers"));
+}
+
+#[test]
 fn a_walking_line_without_room_for_its_landings_is_an_error() {
     let with_line = |line: Value| errors(|stair| stair["placement"]["walkingLine"] = line);
     assert_eq!(

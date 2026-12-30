@@ -21,6 +21,7 @@ import {
   type MockChange,
   type MockProjectState,
 } from "./MockProject";
+import { handrailErrors } from "./StairHandrail";
 import {
   stairApplies,
   stairMaterials,
@@ -263,7 +264,7 @@ export function stairErrors(
       if (layout instanceof StairLayoutError) {
         own.push(layout.message);
       } else if (layout !== null) {
-        own.push(...stepErrors(layout, values));
+        own.push(...stepErrors(layout, values), ...handrailErrors(layout, values));
       }
       return [...general, ...own.map((message) => `stair ${id} ${message}`)].map(
         (message): ProjectDiagnostic => ({

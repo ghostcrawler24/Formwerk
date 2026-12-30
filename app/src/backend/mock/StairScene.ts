@@ -1,14 +1,15 @@
 /*
  * The stairs of the mock in its scenes (#609): the data and the mesh of each on its Base Storey,
  * and its floor plan with the areas a click hits, as the core draws them (`scene/stair.rs`). The
- * mesh is simpler than the body of the core: a block per step and per landing, without waist and
- * stringers, its faces named and coloured like those of the core.
+ * mesh is simpler than the body of the core: a block per step and per landing, without waist,
+ * stringers and handrail, its faces named and coloured like those of the core.
  */
 
 import type { SceneMesh, SceneStair, StoreyScene } from "../BackendClient";
 import { StairLayoutError, stairOutlines, type StairLayout } from "../../plan/StairLayout";
 import type { MockProjectState } from "./MockProject";
 import { mockSlabMesh } from "./Scene";
+import { handrailAxes } from "./StairHandrail";
 import { stairPlan } from "./StairPlan";
 import { layoutOf, stairStorey, stairsOf, type MockStair } from "./Stairs";
 
@@ -117,8 +118,8 @@ function stairMesh(
 
 /**
  * `scene` with the floor plan of its stairs after everything else, as the core draws them, all in
- * the contour pen of the stair: sides and risers before the break line in its Line Type, the break
- * line, what lies beyond it dashed, Walking Line, arrow and numbers solid, the dot at the Antritt
+ * the contour pen of the stair: sides, risers and handrail before the break line in its Line Type,
+ * the break line, what lies beyond it dashed, Walking Line, arrow and numbers solid, the dot at the Antritt
  * filled. The outlines are the areas of all its runs and landings, whatever the cut plane.
  */
 export function withStairPlans(state: MockProjectState, scene: StoreyScene): StoreyScene {
@@ -134,6 +135,7 @@ export function withStairPlans(state: MockProjectState, scene: StoreyScene): Sto
     const plan = stairPlan(layout, {
       width: Number(values.width),
       numbers: values["plan.numbers"] === true,
+      handrails: handrailAxes(layout, values),
       cutZ,
     });
     const lineTypeRef = values.cutContourLineTypeRef;

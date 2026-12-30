@@ -1,4 +1,4 @@
-//! The body of a stair, solid (#605) or with stringers (#607), in the neutral code of `geometry`, without OpenCascade: its
+//! The body of a stair, solid (#605) or with stringers (#607) and a handrail (#608), in the neutral code of `geometry`, without OpenCascade: its
 //! steps, risers, landings and its waist or stringers from the Project Kernel's typed stair parameters, one
 //! solid with the ID of the stair whose faces carry the names of ADR 0007. How high, long and
 //! wide the parts lie is worked out by hand from the drawings in the comments; that they are one
@@ -464,4 +464,169 @@ fn the_first_riser_board_after_a_landing_reaches_down_behind_its_edge() {
     // At y = 0.5 behind the landing at 1.4 m, 4 cm down as behind a tread.
     let front = heights_at(&mesh, "riser", |corner| corner[1] == 0.5);
     assert_eq!(front, [1.36, 1.535]);
+}
+
+/// `parameters` of a stair with the handrail `handrail`.
+fn with_handrail(handrail: Value) -> Value {
+    let mut parameters = json!({ "handrail": { "enabled": true } });
+    for (key, value) in handrail.as_object().unwrap() {
+        parameters["handrail"][key] = value.clone();
+    }
+    parameters
+}
+
+/// The lowest and the highest corner of the handrail around `place` in plan, as far from it as
+/// the mitre of an upright turn reaches.
+fn rail_at(mesh: &DisplayMesh, place: [f64; 2]) -> [f64; 2] {
+    heights_at(mesh, "handrail", |corner| {
+        (corner[0] - place[0]).hypot(corner[1] - place[1]) < 0.0305
+    })
+}
+
+/// Whether the values are the same but for the chords that stand for the round section.
+fn assert_near<const N: usize>(actual: [f64; N], expected: [f64; N], what: &str) {
+    assert!(
+        std::iter::zip(actual, expected).all(|(a, b)| (a - b).abs() < 3e-4),
+        "{what}: {actual:?} is not {expected:?}"
+    );
+}
+
+// Every handrail of these stairs: a tube of 0.042 m, its upper edge 0.9 m above the front edges of
+// the nosings, which lie 0.03 × 0.625 = 0.01875 m above the line through those of the risers. On
+// the slope it is 0.042 × √(1 + 0.625²) = 0.049528 m high upright.
+
+#[test]
+fn a_handrail_leans_like_the_run_from_the_first_nosing_to_the_austritt() {
+    for (side, [from, to]) in [
+        ("both", [1.55, 2.45]),
+        ("left", [2.408, 2.45]),
+        ("right", [1.55, 1.592]),
+    ] {
+        let mesh = mesh(&STRAIGHT, with_handrail(json!({ "side": side })));
+
+        assert_eq!(
+            names(&mesh),
+            ["riser", "tread", "waist", "soffit", "handrail"]
+        );
+        // 5 cm off the edges of the stair at y = 1.5 and 2.5, and not cut off at 2.8 m.
+        let [min, max] = bounds(&mesh, "handrail");
+        assert_near(min, [0.97, from, 0.175 + 0.9 - 0.049528], side);
+        assert_near(max, [5.2, to, 2.8 + 0.01875 + 0.9], side);
+        // Both ends are upright.
+        for (end, front) in [(0.97, 0.175), (5.2, 2.81875)] {
+            let heights = heights_at(&mesh, "handrail", |corner| corner[0] == end);
+            assert_near(heights, [front + 0.9 - 0.049528, front + 0.9], side);
+        }
+    }
+}
+
+#[test]
+fn the_distance_and_the_height_of_a_handrail_are_those_of_its_fields() {
+    let mesh = mesh(
+        &STRAIGHT,
+        with_handrail(json!({ "wallOffset": 0.0, "height": 1.0 })),
+    );
+
+    let [min, max] = bounds(&mesh, "handrail");
+    assert_near(min, [0.97, 1.5, 1.125472], "min");
+    assert_near(max, [5.2, 2.5, 3.81875], "max");
+}
+
+#[test]
+fn round_a_landing_the_outer_rail_runs_level_and_the_inner_one_rises_at_the_last_turn() {
+    // The landing lies at 1.4 m.
+    let level = [2.3 - 0.042, 2.3];
+    for side in [1.0, -1.0] {
+        for (across, second_run) in [(0.0, "along y"), (1.2, "back along x")] {
+            let line = if across == 0.0 {
+                vec![[0.0, 0.0], [2.46, 0.0], [2.46, side * 2.46]]
+            } else {
+                vec![
+                    [0.0, 0.0],
+                    [2.46, 0.0],
+                    [2.46, side * across],
+                    [0.0, side * across],
+                ]
+            };
+            let mesh = mesh(&line, with_handrail(json!({})));
+            let what = format!("{second_run} to the side {side}");
+            let at = |[x, y]: [f64; 2]| rail_at(&mesh, [x, side * y]);
+
+            // The outer rail 0.071 m inside the edge: level from the last nosing of the first run
+            // round every corner to 0.28 + 0.03 m before the first riser of the second one.
+            assert_near([at([1.93, -0.429])[1]], [2.3], &what);
+            assert_near(at([2.889, -0.429]), level, &what);
+            let (bend, end) = if across == 0.0 {
+                ([2.889, 0.5 - 0.31], [2.889, 2.46])
+            } else {
+                assert_near(at([2.889, 1.629]), level, &what);
+                ([1.96 + 0.31, 1.629], [0.0, 1.629])
+            };
+            assert_near([at(bend)[1]], [2.3], &what);
+            assert_near([at(end)[1]], [3.71875], &what);
+
+            // The inner one has 0.071 m from its last corner to that riser: upright up to the line
+            // of the second run, whose upper edge there lies 0.31 - 0.071 m of slope above the
+            // level, 0.021 m further back at the edge of the tube.
+            let last = if across == 0.0 {
+                [2.031, 0.429]
+            } else {
+                assert_near(at([2.031, 0.429]), level, &what);
+                [2.031, 0.771]
+            };
+            let top = 2.3 + (0.31 - 0.071 - 0.021) * 0.625;
+            assert_near(at(last), [level[0], top], &what);
+        }
+    }
+}
+
+#[test]
+fn a_piece_of_a_handrail_too_short_for_its_mitres_becomes_one_corner() {
+    // A jog of 1 cm in the Walking Line, and a turn right behind the last riser without room for
+    // a change of slope before it.
+    for (line, parameters) in [
+        (
+            vec![[0.0, 0.0], [2.46, 0.0], [2.46, 0.01], [5.0, 0.01]],
+            json!({}),
+        ),
+        (
+            L_LEFT.to_vec(),
+            json!({ "tread": { "nosing": 0.0 }, "handrail": { "enabled": true, "wallOffset": 0.0 } }),
+        ),
+    ] {
+        let mut all = with_handrail(json!({}));
+        for (key, value) in parameters.as_object().unwrap() {
+            all[key] = value.clone();
+        }
+        let mesh = mesh(&line, all);
+
+        // It keeps inside the stair, and its end at the Austritt.
+        let [min, max] = bounds(&mesh, "handrail");
+        let [low, high] = [bounds(&mesh, "landing-top"), bounds(&mesh, "tread")]
+            .into_iter()
+            .reduce(|a, b| {
+                [
+                    [0, 1, 2].map(|axis| a[0][axis].min(b[0][axis])),
+                    [0, 1, 2].map(|axis| a[1][axis].max(b[1][axis])),
+                ]
+            })
+            .unwrap();
+        for axis in [0, 1] {
+            assert!(min[axis] >= low[axis] - 1e-4, "{line:?}: {min:?}, {low:?}");
+            assert!(
+                max[axis] <= high[axis] + 1e-4,
+                "{line:?}: {max:?}, {high:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn a_stair_without_a_handrail_has_no_face_of_one() {
+    let mesh = mesh(
+        &STRAIGHT,
+        json!({ "handrail": { "enabled": false, "side": "both" } }),
+    );
+
+    assert_eq!(names(&mesh), ["riser", "tread", "waist", "soffit"]);
 }

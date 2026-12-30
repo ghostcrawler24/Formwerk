@@ -15,6 +15,7 @@ use super::fields::{
     STRINGER_SIDE, TARGET_RISER, TOP_OFFSET, WALKING_LINE_SIDE, WIDTH, is_on, length_of, number_of,
     text_of,
 };
+use super::handrail::Handrail;
 use super::layout::{
     StairForm, StairLayout, StairLayoutError, StairRise, StairShape, WalkingLineSide,
 };
@@ -268,7 +269,7 @@ fn plate(snapshot: &ProjectSnapshot, part: &str, json: &Value) -> StairPlate {
     }
 }
 
-fn sides(key: &str, json: &Value) -> StairSides {
+pub(super) fn sides(key: &str, json: &Value) -> StairSides {
     match text_of(key, json).as_deref() {
         Some("left") => StairSides::Left,
         Some("right") => StairSides::Right,
@@ -358,6 +359,23 @@ impl StairParameters {
         self.handrail.as_ref()
     }
 
+    /// How far to the left of the Walking Line the axis of each rail of its handrail lies, the
+    /// left one first; none without a handrail.
+    pub fn handrail_axes(&self) -> Vec<f64> {
+        self.rails().map_or_else(Vec::new, |rails| rails.across())
+    }
+
+    /// Its handrail along its layout; `None` without one.
+    pub(super) fn rails(&self) -> Option<Handrail<'_>> {
+        self.handrail.as_ref().map(|handrail| Handrail {
+            layout: &self.layout,
+            nosing: self.tread.nosing,
+            sides: handrail.sides,
+            height: handrail.height,
+            wall_offset: handrail.wall_offset,
+        })
+    }
+
     /// Whether the plan shows the numbers of its steps.
     pub fn plan_numbers(&self) -> bool {
         self.plan_numbers
@@ -375,7 +393,7 @@ impl StairParameters {
     }
 
     /// The parts its body consists of, which touch but never overlap: treads and riser boards,
-    /// landings and the waist or the stringers (`parts.rs`).
+    /// landings, the waist or the stringers and the handrail (`parts.rs`).
     pub fn parts(&self) -> Vec<StairPart> {
         parts(self)
     }

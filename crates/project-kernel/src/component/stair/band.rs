@@ -1,5 +1,6 @@
-//! What runs along a side of a stair over all its runs and landings (#607): its stringers, and in
-//! the same way a handrail. A [`Band`] keeps its place across the stair and its height above the
+//! What runs along a side of a stair over all its runs and landings (#607): its stringers. The
+//! handrail, which is round and is not cut off at the floors, has a way of its own
+//! (`handrail.rs`). A [`Band`] keeps its place across the stair and its height above the
 //! front edges of the steps; here alone stands how it gets from a run onto a landing and on.
 //!
 //! **Runs.** Its edges lie parallel to the line through the front edges of the steps, which

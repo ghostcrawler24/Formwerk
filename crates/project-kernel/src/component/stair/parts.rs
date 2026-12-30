@@ -2,8 +2,8 @@
 //! that touch but never overlap, so that its body is their union and its volume their sum. The
 //! geometry builds its solid from them, the quantities add them up; neither works out a second
 //! time where a step ends. A part is the section of a run seen from its side, as deep as the run
-//! is wide ([`StairSection`]), or a level plate ([`StairLevel`]). The handrail becomes a part of
-//! its own beside these.
+//! is wide ([`StairSection`]), a level plate ([`StairLevel`]), or a rail of the handrail
+//! ([`StairRail`]), which touches none of the others.
 //!
 //! **Steps.** The front of a riser lies on its line of the layout, the riser board behind it. A
 //! tread reaches from its nosing back under the next riser board. The last riser, onto the upper
@@ -21,9 +21,11 @@
 //! **Stringers** (#607). They lie inside the width of the stair, steps and landings between them.
 //! Across the slope they are as high as their field says, with the steps in the middle of that:
 //! as much of them above the front edges of the nosings as below the lowest corners of the
-//! steps. How they run on over the landings stands in `band.rs`.
+//! steps. How they run on over the landings stands in `band.rs`, how the handrail does (#608) in
+//! `handrail.rs`.
 
 use super::band::Band;
+use super::handrail::StairRail;
 use super::layout::{StairLanding, StairRun};
 use super::typed::{StairConstruction, StairParameters, StairPlate, StairStringer};
 use crate::plane::{Point, cross, dot, sub};
@@ -50,6 +52,8 @@ pub enum StairFace {
     /// Any face of the left or the right stringer, seen upwards.
     StringerLeft,
     StringerRight,
+    /// Any face of the handrail.
+    Handrail,
 }
 
 /// A part of a stair.
@@ -57,6 +61,7 @@ pub enum StairFace {
 pub enum StairPart {
     Section(StairSection),
     Level(StairLevel),
+    Rail(StairRail),
 }
 
 /// A part of a run: a section upright along the run, extruded across it.
@@ -92,6 +97,7 @@ impl StairPart {
         let (ring, [from, to]) = match self {
             Self::Section(section) => (&section.corners, section.across),
             Self::Level(level) => (&level.outline, level.heights),
+            Self::Rail(rail) => return rail.volume(),
         };
         let ring: Vec<Vertex> = ring
             .iter()
@@ -102,7 +108,7 @@ impl StairPart {
 }
 
 /// The parts of `stair`: treads and riser boards of its runs, its landings, then the waist of
-/// each run if it has one, or its stringers.
+/// each run if it has one, or its stringers, and its handrail.
 pub(super) fn parts(stair: &StairParameters) -> Vec<StairPart> {
     let runs = runs(stair);
     let mut parts: Vec<StairPart> = runs.iter().flat_map(Run::steps).collect();
@@ -111,19 +117,40 @@ pub(super) fn parts(stair: &StairParameters) -> Vec<StairPart> {
     if let StairConstruction::Stringer(stringer) = stair.construction() {
         parts.extend(stringers(stair, stringer));
     }
+    if let Some(handrail) = stair.rails() {
+        parts.extend(handrail.rails().into_iter().map(StairPart::Rail));
+    }
     parts
+}
+
+/// How far the upper edge of a stringer `height` high lies above the front edges of the nosings,
+/// upright, on a stair with risers of `riser` and a going of `going`; below them it is negative.
+/// `board` is the thickness of its riser boards, 0 for open risers.
+pub(super) fn stringer_above_steps(
+    [riser, going]: [f64; 2],
+    [tread_thickness, nosing]: [f64; 2],
+    board: f64,
+    height: f64,
+) -> f64 {
+    let rise = riser / going;
+    // How far the steps reach down from there to their lowest corners.
+    let steps = nosing * rise + tread_thickness + riser + board * rise;
+    (height * rise.hypot(1.0) - steps) / 2.0
 }
 
 /// The parts of the stringers `stringer` of `stair`, the left one first.
 fn stringers(stair: &StairParameters, stringer: &StairStringer) -> Vec<StairPart> {
     let layout = stair.layout();
     let riser = (layout.top() - layout.base()) / f64::from(layout.riser_count());
-    let rise = riser / layout.going();
-    let (tread, board) = (stair.tread(), stair.riser_thickness().unwrap_or(0.0));
-    // How far the steps reach above and below the line through their front edges, upright.
-    let above = tread.nosing * rise;
-    let below = tread.thickness + riser + board * rise;
-    let spare = stringer.height * rise.hypot(1.0) - above - below;
+    let tread = stair.tread();
+    // The front edges of the nosings lie above the line through those of the risers.
+    let above = tread.nosing * riser / layout.going()
+        + stringer_above_steps(
+            [riser, layout.going()],
+            [tread.thickness, tread.nosing],
+            stair.riser_thickness().unwrap_or(0.0),
+            stringer.height,
+        );
     let [left, right] = layout.edge_distances();
     let [inner_left, inner_right] = stair.step_edge_distances();
     let has_nosing = layout
@@ -148,7 +175,7 @@ fn stringers(stair: &StairParameters, stringer: &StairStringer) -> Vec<StairPart
         Band {
             layout,
             across,
-            above: above + spare / 2.0,
+            above,
             height: stringer.height,
             before: if has_nosing { tread.nosing } else { 0.0 },
             face,

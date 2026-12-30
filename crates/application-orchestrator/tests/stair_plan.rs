@@ -170,6 +170,63 @@ fn a_stair_is_solid_up_to_the_break_line_at_the_cut_plane_and_dashed_beyond_it()
 }
 
 #[test]
+fn a_handrail_is_solid_up_to_the_break_line_and_dashed_beyond_it() {
+    let with_handrail = |side: &str| {
+        plan(
+            straight(),
+            json!({ "handrail": { "enabled": true, "side": side } }),
+        )
+    };
+    // Its axis 0.05 m and half of its 0.042 m inside the edges at y = 1.5 and 2.5.
+    let [right, left] = [1.571, 2.429];
+    let both = with_handrail("both");
+    for y in [right, left] {
+        let rail = along(&both, y);
+        let [before, beyond] = rail.as_slice() else {
+            panic!("two parts: {rail:?}");
+        };
+        assert!(near(before.0, 1.0) && !before.2, "{rail:?}");
+        assert!(near(before.1, beyond.0) && (before.1 - 2.48).abs() < 0.14);
+        assert!(near(beyond.1, 5.2) && beyond.2, "{rail:?}");
+    }
+    assert!(
+        both.lines
+            .iter()
+            .filter(|line| on(line, 1, left) && !dashed(line))
+            .all(|line| line.kind == LineKind::View)
+    );
+    for (side, [on_right, on_left]) in [("left", [0, 2]), ("right", [2, 0])] {
+        let scene = with_handrail(side);
+        assert_eq!(along(&scene, right).len(), on_right, "{side}");
+        assert_eq!(along(&scene, left).len(), on_left, "{side}");
+    }
+    assert!(along(&plan(straight(), json!({})), left).is_empty());
+}
+
+#[test]
+fn round_a_landing_the_handrail_turns_with_the_sides_in_plan() {
+    let scene = plan(
+        json!([[0.0, 0.0], [2.46, 0.0], [2.46, 2.46]]),
+        json!({ "handrail": { "enabled": true } }),
+    );
+
+    // The cut plane lies on the first run: beyond it both rails go on dashed round the corner.
+    for (corner, end) in [
+        ([2.889, -0.429], [2.889, 2.46]),
+        ([2.031, 0.429], [2.031, 2.46]),
+    ] {
+        let same = |a: &[f64; 2], b: [f64; 2]| near(a[0], b[0]) && near(a[1], b[1]);
+        let rail = scene
+            .lines
+            .iter()
+            .find(|line| line.points.last().is_some_and(|point| same(point, end)))
+            .unwrap_or_else(|| panic!("no rail to {end:?}"));
+        assert!(dashed(rail));
+        assert!(rail.points.iter().any(|point| same(point, corner)));
+    }
+}
+
+#[test]
 fn a_stair_below_the_cut_plane_has_no_break_line_and_nothing_dashed() {
     // It ends 2.8 − 1.7 = 1.1 m above the floor, on the cut plane.
     let scene = plan(straight(), json!({ "topOffset": -1.7 }));

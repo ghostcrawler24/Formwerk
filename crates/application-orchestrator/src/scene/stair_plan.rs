@@ -1,6 +1,7 @@
 //! What the floor plan draws of a stair (#606), from the one layout of the Project Kernel
 //! ([`StairLayout`]): its sides and risers, the break line (Bruchlinie) where it reaches the cut
-//! plane, the Walking Line with its dot and its arrow and the numbers of its steps.
+//! plane, the Walking Line with its dot and its arrow, the axis of its handrail (#608) and the
+//! numbers of its steps.
 //!
 //! The stair is a band of straight [`Piece`]s from the Antritt to the Austritt, one per run and
 //! one per piece of the Walking Line on a landing. Its height grows evenly from riser to riser,
@@ -137,11 +138,11 @@ const DIGITS: [&[Point]; 10] = [
 /// The lines of a stair in the floor plan, each a polyline.
 #[derive(Debug, Default)]
 pub(super) struct StairPlan {
-    /// Sides and risers up to the break line.
+    /// Sides, risers and handrail up to the break line.
     pub(super) visible: Vec<Polyline>,
     /// The Walking Line up to the break line and the head of its arrow at the Austritt.
     pub(super) walking_line: Vec<Polyline>,
-    /// Sides, risers and Walking Line beyond the break line.
+    /// Sides, risers, handrail and Walking Line beyond the break line.
     pub(super) hidden: Vec<Polyline>,
     /// The break line; `None` of a stair the cut plane does not cut.
     pub(super) break_line: Option<Polyline>,
@@ -171,6 +172,10 @@ impl StairPlan {
         }
         for &(piece, ends) in &band.risers {
             cut.split(&band, &[(piece, ends)], &mut plan.visible, &mut plan.hidden);
+        }
+        for axis in stair.handrail_axes() {
+            let rail = band.along((right + axis) / (left + right));
+            cut.split(&band, &rail, &mut plan.visible, &mut plan.hidden);
         }
         cut.split(
             &band,

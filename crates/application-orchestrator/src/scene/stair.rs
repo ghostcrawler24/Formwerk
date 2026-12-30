@@ -70,8 +70,8 @@ impl ComponentSource for StairSource {
             })
     }
 
-    /// Its lines ([`StairPlan`]), all in the contour pen of the stair: sides and risers before the
-    /// break line as view lines in its Line Type, the break line as contour, what lies beyond it
+    /// Its lines ([`StairPlan`]), all in the contour pen of the stair: sides, risers and
+    /// handrail before the break line as view lines in its Line Type, the break line as contour, what lies beyond it
     /// as dashed symbol lines, Walking Line, arrow and numbers as solid ones, the dot at the
     /// Antritt as a filled area. The outlines are the areas of its runs and landings, all of
     /// them, whatever the cut plane: a click hits the whole stair.
@@ -172,6 +172,7 @@ fn material_of<'s>(stair: &'s StairParameters, name: &str) -> Option<&'s StairMa
         "riser" => waist.or(Some(&stair.landing().material)),
         "waist" | "soffit" => waist,
         "stringer-left" | "stringer-right" => stringer,
+        "handrail" => stair.handrail().map(|handrail| &handrail.material),
         "landing-top" | "landing-bottom" | "landing-edge" => Some(&stair.landing().material),
         _ => None,
     }

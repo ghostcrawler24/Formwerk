@@ -2,7 +2,7 @@
  * What the floor plan draws of a stair in the mock (#609), as the core does it from its layout
  * (`crates/application-orchestrator/src/scene/stair_plan.rs`, #606): its sides and risers, the
  * break line (Bruchlinie) where it reaches the cut plane, the Walking Line with its dot and its
- * arrow and the numbers of its steps. The stair is a band of straight pieces from the Antritt to
+ * arrow, the axis of its handrail (#608) and the numbers of its steps. The stair is a band of straight pieces from the Antritt to
  * the Austritt, one per run and one per piece of the Walking Line on a landing; its height grows
  * evenly from riser to riser, so there is one place where it reaches the cut plane.
  */
@@ -54,11 +54,11 @@ const DIGITS: readonly (readonly Point[])[] = [
 
 /** The lines of a stair in the floor plan, each a polyline. */
 export interface MockStairPlan {
-  /** Sides and risers up to the break line. */
+  /** Sides, risers and handrail up to the break line. */
   readonly visible: Polyline[];
   /** The Walking Line up to the break line and the head of its arrow at the Austritt. */
   readonly walkingLine: Polyline[];
-  /** Sides, risers and Walking Line beyond the break line. */
+  /** Sides, risers, handrail and Walking Line beyond the break line. */
   readonly hidden: Polyline[];
   /** The break line; `null` of a stair the cut plane does not cut. */
   readonly breakLine: Polyline | null;
@@ -68,10 +68,18 @@ export interface MockStairPlan {
   readonly numbers: Polyline[];
 }
 
-/** The lines of the stair `layout`, `width` wide, with the cut plane at the height `cutZ`. */
+/**
+ * The lines of the stair `layout`, `width` wide, with the cut plane at the height `cutZ`; the axis
+ * of each rail of its handrail lies one of `handrails` to the left of the Walking Line.
+ */
 export function stairPlan(
   layout: StairLayout,
-  { width, numbers, cutZ }: { width: number; numbers: boolean; cutZ: number },
+  {
+    width,
+    numbers,
+    handrails,
+    cutZ,
+  }: { width: number; numbers: boolean; handrails: readonly number[]; cutZ: number },
 ): MockStairPlan {
   const band = bandOf(layout);
   const [left, right] = layout.edgeDistances;
@@ -86,6 +94,9 @@ export function stairPlan(
   }
   for (const riser of band.risers) {
     split(band, cut, [riser], visible, hidden);
+  }
+  for (const axis of handrails) {
+    split(band, cut, along(band, (right + axis) / (left + right)), visible, hidden);
   }
   split(band, cut, along(band, middle), walkingLine, hidden);
   const [first, last] = [band.pieces[0], band.pieces[band.pieces.length - 1]];

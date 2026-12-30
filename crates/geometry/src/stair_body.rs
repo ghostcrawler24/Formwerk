@@ -2,13 +2,14 @@
 //! ([`StairPart`]), each an extrusion, together one solid and one display mesh with the ID of
 //! the stair. The section of a run, its steps, its waist or a stringer, stands upright along
 //! the run and is extruded across it; a landing and a stringer on it are outlines extruded
-//! upwards. The parts touch and never
-//! overlap. The faces are named after what they are (ADR 0007), so that each takes the Surface
-//! of the Building Material of its part.
+//! upwards; a rail of the handrail is round along its axis (`stair_handrail.rs`). The parts touch
+//! and never overlap. The faces are named after what they are (ADR 0007), so that each takes the
+//! Surface of the Building Material of its part.
 
 use project_kernel::{StairFace, StairLevel, StairParameters, StairPart, StairSection};
 
 use crate::shaped::upright;
+use crate::stair_handrail::rail_solid;
 use crate::{DisplayMesh, FaceNames, GeometryEngine, GeometryError, Profile, Solid};
 
 /// A stair from the Project Kernel's typed stair parameters: its ID and its parts.
@@ -40,6 +41,7 @@ fn name(face: StairFace) -> String {
         StairFace::LandingEdge => "landing-edge",
         StairFace::StringerLeft => "stringer-left",
         StairFace::StringerRight => "stringer-right",
+        StairFace::Handrail => "handrail",
     }
     .to_string()
 }
@@ -56,7 +58,7 @@ impl StairBody {
     pub fn solid(&self) -> Option<Solid> {
         self.parts
             .iter()
-            .map(extrusion)
+            .map(part_solid)
             .reduce(|first, second| Solid::Union(Box::new(first), Box::new(second)))
     }
 
@@ -72,8 +74,8 @@ impl StairBody {
     }
 }
 
-/// The extrusion of `part`.
-fn extrusion(part: &StairPart) -> Solid {
+/// The solid of `part`: an extrusion, for a rail one per piece.
+fn part_solid(part: &StairPart) -> Solid {
     match part {
         StairPart::Section(StairSection {
             origin,
@@ -95,6 +97,7 @@ fn extrusion(part: &StairPart) -> Solid {
                 },
             )
         }
+        StairPart::Rail(rail) => rail_solid(rail, &name(rail.face)),
         StairPart::Level(StairLevel {
             outline: ring,
             heights: [from, to],

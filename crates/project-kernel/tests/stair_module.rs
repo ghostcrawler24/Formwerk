@@ -186,6 +186,45 @@ fn the_volume_is_that_of_steps_landings_and_waist() {
 }
 
 #[test]
+fn a_handrail_adds_its_volume_and_stands_above_the_upper_floor() {
+    let derived = |line: Value, handrail: Value| {
+        let snapshot = load(&stair_project(2.8, |stair| {
+            stair["placement"]["walkingLine"] = line;
+            stair["parameters"]["handrail"] = handrail;
+        }));
+        let outputs = derive_project_outputs(&snapshot);
+        let volume = outputs.quantity_summaries()[0].quantity("volume");
+        let bounds = outputs.bounding_geometry()[0].bounding_box();
+        (volume.unwrap(), *bounds.min(), *bounds.max())
+    };
+    let straight = json!([[1.0, 2.0], [5.2, 2.0]]);
+    // A tube of 0.042 m has 0.00138544 m² of section. From the nosing 3 cm before the Antritt to
+    // the Austritt it is 4.23 × √(1 + 0.625²) = 4.988217 m long: 0.006911 m³ on either side.
+    // Its upper edge ends 0.9 m above the front edges, 0.03 × 0.625 m above the upper floor.
+    assert_eq!(
+        derived(straight.clone(), json!({ "enabled": true })),
+        (1.458753, [0.97, 1.5, 0.0], [5.2, 2.5, 3.71875])
+    );
+    for side in ["left", "right"] {
+        let (volume, ..) = derived(straight.clone(), json!({ "enabled": true, "side": side }));
+        assert_eq!(volume, 1.451842, "{side}");
+    }
+    // The other values of a handrail that is off count for nothing.
+    assert_eq!(
+        derived(straight, json!({ "enabled": false, "height": 1.0 })),
+        (1.444931, [0.97, 1.5, 0.0], [5.2, 2.5, 2.8])
+    );
+    // Round a corner to the left. The axis of either rail bends 0.021 × (√(1 + 0.625²) - 1) /
+    // 0.625 = 0.006023 m after the nosing. The right one: 1.966023 m of run, 0.952977 m and
+    // 0.625023 m level round the outer corner, 2.263977 m of run. The left one: 1.966023 m of
+    // run, 0.094977 m level to the inner corner, 0.145611 m upright, 2.031 m of run. The runs
+    // times 1.179248, both together 11.520285 m.
+    let corner = json!([[0.0, 0.0], [2.46, 0.0], [2.46, 2.46]]);
+    let (volume, ..) = derived(corner, json!({ "enabled": true }));
+    assert_eq!(volume, 1.603692);
+}
+
+#[test]
 fn the_quantities_of_a_stair_with_stringers_are_those_of_the_steps_between_them() {
     let quantities = |stringer: Value| {
         let snapshot = load(&stair_project(2.8, |stair| {

@@ -1569,6 +1569,17 @@ fn the_body_of_a_door_is_one_closed_mesh_of_its_frame_and_leaf_with_their_names(
 /// The display mesh by OpenCascade of a stair 1 m wide and 2.8 m high along `walking_line` with
 /// `parameters` in its record, closed and with valid buffers, its volume that of the kernel.
 fn stair_mesh(walking_line: Value, parameters: Value) -> (DisplayMesh, DerivedProjectOutputs) {
+    let (mesh, outputs) = closed_stair_mesh(walking_line, parameters);
+    let expected = kernel_quantity(&outputs, "stair-001", "volume");
+    assert_volume(signed_volume(&mesh), expected, "the stair");
+    (mesh, outputs)
+}
+
+/// [`stair_mesh`] without the check of its volume.
+fn closed_stair_mesh(
+    walking_line: Value,
+    parameters: Value,
+) -> (DisplayMesh, DerivedProjectOutputs) {
     let fixture = ProjectFixture::empty_project();
     fixture.write(
         "storeys.json",
@@ -1599,8 +1610,6 @@ fn stair_mesh(walking_line: Value, parameters: Value) -> (DisplayMesh, DerivedPr
     assert_eq!(mesh.entity_id, "stair-001");
     assert_valid_buffers(&mesh);
     assert_closed_and_outward(&mesh);
-    let expected = kernel_quantity(&outputs, "stair-001", "volume");
-    assert_volume(signed_volume(&mesh), expected, "the stair");
     (mesh, outputs)
 }
 
@@ -1801,6 +1810,122 @@ fn stairs_with_stringers_of_any_angle_and_size_are_closed_bodies() {
                     );
                 }
             }
+        }
+    }
+}
+
+/// The display mesh of a stair as [`stair_mesh`] with a handrail of the fields `handrail`, whose
+/// round section the mesh draws with chords: its volume is that of the kernel up to a tenth of
+/// the handrail, its bounds up to 1 mm.
+fn handrail_mesh(
+    walking_line: &Value,
+    mut parameters: Value,
+    handrail: Value,
+) -> (DisplayMesh, DerivedProjectOutputs) {
+    let volume_of = |outputs| kernel_quantity(&outputs, "stair-001", "volume");
+    let without = volume_of(closed_stair_mesh(walking_line.clone(), parameters.clone()).1);
+    parameters["handrail"] = json!({ "enabled": true });
+    for (key, value) in handrail.as_object().unwrap() {
+        parameters["handrail"][key] = value.clone();
+    }
+    let what = format!("{walking_line} with {parameters}");
+    let (mesh, outputs) = closed_stair_mesh(walking_line.clone(), parameters);
+    assert_eq!(group_names(&mesh).last(), Some(&"handrail"), "{what}");
+    let expected = kernel_quantity(&outputs, "stair-001", "volume");
+    let rails = expected - without;
+    assert!(rails > 0.0, "{what}");
+    let missing = expected - signed_volume(&mesh);
+    assert!(
+        (-1e-5..0.1 * rails).contains(&missing),
+        "{missing} m³ missing, the handrail has {rails}: {what}"
+    );
+    assert_matches_kernel_within(&mesh, &outputs, 1e-3, 0.1 * rails / expected);
+    (mesh, outputs)
+}
+
+#[test]
+fn a_straight_stair_with_a_handrail_has_the_volume_worked_out_by_hand() {
+    // #608: two tubes of 0.042 m, 4.23 × √(1 + 0.625²) m long, have 0.013822 m³ besides the
+    // 1.444931 m³ of the stair (see `stair_module.rs` of the kernel).
+    let line = json!([[1.0, 2.0], [5.2, 2.0]]);
+    let (mesh, outputs) = handrail_mesh(&line, json!({}), json!({}));
+
+    let volume = kernel_quantity(&outputs, "stair-001", "volume");
+    assert!((volume - 1.458753).abs() < 1e-6, "{volume}");
+    let (corners, area) = group_triangles(&mesh, "handrail");
+    let highest = corners.iter().map(|corner| corner.z).fold(0.0, f64::max);
+    assert!(
+        (highest - 3.71875).abs() < COORDINATE_TOLERANCE,
+        "{highest}"
+    );
+    // The jackets, and at the upright ends four ellipses.
+    let slant = 0.625_f64.hypot(1.0);
+    let expected = 2.0 * std::f64::consts::PI * 0.021 * (2.0 * 4.23 * slant + 2.0 * 0.021 * slant);
+    assert!(
+        (area - expected).abs() < 0.03 * expected,
+        "{area}, not {expected}"
+    );
+}
+
+#[test]
+fn handrails_round_landings_are_closed_bodies_on_either_side() {
+    let l = |side: f64| json!([[0.0, 0.0], [2.46, 0.0], [2.46, side * 2.46]]);
+    let u = |side: f64, across: f64| {
+        json!([
+            [0.0, 0.0],
+            [2.46, 0.0],
+            [2.46, side * across],
+            [0.0, side * across]
+        ])
+    };
+    for side in [1.0, -1.0] {
+        // Runs that touch, a half landing and two landings with a run between.
+        for line in [l(side), u(side, 1.0), u(side, 1.2), u(side, 2.6)] {
+            for (rails, offset) in [
+                ("both", 0.05),
+                ("both", 0.0),
+                ("left", 0.05),
+                ("right", 0.05),
+            ] {
+                let handrail = json!({ "side": rails, "wallOffset": offset });
+                handrail_mesh(&line, json!({}), handrail);
+            }
+            handrail_mesh(&line, json!({ "construction": "stringer" }), json!({}));
+        }
+        for lies in ["left", "right"] {
+            handrail_mesh(&l(side), json!({ "walkingLineSide": lies }), json!({}));
+        }
+    }
+}
+
+#[test]
+fn handrails_of_any_angle_and_at_single_risers_are_closed_bodies() {
+    for degrees in [
+        -150.0_f64, -120.0, -60.0, -30.0, 5.0, 15.0, 45.0, 75.0, 140.0,
+    ] {
+        let (sin, cos) = degrees.to_radians().sin_cos();
+        let line = json!([
+            [0.3, 0.1],
+            [0.3 + 5.0 * 0.8, 0.1 + 5.0 * 0.6],
+            [
+                0.3 + 5.0 * 0.8 + 5.0 * (0.8 * cos - 0.6 * sin),
+                0.1 + 5.0 * 0.6 + 5.0 * (0.6 * cos + 0.8 * sin)
+            ]
+        ]);
+        handrail_mesh(&line, json!({ "landing": { "length": 3.8 } }), json!({}));
+    }
+    // It begins with the landing, one riser up; it ends one riser after it; and a jog too short
+    // for two mitres.
+    let first = json!([[0.0, 0.0], [0.5, 0.0], [0.5, 4.7]]);
+    let last = json!([[0.0, 0.0], [4.7, 0.0], [4.7, 0.5]]);
+    let jog = json!([[0.0, 0.0], [2.46, 0.0], [2.46, 0.01], [5.0, 0.01]]);
+    for line in [&first, &last, &jog] {
+        for (nosing, offset) in [(0.03, 0.05), (0.0, 0.05), (0.0, 0.0), (0.05, 0.3)] {
+            handrail_mesh(
+                line,
+                json!({ "tread": { "nosing": nosing } }),
+                json!({ "wallOffset": offset }),
+            );
         }
     }
 }

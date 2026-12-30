@@ -1,6 +1,6 @@
 # Treppe (`stair`)
 
-**Rolle:** Block · **Priorität:** 1 · **Stand:** Beschlossen am 12.10.2026 für das MVP, Parameter beschlossen am 15.10.2026; als Bauteilart gebaut mit [#603](https://github.com/ghostcrawler24/Formwerk/issues/603) (Felder, Steigungen, Prüfung, Mengen), Körper der massiven Treppe mit [#605](https://github.com/ghostcrawler24/Formwerk/issues/605), Grundriss mit [#606](https://github.com/ghostcrawler24/Formwerk/issues/606), Wangentreppe mit [#607](https://github.com/ghostcrawler24/Formwerk/issues/607); anlegen und bearbeiten mit [#604](https://github.com/ghostcrawler24/Formwerk/issues/604); Zeichenwerkzeug und Infobox mit [#609](https://github.com/ghostcrawler24/Formwerk/issues/609); Handlauf folgt mit M6
+**Rolle:** Block · **Priorität:** 1 · **Stand:** Beschlossen am 12.10.2026 für das MVP, Parameter beschlossen am 15.10.2026; als Bauteilart gebaut mit [#603](https://github.com/ghostcrawler24/Formwerk/issues/603) (Felder, Steigungen, Prüfung, Mengen), Körper der massiven Treppe mit [#605](https://github.com/ghostcrawler24/Formwerk/issues/605), Grundriss mit [#606](https://github.com/ghostcrawler24/Formwerk/issues/606), Wangentreppe mit [#607](https://github.com/ghostcrawler24/Formwerk/issues/607); anlegen und bearbeiten mit [#604](https://github.com/ghostcrawler24/Formwerk/issues/604); Zeichenwerkzeug und Infobox mit [#609](https://github.com/ghostcrawler24/Formwerk/issues/609); Handlauf mit [#608](https://github.com/ghostcrawler24/Formwerk/issues/608)
 
 Die Treppe gehört ins MVP. Bisher war sie zurückgestellt und sollte durch ein importiertes Objekt oder einen Grundkörper ersetzt werden (ADR [0102](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/docs/adr/0102-mvp-defers-dedicated-stair-object-type.md)). Der ADR wird angepasst (siehe [Geänderte ADRs](../mvp.md#geänderte-adrs)).
 
@@ -31,8 +31,8 @@ Anzahl Steigungen und Auftritt berechnet Formwerk aus der Höhe zwischen den Ges
 Der Grundriss zeigt die Treppe bis zur Bruchlinie durchgezogen und darüber gestrichelt, die 3D-Ansicht ihre Stufen. Den Ausschnitt in der Decke darüber zeichnet man als Aussparung der Decke. Auch die KI legt Treppen an (Tab **KI**, Modus *Approval* oder *Full Access*).
 
 ### Treppe einstellen und bearbeiten
-<!-- Stichwörter: Breite, Konstruktion, massiv, Wangentreppe, Wange, Setzstufe, Unterschneidung, Stufennummern, überschreiben -->
-Lage der Lauflinie, Laufbreite, Geschosse, Steigung und Konstruktionsart (massiv oder Wangentreppe) der ausgewählten Treppe stehen in der Infobox, alle Werte im Einstellungsdialog (Strg+T): auch Stufen, Podest, Wangen, Baustoffe und Stufennummern. Dort überschreiben zwei Felder die berechneten Steigungen und den Auftritt; ein leeres Feld setzt sie zurück. Verschieben, Drehen, Spiegeln, Erhöhen und Multiplizieren wirken wie bei der Wand.
+<!-- Stichwörter: Breite, Konstruktion, massiv, Wangentreppe, Wange, Setzstufe, Unterschneidung, Handlauf, Stufennummern, überschreiben -->
+Lage der Lauflinie, Laufbreite, Geschosse, Steigung und Konstruktionsart (massiv oder Wangentreppe) der ausgewählten Treppe stehen in der Infobox, alle Werte im Einstellungsdialog (Strg+T): auch Stufen, Podest, Wangen, Handlauf (Seite, Höhe, Abstand zur Wand), Baustoffe und Stufennummern. Dort überschreiben zwei Felder die berechneten Steigungen und den Auftritt; ein leeres Feld setzt sie zurück. Verschieben, Drehen, Spiegeln, Erhöhen und Multiplizieren wirken wie bei der Wand.
 
 ## Normprüfung
 
@@ -72,8 +72,8 @@ Die Parameterliste der Treppe (`parameter_list("stair")`), Längen in m. Fehlt e
 | `landing.length` | Podestlänge | Podest | Länge > 0 an der Außenkante, darf leer sein | – (Laufbreite) | `parameters.landing.length` |
 | `landing.thickness`, `landing.materialRef` | Dicke, Baustoff Podest | Podest | Länge > 0; Baustoff | 0.20 m, „Allgemein“ | `parameters.landing` |
 | `handrail.enabled` | Handlauf | Handlauf | ja/nein; die übrigen Felder des Handlaufs gelten nur mit ja | nein | `parameters.handrail.enabled` |
-| `handrail.side`, `handrail.height`, `handrail.wallOffset`, `handrail.materialRef` | Seite, Höhe, Abstand zur Wand, Baustoff Handlauf | Handlauf | Auswahl `both`, `left`, `right`; Höhe > 0 über der Vorderkante der Stufen; Abstand ≥ 0; Baustoff | `both`, 0.90 m, 0.05 m, „Allgemein“ | `parameters.handrail` |
-| `handrail.profileRef` | Profil Handlauf | Handlauf | Projekte haben noch keine Profile (M11.2), darum ist jeder Wert ein Validation Error | – (Standardprofil) | `parameters.handrail.profileRef` |
+| `handrail.side`, `handrail.height`, `handrail.wallOffset`, `handrail.materialRef` | Seite, Höhe, Abstand zur Wand, Baustoff Handlauf | Handlauf | Auswahl `both`, `left`, `right`; Höhe > 0 der Oberkante über der Vorderkante der Stufen; lichter Abstand ≥ 0 zur Kante der Treppe ([Handlauf](#handlauf)); Baustoff | `both`, 0.90 m, 0.05 m, „Allgemein“ | `parameters.handrail` |
+| `handrail.profileRef` | Profil Handlauf | Handlauf | Projekte haben noch keine Profile (M11.2), darum ist jeder Wert ein Validation Error | – (Standardprofil: Rundrohr 42 mm) | `parameters.handrail.profileRef` |
 | `plan.numbers` | Stufennummern | Darstellung | ja/nein, im Grundriss | nein | `parameters.plan.numbers` |
 | `layerRef`, Schnittkontur, Umbau-Status | wie bei jedem Bauteil | Darstellung | | Layer „Wand“, sonst der erste | wie bei jedem Bauteil |
 
@@ -110,14 +110,25 @@ Die Wangen liegen **innerhalb der Laufbreite**, wie bei einer Wangentreppe übli
 - **Pfosten:** Ist am Podest auf einer Seite dafür kein Platz, meist an der Innenecke, steht dort ein Pfosten so dick wie die Wange. Er reicht von der Unterkante der ankommenden bis zur Oberkante der weiterführenden Wange, die eine Steigung höher liegt. Ist die Wange so niedrig, dass sie danach erst über dem Podest beginnt, steht sie mit einem Fuß so lang wie ihre Dicke auf dem Podest.
 - **An den Geschossen** ist sie abgeschnitten: Sie reicht nie unter den Boden, auf dem die Treppe beginnt, und nie über die Höhe des Austritts; dort endet sie senkrecht.
 
-Wie ein Teil an einer Seite der Treppe über Läufe und Podeste läuft, steht nur in [`stair/band.rs`](../../crates/project-kernel/src/component/stair/band.rs). Der Handlauf hat noch keinen Körper ([#608](https://github.com/ghostcrawler24/Formwerk/issues/608)).
+Wie ein Teil an einer Seite der Treppe über Läufe und Podeste läuft, steht nur in [`stair/band.rs`](../../crates/project-kernel/src/component/stair/band.rs).
+
+### Handlauf
+
+Gebaut mit [#608](https://github.com/ghostcrawler24/Formwerk/issues/608) ([`stair/handrail.rs`](../../crates/project-kernel/src/component/stair/handrail.rs), Körper [`stair_handrail.rs`](../../crates/geometry/src/stair_handrail.rs)). Er ist ein **Rundrohr von 42 mm Durchmesser**, massiv gerechnet. Projekte haben noch keine Profile (M11.2), darum gilt immer dieses Standardprofil. Rund passt er an jedem Knick auf Gehrung zusammen, auch wo Richtung und Neigung zugleich wechseln; ein eckiges Profil hätte dort einen Versatz.
+
+- **Lage:** innerhalb der Laufbreite, links, rechts oder beidseitig. Der Abstand zur Wand ist der lichte Abstand von der Kante der Treppe bis zum Rohr, auch bei einer Wangentreppe.
+- **Höhe:** senkrecht von der Vorderkante der Stufen (mit Unterschneidung) bis zur Oberkante des Rohrs, auf dem Podest von dessen Oberfläche.
+- **Am Lauf** ist er geneigt wie die Stufen, **am Podest** waagrecht und an den Knicken auf Gehrung. Einen Auftritt vor der ersten Stufenvorderkante des nächsten Laufs steigt er wieder an.
+- **Innenecke:** Ist am Podest auf einer Seite dafür kein Platz, steigt er am letzten Knick senkrecht bis auf die Höhe des nächsten Laufs. So bleibt er ohne Lücke.
+- **Enden:** Er beginnt an der Vorderkante der ersten Trittstufe und endet am Austritt, beide Male senkrecht geschnitten. Anders als die Wange ist er oben nicht auf der Höhe des Austritts abgeschnitten.
+- **Kurze Stücke:** Ist ein Stück kürzer, als seine beiden Gehrungen brauchen (z. B. ein Versatz der Lauflinie von 1 cm), wird es zu einem einzigen Knick in seiner Mitte.
 
 ## Grundriss
 
 Gebaut mit [#606](https://github.com/ghostcrawler24/Formwerk/issues/606) ([`scene/stair_plan.rs`](../../crates/application-orchestrator/src/scene/stair_plan.rs)), auf dem Bezugsgeschoss. Alle Linien haben den Konturstift der Treppe.
 
 - **Bruchlinie:** quer über den Lauf, wo die Treppe die Schnitthöhe erreicht: 1,1 m über dem Bezugsgeschoss, bis M25 die Schnitthöhe der View bringt. Gerechnet wird mit der gleichmäßigen Steigung von Vorderkante zu Vorderkante. Liegt die Schnitthöhe zwischen einem Podest und der Stufe danach, liegt die Bruchlinie auf dem Podest, so weit auf seinem Weg, wie die Schnitthöhe zwischen beiden liegt. Endet die Treppe auf oder unter der Schnitthöhe, fehlt sie.
-- **Bis zur Bruchlinie:** Seiten der Läufe und Podeste und alle Stufenkanten im Linientyp der Treppe (ohne einen durchgezogen).
+- **Bis zur Bruchlinie:** Seiten der Läufe und Podeste, alle Stufenkanten und die Achse des Handlaufs im Linientyp der Treppe (ohne einen durchgezogen).
 - **Darüber:** dieselben Linien und die Lauflinie gestrichelt, immer mit denselben Strichen (auf Papier 1 mm Strich, 0,5 mm Lücke), auch wenn die Treppe einen eigenen Linientyp hat. Beginnt eine Treppe erst auf oder über der Schnitthöhe, ist sie ganz gestrichelt und hat keine Bruchlinie.
 - **Lauflinie:** vom Punkt am Antritt über die Podeste bis zum Pfeil am Austritt.
 - **Stufennummern** mit `plan.numbers`: jede Trittstufe und jedes Podest mit der Nummer der Steigung, die darauf führt, waagrecht im Plan neben der Lauflinie, höchstens 2 mm hoch auf Papier (1:100) und kleiner, wo der Auftritt es verlangt. Die letzte Steigung führt auf das obere Geschoss und hat keine Nummer.
@@ -139,14 +150,15 @@ Die Namen nach [ADR 0007](../../docs/adr/0007-flaechen-tragen-namen.md). Jede Fl
 | `soffit` | Unterseite der Laufplatte | `waist.materialRef` |
 | `waist` | Seiten und Enden der Laufplatte mit den Rohstufen | `waist.materialRef` |
 | `stringer-left`, `stringer-right` | alle Flächen der linken und der rechten Wange, aufwärts gesehen, mit ihren Pfosten | `stringer.materialRef` |
+| `handrail` | alle Flächen des Handlaufs, auch seine Enden | `handrail.materialRef` |
 
 ## Prüfung
 
-Validation Errors sind: weniger als zwei Punkte, zwei gleiche Punkte hintereinander oder eine Lauflinie, die auf sich selbst zurückläuft; Laufbreite oder andere Maße nicht größer als 0; ein oberes Geschoss, das fehlt oder nicht höher liegt; eine Gesamthöhe nicht größer als 0; eine ungültige Überschreibung (Anzahl unter 2 oder keine ganze Zahl, zu wenige Steigungen für die Läufe, Auftritt nicht größer als 0 oder nicht kleiner als das Schrittmaß); kein Platz für Podeste oder Stufen; ein Podest kürzer, als seine Ecke braucht; eine Trittstufe so dick wie die Steigungshöhe oder dicker; eine geschlossene Setzstufe so dick wie der Auftritt oder dicker; Wangen, die zusammen so dick sind wie die Laufbreite oder dicker; ein Baustoff, den es nicht gibt. Normwerte werden nicht geprüft.
+Validation Errors sind: weniger als zwei Punkte, zwei gleiche Punkte hintereinander oder eine Lauflinie, die auf sich selbst zurückläuft; Laufbreite oder andere Maße nicht größer als 0; ein oberes Geschoss, das fehlt oder nicht höher liegt; eine Gesamthöhe nicht größer als 0; eine ungültige Überschreibung (Anzahl unter 2 oder keine ganze Zahl, zu wenige Steigungen für die Läufe, Auftritt nicht größer als 0 oder nicht kleiner als das Schrittmaß); kein Platz für Podeste oder Stufen; ein Podest kürzer, als seine Ecke braucht; eine Trittstufe so dick wie die Steigungshöhe oder dicker; eine geschlossene Setzstufe so dick wie der Auftritt oder dicker; Wangen, die zusammen so dick sind wie die Laufbreite oder dicker; ein Handlauf, der mit seinem Abstand zur Wand in der Laufbreite (beidseitig in der halben) keinen Platz hat oder so niedrig liegt, dass er die Stufen oder die Wange unter ihm berührt; ein Baustoff, den es nicht gibt. Normwerte werden nicht geprüft.
 
 ## Mengen
 
-`riserCount`, `runLength` (ohne Podeste), `treadArea` (Auftritt × Breite aller Trittstufen, ohne Unterschneidung; die Breite ist die Laufbreite, bei einer Wangentreppe ohne die Wangen), `landingArea` (ebenso zwischen den Wangen), `height` und `volume`, das Volumen des [Körpers](#körper) aus Stufen, Podesten und Laufplatte oder Wangen in m³.
+`riserCount`, `runLength` (ohne Podeste), `treadArea` (Auftritt × Breite aller Trittstufen, ohne Unterschneidung; die Breite ist die Laufbreite, bei einer Wangentreppe ohne die Wangen), `landingArea` (ebenso zwischen den Wangen), `height` und `volume`, das Volumen des [Körpers](#körper) aus Stufen, Podesten, Laufplatte oder Wangen und Handlauf in m³. Die Höhe `height` ist die Gesamthöhe ohne den Handlauf.
 
 ## Anlegen
 

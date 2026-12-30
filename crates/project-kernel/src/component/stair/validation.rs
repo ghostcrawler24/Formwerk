@@ -5,12 +5,15 @@
 use serde_json::Value;
 
 use super::fields::{
-    CONSTRUCTION, HANDRAIL_PROFILE, RISER_CLOSED, STRINGER_SIDE, WIDTH, is_on, length_of,
-    named_materials, text_of, value_errors,
+    CONSTRUCTION, HANDRAIL, HANDRAIL_PROFILE, HANDRAIL_SIDE, RISER_CLOSED, STRINGER_SIDE, WIDTH,
+    is_on, length_of, named_materials, text_of, value_errors,
 };
+use super::handrail::HANDRAIL_DIAMETER;
 use super::layout::{StairLayout, StairLayoutError};
-use super::typed::{stair_layout, walking_line};
+use super::parts::stringer_above_steps;
+use super::typed::{StairSides, sides, stair_layout, walking_line};
 use crate::cad_attributes::CadAttributeKind;
+use crate::numerical_interpretation::round_coordinate;
 use crate::plane::TOLERANCE;
 use crate::representation::{Storey, string_field};
 use crate::validation::ValidationDiagnostic;
@@ -65,7 +68,10 @@ pub(super) fn validate_stair(
     }
     if errors.is_empty() && storeys.iter().all(Option::is_some) {
         match stair_layout(snapshot, json) {
-            Ok(layout) => errors.extend(step_errors(&layout, json)),
+            Ok(layout) => {
+                errors.extend(step_errors(&layout, json));
+                errors.extend(handrail_errors(&layout, json));
+            }
             Err(error) => errors.push(error.to_string()),
         }
     }
@@ -112,4 +118,70 @@ fn step_errors(layout: &StairLayout, json: &Value) -> Vec<String> {
         format!("parameters.{key} must be less than the {what} of {limit} m")
     })
     .collect()
+}
+
+/// What of the handrail of the stair `json` does not fit onto its `layout` (#608): one that has no
+/// room inside the width of the stair, or that touches the steps or the stringers below it.
+fn handrail_errors(layout: &StairLayout, json: &Value) -> Vec<String> {
+    if !is_on(HANDRAIL, json) {
+        return Vec::new();
+    }
+    let mut errors = Vec::new();
+    let width = length_of(WIDTH, json);
+    let handrail = sides(HANDRAIL_SIDE, json);
+    let (room, breadth) = match handrail {
+        StairSides::Both => ("half width", width / 2.0),
+        StairSides::Left | StairSides::Right => ("width", width),
+    };
+    let offset = length_of("handrail.wallOffset", json);
+    let limit = round_coordinate(breadth - HANDRAIL_DIAMETER);
+    if offset >= limit - TOLERANCE {
+        errors.push(format!(
+            "parameters.handrail.wallOffset must be less than the {room} without the handrail of {limit} m"
+        ));
+    }
+
+    let (riser, going) = (layout.riser_height(), layout.going());
+    let rise = riser / going;
+    let nosing = length_of("tread.nosing", json);
+    let stringer = sides(STRINGER_SIDE, json);
+    let above_stringer = text_of(CONSTRUCTION, json).as_deref() == Some("stringer")
+        && (handrail.has_left() && stringer.has_left()
+            || handrail.has_right() && stringer.has_right())
+        && offset < length_of("stringer.thickness", json) - TOLERANCE;
+    // How far a stringer below the handrail reaches above the front edges of the steps; at an
+    // inner corner its post on the landing ends a riser higher.
+    let stringer_above = if above_stringer {
+        let board = if is_on(RISER_CLOSED, json) {
+            length_of("riser.thickness", json)
+        } else {
+            0.0
+        };
+        let post = if layout.landings().is_empty() {
+            0.0
+        } else {
+            riser + nosing * rise
+        };
+        stringer_above_steps(
+            [riser, going],
+            [length_of("tread.thickness", json), nosing],
+            board,
+            length_of("stringer.height", json),
+        ) + post
+    } else {
+        0.0
+    };
+    let needed = HANDRAIL_DIAMETER * rise.hypot(1.0) + stringer_above.max(0.0);
+    let needed = (needed * 1_000.0).ceil() / 1_000.0;
+    if length_of("handrail.height", json) < needed - TOLERANCE {
+        let below = if stringer_above > 0.0 {
+            "stringers"
+        } else {
+            "steps"
+        };
+        errors.push(format!(
+            "parameters.handrail.height must be at least {needed} m to clear the {below}"
+        ));
+    }
+    errors
 }
