@@ -44,12 +44,10 @@ import { ContextMenu } from "./ContextMenu";
 import type { InputAids } from "./InputAids";
 import { marqueeOutline, useMarquee } from "./Marquee";
 import { OverlayChoice, overlayBranches, useOverlays } from "./Overlays";
-import { OverrideRulesChoice } from "./OverrideRulesChoice";
 import { paperScaleOptions } from "./PaperScales";
 import { PetPalette } from "./PetPalette";
 import { PointerInput } from "./PointerInput";
 import { usePointerState } from "./PointerState";
-import { DISPLAY_STYLES, ownRuleNames, type OwnKind } from "./SavedViews";
 import { SegmentPalette } from "./SegmentPalette";
 import { useReveal, useSelectionTarget, type SelectionTargets } from "./SelectionTarget";
 import { branchColour } from "./BranchViews";
@@ -57,7 +55,7 @@ import { useShownRegion, viewportRegion, type ShownRegion } from "./ShownRegion"
 import { floorPlanViewId, StoreySwitcher } from "./StoreySwitcher";
 import { useTools } from "./Tools";
 import { useOpenViewAppearance } from "./ViewAppearanceDialog";
-import { ViewChoice } from "./ViewChoice";
+import { ViewDisplay } from "./ViewDisplay";
 import { ViewHead } from "./ViewHead";
 import "./FloorPlan.css";
 
@@ -86,14 +84,12 @@ export function floorPlanTitle(storey: ProjectStorey): string {
  * `onChanged`. It draws its
  * lines in `lineWeight`; the switch „Dünne Linien“ beside „Alles zeigen“ hands the other one
  * to `onLineWeightChange`. The line weight belongs to the tab, not to the project, so the caller
- * keeps it while the tab is not shown and nothing goes to the backend. Beside it the choice
- * „Stiftset“ lists `penSets` and shows the one `scene` is drawn with; another goes to
- * `onPenSetChange`, and the backend draws the scene of the view with it (#185, #583). Beside it
- * the choice „Umbau-Filter“ shows `renovationFilter` and hands another to
- * `onRenovationFilterChange` (#326), the choice „Modellansichtsoptionen“ `modelViewOptions`
- * with `onModelViewOptionsChange` (#588), the choice „Darstellungsstil“ `displayStyle` with
- * `onDisplayStyleChange` (#593), and the choice „Override-Regeln“ `overrideRules` with
- * `onOverrideRulesChange` (#590, see {@link OverrideRulesChoice}). All of them are those of the
+ * keeps it while the tab is not shown and nothing goes to the backend. Beside it the button
+ * „Darstellung“ folds out what the view is drawn with (see {@link ViewDisplay}): the Pen Set of
+ * `penSets` that `scene` is drawn with, `renovationFilter`, `modelViewOptions`, `displayStyle`
+ * and `overrideRules`; another goes to `onPenSetChange` (#185, #583), `onRenovationFilterChange`
+ * (#326), `onModelViewOptionsChange` (#588), `onDisplayStyleChange` (#593) or
+ * `onOverrideRulesChange` (#590). All of them are those of the
  * view shown, a Saved View or the floor plan of the Storey (#593); what a Saved View has `own` values
  * of shows as „Eigene Einstellungen“ (#594). Its tools hand the
  * input aids `aids` (Eingabehilfen, e.g. the switch „Fang“, which the caller holds for every
@@ -240,7 +236,6 @@ export function FloorPlan({
 }) {
   const contract = useLayoutContract();
   const [marquee, setMarquee] = useMarquee(storey.id);
-  const hasOwn = (kind: OwnKind) => own.some((settings) => settings.kind === kind);
   // The View of this Storey, whose View Overrides „Darstellung in dieser View…“ sets (#592).
   const view = project.views?.find(({ id }) => id === floorPlanViewId(project.views, storey.id));
   const openAppearance = useOpenViewAppearance();
@@ -448,43 +443,22 @@ export function FloorPlan({
             thin={lineWeight === "thin"}
             onToggle={() => onLineWeightChange(lineWeight === "thin" ? "pen" : "thin")}
           />
-          <ViewChoice
-            label="Stiftset"
-            title="Stiftset, mit dem der Grundriss gezeichnet wird"
-            className="floor-plan-pen-set"
-            entries={penSets}
-            chosen={scene.penSetId ?? penSets[0]?.id ?? ""}
-            own={hasOwn("penSet")}
-            onChoose={onPenSetChange}
-          />
-          <ViewChoice
-            label="Umbau-Filter"
-            title="Umbau-Filter, nach dem Bauteile im Grundriss gezeigt werden"
-            entries={renovationFilters}
-            chosen={renovationFilter}
-            own={hasOwn("renovationFilter")}
-            onChoose={onRenovationFilterChange}
-          />
-          <ViewChoice
-            label="Modellansichtsoptionen"
-            title="Modellansichtsoptionen, mit denen der Grundriss gezeichnet wird"
-            entries={modelViewOptions}
-            chosen={modelViewOptionsId}
-            own={hasOwn("modelViewOptions")}
-            onChoose={onModelViewOptionsChange}
-          />
-          <ViewChoice
-            label="Darstellungsstil"
-            title="Darstellungsstil: mit Flächen und Schraffuren oder nur mit Linien"
-            entries={DISPLAY_STYLES.map(({ value, label }) => ({ id: value, name: label }))}
-            chosen={displayStyle}
-            onChoose={onDisplayStyleChange}
-          />
-          <OverrideRulesChoice
-            rules={overrideRules}
-            active={activeOverrideRules}
-            own={ownRuleNames({ own: [...own] })}
-            onChange={onOverrideRulesChange}
+          <ViewDisplay
+            penSets={penSets}
+            penSet={scene.penSetId ?? penSets[0]?.id ?? ""}
+            onPenSetChange={onPenSetChange}
+            renovationFilters={renovationFilters}
+            renovationFilter={renovationFilter}
+            onRenovationFilterChange={onRenovationFilterChange}
+            modelViewOptions={modelViewOptions}
+            modelViewOptionsId={modelViewOptionsId}
+            onModelViewOptionsChange={onModelViewOptionsChange}
+            displayStyle={displayStyle}
+            onDisplayStyleChange={onDisplayStyleChange}
+            overrideRules={overrideRules}
+            activeOverrideRules={activeOverrideRules}
+            onOverrideRulesChange={onOverrideRulesChange}
+            own={own}
           />
           {marquee !== null && (
             <button type="button" className="btn" onClick={() => setMarquee(null)}>

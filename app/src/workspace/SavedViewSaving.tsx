@@ -2,6 +2,7 @@ import type { ProjectSavedView, ProjectState } from "../backend/BackendClient";
 import { useBackend, useLockReason } from "../backend/BackendContext";
 import { useAction } from "../layout/contract";
 import { SymbolButton } from "../layout/SymbolButton";
+import { UnsavedMark } from "../layout/UnsavedMark";
 import { useShortcuts } from "../shortcuts/useShortcuts";
 import type { ChangeHandler } from "./Changes";
 import "./SavedViewSaving.css";
@@ -57,12 +58,13 @@ function useSaving(
  * The part of the head of a tab ({@link ViewHead}) that belongs to its Saved View, also beside
  * its settings in the Navigator (#583): the buttons
  * „Saved View speichern“ and „Saved View zurücksetzen“, greyed out while nothing is unsaved,
- * and „Ungespeichert“ while something is.
+ * and „Ungespeichert“ while something is; `narrow`, in the Navigator, only its sign.
  */
 export function SavedViewHead({
   savedView,
+  narrow = false,
   ...answers
-}: { savedView: ProjectSavedView } & SavedViewAnswers) {
+}: { savedView: ProjectSavedView; narrow?: boolean } & SavedViewAnswers) {
   const { impossible, save, reset } = useSaving(savedView, answers);
   const locked = useLockReason();
   return (
@@ -84,7 +86,9 @@ export function SavedViewHead({
         impossible={locked ?? impossible}
         onClick={reset}
       />
-      {savedView.unsaved ? <span className="saved-view-unsaved">Ungespeichert</span> : null}
+      {savedView.unsaved ? (
+        <span className="saved-view-unsaved">{narrow ? <UnsavedMark /> : "Ungespeichert"}</span>
+      ) : null}
     </div>
   );
 }

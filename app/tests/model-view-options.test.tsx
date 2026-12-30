@@ -6,6 +6,7 @@ import { MockBackendClient, mockProject, mockStoreyScene } from "../src/backend/
 // The entries the kernel supplies, which the mock has too.
 import supplied from "../../crates/project-kernel/data/model-view-options.json";
 import { viewportContent } from "../src/viewport";
+import { choiceAtPlan } from "./planSupport";
 import { chooseFromMenu } from "./shellButtons";
 
 /*
@@ -47,9 +48,7 @@ async function openPlan(backend: MockBackendClient): Promise<void> {
 }
 
 function optionsChoice(): HTMLElement {
-  return within(screen.getByRole("main")).getByRole("combobox", {
-    name: "Modellansichtsoptionen",
-  });
+  return choiceAtPlan("Modellansichtsoptionen");
 }
 
 /** The names the choice offers. */

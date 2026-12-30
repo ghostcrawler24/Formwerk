@@ -16,7 +16,6 @@ export function ViewChoice<Id extends string>({
   entries,
   chosen,
   own = false,
-  className = "",
   onChoose,
 }: {
   label: string;
@@ -24,12 +23,11 @@ export function ViewChoice<Id extends string>({
   entries: readonly { readonly id: Id; readonly name: string }[];
   chosen: Id;
   own?: boolean;
-  className?: string;
   onChoose: (id: Id) => void;
 }) {
   return (
     <select
-      className={`field-input ${className}`.trimEnd()}
+      className="field-input"
       aria-label={label}
       title={title}
       value={own ? OWN : chosen}

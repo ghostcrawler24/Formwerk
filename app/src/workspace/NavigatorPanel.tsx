@@ -207,7 +207,7 @@ export function NavigatorPanel({
       {selectedSavedView === undefined ? null : (
         <NavigatorSection
           title="Einstellungen"
-          action={<SavedViewHead savedView={selectedSavedView} {...answers} />}
+          action={<SavedViewHead savedView={selectedSavedView} narrow {...answers} />}
         >
           <SavedViewFields
             project={project}

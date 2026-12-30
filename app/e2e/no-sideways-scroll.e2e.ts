@@ -311,6 +311,22 @@ test("no dialog and no popup scrolls sideways: the dialogs of the menus and butt
     await expectFits("aside.shell-left .navigator", "Navigator with a View Override");
   });
 
+  await step("the bar of the plan stands beside the Storey switcher, with both sides open and „Ausschnitt zeigen“ (#598)", async () => {
+    // The Saved View made above keeps the region it was made with.
+    await browser().$('aside.shell-left .navigator ul[aria-label="Saved Views"] button').doubleClick();
+    const bar = browser().$(".floor-plan-navigation");
+    await bar.$("button=Ausschnitt zeigen").waitForDisplayed();
+    expect(await browser().$("aside.shell-left").isDisplayed()).toBe(true);
+    expect(await browser().$("aside.shell-right").isDisplayed()).toBe(true);
+    await bar.$(".view-display-button").click();
+    await browser().$(".view-display-popup").waitForDisplayed();
+    await expectFits(".view-display-popup", "„Darstellung“ at the plan");
+    await expectBarOfPlanFree();
+    seen.push("bar of the plan");
+    await browser().keys(Key.Escape);
+    await browser().$(".view-display-popup").waitForExist({ reverse: true });
+  });
+
   await step("every dialog registered in the sources is measured or named as not measured", async () => {
     const registered = registeredDialogs();
     expect(registered.length).toBeGreaterThanOrEqual(20);
@@ -408,4 +424,45 @@ async function expectFits(selector: string, name: string): Promise<void> {
     .soft(measured.scroll, `${name}: scrollWidth ${measured.scroll} > clientWidth ${measured.client}`)
     .toBeLessThanOrEqual(measured.client);
   expect.soft(measured.overflowX, `overflow-x of ${name}`).not.toMatch(/^(auto|scroll)$/);
+}
+
+/**
+ * Checks that the buttons over the plan shown lie in it and cover neither each other nor the
+ * Storey switcher, and that what „Darstellung“ folds out lies in it too.
+ */
+async function expectBarOfPlanFree(): Promise<void> {
+  const wrong = await browser().execute(() => {
+    const view = document.querySelector(".floor-plan-view")!;
+    const boxOf = (element: Element) => ({
+      name: element.textContent || element.className,
+      box: element.getBoundingClientRect(),
+    });
+    const boxesOf = (selector: string) => Array.from(view.querySelectorAll(selector)).map(boxOf);
+    const parts = boxesOf(".storey-switcher, .floor-plan-navigation > *");
+    const outer = view.getBoundingClientRect();
+    const outside = [...parts, ...boxesOf(".view-display-popup")]
+      .filter(
+        ({ box }) =>
+          box.left < outer.left ||
+          box.top < outer.top ||
+          box.right > outer.right ||
+          box.bottom > outer.bottom,
+      )
+      .map(({ name }) => `${name} reaches out of the plan`);
+    const covered = parts.flatMap((one, index) =>
+      parts
+        .slice(index + 1)
+        .filter(
+          ({ box }) =>
+            box.left < one.box.right &&
+            one.box.left < box.right &&
+            box.top < one.box.bottom &&
+            one.box.top < box.bottom,
+        )
+        .map(({ name }) => `${one.name} and ${name} cover each other`),
+    );
+    return [...outside, ...covered];
+  });
+  misfits += wrong.length;
+  expect.soft(wrong, "the bar of the plan").toEqual([]);
 }

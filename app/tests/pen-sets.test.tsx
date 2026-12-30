@@ -9,6 +9,7 @@ import {
   MOCK_SUPPLIED,
 } from "../src/backend/mock/Attributes";
 import { viewportContent } from "../src/viewport";
+import { choiceAtPlan } from "./planSupport";
 
 const FOLDER = "C:\\Projekte\\Musterhaus";
 
@@ -57,9 +58,9 @@ function penGrid(dialog: HTMLElement): HTMLElement {
   return within(dialog).getByRole("group", { name: "Stifte" });
 }
 
-/** The choice of the Pen Set at the floor plan, beside „Dünne Linien“. */
+/** The choice of the Pen Set at the floor plan, in „Darstellung“. */
 function penSetChoice(): HTMLElement {
-  return within(screen.getByRole("main")).getByRole("combobox", { name: "Stiftset" });
+  return choiceAtPlan("Stiftset");
 }
 
 /** Colour and width (m) of each line of the plan in `element`. */

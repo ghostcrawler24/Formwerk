@@ -1,10 +1,9 @@
-import { useCallback, useId, useRef, useState, type KeyboardEvent } from "react";
+import { useRef, useState } from "react";
 
 import type { ProjectOverrideRule } from "../backend/BackendClient";
 import { useLockReason } from "../backend/BackendContext";
-import { useDismiss } from "../layout/useDismiss";
 import { LockableButton } from "./LockableButton";
-import "./OverrideRulesChoice.css";
+import "./OverrideRulesList.css";
 
 interface OverrideRulesProps {
   /** The Override-Regeln of the project. */
@@ -21,77 +20,6 @@ function named(
   ids: readonly string[],
 ): readonly ProjectOverrideRule[] {
   return ids.flatMap((id) => rules.find((rule) => rule.id === id) ?? []);
-}
-
-/** {@link OverrideRulesProps} of a view that may have own rules. */
-interface OverrideRulesChoiceProps extends OverrideRulesProps {
-  /** The names of the own rules of a Saved View (#594), which draw instead; `null` without. */
-  readonly own?: readonly string[] | null;
-}
-
-/**
- * The choice „Override-Regeln“ at the plan (#590): a button with the number of the rules that
- * are on, which opens a small popup with the {@link OverrideRulesList}. The rules change only how
- * the view is drawn: a Saved View keeps them (#593), for the floor plan of a Storey they hold for
- * the session. Own rules of a Saved View (#594) show as {@link OwnOverrideRules} instead. Escape and
- * a click elsewhere close the popup.
- */
-export function OverrideRulesChoice({
-  rules,
-  active,
-  own = null,
-  onChange,
-}: OverrideRulesChoiceProps) {
-  const [open, setOpen] = useState(false);
-  const element = useRef<HTMLDivElement>(null);
-  const button = useRef<HTMLButtonElement>(null);
-  const popupId = useId();
-  const close = useCallback(() => setOpen(false), []);
-  useDismiss(open, element, close, { escape: false });
-
-  const count = (own ?? named(rules, active)).length;
-  const onKeyDown = (event: KeyboardEvent) => {
-    if (open && event.key === "Escape") {
-      event.stopPropagation();
-      close();
-      button.current?.focus();
-    }
-  };
-
-  return (
-    <div className="override-rules" ref={element} onKeyDown={onKeyDown}>
-      <button
-        ref={button}
-        type="button"
-        className="btn"
-        title="Override-Regeln, die den Grundriss nach Kriterien anders zeichnen"
-        aria-haspopup="dialog"
-        aria-expanded={open}
-        aria-controls={open ? popupId : undefined}
-        onClick={() => setOpen(!open)}
-      >
-        {own !== null
-          ? `Eigene Override-Regeln (${count})`
-          : count === 0
-            ? "Override-Regeln"
-            : `Override-Regeln (${count})`}
-      </button>
-      {open ? (
-        <div
-          id={popupId}
-          className="override-rules-popup popup"
-          role="dialog"
-          aria-label="Override-Regeln"
-        >
-          {own === null ? (
-            <OverrideRulesList rules={rules} active={active} onChange={onChange} />
-          ) : (
-            <OwnOverrideRules names={own} onLeave={() => void onChange([])} />
-          )}
-        </div>
-      ) : null}
-    </div>
-  );
 }
 
 /**

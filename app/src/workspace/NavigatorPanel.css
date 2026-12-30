@@ -124,6 +124,8 @@
 .navigator-override {
   display: flex;
   align-items: flex-start;
+  /* Its button stands below that of the head. */
+  padding-right: 4px;
 }
 
 .navigator-override .navigator-entry {

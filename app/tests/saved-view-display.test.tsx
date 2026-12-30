@@ -12,7 +12,7 @@ import {
 import { MOCK_NEW_PROJECT_PEN_SETS } from "../src/backend/mock/Attributes";
 import { mockSavedView } from "../src/backend/mock/SavedViews";
 import { modelViewportContent, viewportContent } from "../src/viewport";
-import { clientPoint } from "./planSupport";
+import { choiceAtPlan, clientPoint, openViewDisplay, viewDisplayButton } from "./planSupport";
 import { findToolButton, showLeftPanels } from "./shellButtons";
 
 // Umbau-Filter, Modellansichtsoptionen, Override-Regeln und Stil der Saved View (#593): Sie stehen
@@ -118,8 +118,8 @@ function field(navigator: HTMLElement, name: string): HTMLElement {
   return within(settingsOf(navigator)).getByRole("combobox", { name });
 }
 
-/** The choice `name` at the view shown. */
-function choiceAtPlan(name: string): HTMLElement {
+/** The choice `name` in the head of 3D. */
+function choiceIn3d(name: string): HTMLElement {
   return within(screen.getByRole("main")).getByRole("combobox", { name });
 }
 
@@ -139,9 +139,9 @@ function colours(name: string, entityId = "wall-001"): string[] {
   return [...new Set(lines.filter((line) => line.entityId === entityId).map(({ color }) => color))];
 }
 
-/** The rules of the settings from top to bottom, those that draw with a tick. */
-function listed(navigator: HTMLElement): string[] {
-  return within(settingsOf(navigator))
+/** The rules in `place`, the settings or „Darstellung“, from top to bottom, those that draw with a tick. */
+function listed(place: HTMLElement): string[] {
+  return within(place)
     .getAllByRole<HTMLInputElement>("checkbox")
     .map((box) => `${box.checked ? "✓ " : ""}${box.closest("label")?.textContent ?? ""}`);
 }
@@ -152,7 +152,7 @@ test("the Navigator sets every setting of the Saved View, „Zurücksetzen“ ta
   expect(field(navigator, "Umbau-Filter")).toHaveDisplayValue("Alle");
   expect(field(navigator, "Modellansichtsoptionen")).toHaveDisplayValue("Detailliert");
   expect(field(navigator, "Stil")).toHaveDisplayValue("Flächen und Schraffuren");
-  expect(listed(navigator)).toEqual(["Rot", "Blau"]);
+  expect(listed(settingsOf(navigator))).toEqual(["Rot", "Blau"]);
 
   const setAll = async () => {
     choose(field(navigator, "Umbau-Filter"), "renovation-filter-002");
@@ -169,23 +169,22 @@ test("the Navigator sets every setting of the Saved View, „Zurücksetzen“ ta
     await waitFor(() => expect(colours("Umbau")).toEqual(["#0000ff"]));
     fireEvent.click(within(settingsOf(navigator)).getByRole("button", { name: "Rot nach unten" }));
     await waitFor(() => expect(colours("Umbau")).toEqual(["#ff0000"]));
-    expect(listed(navigator)).toEqual(["✓ Blau", "✓ Rot"]);
+    expect(listed(settingsOf(navigator))).toEqual(["✓ Blau", "✓ Rot"]);
     expect(entry(navigator, "Umbau")).toHaveAccessibleName("Umbau 1:50 ungespeichert");
   };
   await setAll();
   // The choices at the plan show the same.
   expect(choiceAtPlan("Umbau-Filter")).toHaveDisplayValue("Neu und Bestand");
   expect(choiceAtPlan("Darstellungsstil")).toHaveDisplayValue("Nur Linien");
-  expect(
-    within(screen.getByRole("main")).getByRole("button", { name: "Override-Regeln (2)" }),
-  ).toBeInTheDocument();
+  expect(listed(openViewDisplay())).toEqual(["✓ Blau", "✓ Rot"]);
+  expect(viewDisplayButton()).toHaveAccessibleName("Darstellung (4)");
 
   fireEvent.click(within(settingsOf(navigator)).getByRole("button", { name: /zurücksetzen/i }));
   await waitFor(() => expect(entry(navigator, "Umbau")).toHaveAccessibleName("Umbau 1:50"));
   expect(field(navigator, "Umbau-Filter")).toHaveDisplayValue("Alle");
   expect(field(navigator, "Modellansichtsoptionen")).toHaveDisplayValue("Detailliert");
   expect(field(navigator, "Stil")).toHaveDisplayValue("Flächen und Schraffuren");
-  expect(listed(navigator)).toEqual(["Rot", "Blau"]);
+  expect(listed(settingsOf(navigator))).toEqual(["Rot", "Blau"]);
   expect(shown("Umbau")).toEqual(["wall-001", "wall-002"]);
 
   await setAll();
@@ -223,7 +222,7 @@ test("two open Saved Views, the floor plan and 3D each keep their own Umbau-Filt
   expect(choiceAtPlan("Umbau-Filter")).toHaveDisplayValue("Alle");
   await show("3D");
   expect(shown("3D")).toEqual(["wall-001", "wall-002"]);
-  expect(choiceAtPlan("Umbau-Filter")).toHaveDisplayValue("Alle");
+  expect(choiceIn3d("Umbau-Filter")).toHaveDisplayValue("Alle");
 
   const hits = async (storey: string | null, savedView: string | null) => {
     const found = await backend.selectByCriteria([], storey, savedView);
@@ -245,11 +244,7 @@ test("the choices at the floor plan of a Storey hold for the session, and „Sav
   await waitFor(() =>
     expect(choiceAtPlan("Darstellungsstil")).toHaveDisplayValue("Nur Linien"),
   );
-  fireEvent.click(
-    within(screen.getByRole("main")).getByRole("button", { name: /^Override-Regeln/ }),
-  );
-  const popup = screen.getByRole("dialog", { name: "Override-Regeln" });
-  fireEvent.click(within(popup).getByRole("checkbox", { name: "Blau" }));
+  fireEvent.click(within(openViewDisplay()).getByRole("checkbox", { name: "Blau" }));
   await waitFor(() => expect(colours(name)).toEqual(["#0000ff"]));
   expect(entry(navigator, "Umbau")).toHaveAccessibleName("Umbau 1:50");
 
@@ -266,7 +261,7 @@ test("the choices at the floor plan of a Storey hold for the session, and „Sav
     displayStyle: "wireframe",
   });
   expect(field(navigator, "Umbau-Filter")).toHaveDisplayValue("Neu und Bestand");
-  expect(listed(navigator)).toEqual(["✓ Blau", "Rot"]);
+  expect(listed(settingsOf(navigator))).toEqual(["✓ Blau", "Rot"]);
 });
 
 test("a rule the project no longer has draws nothing, stands in no list and is gone with the next change", async () => {
@@ -288,7 +283,7 @@ test("a rule the project no longer has draws nothing, stands in no list and is g
   );
   // Any answer brings the state to the App.
   choose(field(navigator, "Maßstab"), "20");
-  await waitFor(() => expect(listed(navigator)).toEqual(["Blau"]));
+  await waitFor(() => expect(listed(settingsOf(navigator))).toEqual(["Blau"]));
 
   fireEvent.click(within(settingsOf(navigator)).getByRole("checkbox", { name: "Blau" }));
 

@@ -7,10 +7,11 @@ import { MockBackendClient, mockProject, mockStoreyScene } from "../src/backend/
 import { modelViewportContent, viewportContent } from "../src/viewport";
 // The entries the kernel supplies, which the mock has too.
 import supplied from "../../crates/project-kernel/data/renovation-filters.json";
+import { choiceAtPlan } from "./planSupport";
 import { chooseFromMenu } from "./shellButtons";
 
 /*
- * Der Umbau-Filter (#326) at Seam C: the choice „Umbau-Filter“ at the floor plan beside
+ * Der Umbau-Filter (#326) at Seam C: the choice „Umbau-Filter“ at the floor plan, in „Darstellung“ beside
  * „Stiftset“ with „Alle“, „Neu und Bestand“ and „Abbruch und Bestand“. A component the filter
  * hides is missing from the plan, and no selection there takes it; one without the field is new.
  * 3D has a choice of its own for the session (#593). The filters are entries of the project (#586): the menu „Attribute“ edits them
@@ -55,6 +56,11 @@ async function openPlan(backend: MockBackendClient): Promise<HTMLElement> {
 }
 
 function filterChoice(): HTMLElement {
+  return choiceAtPlan("Umbau-Filter");
+}
+
+/** The choice in the head of 3D. */
+function choiceIn3d(): HTMLElement {
   return within(screen.getByRole("main")).getByRole("combobox", { name: "Umbau-Filter" });
 }
 
@@ -100,8 +106,8 @@ test("the plan and 3D each hide the components by their own filter, and nothing 
   // 3D has its own.
   fireEvent.click(screen.getByRole("tab", { name: /^3D/ }));
   const model = await screen.findByRole("img", { name: "3D" });
-  expect(filterChoice()).toHaveDisplayValue("Alle");
-  fireEvent.change(filterChoice(), { target: { value: "renovation-filter-003" } });
+  expect(choiceIn3d()).toHaveDisplayValue("Alle");
+  fireEvent.change(choiceIn3d(), { target: { value: "renovation-filter-003" } });
   await waitFor(() =>
     expect(modelViewportContent(model)?.objectIds).toEqual(["wall-002", "wall-003"]),
   );

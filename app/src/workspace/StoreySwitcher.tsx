@@ -49,6 +49,7 @@ export function StoreySwitcher({
           key={storey.id}
           type="button"
           className="storey-switcher-item"
+          title={storey.name}
           aria-current={storey.id === currentId ? "true" : undefined}
           onClick={() => openTab(floorPlanId(floorPlanViewId(views, storey.id)))}
         >

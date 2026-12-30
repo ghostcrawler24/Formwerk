@@ -9,7 +9,7 @@ import type {
 } from "../backend/BackendClient";
 import { SymbolButton } from "../layout/SymbolButton";
 import { paperScaleOptions } from "./PaperScales";
-import { OverrideRulesList, OwnOverrideRules } from "./OverrideRulesChoice";
+import { OverrideRulesList, OwnOverrideRules } from "./OverrideRulesList";
 import { useOwnSettingsDialog } from "./OwnSettingsDialog";
 import { useSaveAsCombinationDialog } from "./SaveAsCombinationDialog";
 import type { SavedViewAnswers } from "./SavedViewSaving";
@@ -313,7 +313,7 @@ function Choice<Value extends string>({
   ) : (
     <div className="saved-view-choice">
       {field}
-      {buttons}
+      <span className="saved-view-choice-buttons">{buttons}</span>
     </div>
   );
 }

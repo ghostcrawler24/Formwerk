@@ -35,6 +35,11 @@
   gap: 8px;
 }
 
+/* A switch stands at the start of its column, below the other fields, not in its middle. */
+.parameter-field > input[type="checkbox"] {
+  justify-self: start;
+}
+
 .parameter-field > span {
   overflow-wrap: anywhere;
 }

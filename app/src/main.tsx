@@ -7,6 +7,11 @@ import "./styles.css";
 import { App } from "./App";
 import type { BackendClient } from "./backend/BackendClient";
 import { MockBackendClient, mockProject, mockStoreyScene } from "./backend/MockBackendClient";
+import {
+  MOCK_NEW_PROJECT_PEN_SETS,
+  MOCK_SUPPLIED_RENOVATION_FILTERS,
+} from "./backend/mock/Attributes";
+import { mockSavedView } from "./backend/mock/SavedViews";
 import { tauriBackendClient } from "./backend/TauriBackendClient";
 import type { AppWindow } from "./window/AppWindow";
 import { MockAppWindow } from "./window/MockAppWindow";
@@ -16,15 +21,28 @@ import { TauriAppWindow } from "./window/TauriAppWindow";
  * Tauri in the desktop app. In the browser (`npm run dev`) the UI runs against the mock
  * with a few example projects, without Rust and OpenCascade. There the folder dialog asks
  * for a path; `C:\Projekte\Neu` is an empty folder for a new project, and the folder of
- * the last recently used project is gone. Musterhaus has Working Changes for a Model Commit;
+ * the last recently used project is gone. Musterhaus has Working Changes for a Model Commit, two
+ * Storeys with their Views, a Saved View and two Override-Regeln;
  * Garage has an error, a warning and a geometry hint for the panel „Prüfung“.
  */
 function backendClient(): BackendClient {
   if (isTauri()) {
     return tauriBackendClient;
   }
-  // Musterhaus has four walls round a ground floor of 10 × 8 m.
+  // Musterhaus has four walls round a ground floor of 10 × 8 m and an empty upper floor.
   const musterhaus = mockProject("C:\\Projekte\\Musterhaus", "Musterhaus");
+  musterhaus.storeys = [
+    ...musterhaus.storeys,
+    { ...musterhaus.storeys[0], id: "storey-001", name: "Obergeschoss", elevation: 3 },
+  ];
+  musterhaus.scenes = musterhaus.storeys.map(({ id }) => mockStoreyScene(id, []));
+  musterhaus.views = musterhaus.storeys.map(({ id, name }, index) => ({
+    id: `view-00${index + 1}`,
+    viewType: "floorPlan",
+    name,
+    storeyId: id,
+  }));
+  musterhaus.savedViews = [mockSavedView("saved-view-001", "Umbau 1:50", "view-001", 50)];
   const corners = [
     { x: 0, y: 0 },
     { x: 10, y: 0 },
@@ -71,6 +89,32 @@ function backendClient(): BackendClient {
       "C:\\Projekte\\Garage": { project: garage },
       "C:\\Projekte\\Neu": { files: [] },
       "C:\\Projekte\\Notizen": { files: ["notizen.txt"] },
+    },
+    attributes: {
+      penSet: MOCK_NEW_PROJECT_PEN_SETS,
+      renovationFilter: MOCK_SUPPLIED_RENOVATION_FILTERS,
+      criteriaSet: [
+        {
+          id: "criteria-001",
+          values: {
+            name: "Wände",
+            criteria: [
+              [
+                { key: "field", value: "type" },
+                { key: "operator", value: "is" },
+                { key: "value", value: "wall" },
+              ],
+            ],
+          },
+        },
+      ],
+      overrideRule: [
+        ["override-rule-001", "Wände rot", "#c0392b"],
+        ["override-rule-002", "Wände blau", "#1f5fbf"],
+      ].map(([id, name, color]) => ({
+        id,
+        values: { name, criteriaSetRef: "criteria-001", color },
+      })),
     },
     folderDialog: (title) => window.prompt(title, "C:\\Projekte\\Neu"),
   });

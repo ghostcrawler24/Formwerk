@@ -12,6 +12,7 @@ import {
 import { MOCK_NEW_PROJECT_PEN_SETS } from "../src/backend/mock/Attributes";
 import { mockSavedView } from "../src/backend/mock/SavedViews";
 import { modelViewportContent, viewportContent } from "../src/viewport";
+import { choiceAtPlan, openViewDisplay } from "./planSupport";
 import { findToolButton, showLeftPanels } from "./shellButtons";
 
 // „Eigene Einstellungen“ einer Saved View (#594): Statt auf eine Kombination zu verweisen, hat sie
@@ -115,11 +116,6 @@ function settingsOf(navigator: HTMLElement): HTMLElement {
 /** The field `name` of the settings in the Navigator. */
 function field(navigator: HTMLElement, name: string): HTMLElement {
   return within(settingsOf(navigator)).getByRole("combobox", { name });
-}
-
-/** The choice `name` at the view shown. */
-function choiceAtPlan(name: string): HTMLElement {
-  return within(screen.getByRole("main")).getByRole("combobox", { name });
 }
 
 function choose(choice: HTMLElement, value: string): void {
@@ -246,9 +242,8 @@ test("own Override-Regeln are edited in their order, go into a new Saved View of
   fireEvent.click(within(dialog).getByRole("button", { name: "OK" }));
   await waitFor(() => expect(colours("Umbau")).toEqual(["#00ff00"]));
   expect(names()).toEqual(["Rot", "Grün"]);
-  expect(
-    within(screen.getByRole("main")).getByRole("button", { name: "Eigene Override-Regeln (2)" }),
-  ).toBeInTheDocument();
+  const atPlan = within(openViewDisplay()).getByRole("list", { name: "Eigene Override-Regeln" });
+  expect(within(atPlan).getAllByRole("listitem")).toHaveLength(2);
 
   const created = vi.spyOn(backend, "createSavedView");
   fireEvent.click(within(navigator).getByRole("button", { name: "Saved View anlegen…" }));
@@ -276,9 +271,7 @@ test("„Regeln des Projekts“ at the plan leaves the own rules", async () => {
   const { navigator } = await openMusterhaus();
   await open(navigator, "Umbau");
   fireEvent.click(button(navigator, "Override-Regeln: Eigene Einstellungen"));
-  const main = within(screen.getByRole("main"));
-  fireEvent.click(await main.findByRole("button", { name: "Eigene Override-Regeln (0)" }));
-  const popup = screen.getByRole("dialog", { name: "Override-Regeln" });
-  fireEvent.click(within(popup).getByRole("button", { name: "Regeln des Projekts" }));
+  const popup = openViewDisplay();
+  fireEvent.click(await within(popup).findByRole("button", { name: "Regeln des Projekts" }));
   expect(await within(popup).findByRole("checkbox", { name: "Blau" })).not.toBeChecked();
 });

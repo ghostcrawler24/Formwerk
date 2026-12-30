@@ -7,6 +7,7 @@ import { MockBackendClient, mockProject, mockStoreyScene } from "../src/backend/
 import type { MockAttributeEntry } from "../src/backend/mock/Attributes";
 import { viewportContent } from "../src/viewport";
 import { projectSource } from "../src/workspace/SettingsSource";
+import { openViewDisplay } from "./planSupport";
 import { chooseFromMenu } from "./shellButtons";
 
 /*
@@ -115,12 +116,9 @@ function colours(plan: HTMLElement, entityId: string): string[] {
   return [...new Set(lines.filter((line) => line.entityId === entityId).map((line) => line.color))];
 }
 
-/** Opens the choice at the floor plan. */
+/** The choice „Override-Regeln“ at the floor plan, in „Darstellung“, opened. */
 function openChoice(): HTMLElement {
-  fireEvent.click(
-    within(screen.getByRole("main")).getByRole("button", { name: /^Override-Regeln/ }),
-  );
-  return screen.getByRole("dialog", { name: "Override-Regeln" });
+  return within(openViewDisplay()).getByRole("group", { name: "Override-Regeln" });
 }
 
 /** The rules of the choice from top to bottom, those switched on with a tick. */
@@ -167,7 +165,7 @@ test("the editor makes a rule of a Criteria Set and a look, and the plan draws i
   expect(colours(plan, "wall-001")).toEqual(own);
 
   const choice = openChoice();
-  expect(choice).toHaveClass("popup");
+  expect(choice.closest(".popup")).not.toBeNull();
   expect(listed(choice)).toEqual(["Eine Wand rot"]);
   fireEvent.click(within(choice).getByRole("checkbox", { name: "Eine Wand rot" }));
   await waitFor(() => expect(colours(plan, "wall-001")).toEqual(["#ff0000"]));
@@ -205,7 +203,7 @@ test("the choice orders the rules that are on, and the lower one wins", async ()
   expect(within(choice).queryByRole("button", { name: "Eine schwarz nach oben" })).toBeNull();
 
   fireEvent.keyDown(choice, { key: "Escape" });
-  expect(screen.queryByRole("dialog", { name: "Override-Regeln" })).toBeNull();
+  expect(choice).not.toBeInTheDocument();
 });
 
 test("without rules the choice says where to make one", async () => {

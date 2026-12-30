@@ -7,6 +7,7 @@ import { MockBackendClient, mockProject, mockStoreyScene } from "../src/backend/
 import { MOCK_NEW_PROJECT_PEN_SETS } from "../src/backend/mock/Attributes";
 import { mockSavedView } from "../src/backend/mock/SavedViews";
 import { viewportContent } from "../src/viewport";
+import { choiceAtPlan } from "./planSupport";
 import { chooseFromMenu, findToolButton, showLeftPanels } from "./shellButtons";
 
 // Das Stiftset der Saved View (#583): Unter dem Navigator stehen die Einstellungen der gewählten
@@ -80,8 +81,8 @@ function field(navigator: HTMLElement, name: "Maßstab" | "Stiftset"): HTMLEleme
 }
 
 /** The choice „Stiftset“ at the plan shown. */
-function choiceAtPlan(): HTMLElement {
-  return within(screen.getByRole("main")).getByRole("combobox", { name: "Stiftset" });
+function penSetAtPlan(): HTMLElement {
+  return choiceAtPlan("Stiftset");
 }
 
 /** The colours the lines of the plan `name` are drawn in, each once. */
@@ -121,11 +122,11 @@ test("two open Saved Views of the same Storey and its floor plan are drawn with 
   fireEvent.change(field(navigator, "Stiftset"), { target: { value: "pen-set-003" } });
 
   await waitFor(() => expect(colours("Umbau")).toEqual([BLUE]));
-  expect(choiceAtPlan()).toHaveDisplayValue("Entwurf");
+  expect(penSetAtPlan()).toHaveDisplayValue("Entwurf");
   expect(screen.getByRole("tab", { name: "Umbau · main ungespeichert" })).toBeInTheDocument();
   await show("Übersicht");
   expect(colours("Übersicht")).toEqual([BLACK]);
-  expect(choiceAtPlan()).toHaveDisplayValue("Standard");
+  expect(penSetAtPlan()).toHaveDisplayValue("Standard");
   fireEvent.click(screen.getByRole("tab", { name: "Grundriss Erdgeschoss · main" }));
   await screen.findByRole("img", { name: "Grundriss Erdgeschoss" });
   expect(colours("Grundriss Erdgeschoss")).toEqual([BLACK]);
@@ -136,10 +137,10 @@ test("the choice at the plan of a Saved View sets the same, and its standard aga
   const { navigator } = await openMusterhaus();
   await open(navigator, "Umbau");
 
-  fireEvent.change(choiceAtPlan(), { target: { value: "pen-set-003" } });
+  fireEvent.change(penSetAtPlan(), { target: { value: "pen-set-003" } });
 
   await waitFor(() => expect(field(navigator, "Stiftset")).toHaveDisplayValue("Entwurf"));
-  fireEvent.change(choiceAtPlan(), { target: { value: "pen-set-001" } });
+  fireEvent.change(penSetAtPlan(), { target: { value: "pen-set-001" } });
   await waitFor(() => expect(colours("Umbau")).toEqual([BLACK]));
   expect(entry(navigator, "Umbau")).toHaveAccessibleName("Umbau 1:50");
 });
@@ -179,7 +180,7 @@ test("closing the tab drops its scene and an unsaved Pen Set", async () => {
   expect(await openViews()).toEqual([]);
   await open(navigator, "Umbau");
   expect(await openViews()).toEqual(["saved-view-001"]);
-  fireEvent.change(choiceAtPlan(), { target: { value: "pen-set-003" } });
+  fireEvent.change(penSetAtPlan(), { target: { value: "pen-set-003" } });
   await waitFor(() => expect(colours("Umbau")).toEqual([BLUE]));
 
   fireEvent.click(
@@ -196,7 +197,7 @@ test("a changed Pen Set changes every Saved View that refers to it", async () =>
   const { backend, navigator } = await openMusterhaus();
   for (const name of ["Übersicht", "Umbau"]) {
     await open(navigator, name);
-    fireEvent.change(choiceAtPlan(), { target: { value: "pen-set-003" } });
+    fireEvent.change(penSetAtPlan(), { target: { value: "pen-set-003" } });
     await waitFor(() => expect(colours(name)).toEqual([BLUE]));
   }
   const lists = await backend.cadAttributes();
@@ -226,8 +227,8 @@ test("a changed Pen Set changes every Saved View that refers to it", async () =>
 
 test("„Saved View anlegen…“ keeps the Pen Set of the plan shown", async () => {
   const { backend, navigator } = await openMusterhaus();
-  fireEvent.change(choiceAtPlan(), { target: { value: "pen-set-002" } });
-  await waitFor(() => expect(choiceAtPlan()).toHaveDisplayValue("Graustufen"));
+  fireEvent.change(penSetAtPlan(), { target: { value: "pen-set-002" } });
+  await waitFor(() => expect(penSetAtPlan()).toHaveDisplayValue("Graustufen"));
   const created = vi.spyOn(backend, "createSavedView");
   fireEvent.click(within(navigator).getByRole("button", { name: "Saved View anlegen…" }));
   const dialog = await screen.findByRole("dialog", { name: "Saved View anlegen" });
@@ -243,7 +244,7 @@ test("a Pen Set that Saved Views name counts as used and cannot be deleted in th
   const { backend, navigator } = await openMusterhaus();
   for (const name of ["Übersicht", "Umbau"]) {
     await open(navigator, name);
-    fireEvent.change(choiceAtPlan(), { target: { value: "pen-set-003" } });
+    fireEvent.change(penSetAtPlan(), { target: { value: "pen-set-003" } });
     await waitFor(() => expect(colours(name)).toEqual([BLUE]));
   }
   await backend.saveSavedView("saved-view-001");
@@ -270,7 +271,7 @@ test("a Pen Set that Saved Views name counts as used and cannot be deleted in th
 test("a Pen Set the project no longer has leaves the standard and a warning", async () => {
   const { backend, navigator } = await openMusterhaus();
   await open(navigator, "Umbau");
-  fireEvent.change(choiceAtPlan(), { target: { value: "pen-set-003" } });
+  fireEvent.change(penSetAtPlan(), { target: { value: "pen-set-003" } });
   await waitFor(() => expect(colours("Umbau")).toEqual([BLUE]));
   await backend.saveSavedView("saved-view-001");
 

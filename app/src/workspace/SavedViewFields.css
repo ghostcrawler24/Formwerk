@@ -1,8 +1,9 @@
 /* Die Einstellungen der gewählten Saved View im Navigator (#583): je Zeile Name und Auswahl. */
 .saved-view-fields {
   display: grid;
-  gap: 4px;
+  gap: 6px;
   padding: 2px 12px;
+  container-type: inline-size;
 }
 
 .saved-view-field {
@@ -46,6 +47,7 @@
 
 /* Hinter einer Auswahl die Knöpfe der eigenen Einstellungen (#594). */
 .saved-view-choice {
+  position: relative;
   display: flex;
   gap: 2px;
   align-items: center;
@@ -56,6 +58,12 @@
   min-width: 0;
 }
 
+.saved-view-choice-buttons {
+  display: flex;
+  flex: none;
+  gap: 2px;
+}
+
 .saved-view-rules-head {
   display: flex;
   gap: 2px;
@@ -64,4 +72,19 @@
 
 .saved-view-rules-head .saved-view-field-label {
   flex: 1;
+}
+
+/* Im schmalen Navigator steht der Name über seiner Auswahl und die Knöpfe hinter dem Namen, damit auch
+   ein langer Eintrag wie „Neu und Bestand · Graustufen“ lesbar bleibt (#598). */
+@container (max-width: 279px) {
+  .saved-view-field {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 4px;
+  }
+
+  .saved-view-choice-buttons {
+    position: absolute;
+    top: -4px;
+    right: 0;
+  }
 }
