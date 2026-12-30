@@ -325,6 +325,7 @@ pub fn records_of_every_kind() -> Records {
 /// `window-002`, whose second leg lies in `wall-002`, promoted as `part-002`, in it
 /// `freeform-002` and in that `generic-002`; the leaf of the pocket door `door-001`, as thick as
 /// its pocket is made for, as `part-003`.
+#[allow(dead_code)] // Not every test binary needs the chains.
 pub fn with_chains() -> Records {
     let mut records = records_of_every_kind();
     let mut part = |id: &str, host: &str, detail: &str, field: &str, values: Value| {

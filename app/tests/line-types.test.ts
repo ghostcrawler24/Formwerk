@@ -3,6 +3,7 @@ import { afterEach, expect, test, vi } from "vitest";
 
 import { mockSceneWall, mockWallMesh } from "../src/backend/MockBackendClient";
 import { Viewport, viewportContent, type ViewportScene } from "../src/viewport";
+import { showingMocks } from "./meshSupport";
 
 const opened: { viewport: Viewport; host: HTMLElement }[] = [];
 
@@ -20,7 +21,9 @@ afterEach(() => {
 function openViewport(): { viewport: Viewport; host: HTMLElement } {
   const host = document.createElement("div");
   document.body.append(host);
-  const viewport = new Viewport(host, { renderer: "none" });
+  const viewport = showingMocks(
+    (geometryOf) => new Viewport(host, { renderer: "none", geometryOf }),
+  );
   opened.push({ viewport, host });
   return { viewport, host };
 }

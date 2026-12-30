@@ -10,11 +10,13 @@ use application_orchestrator::ai::{
     AiCancel, AiChatLine, AiDecision, AiEntryStatus, AiMode, AiOpenSet, AiOrder, AiOrderEnd,
     AiOrderStatus, AiProposed, AiSetEntry, run_ai_order,
 };
-use application_orchestrator::{ChangeStatus, Orchestrator, ProjectState, SceneMesh, StoreyScene};
+use application_orchestrator::{
+    ChangeStatus, MeshStore, Orchestrator, ProjectState, SceneMesh, StoreyScene,
+};
 use serde_json::{Value, json};
 
 mod support;
-use support::{FakeEngine, ProjectFixture, UserDataFolder, orchestrator_with};
+use support::{FakeEngine, ProjectFixture, UserDataFolder, geometry_of, orchestrator_with};
 
 /// The fixture `fixture` open in a new orchestrator whose only AI provider is `provider`.
 fn open_with(
@@ -543,16 +545,15 @@ const SURFACES_AND_PEN: &str = r#"{ "type": "changeObjectParameters", "entityIds
                   { "key": "sideSurfaces.bottom", "value": "surface-plaster" },
                   { "key": "cutContourPen", "value": 3 } ] }"#;
 
-/// The Surface the faces `face` of `slab-001` show in `meshes`.
-fn surface_of<'a>(meshes: &'a [SceneMesh], face: &str) -> Option<&'a str> {
+/// The Surface the faces `face` of `slab-001` show in `meshes`, whose geometry `store` has.
+fn surface_of(store: &MeshStore, meshes: &[SceneMesh], face: &str) -> Option<String> {
     meshes
         .iter()
         .filter(|mesh| mesh.entity_id == "slab-001")
-        .flat_map(|mesh| &mesh.groups)
+        .flat_map(|mesh| geometry_of(store, mesh).groups.clone())
         .find(|group| group.name == face)
         .unwrap_or_else(|| panic!("no face {face} of slab-001"))
         .surface_id
-        .as_deref()
 }
 
 /// The pens of the outlines of `slab-001` in the floor plans `scenes`.
@@ -593,11 +594,12 @@ fn the_surfaces_and_the_pen_the_ai_gives_the_slab_show_in_the_preview_and_then_i
     let mut orchestrator = orchestrator_with(FakeEngine::new(), &user_data);
     orchestrator.open_project(project.path()).unwrap();
     orchestrator.add_ai_provider("fake", "Fake", provider.clone());
+    let store = orchestrator.mesh_store();
     let orchestrator = Mutex::new(orchestrator);
     let before = orchestrator.lock().unwrap().project_state().unwrap();
     assert_eq!(contour_pens(&before.scenes), [1], "pen 1 without one");
     assert_ne!(
-        surface_of(&before.all_storeys_scene.meshes, "top"),
+        surface_of(&store, &before.all_storeys_scene.meshes, "top").as_deref(),
         Some("surface-wood")
     );
 
@@ -615,8 +617,14 @@ fn the_surfaces_and_the_pen_the_ai_gives_the_slab_show_in_the_preview_and_then_i
         [("slab-001".to_string(), AiProposed::Updated)]
     );
     let preview = &set.preview.all_storeys_scene.meshes;
-    assert_eq!(surface_of(preview, "top"), Some("surface-wood"));
-    assert_eq!(surface_of(preview, "bottom"), Some("surface-plaster"));
+    assert_eq!(
+        surface_of(&store, preview, "top").as_deref(),
+        Some("surface-wood")
+    );
+    assert_eq!(
+        surface_of(&store, preview, "bottom").as_deref(),
+        Some("surface-plaster")
+    );
     assert_eq!(contour_pens(&set.preview.scenes), [3]);
     let untouched: Value = serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
     assert!(
@@ -637,8 +645,14 @@ fn the_surfaces_and_the_pen_the_ai_gives_the_slab_show_in_the_preview_and_then_i
         accepted.message
     );
     let meshes = &accepted.state.all_storeys_scene.meshes;
-    assert_eq!(surface_of(meshes, "top"), Some("surface-wood"));
-    assert_eq!(surface_of(meshes, "bottom"), Some("surface-plaster"));
+    assert_eq!(
+        surface_of(&store, meshes, "top").as_deref(),
+        Some("surface-wood")
+    );
+    assert_eq!(
+        surface_of(&store, meshes, "bottom").as_deref(),
+        Some("surface-plaster")
+    );
     assert_eq!(contour_pens(&accepted.state.scenes), [3]);
     let record: Value = serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
     assert_eq!(

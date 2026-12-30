@@ -19,19 +19,15 @@ export interface ProjectPoint {
 }
 
 /**
- * The display mesh of one component, as the backend sends it: number sequences in project
- * coordinates (metres, Z up) with the ID of the component. A `SceneMesh` of
- * `BackendClient` is one.
+ * The display mesh of one component, as the backend sends it (#623): the ID of the component
+ * and the Mesh Key that names its geometry, which {@link ViewportOptions.geometryOf} gives. A
+ * `SceneMesh` of `BackendClient` is one.
  */
 export interface ViewportMesh {
   /** ID of the component (a Project Entity ID). */
   readonly entityId: string;
-  /** Vertex positions as consecutive x, y, z. */
-  readonly positions: readonly number[];
-  /** Unit normal per vertex as consecutive x, y, z. */
-  readonly normals: readonly number[];
-  /** Every three indices into the vertices form one triangle. */
-  readonly indices: readonly number[];
+  /** The Mesh Key: the same key is the same geometry. */
+  readonly meshKey: string;
 }
 
 /**
@@ -287,6 +283,19 @@ export interface ViewportScene {
    * Line Types and backgrounds stay. A component none of them names is new.
    */
   readonly renovationColors?: readonly ViewportRenovationColor[] | null;
+  /**
+   * The Plan Key of each component (#624): the same key is the same floor plan of it, with the
+   * entries of the tables above it names, so the viewport keeps what it drew of it (#625). It
+   * draws a component without one anew with every scene.
+   */
+  readonly planKeys?: readonly ViewportPlanKey[] | null;
+}
+
+/** The Plan Key of a component (#624). A `ScenePlanKey` of `BackendClient` is one. */
+export interface ViewportPlanKey {
+  /** ID of the component (a Project Entity ID). */
+  readonly entityId: string;
+  readonly planKey: string;
 }
 
 /** A Renovation Status with its colour and the components that have it (#327). */
@@ -574,10 +583,10 @@ export interface ViewportOptions {
    */
   readonly renderer?: "webgl" | "none";
   /**
-   * The geometry under a Mesh Key with its model edges, for the meshes of the marks, of the
-   * comparison and of the proposal (#622), as {@link ModelViewportOptions.geometryOf}.
+   * The geometry under a Mesh Key with its model edges, for every mesh the view draws, as
+   * {@link ModelViewportOptions.geometryOf}.
    */
-  readonly geometryOf?: (meshKey: string) => ModelGeometry | undefined;
+  readonly geometryOf: (meshKey: string) => ModelGeometry | undefined;
   /**
    * A click with the primary button: the ID of the component whose body it hits (the first
    * body among the hotspots), `null` beside every component, the click as `onPointer` got it

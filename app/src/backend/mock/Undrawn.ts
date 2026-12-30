@@ -3,7 +3,7 @@
  * Objekt (`genericObject`): they stand only in the Bauteil-Liste of the project (#554).
  */
 
-import type { ComponentEntry, Criterion } from "../BackendClient";
+import type { ComponentEntry, Criterion, ProjectState } from "../BackendClient";
 import type { MockProjectState } from "./MockProject";
 import {
   criterionHolds,
@@ -28,7 +28,7 @@ export function undrawnAmong(
 }
 
 /** What of the state of the mock says which component sits in which. */
-type Hosting = Pick<MockProjectState, "project" | "components">;
+type Hosting = Pick<MockProjectState, "components"> & { readonly project: ProjectState };
 
 /**
  * The hosts above the component `id` in `state`, from its own up to its topmost Block, like the

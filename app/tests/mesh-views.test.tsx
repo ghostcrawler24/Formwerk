@@ -28,37 +28,6 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-/** `answer` with references only: no mesh carries its numbers, as from #623 on. */
-function withoutNumbers<T>(answer: T): T {
-  if (Array.isArray(answer)) {
-    return answer.map(withoutNumbers) as T;
-  }
-  if (typeof answer !== "object" || answer === null) {
-    return answer;
-  }
-  const copy = Object.fromEntries(
-    Object.entries(answer).map(([name, value]) => [name, withoutNumbers(value)]),
-  );
-  return ("meshKey" in copy ? { ...copy, positions: [], normals: [], indices: [], groups: [] } : copy) as T;
-}
-
-/** Lets every answer of `backend` for a view beside the project name its meshes by key only. */
-function referencesOnly(backend: MockBackendClient): void {
-  const names = [
-    "compareScene",
-    "compareModelScene",
-    "branchModelScene",
-    "mergeScene",
-    "mergeModelScene",
-    "aiOpenSet",
-  ] as const;
-  for (const name of names) {
-    const real = backend[name].bind(backend) as (...input: unknown[]) => Promise<unknown>;
-    vi.spyOn(backend, name).mockImplementation((async (...input: unknown[]) =>
-      withoutNumbers(await real(...input))) as never);
-  }
-}
-
 /** The Mesh Keys of each call of the spied `meshes`, each sorted. */
 function asked(spy: { mock: { calls: (readonly [readonly string[]])[] } }): string[][] {
   return spy.mock.calls.map(([keys]) => [...keys].sort());
@@ -88,7 +57,6 @@ test("switching the Compare Mode on asks only for the meshes that differ, switch
   const backend = twoWallsBackend();
   const plan = await varianteHigherWithoutWall002(backend);
   const higher = await keysOnBranch(backend, "variante", ["wall-001"]);
-  referencesOnly(backend);
   const meshes = vi.spyOn(backend, "meshes");
   const view = await openThreeD();
   expect(resources(view).built).toBe(2);
@@ -152,7 +120,6 @@ test("the 3D view on another branch asks only for the meshes the project does no
   const backend = twoWallsBackend();
   await varianteHigherWithoutWall002(backend);
   const higher = await keysOnBranch(backend, "variante", ["wall-001"]);
-  referencesOnly(backend);
   const real = backend.meshes.bind(backend);
   // Only the first edge of each mesh: what the view cannot have found in the faces itself.
   const meshes = vi.spyOn(backend, "meshes").mockImplementation(async (keys) => {
@@ -180,7 +147,6 @@ test("the views of a merge, in the floor plan and in 3D, ask only for the meshes
   const backend = twoWallsBackend();
   await varianteHigherWithoutWall002(backend);
   const higher = await keysOnBranch(backend, "variante", ["wall-001"]);
-  referencesOnly(backend);
   const meshes = vi.spyOn(backend, "meshes");
 
   await branchMenu("variante", "In main mergen");
@@ -254,7 +220,6 @@ test("the preview of the AI asks only for what it creates or changes, and a dele
     folders: { [FOLDER]: { project: musterhaus() } },
     ai: { replies: [{ lines: [{ kind: "ai", text: "Vorschlag fertig." }], openSet: set }] },
   });
-  referencesOnly(backend);
   render(<App backend={backend} />);
   fireEvent.click(await screen.findByRole("button", { name: /Musterhaus/ }));
   await screen.findByRole("img", { name: "Grundriss Erdgeschoss" });

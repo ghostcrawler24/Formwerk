@@ -21,8 +21,8 @@ use geometry::{DisplayMesh, GeometryEngine, GeometryError, Solid};
 
 mod support;
 use support::{
-    FakeEngine, ProjectFixture, UserDataFolder, assert_accepted, hide_machine_git_configuration,
-    orchestrator_with, set_test_author, wall_from,
+    FakeEngine, ProjectFixture, UserDataFolder, assert_accepted, geometry_of,
+    hide_machine_git_configuration, orchestrator_with, set_test_author, wall_from,
 };
 
 /// The Mesh Key of every mesh of the 3D view of `state`, by component and layer. The floor
@@ -61,8 +61,8 @@ fn ids(ids: &[&str]) -> BTreeSet<String> {
     ids.iter().map(|id| id.to_string()).collect()
 }
 
-/// `store` has the geometry of each of `meshes` under its key: the numbers the mesh carries,
-/// and the model edges.
+/// `store` has the geometry of each of `meshes` under its key: triangles whose vertices have a
+/// normal each, all of them in the groups of the faces, and the model edges.
 #[track_caller]
 fn assert_found<'m>(store: &MeshStore, meshes: impl IntoIterator<Item = &'m SceneMesh>) {
     let meshes: Vec<&SceneMesh> = meshes.into_iter().collect();
@@ -74,10 +74,10 @@ fn assert_found<'m>(store: &MeshStore, meshes: impl IntoIterator<Item = &'m Scen
             panic!("one key gives one mesh: {found:?}");
         };
         assert_eq!(key, &mesh.mesh_key);
-        assert_eq!(geometry.positions, mesh.positions);
-        assert_eq!(geometry.normals, mesh.normals);
-        assert_eq!(geometry.indices, mesh.indices);
-        assert_eq!(geometry.groups, mesh.groups);
+        assert!(!geometry.positions.is_empty() && geometry.positions.len() % 9 == 0);
+        assert_eq!(geometry.normals.len(), geometry.positions.len());
+        let in_groups: u32 = geometry.groups.iter().map(|group| group.count).sum();
+        assert!(in_groups > 0 && in_groups as usize == geometry.indices.len());
         assert!(!geometry.edges.is_empty() && geometry.edges.len() % 6 == 0);
     }
 }
@@ -203,6 +203,48 @@ fn moving_a_wall_at_an_l_corner_changes_the_keys_of_it_its_partner_and_their_sla
     );
     let undone = orchestrator.undo().unwrap();
     assert_eq!(keys(&undone.state), before, "Rückgängig brings them back");
+}
+
+/// How many bytes of the answer to a change a wall may take at most, everything about it
+/// together: its data for the tools, its two references to its mesh and its floor plan. It was
+/// 1,374 when the numbers of the meshes left the state (#623), before `planKeys` (#624) came in.
+const BYTES_PER_WALL: usize = 1_600;
+
+/// How long the answer to moving `wall-001` is as JSON in a project with `count` walls beside
+/// each other.
+fn answer_to_a_move(count: u32) -> usize {
+    let user_data = UserDataFolder::new();
+    let (mut orchestrator, _folder) = new_project(&user_data);
+    for index in 0..count {
+        let y = f64::from(index);
+        wall(&mut orchestrator, [0.0, y], [4.0, y]);
+    }
+
+    let moved = orchestrator
+        .move_objects(&["wall-001".to_string()], [-0.5, 0.0])
+        .unwrap();
+
+    assert_accepted(&moved);
+    assert_eq!(keys(&moved.state).len(), count as usize);
+    let answer = serde_json::to_string(&moved).unwrap();
+    for numbers in ["positions", "normals", "indices", "groups", "edges"] {
+        assert!(
+            !answer.contains(&format!("\"{numbers}\":")),
+            "the answer names the meshes, it does not hold their {numbers}"
+        );
+    }
+    answer.len()
+}
+
+#[test]
+fn the_answer_to_moving_a_wall_holds_no_numbers_of_a_mesh_and_grows_little_with_each_wall() {
+    let [few, many] = [10, 30].map(answer_to_a_move);
+
+    let per_wall = (many - few) / 20;
+    assert!(
+        per_wall <= BYTES_PER_WALL,
+        "{per_wall} bytes for each wall, {BYTES_PER_WALL} at most"
+    );
 }
 
 #[test]
@@ -358,6 +400,32 @@ fn the_store_gives_every_mesh_of_the_last_two_states_and_names_an_unknown_key_as
 
     orchestrator.close_project();
     assert_eq!(store.meshes(std::slice::from_ref(&still)).missing, [still]);
+}
+
+#[test]
+fn a_mesh_that_stays_is_the_same_geometry_in_memory_after_a_change_and_in_a_state_drawn_beside() {
+    let user_data = UserDataFolder::new();
+    let (mut orchestrator, _folder) = new_project(&user_data);
+    let store = orchestrator.mesh_store();
+    wall(&mut orchestrator, [0.0, 0.0], [4.0, 0.0]);
+    let before = wall(&mut orchestrator, [0.0, 3.0], [4.0, 3.0]);
+    orchestrator.model_commit("Zwei Wände", "").unwrap();
+    let wall_002 = |meshes: &[SceneMesh]| {
+        let mesh = meshes.iter().find(|mesh| mesh.entity_id == "wall-002");
+        geometry_of(&store, mesh.expect("wall-002 is shown"))
+    };
+    let first = wall_002(&before.all_storeys_scene.meshes);
+
+    orchestrator.create_branch("variante", None).unwrap();
+    let after = heighten(&mut orchestrator, "wall-001", 3.0);
+    let main = orchestrator.branch_model_scene("main").unwrap();
+
+    for meshes in [&after.all_storeys_scene.meshes, &main.meshes] {
+        assert!(
+            Arc::ptr_eq(&first, &wall_002(meshes)),
+            "shared with the mesh caches, not copied"
+        );
+    }
 }
 
 #[test]

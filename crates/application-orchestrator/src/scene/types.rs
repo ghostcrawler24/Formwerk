@@ -781,25 +781,19 @@ impl SceneWall {
     }
 }
 
-/// Display mesh of one layer of a 3D Object as number sequences, in project coordinates
-/// (metres) with Z up. Every face has its own vertices; triangles run counter-clockwise
-/// seen from outside. A 3D Object has one mesh per layer.
+/// Display mesh of one layer of a 3D Object: names its geometry, which `meshes(keys)` gives
+/// (#623), and carries what does not depend on it. A 3D Object has one mesh per layer.
 #[derive(Debug, Clone, PartialEq, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct SceneMesh {
     /// ID of the 3D Object (a Project Entity ID).
     pub entity_id: String,
-    /// The Mesh Key (#618): names the geometry, `positions` to `indices` and `groups`, for
-    /// this 3D Object and layer. The same key is the same geometry, in every scene; what the
-    /// Layer or the AI Access say now (`wireframe`, `locked`, `aiAccess`) and `proposed`
-    /// leave it as it is.
+    /// The Mesh Key (#618): names the geometry of this 3D Object and layer
+    /// ([`MeshGeometry`](super::MeshGeometry)), the triangles with the Surfaces of their faces
+    /// and the model edges. The same key is the same geometry, in every scene; what the Layer
+    /// or the AI Access say now (`wireframe`, `locked`, `aiAccess`) and `proposed` leave it as
+    /// it is.
     pub mesh_key: String,
-    /// Vertex positions as consecutive x, y, z.
-    pub positions: Vec<f32>,
-    /// Unit normal per vertex as consecutive x, y, z.
-    pub normals: Vec<f32>,
-    /// Every three indices into the vertices form one triangle.
-    pub indices: Vec<u32>,
     /// Index of the layer the mesh shows, counted from 0 at the wall's left face (seen from
     /// the start to the end of its axis).
     pub layer_index: u32,
@@ -822,14 +816,12 @@ pub struct SceneMesh {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[specta(optional)]
     pub proposed: Option<AiProposed>,
-    /// The triangles by the name of the faces they lie on (ADR 0007), each group with the
-    /// Surface it shows, like the groups of a three.js `BufferGeometry`: ranges of `indices`
-    /// one after the other that together hold every triangle once.
-    pub groups: Vec<SceneFaceGroup>,
 }
 
-/// The triangles of a [`SceneMesh`] on the faces of one name, with their Surface.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, specta::Type)]
+/// The triangles of a [`MeshGeometry`](super::MeshGeometry) on the faces of one name, with
+/// their Surface. It travels in the header of the binary answer of `meshes` (`mesh_bytes.rs`),
+/// which `MeshBytes.ts` reads, so the generated bindings do not have it.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SceneFaceGroup {
     /// Name of the faces: a side of the wall (`left`, `right`, `start`, `end`, `top`,

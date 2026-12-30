@@ -46,6 +46,7 @@ import {
   expectCurrentBranch,
   expectHint,
   expectHistory,
+  geometriesOf,
   git,
   gitPanel,
   modelCommit,
@@ -394,9 +395,8 @@ test("the demo of M5.2: the settings of a wall on another branch only to look at
 
   await step(`the tab 3D shows „${TOP_SURFACE}“ on the terrace from above and „${BOTTOM_SURFACE}“ from below; a Model Commit`, async () => {
     const state = await projectState<State>();
-    const faces = state.allStoreysScene.meshes
-      .filter(({ entityId }) => entityId === SLAB_ID)
-      .flatMap(({ groups }) => groups);
+    const meshes = state.allStoreysScene.meshes.filter(({ entityId }) => entityId === SLAB_ID);
+    const faces = (await geometriesOf(meshes)).flatMap(({ groups }) => groups);
     const surfaceOf = (name: string) => faces.find((face) => face.name === name)?.surfaceId;
     expect(surfaceOf("top")).toBe(surfaceId(TOP_SURFACE));
     expect(surfaceOf("bottom")).toBe(surfaceId(BOTTOM_SURFACE));
@@ -502,7 +502,7 @@ test("the demo of M5.2: the settings of a wall on another branch only to look at
 /** The parts of the project state the demo reads. */
 interface State {
   allStoreysScene: {
-    meshes: { entityId: string; groups: { name: string; surfaceId: string | null }[] }[];
+    meshes: { entityId: string; meshKey: string }[];
   };
 }
 

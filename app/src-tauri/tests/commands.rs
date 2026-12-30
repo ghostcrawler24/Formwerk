@@ -266,6 +266,12 @@ fn meshes_answers_the_bytes_of_the_mesh_store_while_a_long_command_runs() {
     assert_eq!(created["status"], "accepted", "{}", created["message"]);
     let mesh = &created["state"]["allStoreysScene"]["meshes"][0];
     let key = mesh["meshKey"].as_str().expect("the wall has a mesh");
+    for numbers in ["positions", "normals", "indices", "groups"] {
+        assert!(
+            mesh.get(numbers).is_none(),
+            "the state only names it: {mesh}"
+        );
+    }
 
     let release = app.hold_the_backend();
     let bytes = app.meshes(&[key, "unknown"]);
@@ -277,10 +283,6 @@ fn meshes_answers_the_bytes_of_the_mesh_store_while_a_long_command_runs() {
         panic!("one key gives one mesh: {found:?}");
     };
     assert_eq!(found_key, key);
-    assert_eq!(
-        geometry.indices.len(),
-        mesh["indices"].as_array().unwrap().len()
-    );
     // A box: six faces of two triangles, twelve edges.
     assert_eq!(geometry.indices.len(), 36);
     assert_eq!(geometry.edges.len(), 12 * 6);

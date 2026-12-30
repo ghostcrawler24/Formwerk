@@ -598,6 +598,8 @@ fn a_change_of_a_promoted_detail_derives_its_opening_and_the_walls_around_it() {
 }
 
 /// No record of an opening or a wall names the `part` in it, so only a search finds a new one.
+/// The search of the wall finds it too, so whoever names the wall comes along, as with a new
+/// opening; the walls apart do not.
 #[test]
 fn a_detail_that_is_promoted_taken_back_or_moved_derives_its_opening_and_the_walls_around_it() {
     let records = every_dependency::with_chains();
@@ -613,20 +615,28 @@ fn a_detail_that_is_promoted_taken_back_or_moved_derives_its_opening_and_the_wal
             records.insert(path, part);
         })
     };
+    let assert_derived = |derived: Vec<String>, around: &[&str]| {
+        for id in around {
+            assert!(derived.contains(&id.to_string()), "{id}: {derived:?}");
+        }
+        for id in ["wall-004", "slab-002"] {
+            assert!(!derived.contains(&id.to_string()), "{id}: {derived:?}");
+        }
+    };
     let of_corner_window = ["wall-001", "wall-002", "window-002"];
-    assert_eq!(add(&first, &sill), ["wall-001", "window-001"]);
-    assert_eq!(add(&second, &frame), of_corner_window);
-    assert_eq!(
+    assert_derived(add(&first, &sill), &["wall-001", "window-001"]);
+    assert_derived(add(&second, &frame), &of_corner_window);
+    assert_derived(
         derived_after_in(records.clone(), |records| {
             records.remove(&second);
         }),
-        of_corner_window
+        &of_corner_window,
     );
-    assert_eq!(
+    assert_derived(
         derived_after_in(records, |records| {
             records.get_mut(&first).unwrap()["references"]["hostRef"] = json!("window-002");
         }),
-        ["wall-001", "wall-002", "window-001", "window-002"]
+        &["wall-001", "wall-002", "window-001", "window-002"],
     );
 }
 

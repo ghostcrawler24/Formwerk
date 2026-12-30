@@ -76,7 +76,7 @@ function withHost(use: (host: HTMLElement) => { dispose(): void }): void {
 
 function showModel(): void {
   withHost((host) => {
-    const viewport = new ModelViewport(host, { renderer: "none" });
+    const viewport = new ModelViewport(host, { renderer: "none", geometryOf: () => undefined });
     viewport.setScene({ meshes: MESHES, surfaces: [] });
     return viewport;
   });
@@ -84,7 +84,7 @@ function showModel(): void {
 
 function showPlan(outlines?: []): void {
   withHost((host) => {
-    const viewport = new Viewport(host, { renderer: "none" });
+    const viewport = new Viewport(host, { renderer: "none", geometryOf: () => undefined });
     viewport.setScene({ meshes: MESHES, outlines });
     return viewport;
   });
@@ -177,12 +177,12 @@ function accepted() {
 for (const { view, create, scene } of [
   {
     view: "the floor plan",
-    create: (host: HTMLElement): Viewport | ModelViewport => new Viewport(host, { renderer: "webgl" }),
+    create: (host: HTMLElement): Viewport | ModelViewport => new Viewport(host, { renderer: "webgl", geometryOf: () => undefined }),
     scene: SET_SCENE_PLAN,
   },
   {
     view: "the 3D view",
-    create: (host: HTMLElement) => new ModelViewport(host, { renderer: "webgl" }),
+    create: (host: HTMLElement) => new ModelViewport(host, { renderer: "webgl", geometryOf: () => undefined }),
     scene: SET_SCENE_3D,
   },
 ]) {
@@ -217,7 +217,7 @@ for (const { view, create, scene } of [
 test("a frame without the scene of the answer does not end the way of a command", async () => {
   const host = document.createElement("div");
   document.body.append(host);
-  const viewport = new Viewport(host, { renderer: "webgl" });
+  const viewport = new Viewport(host, { renderer: "webgl", geometryOf: () => undefined });
   mockIPC(() => accepted());
 
   viewport.setScene({ meshes: MESHES });

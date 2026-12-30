@@ -1,11 +1,28 @@
-import type { SceneFaceGroup } from "./bindings";
-
 /**
  * The binary format of display meshes (#619), the answer of the core to `meshes(keys)`. The
  * core writes and documents it in `crates/application-orchestrator/src/scene/mesh_bytes.rs`;
  * here is the reader of the UI. The numbers stay where they are: every array of a mesh is a view
  * into the bytes, so the bytes are in memory as long as one of their meshes is.
  */
+
+/** The triangles of a display mesh on the faces of one name, with their Surface. */
+export interface MeshFaceGroup {
+  /**
+   * Name of the faces: a side of the wall (`left`, `right`, `start`, `end`, `top`, `bottom`) or
+   * of the slab (`top`, `bottom`, `edge-<n>`, `cutout-<k>-edge-<n>`), or a face inside it
+   * (`boundary-<n>` between layer n and n + 1, `notch`, `slope-divider`).
+   */
+  readonly name: string;
+  /** Position of the group's first index in `indices`. */
+  readonly start: number;
+  /** Number of the group's indices, three per triangle. */
+  readonly count: number;
+  /**
+   * ID of the Surface the faces show (see the Storey's `surfaces`): that of their side, else
+   * that of the layer's Building Material; `null` for none.
+   */
+  readonly surfaceId: string | null;
+}
 
 /** The geometry of a display mesh, in project coordinates (metres) with Z up. */
 export interface MeshGeometry {
@@ -15,8 +32,11 @@ export interface MeshGeometry {
   readonly normals: Float32Array<ArrayBuffer>;
   /** Every three indices into the vertices form one triangle. */
   readonly indices: Uint32Array<ArrayBuffer>;
-  /** The triangles by the name of the faces they lie on, as `SceneMesh.groups`. */
-  readonly groups: readonly SceneFaceGroup[];
+  /**
+   * The triangles by the name of the faces they lie on, each group with the Surface it shows:
+   * ranges of `indices` one after the other that together hold every triangle once.
+   */
+  readonly groups: readonly MeshFaceGroup[];
   /** The model edges as line segments: x, y, z of both ends, six numbers per segment. */
   readonly edges: Float32Array<ArrayBuffer>;
 }
@@ -48,7 +68,7 @@ interface Section {
 interface Header {
   readonly meshes: readonly {
     readonly meshKey: string;
-    readonly groups: readonly SceneFaceGroup[];
+    readonly groups: readonly MeshFaceGroup[];
     readonly positions: Section;
     readonly normals: Section;
     readonly indices: Section;

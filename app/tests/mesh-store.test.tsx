@@ -16,6 +16,7 @@ import { MockBackendClient, mockProject, mockStoreyScene } from "../src/backend/
 import { mockSlabMesh } from "../src/backend/mock/Scene";
 import { receivedState, takeUnshown } from "../src/profile";
 import { Viewport, viewportContent } from "../src/viewport";
+import { geometriesOf } from "./meshSupport";
 import { clientPoint, type Metres } from "./planSupport";
 import { findToolButton } from "./shellButtons";
 
@@ -119,16 +120,21 @@ function holdMeshes(backend: MockBackendClient) {
 /** Lets everything that only waits for answered promises go on. */
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
-function expectGeometryOf(store: MeshStore, meshes: readonly SceneMesh[]): void {
-  for (const mesh of meshes) {
-    expect([...store.geometry(mesh.meshKey)!.positions]).toEqual(mesh.positions.map(Math.fround));
-  }
+/** `store` has the geometry `backend` has for each of `meshes`. */
+async function expectGeometryOf(
+  store: MeshStore,
+  backend: MockBackendClient,
+  meshes: readonly SceneMesh[],
+): Promise<void> {
+  expect(meshes.map(({ meshKey }) => store.geometry(meshKey))).toEqual(
+    await geometriesOf(backend, meshes),
+  );
 }
 
 test("opening asks once for every mesh, a change only for those of the wall, its partner and the slab it changes", async () => {
-  const { guard, meshes, state } = await opened();
+  const { backend, guard, meshes, state } = await opened();
   expect(asked(meshes)).toEqual([keysOf(state, ALL)]);
-  expectGeometryOf(guard.meshStore, state.allStoreysScene.meshes);
+  await expectGeometryOf(guard.meshStore, backend, state.allStoreysScene.meshes);
   meshes.mockClear();
 
   const corner: CornerMove = { corner: { wallId: "wall-001", end: "end" }, target: [4.5, 0] };
@@ -139,7 +145,7 @@ test("opening asks once for every mesh, a change only for those of the wall, its
     keysOf(cornered, ["wall-001", "wall-002"]),
     keysOf(moved, ["wall-003", "slab-001"]),
   ]);
-  expectGeometryOf(guard.meshStore, moved.allStoreysScene.meshes);
+  await expectGeometryOf(guard.meshStore, backend, moved.allStoreysScene.meshes);
 });
 
 test("a state without a new mesh asks for none: a lock, and a branch and back", async () => {
@@ -223,7 +229,7 @@ test("what no state uses any more is given back above the limit, the longest unu
   meshes.mockClear();
   await store.ready(state);
   expect(asked(meshes)).toEqual([keysOf(state, ["wall-003"])]);
-  expectGeometryOf(store, state.allStoreysScene.meshes);
+  await expectGeometryOf(store, backend, state.allStoreysScene.meshes);
 });
 
 test("the meshes of the state shown stay, however small the limit", async () => {

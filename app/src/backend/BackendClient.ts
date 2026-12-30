@@ -149,7 +149,7 @@ export type { AiLockAnswer, AiLockQuestion } from "./bindings";
 export type { BackendProgress, ProgressAction } from "./bindings";
 export type { AiDirective, AiDirectiveList, AiDirectiveScope, AiMemory } from "./bindings";
 export type { AiOrderUsage, AiPrice, AiPriceList, AiRates, AiUsage, AiUsageRow } from "./bindings";
-export type { FoundMeshes, MeshGeometry } from "./MeshBytes";
+export type { FoundMeshes, MeshFaceGroup, MeshGeometry } from "./MeshBytes";
 
 /** The commands generated from Rust, each with the documentation of its Tauri command. */
 type Commands = typeof commands;

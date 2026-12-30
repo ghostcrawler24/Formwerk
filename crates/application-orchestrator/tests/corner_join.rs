@@ -3,11 +3,12 @@
 //! Step „Schnittpunkt“ and reloads the scenes.
 
 use application_orchestrator::{
-    ChangeStatus, ProjectState, SceneMesh, SceneWall, WallConnections, WallEnd, WallEndRef,
+    ChangeStatus, Orchestrator, ProjectState, SceneMesh, SceneWall, WallConnections, WallEnd,
+    WallEndRef,
 };
 
 mod support;
-use support::{FakeEngine, UserDataFolder, orchestrator_with};
+use support::{FakeEngine, UserDataFolder, geometry_of, orchestrator_with};
 
 fn ids(ids: &[&str]) -> Vec<String> {
     ids.iter().map(|id| id.to_string()).collect()
@@ -39,11 +40,11 @@ fn joined_walls_end_in_their_corner_connected_and_rueckgaengig_takes_it_back() {
     );
     assert_eq!(joined.state.undo.as_deref(), Some("Schnittpunkt"));
     assert_eq!(
-        mesh_of(&joined.state, "wall-001").positions,
+        positions_of(&orchestrator, &joined.state, "wall-001"),
         [0.0, 0.0, 0.0, 4.5, 0.0, 0.0, 4.5, 0.0, 2.8]
     );
     assert_eq!(
-        mesh_of(&joined.state, "wall-003").positions,
+        positions_of(&orchestrator, &joined.state, "wall-003"),
         [4.5, 0.0, 0.0, 4.5, 3.5, 0.0, 4.5, 3.5, 2.8]
     );
     let end_of = |wall_id: &str, end| WallEndRef {
@@ -126,6 +127,12 @@ fn mesh_of<'a>(state: &'a ProjectState, entity_id: &str) -> &'a SceneMesh {
         .flat_map(|scene| &scene.meshes)
         .find(|mesh| mesh.entity_id == entity_id)
         .unwrap_or_else(|| panic!("{entity_id} has no mesh"))
+}
+
+/// The vertex positions of the mesh of `entity_id` in `state`, which `orchestrator` answered.
+fn positions_of(orchestrator: &Orchestrator, state: &ProjectState, entity_id: &str) -> Vec<f32> {
+    let geometry = geometry_of(&orchestrator.mesh_store(), mesh_of(state, entity_id));
+    geometry.positions.clone()
 }
 
 /// The wall data of `entity_id` in the scenes of `state`.

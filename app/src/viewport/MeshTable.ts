@@ -1,10 +1,10 @@
-import { BufferAttribute, BufferGeometry, EdgesGeometry } from "three";
+import { BufferAttribute, BufferGeometry } from "three";
 
 import type { ViewportMesh } from "./ViewportTypes";
 
 /**
  * The triangles of a mesh on the faces of one name (e.g. `left`, `top`): a range of its
- * indices with its Surface. A `SceneFaceGroup` of `BackendClient` is one.
+ * indices with its Surface. A `MeshFaceGroup` of `BackendClient` is one.
  */
 export interface ModelFaceGroup {
   readonly name: string;
@@ -34,19 +34,21 @@ export interface ModelGeometry {
   readonly edges: Float32Array<ArrayBuffer>;
 }
 
-/** What a mesh names its geometry by, and the numbers it carries itself. */
-export interface KeyedMesh extends ViewportMesh {
-  /** The Mesh Key: the same key is the same geometry. */
-  readonly meshKey: string;
-  readonly groups?: readonly ModelFaceGroup[];
-}
-
 /** The geometry of three.js under a Mesh Key: the faces, by their groups, and the edges. */
 export interface BuiltMesh {
   readonly faces: BufferGeometry;
   readonly edges: BufferGeometry;
   readonly groups: readonly ModelFaceGroup[];
 }
+
+/** What it draws of a mesh whose geometry it does not get: nothing. */
+const NOTHING: BuiltMesh = build({
+  positions: new Float32Array(),
+  normals: new Float32Array(),
+  indices: new Uint32Array(),
+  groups: [],
+  edges: new Float32Array(),
+});
 
 /**
  * The geometry of three.js by Mesh Key (#621): built once when a mesh first needs it, shared by
@@ -73,14 +75,22 @@ export class MeshTable {
     return this.#meshes;
   }
 
-  /** The geometry of `mesh`, built if it is not there yet. */
-  get(mesh: KeyedMesh): BuiltMesh {
-    let built = this.#meshes.get(mesh.meshKey);
-    if (built === undefined) {
-      built = build(mesh, this.#geometryOf(mesh.meshKey));
-      this.#built += 1;
-      this.#meshes.set(mesh.meshKey, built);
+  /**
+   * The geometry of `mesh`, built if it is not there yet. A mesh only names its geometry (#623):
+   * where `geometryOf` does not have it, there is nothing to draw until it is asked again.
+   */
+  get({ meshKey }: ViewportMesh): BuiltMesh {
+    const there = this.#meshes.get(meshKey);
+    if (there !== undefined) {
+      return there;
     }
+    const geometry = this.#geometryOf(meshKey);
+    if (geometry === undefined) {
+      return NOTHING;
+    }
+    const built = build(geometry);
+    this.#built += 1;
+    this.#meshes.set(meshKey, built);
     return built;
   }
 
@@ -96,16 +106,8 @@ export class MeshTable {
   }
 }
 
-/**
- * Builds `geometry`, or without it the numbers `mesh` carries itself; these have no model edges,
- * so they come from the angles between the faces.
- */
-function build(mesh: KeyedMesh, geometry: ModelGeometry | undefined): BuiltMesh {
-  const positions = geometry?.positions ?? Float32Array.from(mesh.positions);
-  const normals = geometry?.normals ?? Float32Array.from(mesh.normals);
-  const indices = geometry?.indices ?? Uint32Array.from(mesh.indices);
-  const groups = geometry?.groups ?? mesh.groups ?? [];
-
+/** Builds the faces and the model edges of `geometry`. */
+function build({ positions, normals, indices, groups, edges: segments }: ModelGeometry): BuiltMesh {
   const faces = new BufferGeometry();
   faces.setAttribute("position", new BufferAttribute(positions, 3));
   faces.setAttribute("normal", new BufferAttribute(normals, 3));
@@ -113,10 +115,8 @@ function build(mesh: KeyedMesh, geometry: ModelGeometry | undefined): BuiltMesh 
   faces.setIndex(new BufferAttribute(indices, 1));
   groups.forEach(({ start, count }, index) => faces.addGroup(start, count, index));
 
-  const edges =
-    geometry === undefined
-      ? new EdgesGeometry(faces)
-      : new BufferGeometry().setAttribute("position", new BufferAttribute(geometry.edges, 3));
+  const edges = new BufferGeometry();
+  edges.setAttribute("position", new BufferAttribute(segments, 3));
   return { faces, edges, groups };
 }
 

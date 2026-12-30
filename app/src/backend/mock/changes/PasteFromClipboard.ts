@@ -1,4 +1,4 @@
-import type { ProjectState } from "../../BackendClient";
+import type { MockContent } from "../Meshes";
 import { entityIdsOf, invalid, type MockChange, type MockProjectState } from "../MockProject";
 import { listedComponents } from "../Undrawn";
 import { copiesOnStoreys } from "./MoveToStoreys";
@@ -8,7 +8,7 @@ import { copiesOnStoreys } from "./MoveToStoreys";
  * project state when they were copied, so they paste as they were then.
  */
 export interface MockClipboard {
-  readonly project: ProjectState;
+  readonly project: MockContent;
   readonly entityIds: readonly string[];
 }
 

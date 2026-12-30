@@ -3,7 +3,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, test } from "vitest";
 
-import type { ErrorMessage, MeshGeometry, Result, SceneMesh } from "../src/backend/BackendClient";
+import type { ErrorMessage, MeshGeometry, Result } from "../src/backend/BackendClient";
 import { meshesFromBytes } from "../src/backend/MeshBytes";
 import { meshBytes } from "../src/backend/mock/Meshes";
 import { windowAndSlabBackend } from "./branchSupport";
@@ -23,13 +23,17 @@ function ok<T>(result: Result<T, ErrorMessage>): T {
   return result.data;
 }
 
-/** What `geometry` must be for `mesh`, which carries its numbers itself. */
-function expectGeometryOf(mesh: SceneMesh, geometry: MeshGeometry | undefined): void {
-  expect(geometry, mesh.entityId).toBeDefined();
-  expect([...geometry!.positions]).toEqual(mesh.positions.map(Math.fround));
-  expect([...geometry!.normals]).toEqual(mesh.normals.map(Math.fround));
-  expect([...geometry!.indices]).toEqual(mesh.indices);
-  expect(geometry!.groups).toEqual(mesh.groups);
+/** Whether `text`, an answer as JSON, holds numbers of a mesh. */
+const holdsNumbers = (answer: unknown) =>
+  /"(positions|normals|indices|groups|edges)":/.test(JSON.stringify(answer));
+
+/** The lowest and the highest corner of a mesh. */
+function box({ positions }: MeshGeometry): [number[], number[]] {
+  const along = (axis: number) => [...positions].filter((_, index) => index % 3 === axis);
+  return [
+    [0, 1, 2].map((axis) => Math.min(...along(axis))),
+    [0, 1, 2].map((axis) => Math.max(...along(axis))),
+  ];
 }
 
 test("the mock writes the bytes the core writes", () => {
@@ -52,9 +56,13 @@ test("the mock gives the geometry of every mesh its scenes name, and names an un
   expect(found.missing).toEqual(["0".repeat(32)]);
   expect([...found.meshes.keys()]).toEqual(keys);
   expect(meshes).toHaveLength(3);
-  for (const mesh of meshes) {
-    expectGeometryOf(mesh, found.meshes.get(mesh.meshKey));
-  }
+  // wall-001: 6 m long, 0.24 m thick, 2.8 m high.
+  const wall = meshes.find(({ entityId }) => entityId === "wall-001")!;
+  const near = (corner: number[]) => corner.map((value) => expect.closeTo(value, 6));
+  expect(box(found.meshes.get(wall.meshKey)!)).toEqual([
+    near([0, -0.12, 0]),
+    near([6, 0.12, 2.8]),
+  ]);
 });
 
 test("the mock also knows the meshes of the Compare Mode and of a branch", async () => {
@@ -69,9 +77,27 @@ test("the mock also knows the meshes of the Compare Mode and of a branch", async
   const found = await backend.meshes(meshes.map(({ meshKey }) => meshKey));
 
   expect(found.missing).toEqual([]);
-  for (const mesh of meshes) {
-    expectGeometryOf(mesh, found.meshes.get(mesh.meshKey));
-  }
+  // What the commit has of wall-001 lies where the wall was before it moved.
+  const old = compared.find(({ entityId }) => entityId === "wall-001")!;
+  expect(box(found.meshes.get(old.meshKey)!)[0][1]).toBeCloseTo(-0.12, 6);
+});
+
+test("like the core, no answer of the mock holds the numbers of a mesh, it only names them (#623)", async () => {
+  const backend = windowAndSlabBackend();
+  const opened = ok(await backend.openProject(FOLDER));
+  const moved = ok(await backend.moveObjects(["wall-001"], [0, 1]));
+  const answers = [
+    opened,
+    moved,
+    ok(await backend.projectState()),
+    ok(await backend.compareModelScene({ kind: "lastCommit" }, null)),
+    ok(await backend.compareScene("storey-ground", { kind: "lastCommit" }, null)),
+    ok(await backend.branchModelScene("main")),
+    ok(await backend.branchScene("main", "storey-ground")),
+  ];
+
+  expect(moved.state.allStoreysScene.meshes).toHaveLength(3);
+  expect(answers.map(holdsNumbers)).toEqual(answers.map(() => false));
 });
 
 test("the edges of a wall of the mock are the twelve of its box, without the diagonals of its faces", async () => {

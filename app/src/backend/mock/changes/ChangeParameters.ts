@@ -2,10 +2,10 @@ import type {
   ParameterSetting,
   ParameterValue,
   ProjectDiagnostic,
-  ProjectState,
   SceneWall,
 } from "../../BackendClient";
 import { roundCoordinate } from "../../../plan/WallPlan";
+import type { MockContent } from "../Meshes";
 import {
   blockedBy,
   changedTo,
@@ -133,7 +133,7 @@ export function withWallValues(
   entityIds: readonly string[],
   after: ReadonlyMap<string, MockWallParameters>,
   moves: boolean,
-): ProjectState {
+): MockContent {
   const changedWall = (wall: SceneWall, storeyId: string): SceneWall => {
     const values = after.get(wall.entityId);
     if (values === undefined || !entityIds.includes(wall.entityId)) {

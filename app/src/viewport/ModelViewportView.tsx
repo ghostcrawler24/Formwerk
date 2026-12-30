@@ -17,8 +17,8 @@ export interface ModelViewportViewProps {
   /** Names the view for screen readers, e.g. „3D“. */
   label: string;
   scene: ModelScene;
-  /** See {@link ModelViewportOptions.geometryOf}; without it, the meshes carry their numbers. */
-  geometryOf?: (meshKey: string) => ModelGeometry | undefined;
+  /** See {@link ModelViewportOptions.geometryOf}. */
+  geometryOf: (meshKey: string) => ModelGeometry | undefined;
   /** The IDs of the components to draw highlighted, e.g. the selection; without it, none. */
   highlighted?: ReadonlySet<string>;
   /** See {@link ModelViewport.setDisplayMode}; without it, simply shaded. */
@@ -97,7 +97,7 @@ export function ModelViewportView({
       return;
     }
     const created = new ModelViewport(element, {
-      geometryOf: (meshKey) => handlers.current.geometryOf?.(meshKey),
+      geometryOf: (meshKey) => handlers.current.geometryOf(meshKey),
       onPick: (entityId, modifiers) => handlers.current.onPick?.(entityId, modifiers),
       onOpen: (entityId) => handlers.current.onOpen?.(entityId),
       onCamera: (moved) => handlers.current.onCamera?.(moved),

@@ -13,8 +13,9 @@ import {
 } from "three";
 
 import type { ViewportCompareColours } from "./Comparison";
-import type { KeyedMesh, MeshTable } from "./MeshTable";
+import type { MeshTable } from "./MeshTable";
 import { edges } from "./PlanGeometry";
+import type { ViewportMesh } from "./ViewportTypes";
 
 /** What a state of a merge did to a component since the common state (#368). */
 export type ViewportMarkChange = "created" | "updated" | "deleted";
@@ -35,7 +36,7 @@ export interface ViewportMarks {
   /** The diff palette of the working environment, that of the Compare Mode (#474). */
   readonly colours: ViewportCompareColours;
   readonly marks: readonly ViewportMark[];
-  readonly meshes: readonly KeyedMesh[];
+  readonly meshes: readonly ViewportMesh[];
   /** The outlines of a floor plan, drawn instead of the meshes where there are some. */
   readonly outlines?: readonly {
     readonly entityId: string;

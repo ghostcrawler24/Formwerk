@@ -11,6 +11,7 @@ import {
   modelViewportContent,
   type ModelViewportOptions,
 } from "../src/viewport";
+import { showingMocks } from "./meshSupport";
 
 // The 3D view has no floor plan: its pointer positions are pixels of the view, no metres.
 const opened: { viewport: ModelViewport; host: HTMLElement }[] = [];
@@ -26,13 +27,15 @@ afterEach(() => {
  * A 3D viewport of 800 × 600 px with the renderer switched off: jsdom has neither WebGL nor
  * a layout, so the test gives the element its size.
  */
-function openViewport(options: Omit<ModelViewportOptions, "renderer"> = {}): {
+function openViewport(options: Omit<ModelViewportOptions, "renderer" | "geometryOf"> = {}): {
   viewport: ModelViewport;
   host: HTMLElement;
 } {
   const host = document.createElement("div");
   document.body.append(host);
-  const viewport = new ModelViewport(host, { ...options, renderer: "none" });
+  const viewport = showingMocks(
+    (geometryOf) => new ModelViewport(host, { ...options, renderer: "none", geometryOf }),
+  );
   opened.push({ viewport, host });
   return { viewport, host };
 }
@@ -334,21 +337,17 @@ test("each group of faces shows its own Surface: a side with an override in its 
     metalness: 0,
     transparency: 0,
   };
-  viewport.setScene({
-    meshes: [
-      {
-        ...wall,
-        surfaceId: plaster.id,
-        groups: names.map((name, index) => ({
-          name,
-          start: index * 6,
-          count: 6,
-          surfaceId: name === "left" ? wood.id : plaster.id,
-        })),
-      },
-    ],
-    surfaces: [plaster, wood],
-  });
+  const grouped = {
+    ...wall,
+    surfaceId: plaster.id,
+    groups: names.map((name, index) => ({
+      name,
+      start: index * 6,
+      count: 6,
+      surfaceId: name === "left" ? wood.id : plaster.id,
+    })),
+  };
+  viewport.setScene({ meshes: [grouped], surfaces: [plaster, wood] });
 
   expect(modelViewportContent(host)!.layers).toEqual([
     {

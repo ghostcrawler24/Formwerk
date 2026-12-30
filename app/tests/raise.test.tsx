@@ -4,6 +4,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import { App } from "../src/App";
 import { MockBackendClient, mockProject, mockStoreyScene } from "../src/backend/MockBackendClient";
 import { viewportContent } from "../src/viewport";
+import { geometriesOf, heightsOf } from "./meshSupport";
 import { findToolButton } from "./shellButtons";
 import { clientPoint } from "./planSupport";
 
@@ -104,8 +105,8 @@ test("„Erhöhen“ from the Pet Palette on the body asks for the height differ
   // The mock raised wall-002: its mesh starts 0.75 m up, its plan and connection stay.
   const state = await backend.projectState();
   const scene = state.status === "ok" ? state.data.scenes[0] : undefined;
-  const heights = scene?.meshes[1].positions.filter((_, index) => index % 3 === 2) ?? [];
-  expect(Math.min(...heights)).toBe(0.75);
+  const [geometry] = await geometriesOf(backend, [scene!.meshes[1]]);
+  expect(Math.min(...heightsOf(geometry))).toBe(0.75);
   expect(scene?.walls[1].axis).toEqual([
     [2, 0],
     [4, 0],

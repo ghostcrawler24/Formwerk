@@ -12,6 +12,7 @@ import { PLANE_TOLERANCE, distance } from "../../../plan/Plane";
 import { WALL_ENDS, roundCoordinate } from "../../../plan/WallPlan";
 import { MOCK_LAYERS } from "../Attributes";
 import { endPoint } from "../Connections";
+import type { MockContent } from "../Meshes";
 import {
   blockedBy,
   changedTo,
@@ -191,7 +192,7 @@ function placedWall(
     referenceOffset,
     connections,
   };
-  const changed: ProjectState = {
+  const changed: MockContent = {
     ...project,
     // Like the kernel, every connection stands in both walls.
     scenes: project.scenes.map((scene) => ({

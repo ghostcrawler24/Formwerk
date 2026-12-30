@@ -25,8 +25,6 @@ import {
   BufferGeometry,
   Color,
   DoubleSide,
-  EdgesGeometry,
-  Float32BufferAttribute,
   Group,
   Line,
   LineBasicMaterial,
@@ -39,7 +37,6 @@ import {
   Points,
   PointsMaterial,
   Scene,
-  Uint32BufferAttribute,
   Vector2,
   Vector3,
   WebGLRenderer,
@@ -55,15 +52,8 @@ import {
 } from "../profile";
 import { leavesKeysAlone } from "../shortcuts/useShortcuts";
 import {
-  dashLength,
   DEFAULT_PAPER_SCALE,
-  dashSegments,
-  edges,
   gridSegments,
-  hatchLength,
-  hatchSegments,
-  penWidth,
-  polylineSegments,
   type PlanSegment,
 } from "./PlanGeometry";
 import {
@@ -73,6 +63,7 @@ import {
   type GesturePointer,
   type GestureState,
 } from "./Gestures";
+import { arrange } from "./Arrange";
 import { hitInRectangle, hitTest, type Hit, type HitBody } from "./HitTest";
 import { PointerLayer } from "./PointerLayer";
 import {
@@ -80,7 +71,6 @@ import {
   drawPreviewShape,
   isScreenBound,
   overScene,
-  shapeOf,
   type PreviewContext,
 } from "./PreviewDrawers";
 import {
@@ -91,6 +81,7 @@ import {
 } from "./Comparison";
 import { MarkShapes, type ViewportMarks } from "./Marks";
 import { MeshTable } from "./MeshTable";
+import { hairlineOf, type PlanScene, PlanShapes, type PlanStyle } from "./PlanShapes";
 import { ProposedShapes, type ViewportProposal } from "./Proposed";
 import type {
   PreviewShape,
@@ -99,12 +90,8 @@ import type {
   ViewportContent,
   ViewportGrid,
   ViewportGridLine,
-  ViewportLine,
-  ViewportRenovationColor,
   ViewportLineWeight,
   ViewportOptions,
-  ViewportPlanArea,
-  ViewportPlanLine,
   ViewportPointer,
   ViewportPointerStyle,
   ViewportPointerTool,
@@ -139,12 +126,6 @@ const UNDERLAY_LINE_OPACITY = 0.5;
 const UNDERLAY_ORDER = -0.5;
 /** The overlaid branches (#392) are drawn over the underlay, still before the scene. */
 const OVERLAY_ORDER = -0.4;
-/**
- * Added to the render order of the tint and the lines of a highlighted component in the plan:
- * they are drawn after every part of the others (0 to 0.75), also of an original its pasted
- * copy lies exactly on (#426), and still before the preview (2).
- */
-const HIGHLIGHTED_ORDER = 1;
 /** How opaque the lines of an overlaid branch are: thin lines like a tracing. */
 const OVERLAY_LINE_OPACITY = 0.85;
 /** The camera looks down from this height; it sees from 5 km below to 5 km above zero. */
@@ -232,19 +213,10 @@ export class Viewport {
   /** The reference lines of the highlighted walls and their handles. */
   readonly #referenceShapes = new Group();
   readonly #handleMaterial: PointsMaterial;
-  /** The floor plan's cut of the scene; `null` for a scene that shows its meshes. */
-  #plan:
-    | (Required<
-        Omit<ViewportScene, "meshes" | "walls" | "slabs" | "lines" | "renovationColors">
-      > & {
-        readonly lines: readonly ViewportLine[] | null;
-        readonly renovationColors: readonly ViewportRenovationColor[] | null;
-      })
-    | null = null;
+  /** The floor plan's cut of the scene; shows nothing for a scene that shows its meshes. */
+  readonly #plan: PlanShapes;
   /** The scale the plan was last drawn at. */
   #planScale = 0;
-  /** What the plan draws, as plain data. */
-  #planContent: ViewportContent["plan"] = null;
   /** How the plan draws its lines, see {@link setLineWeight}. */
   #lineWeight: ViewportLineWeight = "pen";
   /** The paper scale of the plan, 1:n, see {@link setPaperScale}. */
@@ -269,8 +241,14 @@ export class Viewport {
   readonly #overlays = new Group();
   readonly #underlayFillMaterial: MeshBasicMaterial;
   readonly #underlayLineMaterial: LineBasicMaterial;
-  /** The geometry of the marks, of the comparison and of the proposal by Mesh Key (#622). */
+  /** The geometry of every mesh drawn, by Mesh Key (#622, #623). */
   readonly #meshes: MeshTable;
+  /** The Mesh Keys of the meshes of the scene it draws from {@link #meshes}. */
+  readonly #sceneKeys = new Set<string>();
+  /** The same for the underlay. */
+  readonly #underlayKeys = new Set<string>();
+  /** The same for the overlays. */
+  readonly #overlayKeys = new Set<string>();
   /** The preview of an open AI Change Set (#223), see {@link setProposed}. */
   readonly #proposed: ProposedShapes;
   /** The marks of the floor plan of a merge (#368), see {@link setMarks}. */
@@ -279,13 +257,6 @@ export class Viewport {
   #comparison: ComparisonColouring | null = null;
   /** What the Compare Mode draws from its base, over the scene. */
   readonly #comparisonShapes: ComparisonShapes;
-  /** The area a click hits in the plan: invisible, or tinted when highlighted. */
-  readonly #pickMaterial: MeshBasicMaterial;
-  readonly #highlightPickMaterial: MeshBasicMaterial;
-  /** Outlines of highlighted components in the plan. */
-  readonly #highlightLineMaterial: MeshBasicMaterial;
-  /** Colour of a pen the scene does not have. */
-  readonly #penFallbackColour: string;
 
   /** What the view shows: the project point in its middle and the scale. */
   #centre: ProjectPoint = { x: 0, y: 0 };
@@ -321,7 +292,7 @@ export class Viewport {
   /** The timer that draws the plan anew after zooming, see {@link #zoomed}; 0: none. */
   #planRedraw = 0;
 
-  constructor(host: HTMLElement, options: ViewportOptions = {}) {
+  constructor(host: HTMLElement, options: ViewportOptions) {
     this.#host = host;
     this.#options = options;
     this.#canvas = document.createElement("canvas");
@@ -381,10 +352,11 @@ export class Viewport {
       opacity: 0.45,
       depthTest: false,
     });
-    this.#pickMaterial = planMaterial("#000000", 0);
-    this.#highlightPickMaterial = planMaterial(colour("--accent-dim", "#8ab8f0").getStyle(), 0.4);
-    this.#highlightLineMaterial = planMaterial(colour("--accent", "#0a84ff").getStyle(), 1);
-    this.#penFallbackColour = `#${colour("--text", "#1d1d1f").getHexString()}`;
+    this.#plan = new PlanShapes(this.#objects, {
+      highlightFill: colour("--accent-dim", "#8ab8f0").getStyle(),
+      highlightLine: colour("--accent", "#0a84ff").getStyle(),
+      penFallback: `#${colour("--text", "#1d1d1f").getHexString()}`,
+    });
     // Squares of the same size at every zoom.
     this.#handleMaterial = new PointsMaterial({
       color: colour("--accent", "#0a84ff"),
@@ -419,7 +391,7 @@ export class Viewport {
       opacity: UNDERLAY_LINE_OPACITY,
       depthWrite: false,
     });
-    this.#meshes = new MeshTable((meshKey) => options.geometryOf?.(meshKey));
+    this.#meshes = new MeshTable(options.geometryOf);
     this.#proposed = new ProposedShapes(
       this.#meshes,
       colour("--accent", "#0a84ff").getStyle(),
@@ -456,6 +428,8 @@ export class Viewport {
   /**
    * Shows `scene` instead of the previous one: one object per component ID. What the view
    * shows and which IDs are highlighted stay as they are.
+   * It keeps `scene` without a copy and never changes it; nor may the caller from now on. In the
+   * floor plan it builds only the components whose Plan Key is new (#625), see {@link PlanShapes}.
    */
   setScene(scene: ViewportScene): void {
     measured(PROFILE_MEASURES.setScenePlan, () => this.#showScene(scene));
@@ -465,32 +439,23 @@ export class Viewport {
   }
 
   #showScene(scene: ViewportScene): void {
-    this.#walls = structuredClone(scene.walls ?? []);
-    this.#slabs = structuredClone(scene.slabs ?? []);
-    if (scene.outlines !== undefined) {
-      this.#plan = structuredClone({
-        cutPolygons: scene.cutPolygons ?? [],
-        outlines: scene.outlines,
-        hatchPatterns: scene.hatchPatterns ?? [],
-        pens: scene.pens ?? [],
-        lines: scene.lines ?? null,
-        lineTypes: scene.lineTypes ?? [],
-        renovationColors: scene.renovationColors ?? null,
-      });
-      this.#drawPlan();
+    this.#walls = scene.walls ?? [];
+    this.#slabs = scene.slabs ?? [];
+    if (hasPlan(scene)) {
+      if (!this.#plan.shown) {
+        this.#clearObjects();
+      }
+      this.#drawPlan(scene);
+      this.#keepMeshes();
       return;
     }
-    this.#plan = null;
-    this.#planContent = null;
     this.#clearObjects();
     const byId = new Map<string, Group>();
     for (const mesh of scene.meshes) {
-      const geometry = new BufferGeometry();
-      geometry.setAttribute("position", new Float32BufferAttribute(mesh.positions, 3));
-      geometry.setAttribute("normal", new Float32BufferAttribute(mesh.normals, 3));
-      geometry.setIndex(new Uint32BufferAttribute(mesh.indices, 1));
-      const fill = new Mesh(geometry, this.#fillMaterial);
-      const outline = new LineSegments(new EdgesGeometry(geometry), this.#outlineMaterial);
+      const built = this.#meshes.get(mesh);
+      this.#sceneKeys.add(mesh.meshKey);
+      const fill = sharing(new Mesh(built.faces, this.#fillMaterial));
+      const outline = sharing(new LineSegments(built.edges, this.#outlineMaterial));
       outline.renderOrder = 1;
 
       let object = byId.get(mesh.entityId);
@@ -504,10 +469,11 @@ export class Viewport {
       this.#bodies.push({
         kind: "mesh",
         entityId: mesh.entityId,
-        positions: mesh.positions,
-        indices: mesh.indices,
+        positions: built.faces.getAttribute("position").array,
+        indices: built.faces.getIndex()?.array ?? [],
       });
     }
+    this.#keepMeshes();
     this.#applyHighlight();
     this.#drawReferenceLines();
     // Outlines in the preview follow the new scene.
@@ -523,44 +489,55 @@ export class Viewport {
    * without fills, hatches and pens; otherwise its meshes, pale filled and outlined. A
    * click, a drag, a hotspot or a highlight never finds it, and a new scene keeps it.
    */
-  setUnderlay(underlay: Pick<ViewportScene, "meshes" | "outlines"> | null): void {
-    this.#clearUnderlay();
-    const byId = new Map<string, Group>();
-    const objectOf = (entityId: string): Group => {
+  setUnderlay(underlay: Pick<ViewportScene, "meshes" | "outlines" | "planKeys"> | null): void {
+    const planKeys = new Map(
+      (underlay?.outlines === undefined ? [] : (underlay.planKeys ?? [])).map(
+        ({ entityId, planKey }) => [entityId, planKey],
+      ),
+    );
+    // A component with the Plan Key it had keeps its lines, as in the scene (#625).
+    const kept = new Map(
+      this.#underlay.children
+        .filter(
+          ({ name, userData }) =>
+            userData.planKey !== undefined && userData.planKey === planKeys.get(name),
+        )
+        .map((object) => [object.name, object]),
+    );
+    this.#clearUnderlay(new Set(kept.values()));
+    const byId = new Map<string, Object3D>();
+    const objectOf = (entityId: string): Object3D => {
       let object = byId.get(entityId);
       if (object === undefined) {
-        object = new Group();
+        object = kept.get(entityId) ?? new Group();
         object.name = entityId;
+        object.userData.planKey = planKeys.get(entityId);
         byId.set(entityId, object);
-        this.#underlay.add(object);
       }
       return object;
     };
     if (underlay?.outlines !== undefined) {
       for (const outline of underlay.outlines) {
-        const line = new LineSegments(
-          new BufferGeometry().setFromPoints(
-            edges(outline.points).flatMap((segment) =>
-              segment.map(([x, y]) => new Vector3(x, y, 0)),
-            ),
-          ),
-          this.#underlayLineMaterial,
-        );
+        const object = objectOf(outline.entityId);
+        if (kept.has(outline.entityId)) {
+          continue;
+        }
+        const line = new LineSegments(hairlineOf(outline.points), this.#underlayLineMaterial);
         line.renderOrder = UNDERLAY_ORDER;
-        objectOf(outline.entityId).add(line);
+        object.add(line);
       }
     } else {
       for (const mesh of underlay?.meshes ?? []) {
-        const geometry = new BufferGeometry();
-        geometry.setAttribute("position", new Float32BufferAttribute(mesh.positions, 3));
-        geometry.setAttribute("normal", new Float32BufferAttribute(mesh.normals, 3));
-        geometry.setIndex(new Uint32BufferAttribute(mesh.indices, 1));
-        const fill = new Mesh(geometry, this.#underlayFillMaterial);
-        const line = new LineSegments(new EdgesGeometry(geometry), this.#underlayLineMaterial);
+        const built = this.#meshes.get(mesh);
+        this.#underlayKeys.add(mesh.meshKey);
+        const fill = sharing(new Mesh(built.faces, this.#underlayFillMaterial));
+        const line = sharing(new LineSegments(built.edges, this.#underlayLineMaterial));
         fill.renderOrder = line.renderOrder = UNDERLAY_ORDER;
         objectOf(mesh.entityId).add(fill, line);
       }
     }
+    arrange(this.#underlay, [...byId.values()]);
+    this.#keepMeshes();
     this.#underlay.updateMatrixWorld();
     this.#requestRender();
   }
@@ -598,11 +575,7 @@ export class Viewport {
       if (overlay.outlines !== undefined) {
         for (const outline of overlay.outlines) {
           const line = new LineSegments(
-            new BufferGeometry().setFromPoints(
-              edges(outline.points).flatMap((segment) =>
-                segment.map(([x, y]) => new Vector3(x, y, 0)),
-              ),
-            ),
+            hairlineOf(outline.points),
             material,
           );
           line.renderOrder = OVERLAY_ORDER;
@@ -610,19 +583,16 @@ export class Viewport {
         }
       } else {
         for (const mesh of overlay.meshes ?? []) {
-          const geometry = new BufferGeometry();
-          geometry.setAttribute("position", new Float32BufferAttribute(mesh.positions, 3));
-          geometry.setAttribute("normal", new Float32BufferAttribute(mesh.normals, 3));
-          geometry.setIndex(new Uint32BufferAttribute(mesh.indices, 1));
-          const line = new LineSegments(new EdgesGeometry(geometry), material);
+          const line = sharing(new LineSegments(this.#meshes.get(mesh).edges, material));
+          this.#overlayKeys.add(mesh.meshKey);
           line.renderOrder = OVERLAY_ORDER;
           objectOf(mesh.entityId).add(line);
-          geometry.dispose();
         }
       }
       group.userData.material = material;
       this.#overlays.add(group);
     }
+    this.#keepMeshes();
     this.#overlays.updateMatrixWorld();
     this.#requestRender();
   }
@@ -681,10 +651,13 @@ export class Viewport {
     this.#requestRender();
   }
 
-  /** Frees the geometry neither the proposal nor the marks nor the comparison use any more. */
+  /** Frees the geometry nothing drawn uses any more. */
   #keepMeshes(): void {
     this.#meshes.keep(
       new Set([
+        ...this.#sceneKeys,
+        ...this.#underlayKeys,
+        ...this.#overlayKeys,
         ...this.#proposed.meshKeys,
         ...this.#marks.meshKeys,
         ...this.#comparisonShapes.meshKeys,
@@ -878,7 +851,7 @@ export class Viewport {
       comparison: this.#comparisonShapes.content(),
       referenceLines: this.#referenceLines(),
       slabHandles: this.#slabHandles(),
-      plan: this.#planContent,
+      plan: this.#plan.content(),
       grid: this.#gridContent,
       pointer: this.#pointer.shape(),
     };
@@ -939,9 +912,7 @@ export class Viewport {
     this.#meshes.keep(new Set());
     this.#clearReferenceLines();
     this.#handleMaterial.dispose();
-    this.#pickMaterial.dispose();
-    this.#highlightPickMaterial.dispose();
-    this.#highlightLineMaterial.dispose();
+    this.#plan.dispose();
     this.#renderer?.dispose();
     this.#canvas.remove();
     this.#pointer.dispose();
@@ -1217,7 +1188,7 @@ export class Viewport {
   #zoomed(): void {
     this.#reportScale();
     this.#cancelPlanRedraw();
-    if (this.#plan !== null) {
+    if (this.#plan.shown) {
       this.#planRedraw = window.setTimeout(() => {
         this.#planRedraw = 0;
         if (this.#planScale !== this.#pixelsPerMetre) {
@@ -1351,7 +1322,7 @@ export class Viewport {
     camera.updateMatrixWorld();
     // The grid covers the visible area only, so it follows every move.
     this.#drawGrid();
-    if (this.#plan !== null && this.#planRedraw === 0 && this.#planScale !== this.#pixelsPerMetre) {
+    if (this.#plan.shown && this.#planRedraw === 0 && this.#planScale !== this.#pixelsPerMetre) {
       this.#drawPlan();
     } else if (this.#preview.some((shape) => isScreenBound(shape.kind))) {
       this.#drawPreview();
@@ -1416,19 +1387,14 @@ export class Viewport {
 
   /** Gives every component the materials for highlighted or not. */
   #applyHighlight(): void {
+    this.#plan.setHighlighted(this.#highlighted);
+    if (this.#plan.shown) {
+      return;
+    }
     for (const object of this.#objects.children) {
       const highlighted = this.#highlighted.has(object.name);
       for (const part of object.children) {
-        const role: PlanRole | undefined = part.userData.role;
-        if (role === "pick" && part instanceof Mesh) {
-          part.material = highlighted ? this.#highlightPickMaterial : this.#pickMaterial;
-          part.renderOrder = part.userData.order + (highlighted ? HIGHLIGHTED_ORDER : 0);
-        } else if (role === "line" && part instanceof Mesh) {
-          part.material = highlighted ? this.#highlightLineMaterial : part.userData.material;
-          part.renderOrder = part.userData.order + (highlighted ? HIGHLIGHTED_ORDER : 0);
-        } else if (role !== undefined) {
-          // Fills and hatch lines keep their pens.
-        } else if (part instanceof Mesh) {
+        if (part instanceof Mesh) {
           part.material = highlighted ? this.#highlightFillMaterial : this.#fillMaterial;
         } else if (part instanceof LineSegments) {
           part.material = highlighted ? this.#highlightOutlineMaterial : this.#outlineMaterial;
@@ -1437,205 +1403,38 @@ export class Viewport {
     }
   }
 
+  /** Removes the objects; the geometry of meshes belongs to the {@link MeshTable}. */
   #clearObjects(): void {
-    for (const object of this.#objects.children) {
-      for (const part of object.children) {
-        if (part instanceof Mesh || part instanceof LineSegments) {
-          part.geometry.dispose();
-          if (part.userData.material?.userData.owned === true) {
-            part.userData.material.dispose();
-          }
-        }
-      }
-    }
+    this.#plan.clear();
     this.#objects.clear();
+    this.#sceneKeys.clear();
     this.#bodies = [];
   }
 
   /**
-   * Draws the floor plan of the scene at the current zoom, instead of the objects before:
-   * per component the fills and hatch lines of its cut polygons, its outlines in their pens
-   * (its lines instead where the scene has `lines`, dashed in their Line Types) and, under
-   * each outline, the area a click hits. Pens and lengths bound to paper hold at the paper
-   * scale (#193); only the smallest line width (1 px, and every line with thin lines)
-   * depends on the zoom, so it draws again when the zoom changes.
+   * Draws the floor plan at the current zoom, that of `scene` instead of the objects before or
+   * the one shown, see {@link PlanShapes}: only what changed is built. Pens and lengths bound to
+   * paper hold at the paper scale (#193); only the smallest line width (1 px, and every line with
+   * thin lines) depends on the zoom, so it draws again when the zoom changes.
    */
-  #drawPlan(): void {
+  #drawPlan(scene?: PlanScene): void {
     // Drawn now, at the scale of the moment: a redraw still waiting after a zoom is moot.
     this.#cancelPlanRedraw();
-    const plan = this.#plan;
-    if (plan === null) {
+    const style: PlanStyle = {
+      pixelsPerMetre: this.#pixelsPerMetre,
+      paperScale: this.#paperScale,
+      lineWeight: this.#lineWeight,
+      comparison: this.#comparison,
+    };
+    if (scene !== undefined) {
+      this.#plan.show(scene, style);
+      this.#bodies = this.#plan.bodies;
+    } else if (this.#plan.shown) {
+      this.#plan.draw(style);
+    } else {
       return;
     }
-    this.#clearObjects();
-    const pixelsPerMetre = this.#pixelsPerMetre;
-    const paperScale = this.#paperScale;
-    this.#planScale = pixelsPerMetre;
-    const pens = new Map(plan.pens.map((pen) => [pen.number, pen]));
-    const patterns = new Map(plan.hatchPatterns.map((pattern) => [pattern.id, pattern]));
-    const lineTypes = new Map(plan.lineTypes.map((lineType) => [lineType.id, lineType]));
-    const colourOf = (pen: number) => pens.get(pen)?.color ?? this.#penFallbackColour;
-    // With „Umbau“ (#327) the colour of a component is that of its status, new without one.
-    const statusColours = new Map(
-      (plan.renovationColors ?? []).flatMap(({ color, entityIds }) =>
-        entityIds.map((entityId) => [entityId, color] as const),
-      ),
-    );
-    const newColour = plan.renovationColors?.find(({ status }) => status === "new")?.color;
-    // In the Compare Mode (#386) the colour of a component is that of what was done to it.
-    const comparison = this.#comparison;
-    const compared = new Map(comparison?.marks.map(({ entityId, change }) => [entityId, change]));
-    const colourOfEntity = (entityId: string, pen: number) => {
-      if (comparison !== null) {
-        const change = compared.get(entityId);
-        // Not overlaid, a changed component is violet in its new state alone (#394).
-        return change === "changed" && !comparison.changedAsOverlay
-          ? comparison.colours.changed
-          : change === "added" || change === "changed"
-            ? comparison.colours.added
-            : comparison.colours.unchanged;
-      }
-      return plan.renovationColors === null
-        ? colourOf(pen)
-        : (statusColours.get(entityId) ?? newColour ?? colourOf(pen));
-    };
-    // One width for every line: that of its pen, with thin lines 1 px.
-    const widthOf = (pen: number) =>
-      this.#lineWeight === "thin"
-        ? 1 / pixelsPerMetre
-        : penWidth(pens.get(pen)?.width ?? 0, paperScale, pixelsPerMetre);
-    const byId = new Map<string, Group>();
-    const objectOf = (entityId: string): Group => {
-      let object = byId.get(entityId);
-      if (object === undefined) {
-        object = new Group();
-        object.name = entityId;
-        byId.set(entityId, object);
-        this.#objects.add(object);
-      }
-      return object;
-    };
-
-    const areas: ViewportPlanArea[] = [];
-    for (const polygon of plan.cutPolygons) {
-      const pattern = patterns.get(polygon.hatchPatternId);
-      if (pattern === undefined) {
-        continue;
-      }
-      const object = objectOf(polygon.entityId);
-      const background = polygon.backgroundPen === null ? null : colourOf(polygon.backgroundPen);
-      if (background !== null) {
-        object.add(
-          planPart(new Mesh(shapeOf(polygon.points), planMaterial(background, 1)), "fill", 0),
-        );
-      }
-      const foreground = colourOfEntity(polygon.entityId, polygon.foregroundPen);
-      const opacity = pattern.opacity / 100;
-      const spacings: number[] = [];
-      const segments: PlanSegment[] = [];
-      if (pattern.kind === "solid") {
-        object.add(
-          planPart(
-            new Mesh(shapeOf(polygon.points), planMaterial(foreground, opacity)),
-            "fill",
-            0.25,
-          ),
-        );
-      } else {
-        for (const family of pattern.lines) {
-          const spacing = hatchLength(family.spacing, pattern.scale, paperScale);
-          spacings.push(spacing);
-          // Always true, also with lines closer than a pixel (#182).
-          const offset = hatchLength(family.offset, pattern.scale, paperScale);
-          segments.push(
-            ...hatchSegments(
-              polygon.points,
-              family.angle,
-              spacing,
-              offset,
-              polygon.hatchOrientation,
-            ),
-          );
-        }
-        if (segments.length > 0) {
-          const stroke = strokeOf(segments, widthOf(polygon.foregroundPen));
-          object.add(planPart(new Mesh(stroke, planMaterial(foreground, opacity)), "fill", 0.25));
-        }
-      }
-      areas.push({
-        entityId: polygon.entityId,
-        hatchPatternId: pattern.id,
-        background,
-        foreground,
-        opacity,
-        spacings,
-        segments: segments.length,
-        width: pattern.kind === "solid" ? null : widthOf(polygon.foregroundPen),
-        hatchLines: segments,
-      });
-    }
-
-    const lines: ViewportPlanLine[] = [];
-    // A line of a component, its pieces `segments` drawn in the pen `pen`, dashed in the
-    // Line Type `lineType` if it has one in the scene.
-    const drawLine = (
-      entityId: string,
-      segments: readonly PlanSegment[],
-      pen: number,
-      kind: ViewportPlanLine["kind"],
-      lineType: string | null = null,
-    ) => {
-      const color = colourOfEntity(entityId, pen);
-      const width = widthOf(pen);
-      const type = lineType === null ? undefined : lineTypes.get(lineType);
-      const dashes =
-        type?.kind === "dashed"
-          ? type.dashes.map(({ dash, gap }) => ({
-              dash: dashLength(dash, type.scale, paperScale),
-              gap: dashLength(gap, type.scale, paperScale),
-            }))
-          : undefined;
-      const pieces =
-        dashes === undefined
-          ? segments
-          : dashSegments(segments, dashes.flatMap(({ dash, gap }) => [dash, gap]));
-      const stroke = strokeOf(pieces, width);
-      objectOf(entityId).add(planPart(new Mesh(stroke, planMaterial(color, 1)), "line", 0.75));
-      lines.push(
-        dashes === undefined
-          ? { entityId, kind, color, width }
-          : { entityId, kind, color, width, dashes, pieces: pieces.length },
-      );
-    };
-    for (const outline of plan.outlines) {
-      const object = objectOf(outline.entityId);
-      const pick = planPart(new Mesh(shapeOf(outline.points), this.#pickMaterial), "pick", 0.5);
-      this.#bodies.push({ kind: "polygon", entityId: outline.entityId, points: outline.points });
-      // The outline as thin lines, not drawn: what the preview moves.
-      const hairline = new LineSegments(
-        new BufferGeometry().setFromPoints(
-          edges(outline.points).flatMap((segment) => segment.map(([x, y]) => new Vector3(x, y, 0))),
-        ),
-        this.#outlineMaterial,
-      );
-      hairline.visible = false;
-      object.add(pick, planPart(hairline, "outline", 0.75));
-      if (plan.lines === null) {
-        drawLine(outline.entityId, edges(outline.points), outline.pen, outline.kind);
-      }
-    }
-    for (const line of plan.lines ?? []) {
-      drawLine(
-        line.entityId,
-        polylineSegments(line.points),
-        line.pen,
-        line.kind,
-        line.lineType ?? null,
-      );
-    }
-    this.#planContent = { areas, lines };
-
-    this.#applyHighlight();
+    this.#planScale = this.#pixelsPerMetre;
     this.#drawReferenceLines();
     // Outlines in the preview follow the new objects.
     this.#drawPreview();
@@ -1696,12 +1495,13 @@ export class Viewport {
       for (const object of group.children) {
         for (const part of object.children) {
           if (part instanceof LineSegments) {
-            part.geometry.dispose();
+            disposeOwn(part);
           }
         }
       }
     }
     this.#overlays.clear();
+    this.#overlayKeys.clear();
   }
 
   /** A colour of the page: a CSS variable `var(--x)` as the host has it, else the colour itself. */
@@ -1712,15 +1512,20 @@ export class Viewport {
     return new Color(resolved === "" ? "#86868b" : resolved);
   }
 
-  #clearUnderlay(): void {
+  /** Removes the objects of the underlay and frees their geometry, but for that of `kept`. */
+  #clearUnderlay(kept: ReadonlySet<Object3D> = new Set()): void {
     for (const object of this.#underlay.children) {
+      if (kept.has(object)) {
+        continue;
+      }
       for (const part of object.children) {
         if (part instanceof Mesh || part instanceof LineSegments) {
-          part.geometry.dispose();
+          disposeOwn(part);
         }
       }
     }
-    this.#underlay.clear();
+    arrange(this.#underlay, [...kept]);
+    this.#underlayKeys.clear();
   }
 
   #clearGrid(): void {
@@ -1877,82 +1682,23 @@ export class Viewport {
   }
 }
 
-/**
- * What a part of a component in the floor plan is: a fill or the hatch lines of a cut area
- * (`"fill"`), the area a click hits (`"pick"`), an outline in its pen (`"line"`) or the
- * outline as thin lines, not drawn, which the preview moves (`"outline"`).
- */
-type PlanRole = "fill" | "pick" | "line" | "outline";
+/** Whether `scene` has the floor plan's cut. */
+function hasPlan(scene: ViewportScene): scene is PlanScene {
+  return scene.outlines !== undefined;
+}
 
-/** `part` as a part of the floor plan in the role `role`, drawn in the order `order`. */
-function planPart<T extends Mesh | LineSegments>(part: T, role: PlanRole, order: number): T {
-  part.userData.role = role;
-  // The material and the render order when not highlighted.
-  part.userData.material = part.material;
-  part.userData.order = order;
-  part.renderOrder = order;
+/** Marks `part` as drawing geometry of the {@link MeshTable}, which frees it itself. */
+function sharing<T extends Mesh | LineSegments>(part: T): T {
+  part.userData.shared = true;
   return part;
 }
 
-/**
- * A material of the floor plan in `colour` with `opacity` (0 to 1). All parts lie in one
- * plane, so they are drawn without the depth test in the order of their parts.
- */
-function planMaterial(colour: string, opacity: number): MeshBasicMaterial {
-  const material = new MeshBasicMaterial({
-    color: new Color(colour),
-    opacity,
-    transparent: true,
-    depthTest: false,
-    depthWrite: false,
-    side: DoubleSide,
-  });
-  // Belongs to its part and goes with it.
-  material.userData.owned = true;
-  return material;
-}
-
-
-/**
- * The pieces `segments` drawn `width` wide in the plane z = 0: a rectangle per piece,
- * lengthened by half the width at both ends, so that the pieces of an outline meet at its
- * corners.
- */
-function strokeOf(segments: readonly PlanSegment[], width: number): BufferGeometry {
-  const positions: number[] = [];
-  const indices: number[] = [];
-  const half = width / 2;
-  for (const [[startX, startY], [endX, endY]] of segments) {
-    const length = Math.hypot(endX - startX, endY - startY);
-    if (length === 0) {
-      continue;
-    }
-    const [alongX, alongY] = [((endX - startX) / length) * half, ((endY - startY) / length) * half];
-    const [acrossX, acrossY] = [-alongY, alongX];
-    const first = positions.length / 3;
-    positions.push(
-      startX - alongX - acrossX,
-      startY - alongY - acrossY,
-      0,
-      endX + alongX - acrossX,
-      endY + alongY - acrossY,
-      0,
-      endX + alongX + acrossX,
-      endY + alongY + acrossY,
-      0,
-      startX - alongX + acrossX,
-      startY - alongY + acrossY,
-      0,
-    );
-    indices.push(first, first + 1, first + 2, first, first + 2, first + 3);
+/** Frees the geometry of `part`, unless it is {@link sharing} that of the {@link MeshTable}. */
+function disposeOwn(part: Mesh | LineSegments): void {
+  if (part.userData.shared !== true) {
+    part.geometry.dispose();
   }
-  const geometry = new BufferGeometry();
-  geometry.setAttribute("position", new Float32BufferAttribute(positions, 3));
-  geometry.setIndex(indices);
-  return geometry;
 }
-
-
 
 /** The renderer `choice` asks for; without a choice WebGL 2 where the browser has it. */
 export function createRenderer(
