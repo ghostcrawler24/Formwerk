@@ -1,5 +1,6 @@
-//! The Saved Views of the open project: „Saved View anlegen“ (#580) and „Ändern heißt speichern“
-//! (#581). What the user sets of an open Saved View holds for the session only
+//! The Saved Views of the open project: „Saved View anlegen“ (#580), renaming, duplicating and
+//! deleting one (#582) and „Ändern heißt speichern“ (#581).
+//! What the user sets of an open Saved View holds for the session only
 //! ([`ViewSessions`]): no file, no Working Change, no Undo Step. „Speichern“ writes it on the
 //! common path of every change ([`Orchestrator::apply`] in `changes.rs`) as one Undo Step,
 //! „Zurücksetzen“ forgets it.
@@ -306,6 +307,38 @@ impl Orchestrator {
         saved_view: &NewSavedView,
     ) -> Result<ChangeResult, OrchestratorError> {
         self.apply(&ProjectChange::CreateSavedView(saved_view.into()))
+    }
+
+    /// „Saved View umbenennen“ (#582): gives the Saved View `id` the name `name`. Accepted, it is
+    /// the Undo Step „Saved View umbenennen“; what is unsaved of it stays unsaved. An error means
+    /// there is no open project, `id` is no Saved View, `name` is empty or the one it has, or the
+    /// project folder could not be read or written.
+    pub fn rename_saved_view(
+        &mut self,
+        id: &str,
+        name: &str,
+    ) -> Result<ChangeResult, OrchestratorError> {
+        self.apply(&ProjectChange::RenameSavedView {
+            id: id.to_string(),
+            name: name.to_string(),
+        })
+    }
+
+    /// „Saved View duplizieren“ (#582): a new Saved View like `id` as it is saved, without what is
+    /// unsaved of it, with an ID of its own and a name no other has („Umbau Kopie“, „Umbau
+    /// Kopie 2“). Accepted, it is the Undo Step „Saved View duplizieren“, and `created` in the
+    /// Change Entries names it. Errors as with [`Self::delete_saved_view`],
+    /// and one if its View is missing.
+    pub fn duplicate_saved_view(&mut self, id: &str) -> Result<ChangeResult, OrchestratorError> {
+        self.apply(&ProjectChange::DuplicateSavedView(id.to_string()))
+    }
+
+    /// „Saved View löschen“ (#582): removes the Saved View `id` from the project, and with it what
+    /// is unsaved of it. Accepted, it is the Undo Step „Saved View löschen“; Rückgängig brings it
+    /// back as it was saved. An error means there is no open project, `id` is no Saved View, e.g.
+    /// a View, or the project folder could not be read or written.
+    pub fn delete_saved_view(&mut self, id: &str) -> Result<ChangeResult, OrchestratorError> {
+        self.apply(&ProjectChange::DeleteSavedView(id.to_string()))
     }
 
     /// Opens the Saved View `id` (#583): the state has a scene of its own for it

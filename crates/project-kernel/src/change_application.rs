@@ -423,6 +423,20 @@ pub enum ProjectChange {
     /// cannot have and settings it has already are an invalid change. Locks and blocking as
     /// [`ProjectChange::CreateNote`].
     ChangeSavedView(crate::SavedViewEdit),
+    /// „Saved View umbenennen“ (#582): gives the Saved View `id` the name `name`; only its record
+    /// changes. An ID that is no Saved View, a name of only spaces and the name it has already
+    /// are an invalid change. Locks and blocking as [`ProjectChange::CreateNote`].
+    RenameSavedView { id: String, name: String },
+    /// „Saved View duplizieren“ (#582): a new Saved View like the one with this ID as it is
+    /// saved, with a new ID in [`ChangeOutcome::new_entity_ids`] and a name no other has, e.g.
+    /// „Umbau Kopie“. An ID that is no Saved View and one whose View is missing are an invalid
+    /// change. Locks and blocking as [`ProjectChange::CreateNote`].
+    DuplicateSavedView(String),
+    /// „Saved View löschen“ (#582): removes the record of the Saved View with this ID, which is
+    /// not given out again; its View and the View Overrides there stay. An ID that is no Saved
+    /// View, e.g. of a View itself, is an invalid change. Locks and blocking as
+    /// [`ProjectChange::CreateNote`].
+    DeleteSavedView(String),
 }
 
 /// Input of „Wand anlegen“, in metres.

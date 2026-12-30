@@ -1370,6 +1370,23 @@ backend_commands! {
     fn reset_view_overrides(view_id: String, ids: Vec<String>)
         -> Result<ChangeResult, ErrorMessage>
         => reset_view_overrides(&view_id, &ids);
+
+    /// „Saved View umbenennen“ (#582): gives the Saved View `id` the name `name`, one Undo Step;
+    /// what is unsaved of it stays. An error for an ID that is no Saved View, an empty name and
+    /// the name it has already.
+    fn rename_saved_view(id: String, name: String) -> Result<ChangeResult, ErrorMessage>
+        => rename_saved_view(&id, &name);
+
+    /// „Saved View duplizieren“ (#582): a new Saved View like `id` as it is saved, with an ID of
+    /// its own (`created` in `entries`) and a name no other has, e.g. „Umbau Kopie“; one Undo
+    /// Step. An error for an ID that is no Saved View and for one whose View is missing.
+    fn duplicate_saved_view(id: String) -> Result<ChangeResult, ErrorMessage>
+        => duplicate_saved_view(&id);
+
+    /// „Saved View löschen“ (#582): removes the Saved View `id` and forgets what is unsaved of
+    /// it, one Undo Step; its View stays. An error for an ID that is no Saved View, e.g. a View.
+    fn delete_saved_view(id: String) -> Result<ChangeResult, ErrorMessage>
+        => delete_saved_view(&id);
 }
 
 /// Asks the user for a folder with the native dialog of the operating system, titled

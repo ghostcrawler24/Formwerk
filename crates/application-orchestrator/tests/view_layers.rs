@@ -387,6 +387,61 @@ fn a_view_override_is_in_every_scene_of_its_view_also_with_a_combination_and_in_
     assert_eq!(colors(&state.scenes[1]), green);
 }
 
+#[test]
+fn a_copy_of_a_saved_view_has_its_pen_set_and_its_combination_and_looks_the_same() {
+    let (user_data, engine) = (UserDataFolder::new(), FakeEngine::new());
+    let project = project_with_corner();
+    let mut orchestrator = with_saved_views(&engine, &user_data, &project);
+    orchestrator
+        .change_saved_view(UMBAU, &[support::pen_set("pen-set-003")])
+        .unwrap();
+    choose(&mut orchestrator, UMBAU, Some(STRUCTURE));
+    assert_accepted(&orchestrator.save_saved_view(UMBAU).unwrap());
+
+    let copied = orchestrator.duplicate_saved_view(UMBAU).unwrap();
+
+    assert_accepted(&copied);
+    let [original, _, copy] = &copied.state.saved_views[..] else {
+        panic!("three Saved Views: {:?}", copied.state.saved_views);
+    };
+    assert_eq!(copy.saved.combinations.len(), 2);
+    assert_eq!(copy.saved, original.saved);
+    orchestrator.open_saved_view(UMBAU).unwrap();
+    let state = orchestrator.open_saved_view(&copy.id).unwrap();
+    let [umbau, copy] = scenes(&state);
+    assert_eq!(walls(copy), ["wall-001"]);
+    assert_eq!(copy.pen_set_id.as_deref(), Some("pen-set-003"));
+    assert_eq!(copy, umbau);
+}
+
+#[test]
+fn a_saved_view_renamed_while_open_keeps_its_scene_and_one_deleted_loses_it() {
+    let (user_data, engine) = (UserDataFolder::new(), FakeEngine::new());
+    let project = project_with_corner();
+    let mut orchestrator = with_saved_views(&engine, &user_data, &project);
+    for id in [UMBAU, OVERVIEW] {
+        orchestrator.open_saved_view(id).unwrap();
+    }
+    // Unsaved, so that the scene has to come from what the session shows.
+    let before = choose(&mut orchestrator, UMBAU, Some(STRUCTURE));
+
+    let renamed = orchestrator.rename_saved_view(UMBAU, "Bad").unwrap();
+
+    assert_accepted(&renamed);
+    assert_eq!(renamed.state.saved_views[0].name, "Bad");
+    assert_eq!(renamed.state.view_scenes, before.view_scenes);
+
+    let deleted = orchestrator.delete_saved_view(UMBAU).unwrap();
+
+    assert_accepted(&deleted);
+    assert_eq!(deleted.state.view_scenes, before.view_scenes[1..]);
+    // Rückgängig brings it back, but does not open it.
+    let undone = orchestrator.undo().unwrap();
+    assert_accepted(&undone);
+    assert_eq!(undone.state.saved_views.len(), 2);
+    assert_eq!(undone.state.view_scenes, before.view_scenes[1..]);
+}
+
 /// `cad/layers.json` with „Tragwerk“ and „Vorsatzschale“, both shown and in group 1, three Layer
 /// Combinations, and two walls 0.24 thick around their axis: `wall-001` (`layer-001`) along x to
 /// (4, 0) and `wall-002` (`layer-002`) from there along y, connected at that L corner.

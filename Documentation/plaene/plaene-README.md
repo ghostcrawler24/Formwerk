@@ -1,6 +1,6 @@
 # Views, Layouts und Plansets
 
-**Stand:** Beschlossen am 13.10.2026 für das MVP, erst in Ansätzen gebaut: Grundriss je Geschoss und 3D als Tabs ohne eigene Datei (auch [auf einem anderen Branch](../git-struktur/git-struktur-README.md#vergleich-und-kommentare)), Stiftset, Layer-Kombinationen und Umbau-Filter, die Grundriss-Views als Project Records und Saved Views mit Name, Maßstab, Stiftset und Layer-Kombination im Navigator ([#580](https://github.com/ghostcrawler24/Formwerk/issues/580), [#583](https://github.com/ghostcrawler24/Formwerk/issues/583), [#599](https://github.com/ghostcrawler24/Formwerk/issues/599), [#581](https://github.com/ghostcrawler24/Formwerk/issues/581)). Schnitt, Ansicht, Layouts, Plansets, Planindex und Export sind nicht gebaut. Reihenfolge seit 23.11.2026: Views als Project Records und Saved Views mit **M24**, Schnitt und Ansicht mit **M25**, Layouts, Plansets und Planindex mit **M14** (nach M24 und M25; M14 setzt die Saved Views nur auf Layouts).
+**Stand:** Beschlossen am 13.10.2026 für das MVP, erst in Ansätzen gebaut: Grundriss je Geschoss und 3D als Tabs ohne eigene Datei (auch [auf einem anderen Branch](../git-struktur/git-struktur-README.md#vergleich-und-kommentare)), Stiftset, Layer-Kombinationen und Umbau-Filter, die Grundriss-Views als Project Records und Saved Views mit Name, Maßstab, Stiftset und Layer-Kombination im Navigator ([#580](https://github.com/ghostcrawler24/Formwerk/issues/580), [#583](https://github.com/ghostcrawler24/Formwerk/issues/583), [#599](https://github.com/ghostcrawler24/Formwerk/issues/599), [#581](https://github.com/ghostcrawler24/Formwerk/issues/581), [#582](https://github.com/ghostcrawler24/Formwerk/issues/582)). Schnitt, Ansicht, Layouts, Plansets, Planindex und Export sind nicht gebaut. Reihenfolge seit 23.11.2026: Views als Project Records und Saved Views mit **M24**, Schnitt und Ansicht mit **M25**, Layouts, Plansets und Planindex mit **M14** (nach M24 und M25; M14 setzt die Saved Views nur auf Layouts).
 
 Pläne halten das Modell in einer **bestimmten Darstellung** fest und machen es als **präsentierbare Pläne mit Plankopf** exportierbar. Der Aufbau folgt ArchiCAD: Gezeichnet wird einmal in der View, gezeigt wird es in beliebig vielen gespeicherten Ausschnitten, und diese werden auf Blättern angeordnet.
 
@@ -111,6 +111,16 @@ Views, Saved Views, Layouts und Plansets stehen im **Navigator** im linken Panel
 - **Gesperrt** ist ein Layer nur nach seinem Stand im Projekt, was immer die Kombination sagt: Der Kernel setzt die Sperre für Nutzer und KI durch.
 - **Was sie ausblendet**, ist in dieser View weder zu sehen noch auszuwählen: nicht per Klick, mit *Suchen & Auswählen* oder „Gleiche auswählen“ (`select_by_criteria` bekommt dafür die ID der Saved View), nicht im Vergleich (`compare_scene`) und nicht in einem überlagerten Branch (`branch_scene`). Die Liste der Änderungen im Vergleich bleibt vollständig. Umgekehrt zeigt sie auch einen Layer, der im Projekt ausgeblendet ist. „Durchscheinen“ folgt ihr ebenso (`ViewScene.sceneBelow`).
 - **Umsetzung:** `ProjectSnapshot::with_layer_states` im Kernel gibt den Zustand mit den Layern der Kombination, nur im Speicher. Der `MeshCache` leitet ihn je Kombination einmal ab und behält seine Körper neben denen des Projekts: Ein Bauteil, das die Kombination nicht ändert, ist derselbe Körper, und das Wechseln zwischen Views baut keinen neu.
+
+### Umbenennen, duplizieren und löschen
+
+**Gebaut mit [#582](https://github.com/ghostcrawler24/Formwerk/issues/582)** (`app/src/workspace/NavigatorMenu.ts`, `RenameSavedViewDialog.tsx`). Das Kontextmenü eines Eintrags im Navigator wählt ihn und bietet *Öffnen*, bei einer Saved View dazu drei Befehle, je ein Undo Step mit dem Namen des Befehls. Sie gelten auf dem **aktuellen Branch**; ein anderer Branch bekommt sie erst mit dem Merge.
+
+- **Umbenennen…** fragt den neuen Namen ab. Ein offener Tab trägt ihn sofort; was in ihm ungespeichert ist, bleibt.
+- **Duplizieren** legt eine neue Saved View mit allen Feldern an, **wie sie gespeichert ist**, also ohne das Ungespeicherte. Sie bekommt eine eigene ID und einen eigenen Namen („Umbau Kopie“, dann „Umbau Kopie 2“) und ist danach gewählt, nicht geöffnet. View Overrides gehören zur View und gelten darum auch in der Kopie.
+- **Löschen** entfernt nur die Saved View, ohne Rückfrage; ihre View und deren View Overrides bleiben. Ein offener Tab schließt, Ungespeichertes ist weg. Rückgängig bringt sie zurück, wie sie gespeichert war; geöffnet wird sie dabei nicht. Ihre Nummer wird nicht neu vergeben.
+- **Grundriss und 3D** lassen sich nicht löschen: *Löschen* ist ausgegraut, der Tooltip nennt den Grund. Ein Grundriss geht nur mit seinem Geschoss.
+- **Fehlt die View** einer Saved View im Projekt, sind *Öffnen* und *Duplizieren* ausgegraut; umbenennen und löschen lässt sie sich.
 
 ### View Overrides setzen und finden
 

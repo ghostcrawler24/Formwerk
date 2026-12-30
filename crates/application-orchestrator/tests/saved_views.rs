@@ -1,5 +1,5 @@
-//! „Saved View anlegen“ (#580) and „Ändern heißt speichern“ (#581) at Seam B (ADR 0001): with a
-//! temporary project folder, the real Project Kernel and real libgit2. Like `notes.rs`, this
+//! „Saved View anlegen“ (#580), „Ändern heißt speichern“ (#581) and renaming, duplicating and
+//! deleting a Saved View (#582) at Seam B (ADR 0001): with a temporary project folder, the real Project Kernel and real libgit2. Like `notes.rs`, this
 //! test program hides the machine's Git configuration and sets the author in each repository.
 
 use std::path::Path;
@@ -281,6 +281,164 @@ fn an_unknown_saved_view_a_scale_of_0_and_nothing_to_save_are_errors_and_change_
     let state = orchestrator.project_state().unwrap();
     assert_eq!(settings(&state), (50.0, 50.0, false));
     assert_eq!(changed_files(folder.path()), NONE);
+}
+
+#[test]
+fn renaming_a_saved_view_is_one_undo_step_and_keeps_what_is_unsaved() {
+    let user_data = UserDataFolder::new();
+    let folder = ProjectFixture::empty_folder("Musterhaus");
+    let mut orchestrator = with_saved_view(&user_data, &folder);
+    orchestrator
+        .change_saved_view("saved-view-001", &[scale(20.0)])
+        .unwrap();
+
+    let renamed = orchestrator
+        .rename_saved_view("saved-view-001", "Bad")
+        .unwrap();
+
+    assert_accepted(&renamed);
+    assert_eq!(names(&renamed.state), ["saved-view-001 Bad"]);
+    assert_eq!(settings(&renamed.state), (50.0, 20.0, true));
+    assert_eq!(renamed.state.undo.as_deref(), Some("Saved View umbenennen"));
+    assert_eq!(
+        changed_files(folder.path()),
+        ["saved-views/saved-view-001.json"]
+    );
+    let changes = orchestrator.working_changes().unwrap();
+    assert_eq!(changes.entries.len(), 1);
+    assert_eq!(changes.entries[0].name, "Saved View Bad");
+    assert_eq!(changes.entries[0].operation, ChangeOperation::Updated);
+
+    let undone = orchestrator.undo().unwrap();
+
+    assert_accepted(&undone);
+    assert_eq!(names(&undone.state), ["saved-view-001 Umbau"]);
+    assert_eq!(settings(&undone.state), (50.0, 20.0, true));
+    assert_eq!(changed_files(folder.path()), NONE);
+}
+
+#[test]
+fn a_duplicate_has_its_own_id_and_name_and_the_saved_settings_and_undo_takes_it_back() {
+    let user_data = UserDataFolder::new();
+    let folder = ProjectFixture::empty_folder("Musterhaus");
+    let mut orchestrator = with_saved_view(&user_data, &folder);
+    orchestrator
+        .change_saved_view("saved-view-001", &[scale(20.0)])
+        .unwrap();
+
+    let duplicated = orchestrator.duplicate_saved_view("saved-view-001").unwrap();
+
+    assert_accepted(&duplicated);
+    assert_eq!(
+        names(&duplicated.state),
+        ["saved-view-001 Umbau", "saved-view-002 Umbau Kopie"]
+    );
+    let copy = &duplicated.state.saved_views[1];
+    assert_eq!(copy.view_id.as_deref(), Some("view-001"));
+    assert_eq!((copy.saved.scale, copy.unsaved), (50.0, false));
+    assert_eq!(settings(&duplicated.state), (50.0, 20.0, true));
+    assert_eq!(
+        duplicated.state.undo.as_deref(),
+        Some("Saved View duplizieren")
+    );
+    let [created] = duplicated.entries.as_slice() else {
+        panic!("one Change Entry expected: {:?}", duplicated.entries);
+    };
+    assert_eq!(
+        (created.entity_id.as_str(), created.operation),
+        ("saved-view-002", ChangeOperation::Created)
+    );
+
+    let undone = orchestrator.undo().unwrap();
+
+    assert_accepted(&undone);
+    assert_eq!(names(&undone.state), ["saved-view-001 Umbau"]);
+}
+
+#[test]
+fn deleting_a_saved_view_forgets_what_is_unsaved_and_undo_brings_it_back_as_saved() {
+    let user_data = UserDataFolder::new();
+    let folder = ProjectFixture::empty_folder("Musterhaus");
+    let mut orchestrator = with_saved_view(&user_data, &folder);
+    orchestrator
+        .change_saved_view("saved-view-001", &[scale(20.0)])
+        .unwrap();
+
+    let deleted = orchestrator.delete_saved_view("saved-view-001").unwrap();
+
+    assert_accepted(&deleted);
+    assert_eq!(deleted.state.saved_views, []);
+    assert_eq!(deleted.state.undo.as_deref(), Some("Saved View löschen"));
+    assert_eq!(
+        changed_files(folder.path()),
+        ["saved-views/saved-view-001.json"]
+    );
+    let changes = orchestrator.working_changes().unwrap();
+    assert_eq!(changes.entries.len(), 1);
+    assert_eq!(changes.entries[0].operation, ChangeOperation::Deleted);
+
+    let undone = orchestrator.undo().unwrap();
+
+    assert_accepted(&undone);
+    assert_eq!(settings(&undone.state), (50.0, 50.0, false));
+    assert_eq!(changed_files(folder.path()), NONE);
+    let redone = orchestrator.redo().unwrap();
+    assert_eq!(redone.state.saved_views, []);
+}
+
+#[test]
+fn deleted_on_a_branch_a_saved_view_stays_on_the_other() {
+    let user_data = UserDataFolder::new();
+    let folder = ProjectFixture::empty_folder("Musterhaus");
+    let mut orchestrator = with_saved_view(&user_data, &folder);
+    orchestrator.create_branch("variante", Some("VA")).unwrap();
+    orchestrator.duplicate_saved_view("saved-view-001").unwrap();
+    let deleted = orchestrator.delete_saved_view("saved-view-001").unwrap();
+    let [copy] = deleted.state.saved_views.as_slice() else {
+        panic!("the copy expected: {:?}", deleted.state.saved_views);
+    };
+    assert!(copy.id.starts_with("saved-view~"), "{}", copy.id);
+    orchestrator.model_commit("Variante", "").unwrap();
+
+    let switched = orchestrator.switch_branch("main", None).unwrap();
+
+    assert_eq!(names(&switched), ["saved-view-001 Umbau"]);
+}
+
+#[test]
+fn a_view_is_neither_renamed_nor_duplicated_nor_deleted_as_a_saved_view() {
+    let user_data = UserDataFolder::new();
+    let folder = ProjectFixture::empty_folder("Musterhaus");
+    assert!(matches!(
+        support::orchestrator(&user_data).delete_saved_view("saved-view-001"),
+        Err(OrchestratorError::NoOpenProject)
+    ));
+    let mut orchestrator = with_saved_view(&user_data, &folder);
+
+    let errors = [
+        orchestrator
+            .rename_saved_view("view-001", "Bad")
+            .unwrap_err(),
+        orchestrator.duplicate_saved_view("view-001").unwrap_err(),
+        orchestrator.delete_saved_view("view-001").unwrap_err(),
+    ];
+
+    for error in errors {
+        assert_eq!(
+            error.to_string(),
+            "invalid change: view-001 is no Saved View"
+        );
+    }
+    assert_eq!(changed_files(folder.path()), NONE);
+}
+
+/// ID and name of each Saved View of `state`.
+fn names(state: &ProjectState) -> Vec<String> {
+    state
+        .saved_views
+        .iter()
+        .map(|saved_view| format!("{} {}", saved_view.id, saved_view.name))
+        .collect()
 }
 
 /// The scale saved and shown of the first Saved View of `state`, and whether it is unsaved.

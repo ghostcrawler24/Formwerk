@@ -14,14 +14,15 @@
 //! standard counts. A reference to a combination the project lacks is only a warning, and the
 //! standard counts too ([`SavedView::combination`]). The merge takes a Saved View per field
 //! like a Note. What a user sets of it, one [`SavedViewSetting`] each, stays in the session until
-//! „Saved View speichern“ writes it (#581). It goes with its View when the Storey is deleted
-//! (`floor_plan_view.rs`).
+//! „Saved View speichern“ writes it (#581). Renamed, duplicated and deleted it is by its ID
+//! (#582). It goes with its View when the Storey is deleted (`floor_plan_view.rs`).
 
 use std::path::{Path, PathBuf};
 
 use serde_json::{Map, Value, json};
 
 use crate::cad_attributes::CadAttributeKind;
+use crate::id_counters::IdAssignment;
 use crate::record_folder::SAVED_VIEWS;
 use crate::representation::{CadAttribute, EntityKind, string_field};
 use crate::validation::ValidationDiagnostic;
@@ -32,6 +33,8 @@ use crate::{ChangedRecord, ProjectKernelError, ProjectRecord, ProjectSnapshot};
 pub(crate) const HIDDEN_LINE: &str = "hiddenLine";
 /// Every `display.style` of a Saved View.
 const DISPLAY_STYLES: [&str; 2] = [HIDDEN_LINE, "wireframe"];
+/// What the name of a copy has behind that of its original.
+const COPY: &str = " Kopie";
 /// The scale of a View without a Saved View, 1:100.
 const STANDARD_SCALE: f64 = 100.0;
 
@@ -318,11 +321,7 @@ pub(crate) fn create_saved_view(
     snapshot: &ProjectSnapshot,
     saved_view: &NewSavedView,
 ) -> Result<(Vec<String>, Vec<ChangedRecord>), ProjectKernelError> {
-    if saved_view.name.trim().is_empty() {
-        return Err(ProjectKernelError::invalid_change(
-            "a Saved View needs a name",
-        ));
-    }
+    require_name(&saved_view.name)?;
     if !is_view(snapshot, &saved_view.view_id) {
         return Err(ProjectKernelError::invalid_change(format!(
             "{} is no View",
@@ -378,6 +377,113 @@ pub(crate) fn change_saved_view(
     )])
 }
 
+/// „Saved View umbenennen“ (#582): the record of the Saved View `id` with `name`, its other fields
+/// as they are. An ID that is no Saved View, a name of only spaces and the name it has already
+/// are an invalid change.
+pub(crate) fn rename_saved_view(
+    snapshot: &ProjectSnapshot,
+    id: &str,
+    name: &str,
+) -> Result<Vec<ChangedRecord>, ProjectKernelError> {
+    let saved_view = saved_view_of(snapshot, id)?;
+    require_name(name)?;
+    if saved_view.name() == name {
+        return Err(ProjectKernelError::invalid_change(format!(
+            "{id} has this name already"
+        )));
+    }
+    let (path, mut json) = SAVED_VIEWS
+        .existing(snapshot, id)
+        .ok_or_else(|| no_saved_view(id))?;
+    let fields = json.as_object_mut().ok_or_else(|| no_saved_view(id))?;
+    fields.insert("name".to_string(), Value::from(name));
+    Ok(vec![ChangedRecord::new(
+        snapshot,
+        path,
+        Some(format_project_record(&json)),
+    )])
+}
+
+/// „Saved View duplizieren“ (#582): the new ID and a new record with every field of the Saved
+/// View `id` as it is saved, but its name (see [`copy_name`]) and the Branch ID it had before it
+/// came to `main`. An ID that is no Saved View and one whose View is missing, which a copy would
+/// miss too, are an invalid change.
+pub(crate) fn duplicate_saved_view(
+    snapshot: &ProjectSnapshot,
+    id: &str,
+) -> Result<(Vec<String>, Vec<ChangedRecord>), ProjectKernelError> {
+    let saved_view = saved_view_of(snapshot, id)?;
+    if !saved_view
+        .view_reference()
+        .is_some_and(|view| is_view(snapshot, view))
+    {
+        return Err(ProjectKernelError::invalid_change(format!(
+            "the View of {id} is missing"
+        )));
+    }
+    let (_, mut json) = SAVED_VIEWS
+        .existing(snapshot, id)
+        .ok_or_else(|| no_saved_view(id))?;
+    let fields = json.as_object_mut().ok_or_else(|| no_saved_view(id))?;
+    // What the new record gets of its own.
+    fields.retain(|field, _| {
+        !["id", "branchId", "recordSchemaVersion", "type"].contains(&field.as_str())
+    });
+    fields.insert(
+        "name".to_string(),
+        Value::from(copy_name(snapshot, saved_view)),
+    );
+    let (id, records) = SAVED_VIEWS.create(snapshot, json);
+    Ok((vec![id], records))
+}
+
+/// „Saved View löschen“ (#582): removes the record of the Saved View `id`; its ID is not given
+/// out again. An ID that is no Saved View is an invalid change.
+pub(crate) fn delete_saved_view(
+    snapshot: &ProjectSnapshot,
+    id: &str,
+) -> Result<Vec<ChangedRecord>, ProjectKernelError> {
+    let path = saved_view_of(snapshot, id)?.record_path();
+    let mut ids = IdAssignment::new(snapshot);
+    ids.retire(id);
+    let mut records = vec![ChangedRecord::new(snapshot, path, None)];
+    records.extend(ids.changed_record());
+    Ok(records)
+}
+
+/// The name of a copy of `saved_view`: „Umbau Kopie“, or with the first number from 2 no Saved
+/// View of the project has, „Umbau Kopie 2“; a copy of a copy counts on instead of „Umbau Kopie
+/// Kopie“. Without a name its ID stands for it.
+fn copy_name(snapshot: &ProjectSnapshot, saved_view: &SavedView) -> String {
+    let name = match saved_view.name().trim() {
+        "" => saved_view.id(),
+        name => name,
+    };
+    let original = match name.rsplit_once(COPY) {
+        Some((original, number))
+            if !original.is_empty()
+                && (number.is_empty()
+                    || number.strip_prefix(' ').is_some_and(|digits| {
+                        !digits.is_empty() && digits.bytes().all(|digit| digit.is_ascii_digit())
+                    })) =>
+        {
+            original
+        }
+        _ => name,
+    };
+    let first = format!("{original}{COPY}");
+    let is_free = |name: &String| {
+        !snapshot
+            .saved_views()
+            .iter()
+            .any(|other| other.name() == name)
+    };
+    std::iter::once(first.clone())
+        .chain((2..).map(|number: u32| format!("{first} {number}")))
+        .find(is_free)
+        .unwrap_or(first)
+}
+
 /// The Saved View `id` of `snapshot`; an ID that is none is an invalid change.
 pub fn saved_view_of<'s>(
     snapshot: &'s ProjectSnapshot,
@@ -388,6 +494,15 @@ pub fn saved_view_of<'s>(
         .iter()
         .find(|saved_view| saved_view.id() == id)
         .ok_or_else(|| no_saved_view(id))
+}
+
+fn require_name(name: &str) -> Result<(), ProjectKernelError> {
+    if name.trim().is_empty() {
+        return Err(ProjectKernelError::invalid_change(
+            "a Saved View needs a name",
+        ));
+    }
+    Ok(())
 }
 
 fn no_saved_view(id: &str) -> ProjectKernelError {

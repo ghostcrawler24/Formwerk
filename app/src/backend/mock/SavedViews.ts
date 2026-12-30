@@ -195,12 +195,7 @@ export function createSavedView({
       return invalid(refusal);
     }
     const all = savedViews(project);
-    const number =
-      highestNumber(
-        all.map(({ id }) => id),
-        SAVED_VIEW_PREFIX,
-        numbers[SAVED_VIEW_PREFIX] ?? 0,
-      ) + 1;
+    const number = highestSavedView(project, numbers) + 1;
     const created = asSaved(
       { id: numberedId(SAVED_VIEW_PREFIX, number), name, viewId },
       settings.reduce(withSetting, standardSettings()),
@@ -208,6 +203,98 @@ export function createSavedView({
     return changedTo(
       { ...state, project: { ...project, savedViews: [...all, created] } },
       { numbers: { [SAVED_VIEW_PREFIX]: number } },
+    );
+  };
+}
+
+/** The highest number of an ID of a Saved View given out or in `project`. */
+function highestSavedView(project: ProjectState, numbers: Parameters<MockChange>[1]): number {
+  return highestNumber(
+    savedViews(project).map(({ id }) => id),
+    SAVED_VIEW_PREFIX,
+    numbers[SAVED_VIEW_PREFIX] ?? 0,
+  );
+}
+
+/**
+ * „Saved View umbenennen“ (#582) like the core: the Saved View `id` with `name`. An ID that is no
+ * Saved View, a name of only spaces and the name it has already are an invalid change.
+ */
+export function renameSavedView(id: string, name: string): MockChange {
+  return (state) => {
+    const all = savedViews(state.project);
+    const savedView = all.find((savedView) => savedView.id === id);
+    if (savedView === undefined) {
+      return invalid(`invalid change: ${id} is no Saved View`);
+    }
+    if (name.trim() === "") {
+      return invalid("invalid change: a Saved View needs a name");
+    }
+    if (savedView.name === name) {
+      return invalid(`invalid change: ${id} has this name already`);
+    }
+    const renamed = all.map((other) => (other === savedView ? { ...savedView, name } : other));
+    return changedTo({ ...state, project: { ...state.project, savedViews: renamed } });
+  };
+}
+
+/**
+ * „Saved View duplizieren“ (#582) like the core: a new Saved View like `id` as it is saved, with
+ * the next ID of the counter and a name of its own, see {@link copyName}. An ID that is no Saved
+ * View and one whose View is missing are an invalid change.
+ */
+export function duplicateSavedView(id: string): MockChange {
+  return (state, numbers) => {
+    const { project } = state;
+    const all = savedViews(project);
+    const savedView = all.find((savedView) => savedView.id === id);
+    if (savedView === undefined) {
+      return invalid(`invalid change: ${id} is no Saved View`);
+    }
+    if (!views(project).some((view) => view.id === savedView.viewId)) {
+      return invalid(`invalid change: the View of ${id} is missing`);
+    }
+    const number = highestSavedView(project, numbers) + 1;
+    const copy = {
+      ...structuredClone(savedView),
+      id: numberedId(SAVED_VIEW_PREFIX, number),
+      name: copyName(all, savedView),
+    };
+    return changedTo(
+      { ...state, project: { ...project, savedViews: [...all, copy] } },
+      { numbers: { [SAVED_VIEW_PREFIX]: number } },
+    );
+  };
+}
+
+/**
+ * The name of a copy of `savedView` among `all` like the kernel's: „Umbau Kopie“, or with the first
+ * free number from 2; a copy of a copy counts on.
+ */
+function copyName(all: readonly ProjectSavedView[], { id, name }: ProjectSavedView): string {
+  const first = `${(name.trim() || id).replace(/(?<=.) Kopie(?: \d+)?$/, "")} Kopie`;
+  const taken = new Set(all.map((other) => other.name));
+  let copy = first;
+  for (let number = 2; taken.has(copy); number += 1) {
+    copy = `${first} ${number}`;
+  }
+  return copy;
+}
+
+/**
+ * „Saved View löschen“ (#582) like the core: removes the Saved View `id`; its ID is not given out
+ * again. An ID that is no Saved View is an invalid change.
+ */
+export function deleteSavedView(id: string): MockChange {
+  return (state, numbers) => {
+    const { project } = state;
+    const all = savedViews(project);
+    if (!all.some((savedView) => savedView.id === id)) {
+      return invalid(`invalid change: ${id} is no Saved View`);
+    }
+    return changedTo(
+      { ...state, project: { ...project, savedViews: all.filter((other) => other.id !== id) } },
+      { numbers: { [SAVED_VIEW_PREFIX]: highestSavedView(project, numbers) } },
     );
   };
 }

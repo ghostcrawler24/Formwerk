@@ -5,7 +5,8 @@ import { MockBackendClient } from "../src/backend/MockBackendClient";
 import { mockSavedView } from "../src/backend/mock/SavedViews";
 
 // Die Saved Views des Mocks (#580) im Merge, wie im Kern (`project-kernel/tests/saved_views.rs`):
-// je Feld wie eine Notiz, eine neue aus dem Branch bekommt in `main` ihre Main ID.
+// je Feld wie eine Notiz, eine neue aus dem Branch bekommt in `main` ihre Main ID. Dazu
+// Umbenennen, Duplizieren und Löschen (#582).
 
 const FOLDER = "/projekte/musterhaus";
 
@@ -51,4 +52,126 @@ test("a new Saved View on each branch are both there after the merge, the one of
   // The counter goes on after the merge.
   await create("Danach", 100);
   expect((await savedViewsOf(backend))?.at(-1)?.id).toBe("saved-view-004");
+});
+
+/** A project with the Saved View „Umbau“ at 1:50 in its last Model Commit. */
+async function withUmbau(): Promise<MockBackendClient> {
+  const backend = new MockBackendClient({ folders: { [FOLDER]: { files: [] } } });
+  await ok(backend.createProject(FOLDER));
+  await ok(backend.createSavedView({ viewId: "view-001", name: "Umbau", scale: 50 }));
+  await ok(backend.modelCommit("Start", ""));
+  return backend;
+}
+
+/** The message of the error of `result`. */
+async function refusal(result: Promise<Result<unknown, ErrorMessage>>): Promise<string | null> {
+  const answer = await result;
+  return answer.status === "error" ? answer.error.message : null;
+}
+
+test("renaming, duplicating and deleting are one Working Change each; a copy is named after the original with the next free number", async () => {
+  const backend = await withUmbau();
+  const names = async () => (await savedViewsOf(backend))?.map(({ id, name }) => `${id} ${name}`);
+
+  await ok(backend.duplicateSavedView("saved-view-001"));
+  await ok(backend.duplicateSavedView("saved-view-001"));
+  await ok(backend.duplicateSavedView("saved-view-002"));
+  expect(await names()).toEqual([
+    "saved-view-001 Umbau",
+    "saved-view-002 Umbau Kopie",
+    "saved-view-003 Umbau Kopie 2",
+    "saved-view-004 Umbau Kopie 3",
+  ]);
+  await ok(backend.deleteSavedView("saved-view-004"));
+  await ok(backend.deleteSavedView("saved-view-003"));
+  await ok(backend.deleteSavedView("saved-view-002"));
+  await ok(backend.renameSavedView("saved-view-001", "Bad"));
+
+  const { entries } = await ok(backend.workingChanges());
+  expect(entries.map(({ entityId, name, operation }) => [entityId, name, operation])).toEqual([
+    ["saved-view-001", "Saved View Bad", "updated"],
+  ]);
+  // The ID of a deleted one is not given out again.
+  await ok(backend.duplicateSavedView("saved-view-001"));
+  expect(await names()).toEqual(["saved-view-001 Bad", "saved-view-005 Bad Kopie"]);
+});
+
+test("an unknown Saved View, no name and the same name are errors in the kernel's words", async () => {
+  const backend = await withUmbau();
+
+  expect(await refusal(backend.renameSavedView("saved-view-009", "Bad"))).toBe(
+    "invalid change: saved-view-009 is no Saved View",
+  );
+  expect(await refusal(backend.renameSavedView("saved-view-001", " "))).toBe(
+    "invalid change: a Saved View needs a name",
+  );
+  expect(await refusal(backend.renameSavedView("saved-view-001", "Umbau"))).toBe(
+    "invalid change: saved-view-001 has this name already",
+  );
+  expect(await refusal(backend.duplicateSavedView("view-001"))).toBe(
+    "invalid change: view-001 is no Saved View",
+  );
+  expect(await refusal(backend.deleteSavedView("view-001"))).toBe(
+    "invalid change: view-001 is no Saved View",
+  );
+});
+
+test("a Saved View deleted on the branch goes in main with the merge; its copy from the branch gets a Main ID", async () => {
+  const backend = await withUmbau();
+  await ok(backend.createBranch("variante", "VA"));
+  await ok(backend.duplicateSavedView("saved-view-001"));
+  await ok(backend.deleteSavedView("saved-view-001"));
+  await ok(backend.modelCommit("Variante", ""));
+  await ok(backend.switchBranch("main", null));
+  expect((await savedViewsOf(backend))?.map(({ name }) => name)).toEqual(["Umbau"]);
+
+  await ok(backend.mergeStart("variante"));
+  await ok(backend.mergeTakeAllWithoutConflict());
+  await ok(backend.mergeFinish());
+
+  expect(await savedViewsOf(backend)).toEqual([
+    mockSavedView("saved-view-002", "Umbau Kopie", "view-001", 50),
+  ]);
+});
+
+test("a copy has the Pen Set and the Layer Combination of the original; renamed, an open Saved View keeps its scene, deleted it loses it", async () => {
+  const backend = await withUmbau();
+  const created = await ok(
+    backend.changeCadAttributes([
+      {
+        action: "create",
+        kind: "layerCombination",
+        settings: [
+          { key: "name", value: "Rohbau" },
+          { key: "layers", value: [] },
+        ],
+      },
+    ]),
+  );
+  const combinations = [
+    { kind: "penSet" as const, id: "pen-set-003" },
+    { kind: "layerCombination" as const, id: created.state.layerCombinations![0].id },
+  ];
+  await ok(
+    backend.changeSavedView(
+      "saved-view-001",
+      combinations.map((combination) => ({ setting: "combination" as const, ...combination })),
+    ),
+  );
+  const saved = await ok(backend.saveSavedView("saved-view-001"));
+
+  const copied = await ok(backend.duplicateSavedView("saved-view-001"));
+  expect(copied.state.savedViews?.[1].saved).toEqual(saved.state.savedViews?.[0].saved);
+  expect(copied.state.savedViews?.[1].saved.combinations).toHaveLength(2);
+
+  await ok(backend.openSavedView("saved-view-001"));
+  const open = await ok(backend.openSavedView("saved-view-002"));
+  expect(open.viewScenes?.[1].scene).toEqual(open.viewScenes?.[0].scene);
+  const renamed = await ok(backend.renameSavedView("saved-view-001", "Bad"));
+  expect(renamed.state.viewScenes).toEqual(open.viewScenes);
+  const deleted = await ok(backend.deleteSavedView("saved-view-001"));
+  expect(deleted.state.viewScenes).toEqual(open.viewScenes?.slice(1));
+  const undone = await ok(backend.undo());
+  expect(undone.state.savedViews).toHaveLength(2);
+  expect(undone.state.viewScenes).toEqual(open.viewScenes?.slice(1));
 });

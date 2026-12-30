@@ -176,7 +176,13 @@ import {
 } from "./mock/Comments";
 import { changeNote, createNote, deleteNote, notes } from "./mock/Notes";
 import { withLayerStates } from "./mock/LayerStates";
-import { createSavedView, STANDARD_DISPLAY } from "./mock/SavedViews";
+import {
+  createSavedView,
+  deleteSavedView,
+  duplicateSavedView,
+  renameSavedView,
+  STANDARD_DISPLAY,
+} from "./mock/SavedViews";
 import { adjustWalls } from "./mock/changes/AdjustWalls";
 import { changeAiAccess } from "./mock/changes/ChangeAiAccess";
 import { changeCadAttributes } from "./mock/changes/ChangeCadAttributes";
@@ -2491,6 +2497,33 @@ export class MockBackendClient implements BackendClient {
       resetViewOverrides(viewId, ids),
       "Darstellung in View zurücksetzen",
       "Die Darstellung wurde nicht zurückgesetzt",
+    );
+  }
+
+  /** „Saved View umbenennen“ (#582), see {@link renameSavedView}. */
+  renameSavedView(id: string, name: string): Promise<Result<ChangeResult, ErrorMessage>> {
+    return this.#apply(
+      renameSavedView(id, name),
+      "Saved View umbenennen",
+      "Die Saved View wurde nicht umbenannt",
+    );
+  }
+
+  /** „Saved View duplizieren“ (#582), see {@link duplicateSavedView}. */
+  duplicateSavedView(id: string): Promise<Result<ChangeResult, ErrorMessage>> {
+    return this.#apply(
+      duplicateSavedView(id),
+      "Saved View duplizieren",
+      "Die Saved View wurde nicht dupliziert",
+    );
+  }
+
+  /** „Saved View löschen“ (#582), see {@link deleteSavedView}. */
+  deleteSavedView(id: string): Promise<Result<ChangeResult, ErrorMessage>> {
+    return this.#apply(
+      deleteSavedView(id),
+      "Saved View löschen",
+      "Die Saved View wurde nicht gelöscht",
     );
   }
 

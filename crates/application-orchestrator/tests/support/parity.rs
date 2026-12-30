@@ -531,6 +531,11 @@ fn play(
         "deleteNote" => orchestrator.delete_note(&arg::<String>(args, 0)),
         "createSavedView" => orchestrator.create_saved_view(&arg(args, 0)),
         "saveSavedView" => orchestrator.save_saved_view(&arg::<String>(args, 0)),
+        "renameSavedView" => {
+            orchestrator.rename_saved_view(&arg::<String>(args, 0), &arg::<String>(args, 1))
+        }
+        "duplicateSavedView" => orchestrator.duplicate_saved_view(&arg::<String>(args, 0)),
+        "deleteSavedView" => orchestrator.delete_saved_view(&arg::<String>(args, 0)),
         "setViewOverride" => orchestrator.set_view_override(
             &arg::<String>(args, 0),
             &arg::<Vec<String>>(args, 1),

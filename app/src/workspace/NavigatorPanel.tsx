@@ -5,7 +5,9 @@ import type { ProjectState, SavedViewSetting } from "../backend/BackendClient";
 import { useLayoutContract } from "../layout/contract";
 import { SymbolButton } from "../layout/SymbolButton";
 import { UnsavedMark } from "../layout/UnsavedMark";
+import { ContextMenu, type ContextMenuItem } from "./ContextMenu";
 import { floorPlanTitle } from "./FloorPlan";
+import { useSavedViewItems, viewItems, VIEW_MISSING } from "./NavigatorMenu";
 import { NavigatorSection } from "./NavigatorSection";
 import { NavigatorViewOverrides, type OverridesOf } from "./NavigatorViewOverrides";
 import { useNewSavedViewDialog, type CapturedView } from "./NewSavedViewDialog";
@@ -31,7 +33,9 @@ export type Capture = CapturedView | { readonly impossible: string };
  * set in its tab is unsaved (#581). A click selects an entry, a
  * double click or Enter opens its tab in the middle and makes it active; the one shown now
  * (`shownTabId`) is marked. „Saved View anlegen…“ asks for a name and a scale and keeps
- * `capture`, the floor plan shown; the new Saved View is selected, not opened. Below them stand
+ * `capture`, the floor plan shown; the new Saved View is selected, not opened. The context menu of
+ * an entry opens it, and renames, duplicates and deletes a Saved View (#582, see
+ * {@link useSavedViewItems}). Below them stand
  * the settings of the Saved View selected (#583), open or not: `onSetSavedView` shows it with
  * another one, unsaved until „Speichern“ beside them, whose answers go to `answers`.
  *
@@ -78,6 +82,9 @@ export function NavigatorPanel({
   const askForSavedView = useNewSavedViewDialog(answers.handleChange, (id) =>
     select(savedViewTabId(id)),
   );
+  const savedViewItems = useSavedViewItems(answers.handleChange, (id) => select(savedViewTabId(id)));
+  // The context menu of the entry with the tab `tabId`, at the pointer.
+  const [menu, setMenu] = useState<{ tabId: string; x: number; y: number } | null>(null);
   // The tab of a Saved View just opened, shown once it is registered.
   const [opened, setOpened] = useState<string | null>(null);
   useEffect(() => {
@@ -91,10 +98,43 @@ export function NavigatorPanel({
     selected: tabId === selected,
     shown: tabId === shownTabId,
     onSelect: () => select(tabId),
+    onMenu: (x: number, y: number) => {
+      select(tabId);
+      setMenu({ tabId, x, y });
+    },
   });
   const highestFirst = [...project.storeys].sort((a, b) => b.elevation - a.elevation);
   const savedViews = project.savedViews ?? [];
   const selectedSavedView = selected === null ? undefined : savedViewOfTab(project, selected);
+  const openSavedView = (id: string) => void onOpenSavedView(id).then(setOpened);
+  // The name and the items of the menu of an entry; `null` once its Saved View is gone.
+  const menuOf = (tabId: string): { label: string; items: readonly ContextMenuItem[] } | null => {
+    const savedView = savedViewOfTab(project, tabId);
+    if (savedView !== undefined) {
+      const opens = savedViewStorey(project, savedView) !== undefined;
+      return {
+        label: savedView.name || savedView.id,
+        items: savedViewItems(savedView, opens ? () => openSavedView(savedView.id) : null),
+      };
+    }
+    const open = () => contract.openTab(tabId);
+    if (tabId === THREE_D_VIEW) {
+      return { label: THREE_D_TITLE, items: viewItems(open, "Die 3D-Ansicht gehört zum Projekt") };
+    }
+    const storey = project.storeys.find(
+      ({ id }) => floorPlanId(floorPlanViewId(project.views, id)) === tabId,
+    );
+    return storey === undefined
+      ? null
+      : {
+          label: floorPlanTitle(storey),
+          items: viewItems(
+            open,
+            `Der Grundriss gehört zum Geschoss „${storey.name}“ und wird nur mit ihm gelöscht`,
+          ),
+        };
+  };
+  const shownMenu = menu === null ? null : menuOf(menu.tabId);
   const impossible = locked ?? ("impossible" in capture ? capture.impossible : null);
   return (
     <div className="navigator">
@@ -154,7 +194,7 @@ export function NavigatorPanel({
                   scale={scale}
                   unsaved={savedView.unsaved}
                   title={storey === undefined ? null : `${floorPlanTitle(storey)} ${scale}`}
-                  onOpen={() => void onOpenSavedView(savedView.id).then(setOpened)}
+                  onOpen={() => openSavedView(savedView.id)}
                 />
               );
             })}
@@ -179,6 +219,9 @@ export function NavigatorPanel({
         readOnly={chosen === shownTabId ? shownBranch : null}
         handleChange={answers.handleChange}
       />
+      {menu === null || shownMenu === null ? null : (
+        <ContextMenu x={menu.x} y={menu.y} {...shownMenu} onClose={() => setMenu(null)} />
+      )}
     </div>
   );
 }
@@ -209,6 +252,7 @@ function overridesOf(project: ProjectState, tabId: string | null): OverridesOf |
 /**
  * An entry: its name, and behind it the scale of a Saved View and its mark while `unsaved`. The tooltip says what it shows,
  * `title`, and how it opens; `null` for a Saved View whose View is missing, which does not open.
+ * A right click asks for its context menu there with `onMenu`.
  */
 function Entry({
   name,
@@ -219,6 +263,7 @@ function Entry({
   shown,
   onSelect,
   onOpen,
+  onMenu,
 }: {
   name: string;
   scale?: string;
@@ -228,6 +273,7 @@ function Entry({
   shown: boolean;
   onSelect: () => void;
   onOpen: () => void;
+  onMenu: (x: number, y: number) => void;
 }) {
   const open = title === null ? undefined : onOpen;
   return (
@@ -237,13 +283,17 @@ function Entry({
         className={title === null ? "navigator-entry navigator-entry--broken" : "navigator-entry"}
         title={
           title === null
-            ? `${name}: Die View, die sie zeigt, fehlt im Projekt.`
+            ? `${name}: ${VIEW_MISSING}.`
             : `${title} (Doppelklick oder Enter öffnet)`
         }
         aria-pressed={selected}
         aria-current={shown ? "true" : undefined}
         onClick={onSelect}
         onDoubleClick={open}
+        onContextMenu={(event) => {
+          event.preventDefault();
+          onMenu(event.clientX, event.clientY);
+        }}
         onKeyDown={(event) => {
           if (event.key === "Enter") {
             // Enter opens instead of the click of a button, which only selects.

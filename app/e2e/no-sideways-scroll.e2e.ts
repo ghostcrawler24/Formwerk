@@ -75,6 +75,7 @@ const MEASURED: Readonly<Record<string, string>> = {
   NEW_BRANCH_DIALOG: "Neuer Branch",
   NEW_BRANCH_AT_DIALOG: "Branch hier anlegen",
   NEW_SAVED_VIEW_DIALOG: "Saved View anlegen",
+  RENAME_SAVED_VIEW_DIALOG: "Saved View umbenennen",
   VIEW_APPEARANCE_DIALOG: "Darstellung in dieser View",
 };
 
@@ -267,6 +268,13 @@ test("no dialog and no popup scrolls sideways: the dialogs of the menus and butt
     await navigator.$('ul[aria-label="Saved Views"]').waitForDisplayed();
     await expectFits("aside.shell-left .navigator", "Navigator");
     seen.push("Navigator");
+    // Its context menu, and „Umbenennen…“ with the long name.
+    await navigator.$('ul[aria-label="Saved Views"] button').click({ button: "right" });
+    await navigator.$(".context-menu").waitForDisplayed();
+    await expectFits("aside.shell-left .navigator .context-menu", "context menu of a Saved View");
+    await navigator.$(".context-menu").$("button=Umbenennen…").click();
+    seen.push(await expectOpenDialogFits());
+    await closeOpenDialog();
   });
 
   await step("„Darstellung in dieser View“ of the wall fits, and the Navigator with its View Override", async () => {

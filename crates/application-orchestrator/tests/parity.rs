@@ -5796,6 +5796,44 @@ fn the_mock_shows_each_open_saved_view_by_its_layer_combination() {
 }
 
 #[test]
+fn saved_view_umbenennen_duplizieren_loeschen() {
+    let rename = |id: &str, name: &str| call("renameSavedView", json!([id, name]));
+    let duplicate = |id: &str| call("duplicateSavedView", json!([id]));
+    let delete = |id: &str| call("deleteSavedView", json!([id]));
+    check_parity(
+        "saved-view-umbenennen-duplizieren-loeschen",
+        "Saved View umbenennen, duplizieren und löschen (#582): Saved View und Model Commit; eine View, ein leerer und der gleiche Name abgelehnt; umbenannt mit etwas Ungespeichertem, das bleibt; zwei Kopien mit eigener ID und eigenem Namen, wie gespeichert; gelöscht, Rückgängig bringt sie wie gespeichert zurück; die nächste Kopie bekommt eine neue Nummer.",
+        &[
+            call(
+                "createSavedView",
+                json!([{ "viewId": "view-001", "name": "Umbau", "scale": 50.0 }]),
+            ),
+            call("modelCommit", json!(["Start", ""])),
+            rename("view-001", "Bad"),
+            rename("saved-view-001", "  "),
+            rename("saved-view-001", "Umbau"),
+            duplicate("view-001"),
+            delete("view-001"),
+            call(
+                "changeSavedView",
+                json!(["saved-view-001", [{ "setting": "scale", "value": 20.0 }]]),
+            ),
+            rename("saved-view-001", "Bad"),
+            duplicate("saved-view-001"),
+            duplicate("saved-view-002"),
+            call("workingChanges", json!([])),
+            delete("saved-view-001"),
+            delete("saved-view-003"),
+            call("workingChanges", json!([])),
+            call("undo", json!([])),
+            call("undo", json!([])),
+            call("redo", json!([])),
+            duplicate("saved-view-002"),
+        ],
+    );
+}
+
+#[test]
 fn view_overrides() {
     let text = |key: &str, value: &str| json!({ "key": key, "value": value });
     // The state after a change, and how the plans draw it.

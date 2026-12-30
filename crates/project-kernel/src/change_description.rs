@@ -36,7 +36,10 @@ use crate::project_settings::change_project_settings;
 use crate::record_replacement::replace_records;
 use crate::reference_side_switch::switch_reference_sides;
 use crate::restoration::restore_records;
-use crate::saved_view::{change_saved_view, create_saved_view};
+use crate::saved_view::{
+    change_saved_view, create_saved_view, delete_saved_view, duplicate_saved_view,
+    rename_saved_view,
+};
 use crate::slab_creation::create_slab;
 use crate::slab_cutout::create_slab_cutout;
 use crate::slab_edit::edit_slab_outline;
@@ -556,6 +559,27 @@ impl ProjectChange {
                 "Saved View speichern",
                 "Die Saved View wurde nicht gespeichert",
                 move |snapshot| change_saved_view(snapshot, edit),
+            )
+            .exempt()
+            .blocked_by_new_errors(),
+            Self::RenameSavedView { id, name } => ChangeDescription::new(
+                "Saved View umbenennen",
+                "Die Saved View wurde nicht umbenannt",
+                move |snapshot| rename_saved_view(snapshot, id, name),
+            )
+            .exempt()
+            .blocked_by_new_errors(),
+            Self::DuplicateSavedView(id) => ChangeDescription::new(
+                "Saved View duplizieren",
+                "Die Saved View wurde nicht dupliziert",
+                move |snapshot| duplicate_saved_view(snapshot, id),
+            )
+            .exempt()
+            .blocked_by_new_errors(),
+            Self::DeleteSavedView(id) => ChangeDescription::new(
+                "Saved View löschen",
+                "Die Saved View wurde nicht gelöscht",
+                move |snapshot| delete_saved_view(snapshot, id),
             )
             .exempt()
             .blocked_by_new_errors(),

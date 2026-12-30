@@ -340,7 +340,7 @@ _Avoid_: Mode, Modus (das ist der AI Interaction Mode), Bearbeitungsmodus
 Auswahl der gerade gezeigten View, die eine Komponente außerhalb der Views liest und ändert, z. B. das Panel *Suchen & Auswählen*, mit dem Storey, den die View zeigt (`SelectionTarget`).
 
 **Navigator**:
-Panel links mit den *Views* und *Saved Views* des Projekts und den *View Overrides* der gewählten View, später auch Layouts und Plansets. Ein Klick wählt einen Eintrag, ein Doppelklick öffnet ihn als Tab in der Mitte; jede Saved View hat ihren eigenen (`app/src/workspace/NavigatorPanel.tsx`).
+Panel links mit den *Views* und *Saved Views* des Projekts und den *View Overrides* der gewählten View, später auch Layouts und Plansets. Ein Klick wählt einen Eintrag, ein Doppelklick öffnet ihn als Tab in der Mitte; jede Saved View hat ihren eigenen. Das Kontextmenü benennt eine Saved View um, dupliziert und löscht sie (`app/src/workspace/NavigatorPanel.tsx`).
 _Avoid_: Projektbaum, Ausschnitt-Mappe
 
 **Infobox**:

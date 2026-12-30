@@ -191,6 +191,9 @@ const CHANGES: Record<AnswersWith<ChangeResult>, true> = {
   answerAiLock: true,
   setViewOverride: true,
   resetViewOverrides: true,
+  renameSavedView: true,
+  duplicateSavedView: true,
+  deleteSavedView: true,
 };
 
 /**

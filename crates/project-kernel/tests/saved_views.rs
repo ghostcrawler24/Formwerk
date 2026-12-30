@@ -2,16 +2,17 @@
 //! a scale, a region, references to combinations and `display.style`. Validation reports what
 //! does not fit, the Generated View Geometry takes its style from them, they go with their
 //! Storey, and the merge takes them per field. „Saved View anlegen“ (#580) writes one,
-//! „Saved View speichern“ (#581) changes only what was set.
+//! „Saved View speichern“ (#581) changes only what was set, and one is renamed, duplicated and
+//! deleted by its ID (#582).
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 
 use project_kernel::{
-    CadAttributeKind, ChangeOperation, ChangeStatus, EntityKind, MergeInfo, MergePart,
-    MergeSession, NewSavedView, ParameterState, ProjectChange, ProjectSnapshot, SavedViewEdit,
-    SavedViewSetting, StoreyEntry, ValidationSeverity, ViewRegion, apply_change,
-    cad_attribute_usages, create_project, derive_project_outputs, load_project,
+    CadAttributeKind, ChangeOperation, ChangeStatus, EntityKind, MergeAnswer, MergeInfo,
+    MergeItemKind, MergePart, MergeSession, NewSavedView, ParameterState, ProjectChange,
+    ProjectSnapshot, SavedViewEdit, SavedViewSetting, StoreyEntry, ValidationSeverity, ViewRegion,
+    apply_change, cad_attribute_usages, create_project, derive_project_outputs, load_project,
     summarize_project_change, validate_project, write_merge_outcome,
 };
 use serde_json::{Value, json};
@@ -677,6 +678,241 @@ fn a_combination_is_set_and_taken_away_again_by_its_field_and_a_new_saved_view_t
         let error = apply_change(fixture.path(), &edit(vec![setting])).unwrap_err();
         assert_eq!(error.to_string(), format!("invalid change: {reason}"));
     }
+}
+
+#[test]
+fn renaming_changes_only_the_name_and_undo_brings_the_old_file_back() {
+    let fixture = new_project();
+    let mut record = rich_saved_view(&fixture);
+    let before = files(&fixture);
+
+    let outcome = apply_change(fixture.path(), &rename("saved-view-001", "Bad")).unwrap();
+
+    assert_eq!(outcome.status(), ChangeStatus::Accepted);
+    record["name"] = json!("Bad");
+    assert_eq!(json_of(&fixture, SAVED_VIEW), record);
+    let [entry] = outcome.entries() else {
+        panic!("one entry expected, got {:?}", outcome.entries());
+    };
+    assert_eq!(
+        (entry.entity_id(), entry.operation()),
+        ("saved-view-001", ChangeOperation::Updated)
+    );
+
+    apply_change(fixture.path(), outcome.undo().unwrap()).unwrap();
+    assert_eq!(files(&fixture), before);
+}
+
+#[test]
+fn a_copy_has_every_field_of_the_original_but_its_id_its_branch_id_and_its_name() {
+    let fixture = new_project();
+    let mut record = rich_saved_view(&fixture);
+    let before = files(&fixture);
+
+    let outcome = apply_change(fixture.path(), &duplicate("saved-view-001")).unwrap();
+
+    assert_eq!(outcome.status(), ChangeStatus::Accepted);
+    assert_eq!(outcome.new_entity_ids(), ["saved-view-002"]);
+    assert_eq!(json_of(&fixture, SAVED_VIEW), record, "the original stays");
+    record["id"] = json!("saved-view-002");
+    record["name"] = json!("Umbau Kopie");
+    record.as_object_mut().unwrap().remove("branchId");
+    assert_eq!(json_of(&fixture, "saved-views/saved-view-002.json"), record);
+    assert_eq!(diagnostics(&load(&fixture)), NONE);
+
+    apply_change(fixture.path(), outcome.undo().unwrap()).unwrap();
+    assert_eq!(files(&fixture), before);
+}
+
+#[test]
+fn a_copy_gets_the_first_free_name_also_a_copy_of_a_copy() {
+    let fixture = new_project();
+    apply_change(fixture.path(), &create("view-001", "Umbau", 50.0)).unwrap();
+    for id in ["saved-view-001", "saved-view-001", "saved-view-002"] {
+        apply_change(fixture.path(), &duplicate(id)).unwrap();
+    }
+    assert_eq!(
+        names(&load(&fixture)),
+        ["Umbau", "Umbau Kopie", "Umbau Kopie 2", "Umbau Kopie 3"]
+    );
+
+    // The name freed is given again; only „Kopie“ and a number at the end count.
+    apply_change(fixture.path(), &delete("saved-view-002")).unwrap();
+    apply_change(fixture.path(), &duplicate("saved-view-004")).unwrap();
+    apply_change(fixture.path(), &create("view-001", "Plan Kopie Nord", 50.0)).unwrap();
+    apply_change(fixture.path(), &duplicate("saved-view-006")).unwrap();
+    assert_eq!(
+        names(&load(&fixture))[3..],
+        ["Umbau Kopie", "Plan Kopie Nord", "Plan Kopie Nord Kopie"]
+    );
+}
+
+#[test]
+fn deleting_removes_only_the_file_never_gives_the_id_out_again_and_undo_brings_it_back() {
+    let fixture = new_project();
+    apply_change(fixture.path(), &create("view-001", "Umbau", 50.0)).unwrap();
+    // Written by hand, so the counter is behind.
+    write_saved_view(&fixture, "saved-view-004", "Von Hand", "scale", json!(20));
+    let before = files(&fixture);
+
+    let outcome = apply_change(fixture.path(), &delete("saved-view-004")).unwrap();
+
+    assert_eq!(outcome.status(), ChangeStatus::Accepted);
+    let project = load(&fixture);
+    assert_eq!(names(&project), ["Umbau"]);
+    assert_eq!(diagnostics(&project), NONE);
+    assert_eq!(project.views().len(), 1, "its View stays");
+    let next = apply_change(fixture.path(), &duplicate("saved-view-001")).unwrap();
+    assert_eq!(next.new_entity_ids(), ["saved-view-005"]);
+    apply_change(fixture.path(), next.undo().unwrap()).unwrap();
+
+    apply_change(fixture.path(), outcome.undo().unwrap()).unwrap();
+    assert_eq!(files(&fixture), before);
+}
+
+#[test]
+fn one_whose_view_is_missing_can_be_renamed_and_deleted_but_not_duplicated() {
+    let fixture = new_project();
+    write_saved_view(
+        &fixture,
+        "saved-view-001",
+        "Alt",
+        "viewRef",
+        json!("view-009"),
+    );
+
+    let error = apply_change(fixture.path(), &duplicate("saved-view-001")).unwrap_err();
+    assert_eq!(
+        error.to_string(),
+        "invalid change: the View of saved-view-001 is missing"
+    );
+    for change in [rename("saved-view-001", "Älter"), delete("saved-view-001")] {
+        let outcome = apply_change(fixture.path(), &change).unwrap();
+        assert_eq!(outcome.status(), ChangeStatus::Accepted, "{change:?}");
+    }
+
+    assert_eq!(diagnostics(&load(&fixture)), NONE);
+}
+
+#[test]
+fn a_view_no_name_and_the_same_name_are_an_invalid_change() {
+    let fixture = new_project();
+    apply_change(fixture.path(), &create("view-001", "Umbau", 50.0)).unwrap();
+    let before = files(&fixture);
+
+    for (change, reason) in [
+        (rename("view-001", "Bad"), "view-001 is no Saved View"),
+        (duplicate("view-001"), "view-001 is no Saved View"),
+        (delete("view-001"), "view-001 is no Saved View"),
+        (rename("saved-view-001", " "), "a Saved View needs a name"),
+        (
+            rename("saved-view-001", "Umbau"),
+            "saved-view-001 has this name already",
+        ),
+    ] {
+        let error = apply_change(fixture.path(), &change).unwrap_err();
+        assert_eq!(error.to_string(), format!("invalid change: {reason}"));
+    }
+    assert_eq!(files(&fixture), before);
+}
+
+#[test]
+fn deleted_on_one_branch_and_unchanged_on_the_other_it_is_gone_after_the_merge() {
+    let base = new_project();
+    write_saved_view(&base, "saved-view-001", "Umbau", "scale", json!(50));
+    let (main, branch) = (copy_of(&base), copy_of(&base));
+    apply_change(branch.path(), &delete("saved-view-001")).unwrap();
+
+    let mut session = start(&base, &main, &branch);
+    session.take_all_without_conflict();
+    let outcome = session
+        .finish_into_main("2026-12-30T10:00:00Z", "a1a1", &BTreeMap::new())
+        .unwrap();
+    write_merge_outcome(main.path(), &outcome).unwrap();
+
+    let merged = load(&main);
+    assert_eq!(names(&merged), NONE);
+    assert_eq!(diagnostics(&merged), NONE);
+}
+
+#[test]
+fn renamed_on_one_branch_and_deleted_on_the_other_is_one_question_as_for_every_record() {
+    // Which side deletes it, and the names left after „übernehmen“ and after „nicht übernehmen“.
+    let cases: [(bool, &str, MergeItemKind, [&[&str]; 2]); 2] = [
+        (
+            false,
+            "del:saved-view-001",
+            MergeItemKind::Deleted,
+            [&[], &["Bad"]],
+        ),
+        (
+            true,
+            "res:saved-view-001",
+            MergeItemKind::Restore,
+            [&["Bad"], &[]],
+        ),
+    ];
+    for (main_deletes, key, kind, [taken, skipped]) in cases {
+        for (answer, left) in [(MergeAnswer::Take, taken), (MergeAnswer::Skip, skipped)] {
+            let base = new_project();
+            write_saved_view(&base, "saved-view-001", "Umbau", "scale", json!(50));
+            let (main, branch) = (copy_of(&base), copy_of(&base));
+            let (deletes, renames) = if main_deletes {
+                (&main, &branch)
+            } else {
+                (&branch, &main)
+            };
+            apply_change(deletes.path(), &delete("saved-view-001")).unwrap();
+            apply_change(renames.path(), &rename("saved-view-001", "Bad")).unwrap();
+
+            let mut session = start(&base, &main, &branch);
+            session.keep_all();
+            session.take_all_without_conflict();
+
+            let state = session.state();
+            let [item] = state.step2() else {
+                panic!("{key}: one question expected, got {:?}", state.step2());
+            };
+            assert_eq!((item.key(), item.kind()), (key, kind));
+            assert!(state.result().is_none(), "{key}: the question stays open");
+
+            session.answer(key, answer).unwrap();
+            let outcome = session
+                .finish_into_main("2026-12-30T10:00:00Z", "a1a1", &BTreeMap::new())
+                .unwrap();
+            write_merge_outcome(main.path(), &outcome).unwrap();
+
+            let merged = load(&main);
+            assert_eq!(names(&merged), left, "{key} {answer:?}");
+            assert_eq!(diagnostics(&merged), NONE);
+        }
+    }
+}
+
+/// Writes „Umbau“ as [`SAVED_VIEW`] with every field, as it is after a merge into `main`.
+fn rich_saved_view(fixture: &ProjectFixture) -> Value {
+    let mut record = saved_view_json("saved-view-001", "Umbau", 50);
+    record["branchId"] = json!("saved-view~DV-02smkj");
+    record["region"] = json!({"center": [4.0, 3.0], "width": 12.0});
+    record["penSetRef"] = json!("pen-set-001");
+    record["display"] = json!({"style": "wireframe"});
+    fixture.write(SAVED_VIEW, record.to_string());
+    record
+}
+
+fn rename(id: &str, name: &str) -> ProjectChange {
+    ProjectChange::RenameSavedView {
+        id: id.to_string(),
+        name: name.to_string(),
+    }
+}
+
+fn duplicate(id: &str) -> ProjectChange {
+    ProjectChange::DuplicateSavedView(id.to_string())
+}
+
+fn delete(id: &str) -> ProjectChange {
+    ProjectChange::DeleteSavedView(id.to_string())
 }
 
 fn save(id: &str, scale: f64) -> ProjectChange {

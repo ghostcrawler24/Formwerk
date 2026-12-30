@@ -693,6 +693,27 @@ fn described_changes() -> Vec<(ProjectChange, &'static str, &'static str, bool)>
             true,
         ),
         (
+            ProjectChange::RenameSavedView {
+                id: "saved-view-001".to_string(),
+                name: "Bad".to_string(),
+            },
+            "Saved View umbenennen",
+            "Die Saved View wurde nicht umbenannt",
+            true,
+        ),
+        (
+            ProjectChange::DuplicateSavedView("saved-view-001".to_string()),
+            "Saved View duplizieren",
+            "Die Saved View wurde nicht dupliziert",
+            true,
+        ),
+        (
+            ProjectChange::DeleteSavedView("saved-view-001".to_string()),
+            "Saved View löschen",
+            "Die Saved View wurde nicht gelöscht",
+            true,
+        ),
+        (
             ProjectChange::SetViewOverride(ViewOverrideSetting {
                 view_id: "view-001".to_string(),
                 entity_ids: ids(),
@@ -790,10 +811,13 @@ fn variant(change: &ProjectChange) -> usize {
         ProjectChange::ChangeSavedView(_) => 49,
         ProjectChange::SetViewOverride(_) => 50,
         ProjectChange::ResetViewOverrides(_) => 51,
+        ProjectChange::RenameSavedView { .. } => 52,
+        ProjectChange::DuplicateSavedView(_) => 53,
+        ProjectChange::DeleteSavedView(_) => 54,
     }
 }
 
-const VARIANTS: usize = 52;
+const VARIANTS: usize = 55;
 
 #[test]
 fn every_variant_is_described() {
