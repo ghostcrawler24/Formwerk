@@ -20,7 +20,9 @@
 //! whose question was aborted when it is switched to again, and what a Pull brings. A new branch
 //! at a commit from before gets its code first and then its Branch IDs
 //! ([`Orchestrator::create_branch_at`]). One made from a branch that waits for the question
-//! takes the Working Changes along and waits as well ([`Orchestrator::create_branch`]).
+//! takes the Working Changes along and waits as well ([`Orchestrator::create_branch`]). A merge and
+//! a take-over from a branch from before migrate it first
+//! ([`Orchestrator::migrate_source_branch`]).
 //!
 //! After it the old Freeforms are migrated (`freeform_migration.rs`, #553) and then the Views
 //! (`view_migration.rs`, #579), each in commits of their own.
@@ -255,9 +257,59 @@ impl Orchestrator {
             return Ok(());
         }
         match branch_tip(version_control, folder, MAIN)? {
-            Some(main_tip) => self.migrate_branch_to_code(folder, name, code, &main_tip),
+            Some(main_tip) => self
+                .migrate_branch_to_code(folder, name, code, &main_tip)
+                .map(|_| ()),
             None => Ok(()),
         }
+    }
+
+    /// Migrates the local branch `source`, which is not the current one, to the ID system before
+    /// something of it comes into the current branch (#682), if it has no Branch Code: a new
+    /// object of it has a Main ID that another one of `main` may have meanwhile, which would move
+    /// up or be refused then. `target_commit` is the commit it comes to and `main_commit` that of
+    /// `main`. One commit on `source` and nothing else, so that nothing is written if it fails;
+    /// `main` gets the code with what comes. The error says that it failed and why. Returns old
+    /// ID → Branch ID. A branch that has nothing `target_commit` lacks stays as it is, and so does
+    /// every branch without a commit on `main`, as on opening.
+    pub(crate) fn migrate_source_branch(
+        &self,
+        folder: &Path,
+        source: &str,
+        target_commit: Option<&str>,
+        main_commit: Option<&str>,
+    ) -> Result<BTreeMap<String, String>, OrchestratorError> {
+        let version_control = self.version_control.as_ref();
+        let (Some(target), Some(main)) = (target_commit, main_commit) else {
+            return Ok(BTreeMap::new());
+        };
+        if source == MAIN {
+            return Ok(BTreeMap::new());
+        }
+        let Some(tip) = branch_tip(version_control, folder, source)? else {
+            return Ok(BTreeMap::new());
+        };
+        if branch_code_at(version_control, folder, Some(&tip), source)?.is_some() {
+            return Ok(BTreeMap::new());
+        }
+        let common = version_control
+            .merge_base(folder, target, &tip)
+            .map_err(version_control_error)?;
+        if common.is_none_or(|common| common == tip) {
+            return Ok(BTreeMap::new());
+        }
+        let migrate = || {
+            let main_text = version_control
+                .file_at_commit(folder, main, BRANCH_CODES_RECORD)
+                .map_err(version_control_error)?;
+            let codes = self.codes_for(folder, &[source.to_string()], main_text.as_deref())?;
+            self.migrate_branch_to_code(folder, source, &codes[source], main)
+        };
+        migrate().map_err(|error| OrchestratorError::VersionControl {
+            message: format!(
+                "Der Branch „{source}“ ist noch im alten Format und ließ sich nicht umstellen: {error}"
+            ),
+        })
     }
 
     /// The local branches besides `main` without an entry of their own in `branch-codes.json`
@@ -394,6 +446,7 @@ impl Orchestrator {
 
     /// Migrates the branch `name` to the code `code` in a commit „ID-System umgestellt“ that
     /// names every ID it changes; `main_tip` is the last commit of `main` before the migration.
+    /// Returns old ID → Branch ID.
     /// No commit if the branch has the code already and nothing only it has a Main ID.
     fn migrate_branch_to_code(
         &self,
@@ -401,9 +454,9 @@ impl Orchestrator {
         name: &str,
         code: &str,
         main_tip: &str,
-    ) -> Result<(), OrchestratorError> {
+    ) -> Result<BTreeMap<String, String>, OrchestratorError> {
         let Some(tip) = branch_tip(self.version_control.as_ref(), folder, name)? else {
-            return Ok(());
+            return Ok(BTreeMap::new());
         };
         let common = self
             .version_control
@@ -417,7 +470,7 @@ impl Orchestrator {
             .ok_or_else(|| branch_code_error(invalid_code(code)))?;
         let (renamed, records) = migrate_to_branch_ids(&branch, common.as_ref(), &main, scheme);
         if renamed.is_empty() && branch_code_of(&branch, name).as_deref() == Some(code) {
-            return Ok(());
+            return Ok(renamed);
         }
         let mut files: Vec<(String, Option<String>)> = records
             .iter()
@@ -445,6 +498,6 @@ impl Orchestrator {
         self.version_control
             .commit_files_to_branch(folder, name, &message, &files)
             .map_err(version_control_error)?;
-        Ok(())
+        Ok(renamed)
     }
 }

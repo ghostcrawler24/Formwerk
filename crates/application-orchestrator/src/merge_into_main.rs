@@ -154,7 +154,8 @@ impl Orchestrator {
 
     /// Under the lock after the Fetch: brings `main` in `folder` up to `origin/main` and starts
     /// the merge of `source` into it with the answers kept from an earlier try. A fast-forward
-    /// is the progress of `action`, if it is one.
+    /// is the progress of `action`, if it is one. A `source` from before the ID system is
+    /// migrated before the fast-forward (#682), so that `main` stays where it is if that fails.
     fn start_into_main(
         &mut self,
         folder: &Path,
@@ -183,10 +184,18 @@ impl Orchestrator {
                     moved: self.moved_ids(),
                 });
             }
+            self.migrate_source_branch(
+                folder,
+                source,
+                Some(&upstream_commit),
+                Some(&upstream_commit),
+            )?;
             vc.fast_forward(folder, &upstream_commit)
                 .map_err(version_control_error)?;
             self.leave_ai_state(Lapse::BranchSwitched);
             self.reload_after_checkout(Some(MAIN), action)?;
+        } else {
+            self.migrate_source_branch(folder, source, head.as_deref(), head.as_deref())?;
         }
         let source_commit = local_branch(vc.as_ref(), folder, source)?
             .ok_or_else(|| {

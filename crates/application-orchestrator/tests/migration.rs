@@ -9,13 +9,17 @@
 //! sets the author in each repository.
 
 use std::path::Path;
+use std::sync::Mutex;
 
 use application_orchestrator::{
-    ChangeOperation, ChangeResult, NewWindow, OpeningAnchor, Orchestrator, ParameterSetting,
-    ProjectState, SwitchChoice, WallSide,
+    ChangeOperation, ChangeResult, MergeIntoMain, NewWindow, OpeningAnchor, Orchestrator,
+    ParameterSetting, ProjectState, SwitchChoice, WallSide, connect_remote, merge_into_main_finish,
+    merge_into_main_start,
 };
 use git2::build::CheckoutBuilder;
-use git2::{BranchType, ConfigLevel, IndexAddOption, Oid, Repository, RepositoryInitOptions};
+use git2::{
+    BranchType, ConfigLevel, IndexAddOption, Oid, Repository, RepositoryInitOptions, Signature,
+};
 use serde_json::{Value, json};
 
 mod support;
@@ -438,6 +442,166 @@ fn a_new_branch_at_a_commit_from_before_gets_branch_ids() {
         message_on(folder.path(), "zweiter"),
         "Branch zweiter angelegt (Kürzel ZW)\n"
     );
+}
+
+/// #682: both sides have a new `wall-002`. The wall of `main` keeps its ID, and the one of the
+/// branch from before gets a Branch ID first and the next Main ID with the merge.
+#[test]
+fn merging_a_branch_from_before_keeps_the_ids_of_main() {
+    let user_data = UserDataFolder::new();
+    let folder = ProjectFixture::empty_folder("Musterhaus");
+    let mut orchestrator = old_project_with_a_branch(&user_data, &folder);
+    let own = record(folder.path(), "objects/wall-002/object.json");
+
+    orchestrator.merge_start("variante").unwrap();
+    orchestrator.merge_keep_all().unwrap();
+    orchestrator.merge_take_all_without_conflict().unwrap();
+    let state = orchestrator.merge_finish().unwrap();
+
+    assert!(state.moved_ids.is_empty(), "{:?}", state.moved_ids);
+    assert!(state.diagnostics.is_empty(), "{:?}", state.diagnostics);
+    assert_arrived_beside(folder.path(), &own);
+    assert_eq!(
+        message_on(folder.path(), "variante"),
+        "ID-System umgestellt\n\n\
+         - wall-002 heißt jetzt wall~VA-m23ynw\n\
+         - window-001 heißt jetzt window~VA-02smkj\n"
+    );
+}
+
+/// The same with a Remote, whose `main` is ahead: „In main mergen“ brings it up first.
+#[test]
+fn merging_a_branch_from_before_into_main_with_a_remote_keeps_the_ids_of_main() {
+    let user_data = UserDataFolder::new();
+    let folder = ProjectFixture::empty_folder("Musterhaus");
+    let orchestrator = Mutex::new(old_project_with_a_branch(&user_data, &folder));
+    let own = record(folder.path(), "objects/wall-002/object.json");
+    let remote = remote_ahead(&orchestrator);
+
+    let started = merge_into_main_start(&orchestrator, "variante").unwrap();
+    assert!(
+        matches!(started, MergeIntoMain::Merging { .. }),
+        "{started:?}"
+    );
+    {
+        let mut orchestrator = orchestrator.lock().unwrap();
+        orchestrator.merge_keep_all().unwrap();
+        orchestrator.merge_take_all_without_conflict().unwrap();
+    }
+    let finished = merge_into_main_finish(&orchestrator).unwrap();
+
+    let MergeIntoMain::Finished { project } = finished else {
+        panic!("not finished: {finished:?}");
+    };
+    assert!(project.moved_ids.is_empty(), "{:?}", project.moved_ids);
+    assert_arrived_beside(folder.path(), &own);
+    assert_eq!(tip(remote.path(), "main"), tip(folder.path(), "main"));
+}
+
+/// Without an author the branch cannot be migrated: no merge starts, and no branch moves, not even
+/// `main` to the Remote.
+#[test]
+fn a_merge_of_a_branch_from_before_that_cannot_be_migrated_is_refused_with_the_reason() {
+    for with_remote in [false, true] {
+        let user_data = UserDataFolder::new();
+        let folder = ProjectFixture::empty_folder("Musterhaus");
+        let orchestrator = Mutex::new(old_project_with_a_branch(&user_data, &folder));
+        let _remote = with_remote.then(|| remote_ahead(&orchestrator));
+        remove_author(folder.path());
+        let tips = || ["main", "variante"].map(|branch| tip(folder.path(), branch));
+        let before = tips();
+
+        let error = merge_into_main_start(&orchestrator, "variante")
+            .unwrap_err()
+            .to_string();
+
+        for part in ["„variante“", "nicht umstellen", "Autor", "user.name"] {
+            assert!(error.contains(part), "{part}: {error}");
+        }
+        assert_eq!(tips(), before, "with a Remote: {with_remote}");
+        let orchestrator = orchestrator.lock().unwrap();
+        assert_eq!(orchestrator.merge_state().unwrap(), None);
+        assert!(orchestrator.working_changes().unwrap().entries.is_empty());
+        assert_eq!(walls(folder.path()).len(), 2);
+    }
+}
+
+/// A branch from before that has nothing `main` lacks stays as it is: there is nothing to merge.
+#[test]
+fn a_branch_from_before_with_nothing_to_merge_is_not_migrated() {
+    let user_data = UserDataFolder::new();
+    let folder = ProjectFixture::empty_folder("Musterhaus");
+    let mut orchestrator = old_project_with_a_branch(&user_data, &folder);
+    let repository = Repository::open(folder.path()).unwrap();
+    let main = repository.head().unwrap().peel_to_commit().unwrap();
+    repository.branch("alt", &main, false).unwrap();
+
+    let error = orchestrator.merge_start("alt").unwrap_err().to_string();
+
+    assert!(error.contains("nichts zu mergen"), "{error}");
+    assert_eq!(tip(folder.path(), "alt"), main.id().to_string());
+}
+
+/// „Aus Branch übernehmen“ from a branch from before: the wall chosen by its ID from before comes
+/// beside the one of `main` with the same ID, with its Branch ID as `branchId`.
+#[test]
+fn taking_over_from_a_branch_from_before_gives_the_wall_a_main_id() {
+    let user_data = UserDataFolder::new();
+    let folder = ProjectFixture::empty_folder("Musterhaus");
+    let mut orchestrator = old_project_with_a_branch(&user_data, &folder);
+    let own = record(folder.path(), "objects/wall-002/object.json");
+
+    let result = orchestrator
+        .take_over_from_branch("variante", &["wall-002".to_string()])
+        .unwrap();
+
+    assert_accepted(&result);
+    assert_arrived_beside(folder.path(), &own);
+}
+
+/// Beside the wall `own` of `main`, unchanged, the wall of `variante` arrived with its window, each
+/// with a Main ID and the Branch ID the migration gave it.
+#[track_caller]
+fn assert_arrived_beside(folder: &Path, own: &Value) {
+    assert_eq!(&record(folder, "objects/wall-002/object.json"), own);
+    assert_eq!(
+        walls(folder),
+        ["objects/wall-001", "objects/wall-002", "objects/wall-003"]
+    );
+    let wall = record(folder, "objects/wall-003/object.json");
+    assert_eq!(wall["branchId"], "wall~VA-m23ynw");
+    let window = record(folder, "objects/wall-003/window-001.json");
+    assert_eq!(window["branchId"], "window~VA-02smkj");
+}
+
+/// Connects the project with a new Remote, whose `main` then gets a commit more, without a change
+/// of a file.
+fn remote_ahead(orchestrator: &Mutex<Orchestrator>) -> ProjectFixture {
+    let remote = ProjectFixture::empty_folder("remote.git");
+    let repository = Repository::init_opts(
+        remote.path(),
+        RepositoryInitOptions::new().bare(true).initial_head("main"),
+    )
+    .unwrap();
+    connect_remote(orchestrator, &remote.path().to_string_lossy()).unwrap();
+    let main = repository
+        .find_reference("refs/heads/main")
+        .unwrap()
+        .peel_to_commit()
+        .unwrap();
+    let author = Signature::now("Max", "max@example.invalid").unwrap();
+    let tree = main.tree().unwrap();
+    repository
+        .commit(
+            Some("refs/heads/main"),
+            &author,
+            &author,
+            "Von Max\n",
+            &tree,
+            &[&main],
+        )
+        .unwrap();
+    remote
 }
 
 /// An old project: a wall on `main`, committed; the branch `variante` made from there by Git

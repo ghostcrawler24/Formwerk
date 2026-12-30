@@ -10,7 +10,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use project_kernel::{MergeInfo, ProjectChange, TakeOver, format_project_record_path};
 
-use crate::branches::MAIN;
+use crate::branches::{MAIN, branch_tip};
 use crate::calendar::rfc3339_utc;
 use crate::model_commit::version_control_error;
 use crate::{ChangeResult, Orchestrator, OrchestratorError, ProgressAction};
@@ -23,7 +23,9 @@ impl Orchestrator {
     /// übernommen: …“). An error for the current branch, a branch that does not exist or has
     /// no commit, a current branch without a commit or without a common state with `branch`,
     /// and a change the kernel cannot take or refuses („Wand wall-003 fehlt in main; übernimm
-    /// sie mit“).
+    /// sie mit“). A `branch` from before the ID system is migrated first (#682), so that a new
+    /// component of it arrives with a Branch ID; if that fails, nothing is taken over, and the
+    /// error says why. `entity_ids` may have the IDs from before.
     pub fn take_over_from_branch(
         &mut self,
         branch: &str,
@@ -46,6 +48,13 @@ impl Orchestrator {
             .ok_or_else(|| {
                 take_over_error(&format!("Der Branch „{target}“ hat noch keinen Commit."))
             })?;
+        let main_commit = branch_tip(vc.as_ref(), &folder, MAIN)?;
+        let renamed = self.migrate_source_branch(
+            &folder,
+            branch,
+            Some(&target_commit),
+            main_commit.as_deref(),
+        )?;
         let source_commit = self.branch_commit(branch)?;
         let base_commit = self
             .version_control
@@ -62,7 +71,10 @@ impl Orchestrator {
         let mut take_over = TakeOver {
             other,
             common,
-            entity_ids: entity_ids.to_vec(),
+            entity_ids: entity_ids
+                .iter()
+                .map(|id| renamed.get(id).unwrap_or(id).clone())
+                .collect(),
             info: MergeInfo {
                 target,
                 source: branch.to_string(),
