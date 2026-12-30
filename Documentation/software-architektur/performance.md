@@ -1393,8 +1393,8 @@ Pan (Verschieben) baut nichts neu, nur das Raster. Das ist gut.
 > der Shader, die Übergangslösung mit 150 ms ist weg.
 > Seit [#663](https://github.com/ghostcrawler24/Formwerk/issues/663) gilt das für
 > alles, was zum Grundriss gehört, auch Hintergründe, Pick-Flächen und die Auswahl.
-> Belegt ist das durch die Zähler in Vitest. **Noch offen:** die Zeiten und der Bildvergleich an
-> `Test-8` im Fenster. Der Rest dieses Abschnitts beschreibt den Stand bis M28.
+> Belegt ist das durch die Zähler in Vitest. Den Bildvergleich an `Test-8` hält
+> es ein (7.4). **Noch offen:** die Zeiten im Fenster. Der Rest dieses Abschnitts beschreibt den Stand bis M28.
 
 Schraffurabstände, Strichlängen und Stiftbreiten hängen vom **Papiermassstab** ab, nicht vom
 Zoom (`hatchLength`, `dashLength`, `penWidth` in
@@ -1459,7 +1459,7 @@ sequenceDiagram
 > dieselben Vertices. Das gilt bei jeder Größe; erlaubt sind 10. Die Auswahl ändert weder die Puffer
 > noch die Indizes der Zeichnung.
 > Gezählt ist das in Vitest an einem erzeugten Geschoss. **Noch offen:** der Abgleich mit
-> `renderer.info.render.calls`, die Zeiten und der Bildvergleich an `Test-8` im Fenster.
+> `renderer.info.render.calls` und die Zeiten im Fenster; der Bildvergleich steht in 7.4.
 > Den Index aller Rollen neu zu schreiben kostet bei 5000 erzeugten Bauteilen 14–20 ms, eine ganze
 > `setScene` mit einem geänderten Bauteil rund 60 ms (Vitest, ohne GPU, Rechner unter Last).
 > Unterlage, Überlagerungen, Marken, Vergleich und Approval-Vorschau zählen für sich. Seit
@@ -1538,8 +1538,8 @@ Ohne WebGL (Vitest) ist es dieselbe Zählung, nur ohne den Abgleich. Den gebaute
 > **Gebaut** ([#661](https://github.com/ghostcrawler24/Formwerk/issues/661)): Weg (b). Im Puffer liegen
 > nur die Dreiecke der Flächen, die Linien findet der Shader in jeder Zoom-Stufe. Den Cache der
 > Segmente (a) gibt es nicht mehr, eine Vereinfachung (c) kommt nicht: Schraffuren sind immer echt
-> ([#182](https://github.com/ghostcrawler24/Formwerk/issues/182)). **Noch offen:** Zeiten und
-> Bildvergleich an `Test-8` im Fenster.
+> ([#182](https://github.com/ghostcrawler24/Formwerk/issues/182)). **Noch offen:** die
+> Zeiten im Fenster; der Bildvergleich steht unten.
 
 Bis M28 schnitt `hatchSegments` ([PlanGeometry.ts](../../app/src/viewport/PlanGeometry.ts))
 pro Schnittfläche und Familie jede Schraffurlinie mit allen Kanten des Polygons
@@ -1567,7 +1567,8 @@ flowchart TD
 - **(b) Schraffur im Shader (gebaut mit #661):** Die Schnittfläche wird nur als Fläche gezeichnet.
   Jeder Vertex trägt seine Koordinate im Muster, ausgerichtet am Projekt, am Element oder an
   schiefen Achsen; Richtung, Abstand und Versatz jeder Familie stehen in einer kleinen Textur. Der
-  Fragment-Shader zählt an den vier Abtastpunkten von MSAA, wie viele Linien darüber liegen. Kein
+  Fragment-Shader zählt an den vier Abtastpunkten von MSAA, wie viele Linien darüber liegen, und
+  zeichnet nur die bedeckten (`OES_sample_variables`), wie es die Kante eines Dreiecks tut. Kein
   Zerschneiden, keine Geometrie pro Linie, die Linienbreite stimmt bei jedem Zoom.
 - **(c) LOD (verworfen, #182):** Liegen die Linien enger als etwa 2 px, die Fläche mit gemischter
   Deckkraft füllen, wie das Raster es mit `GRID_MIN_PIXELS` macht.
@@ -1586,13 +1587,27 @@ Software gerendert (SwiftShader). Anteil der Pixel, die um mehr als 8/255 abweic
 | Bild fast ganz schraffiert, 5 bis 1000 px/m (7) | 0,000–10,279 %, 5 über der Grenze | 0,000–1,565 %, 3 über der Grenze |
 
 - Das Integral ist glatter als MSAA mit vier Punkten je Pixel und darum an fast jeder Kante anders.
-  Deshalb zählt der Shader an denselben Punkten; dafür braucht es keine Erweiterung von WebGL.
+  Deshalb zählt der Shader an denselben Punkten.
 - Die drei Bilder über der Grenze liegen am bisherigen Bild im Software-Renderer: Er rundet die Ecken
   der Rechtecke auf 1/16 px. Gegen das ohne Rundung gerechnete Bild weicht (an sechs Bildern) im Inneren der Flächen der
   Shader in 0,000–0,294 % der Pixel ab, das bisherige Bild in 0,056–1,305 %. Direct3D rundet auf
   1/256 px; mit dieser Rundung gerechnet sind es 0,003–0,019 %.
-- Das ersetzt den Vergleich an `Test-8` im Fenster nicht. Erst er zeigt auch, ob die Grafikkarte an
-  denselben vier Punkten abtastet.
+- Das ersetzt den Vergleich an `Test-8` im Fenster nicht.
+
+**Bildvergleich im Fenster** (31.12.2026, NVIDIA RTX 2060, Skalierung 100 %): der Stand vor M29
+(c1e0da9e) gegen #660 bis #663. Je Projekt 216 Bilder: drei Geschosse ganz, nah und sehr nah, drei
+Stiftsets und Vergleich, 1:50, 1:100 und 1:200, mit Stiftbreiten und dünnen Linien.
+
+| Projekt | in der Grenze | größte Abweichung ganz / nah / sehr nah |
+|---|---|---|
+| `Test-8` | 216 von 216 | 0,000 / 0,000 / 0,000 % |
+| Kopie von `Test-8` mit Umbau-Status und Schraffuren auf allen Wänden | 216 von 216 | 0,460 / 0,165 / 0,040 % |
+
+- Die Grafikkarte tastet an genau den vier Punkten ab, an denen der Shader zählt.
+- Zuerst bestanden bei der Kopie nur 96 von 144 Bildern (bis rund 1 %): Der Shader gab den Anteil der
+  bedeckten Punkte als Deckkraft des ganzen Pixels aus. Wo eine Linie und die Schraffur denselben
+  Pixel teilen, mischte sich das zu dunkel. Seither zeichnet er nur die bedeckten Punkte.
+- Fehlt die Erweiterung oder MSAA, bleibt der Weg über die Deckkraft.
 
 ### 7.5 Linientypen (Strichlinien)
 
