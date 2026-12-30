@@ -4,11 +4,12 @@
 //! (`pen`, `color`, `lineTypeRef`, #587; a missing one leaves the Pen Set as it is). Formwerk
 //! supplies „Alle“, „Neu und Bestand“ and „Abbruch und Bestand“ in SIA colours, each also in
 //! shades of grey and as a draft, as data in `data/renovation-filters.json`: a new project gets
-//! them in its file. A project from before has no file; it has the first three all the same,
-//! with the IDs a new project gives them but without a look of their own, so that it is drawn
-//! as before, and nothing is written until an Umbau-Filter is changed (see
-//! `change_cad_attributes`, which then writes them too) or opening migrates the project, which
-//! gives it all of them with their look (`view_migration.rs`, #579).
+//! them in its file. „Alle“, which counts without a choice, only says that everything is shown,
+//! so that the Pen Set draws alone; in SIA colours it is „Alle · SIA-Farben“. A project from
+//! before has no file; it has the first three all the same, with the IDs a new project gives
+//! them but without a look of their own, and nothing is written until an Umbau-Filter is changed
+//! (see `change_cad_attributes`, which then writes them too) or opening migrates the project,
+//! which gives it all of them with their look (`view_migration.rs`, #579).
 
 use std::path::PathBuf;
 

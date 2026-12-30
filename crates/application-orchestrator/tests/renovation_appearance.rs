@@ -7,7 +7,6 @@ use application_orchestrator::{
     CadAttributeEdit, CadAttributeKind, NewWall, NewWindow, OpeningAnchor, ParameterSetting,
     ParameterValue, ProjectState, SceneAppearance, StoreyScene, WallSide,
 };
-use serde_json::{Value, json};
 
 mod support;
 use support::{
@@ -15,9 +14,10 @@ use support::{
     pen_set,
 };
 
-/// The supplied Umbau-Filters „Alle“ and „Alle · Graustufen“.
+/// The supplied Umbau-Filters „Alle“, „Alle · Graustufen“ and „Alle · SIA-Farben“.
 const ALL: &str = "renovation-filter-001";
 const ALL_GREY: &str = "renovation-filter-004";
+const ALL_SIA: &str = "renovation-filter-010";
 /// The supplied Line Type „Gestrichelt“ and the Pen Set „Umbau“.
 const DASHED: &str = "line-type-002";
 const PEN_SET_CONVERSION: &str = "pen-set-004";
@@ -153,8 +153,13 @@ fn the_supplied_filters_draw_the_statuses_in_sia_colours_and_in_shades_of_grey_w
     let created = three_walls(&mut orchestrator, folder.path());
     let built = engine.built_walls().len();
 
-    // Without a choice „Alle“, the first: existing black, demolish yellow, new red.
-    let sia = &created.scenes[0];
+    // Without a choice „Alle“, the first, which leaves everything to the Pen Set.
+    let plain = &created.scenes[0];
+    assert_eq!(plain.appearances, None);
+
+    // Existing black, demolish yellow, new red.
+    let chosen = choose(&mut orchestrator, ALL_SIA);
+    let sia = &chosen.scenes[0];
     assert_eq!(
         sia.appearances,
         colors(&[
@@ -167,8 +172,8 @@ fn the_supplied_filters_draw_the_statuses_in_sia_colours_and_in_shades_of_grey_w
     let own = line_types(sia, "wall-002");
     assert!(!own.contains(&Some(DASHED.to_string())));
 
-    let chosen = choose(&mut orchestrator, ALL_GREY);
-    let grey = &chosen.scenes[0];
+    let chosen_grey = choose(&mut orchestrator, ALL_GREY);
+    let grey = &chosen_grey.scenes[0];
     assert_eq!(
         grey.appearances,
         colors(&[
@@ -186,7 +191,8 @@ fn the_supplied_filters_draw_the_statuses_in_sia_colours_and_in_shades_of_grey_w
     );
 
     // Only the drawing changes.
-    assert_eq!(geometry(grey), geometry(sia));
+    assert_eq!(geometry(sia), geometry(plain));
+    assert_eq!(geometry(grey), geometry(plain));
     assert_eq!(engine.built_walls().len(), built);
 }
 
@@ -209,7 +215,7 @@ fn a_pen_of_a_filter_draws_with_that_pen_of_the_pen_set_and_empty_fields_leave_i
         }])
         .unwrap();
     assert_accepted(&changed);
-    let state = choose(&mut orchestrator, "renovation-filter-010");
+    let state = choose(&mut orchestrator, "renovation-filter-011");
     let scene = &state.scenes[0];
 
     assert_eq!(pens(scene, "wall-002"), [2]);
@@ -252,40 +258,13 @@ fn a_window_of_a_status_is_drawn_like_the_filter_says() {
     );
 }
 
-/// The filter file of a project from before #587: only the visibility.
-fn old_filters() -> Value {
-    json!({
-        "schemaVersion": 1,
-        "entries": [{
-            "id": ALL,
-            "name": "Alle",
-            "existing": { "visible": true },
-            "demolish": { "visible": true },
-            "new": { "visible": true },
-        }],
-    })
-}
-
+/// How an old project looks, `view_migration.rs` compares.
 #[test]
-fn an_old_project_keeps_its_look_with_colour_by_and_a_filter_colour_goes_before_it() {
+fn without_a_choice_the_pen_set_draws_alone_and_a_filter_colour_goes_before_colour_by() {
     let user_data = UserDataFolder::new();
     let folder = ProjectFixture::empty_folder("Musterhaus");
     let mut orchestrator = orchestrator_with(FakeEngine::new(), &user_data);
-    three_walls(&mut orchestrator, folder.path());
-    let file = folder.path().join("cad/renovation-filters.json");
-    let mut filters: Value = serde_json::from_slice(&std::fs::read(&file).unwrap()).unwrap();
-    let entries_key = filters
-        .as_object()
-        .unwrap()
-        .iter()
-        .find(|(_, value)| value.is_array())
-        .map(|(key, _)| key.clone())
-        .unwrap();
-    filters[&entries_key] = old_filters()["entries"].clone();
-    std::fs::write(&file, serde_json::to_vec_pretty(&filters).unwrap()).unwrap();
-    orchestrator.open_project(folder.path()).unwrap();
-
-    let standard = orchestrator.project_state().unwrap();
+    let standard = three_walls(&mut orchestrator, folder.path());
     assert_eq!(standard.scenes[0].appearances, None);
     let umbau = orchestrator
         .change_saved_view("view-001", &[pen_set(PEN_SET_CONVERSION)])

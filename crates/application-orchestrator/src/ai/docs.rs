@@ -79,8 +79,8 @@ Einstellungen. Sie ändert kein Bauteil; ein Eintrag, den sie nennt, muss im Pro
 - `layerCombinationRef`: ID einer Layer-Kombination (`layerCombination`): welche Layer sichtbar
   sind; ohne sie gilt die Sichtbarkeit der Layer im Projekt; Einstellung `combination`
 - `renovationFilterRef`: ID eines Umbau-Filters (`renovationFilter`): welche Bauteile nach ihrem
-  Umbau-Status (Bestand, Abbruch, Neu) erscheinen und wie; ohne sie gilt der erste; Einstellung
-  `combination`
+  Umbau-Status (Bestand, Abbruch, Neu) erscheinen und wie; ohne sie gilt der erste, mitgeliefert
+  „Alle“ ohne eigene Farben; Einstellung `combination`
 - `modelViewOptionsRef`: ID von Modellansichtsoptionen (`modelViewOptions`): wie genau der Plan die
   Bauteile zeichnet; ohne sie gelten die ersten; Einstellung `combination`
 - `overrideRuleRefs`: Liste von IDs der Override-Regeln (`overrideRule`), die Bauteile nach

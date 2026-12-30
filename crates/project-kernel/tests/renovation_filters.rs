@@ -90,9 +90,9 @@ const SUPPLIED: [(&str, &str); 3] = [
     ("renovation-filter-003", "Abbruch und Bestand"),
 ];
 
-/// The filters of a new project: those of a project from before in SIA colours, then each in
-/// shades of grey and as a draft (#587).
-const SUPPLIED_NEW: [&str; 9] = [
+/// The filters of a new project: those of a project from before, then each in shades of grey and
+/// as a draft, and „Alle“ in SIA colours (#587).
+const SUPPLIED_NEW: [&str; 10] = [
     "Alle",
     "Neu und Bestand",
     "Abbruch und Bestand",
@@ -102,6 +102,7 @@ const SUPPLIED_NEW: [&str; 9] = [
     "Alle · Entwurf",
     "Neu und Bestand · Entwurf",
     "Abbruch und Bestand · Entwurf",
+    "Alle · SIA-Farben",
 ];
 
 fn supplied_new() -> Vec<(String, String)> {
@@ -128,6 +129,25 @@ fn a_new_project_has_the_supplied_filters_in_its_file() {
     let fixture = new_project();
 
     assert_eq!(filters(&fixture), supplied_new());
+    // The first counts without a choice: it leaves everything to the Pen Set.
+    let shown = json!({ "visible": true });
+    assert_eq!(
+        json_of(&fixture, FILE)["entries"][0],
+        json!({
+            "id": "renovation-filter-001", "name": "Alle",
+            "existing": shown, "demolish": shown, "new": shown
+        })
+    );
+    assert_eq!(
+        json_of(&fixture, FILE)["entries"][9],
+        json!({
+            "id": "renovation-filter-010",
+            "name": "Alle · SIA-Farben",
+            "existing": { "visible": true, "color": "#000000" },
+            "demolish": { "visible": true, "color": "#ffcc00" },
+            "new": { "visible": true, "color": "#ff0000" }
+        })
+    );
     assert_eq!(
         json_of(&fixture, FILE)["entries"][1],
         json!({

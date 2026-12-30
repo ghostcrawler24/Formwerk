@@ -210,7 +210,7 @@ test("the mock has the entries the backend supplies to a new project", async () 
   const list = lists.status === "ok" && lists.data.find(({ kind }) => kind === "renovationFilter");
 
   expect(list && list.entries.map(({ id, name }) => [id, name])).toEqual(
-    supplied.map(({ name }, index) => [`renovation-filter-00${index + 1}`, name]),
+    supplied.map(({ name }, index) => [`renovation-filter-${String(index + 1).padStart(3, "0")}`, name]),
   );
   // Each supplied field, and nothing for those it leaves empty; „Gestrichelt“ by its ID.
   expect(

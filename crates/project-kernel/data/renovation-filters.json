@@ -1,9 +1,9 @@
 [
   {
     "name": "Alle",
-    "existing": { "visible": true, "color": "#000000" },
-    "demolish": { "visible": true, "color": "#ffcc00" },
-    "new": { "visible": true, "color": "#ff0000" }
+    "existing": { "visible": true },
+    "demolish": { "visible": true },
+    "new": { "visible": true }
   },
   {
     "name": "Neu und Bestand",
@@ -52,5 +52,11 @@
     "existing": { "visible": true },
     "demolish": { "visible": true, "color": "#d97706", "lineType": "Gestrichelt" },
     "new": { "visible": false, "color": "#dc2626" }
+  },
+  {
+    "name": "Alle · SIA-Farben",
+    "existing": { "visible": true, "color": "#000000" },
+    "demolish": { "visible": true, "color": "#ffcc00" },
+    "new": { "visible": true, "color": "#ff0000" }
   }
 ]

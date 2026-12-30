@@ -263,13 +263,15 @@ test("the demo of M24: a Saved View keeps scale, Stiftset and Umbau-Filter over 
     await expectHistory({ undo: "Tür anlegen", redo: null });
     await chooseTool("Auswahl");
 
-    // The floor plan of the Storey shows all of it, each Umbau-Status in its colour.
+    // The floor plan of the Storey shows all of it. Nobody chose an Umbau-Filter, so the Stiftset
+    // draws alone.
     const scene = groundScene(await projectState<State>());
     expect(drawn(scene, DEMOLISHED.id)).toBe(true);
     expect(scene.openings?.map(({ entityId }) => entityId).sort()).toEqual([DOOR.id, WINDOW.id]);
     for (const { id } of NEW_WALLS) {
       expect(drawn(scene, id), id).toBe(true);
     }
+    expect(scene.appearances ?? [], "colours without a choice").toEqual([]);
     await savePicture("1-erdgeschoss");
     await commit(HOUSE_COMMIT);
   });

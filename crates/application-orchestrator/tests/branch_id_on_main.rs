@@ -383,7 +383,7 @@ fn opening_a_copy_of_a_branch_folder_gives_exactly_the_branch_ids_main_ids_in_a_
         record(folder.path(), "id-counters.json")["counters"],
         json!({
             "comment": 1, "layer": 2, "line-type": 4, "model-view-options": 2,
-            "renovation-filter": 9, "view": 1, "wall": 2, "window": 1
+            "renovation-filter": 10, "view": 1, "wall": 2, "window": 1
         }),
         "the Line Types come from the completion, the View and what is supplied with it from #579"
     );

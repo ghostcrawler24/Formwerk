@@ -283,20 +283,7 @@ fn the_pen_set_umbau_colours_the_floor_plan_by_the_renovation_status_and_keeps_t
     orchestrator
         .create_wall(&wall_with_status(2.0, Some("existing")))
         .unwrap();
-    // „Alle“ without its colours (#587), so that only the Pen Set says them.
-    let without_colours = orchestrator
-        .change_cad_attributes(&[CadAttributeEdit::Change {
-            id: "renovation-filter-001".to_string(),
-            settings: ["existing.color", "demolish.color", "new.color"]
-                .map(|key| ParameterSetting {
-                    key: key.to_string(),
-                    value: None,
-                })
-                .to_vec(),
-        }])
-        .unwrap();
-    assert_eq!(without_colours.status, ChangeStatus::Accepted);
-    let standard = without_colours.state.scenes[0].clone();
+    let standard = orchestrator.project_state().unwrap().scenes[0].clone();
     // The other Pen Sets draw by their pens.
     assert_eq!(standard.appearances, None);
     let built = engine.built_walls().len();

@@ -339,7 +339,7 @@ fn a_folder_without_a_commit_is_migrated_in_place() {
 
     assert_eq!(state.id_migration_pending, None);
     assert_eq!(state.views.len(), 2);
-    assert_eq!(state.renovation_filters.len(), 9);
+    assert_eq!(state.renovation_filters.len(), 10);
     assert!(folder.path().join(UPPER_VIEW).is_file());
     let filters = record(&folder, FILTERS);
     assert!(
@@ -464,12 +464,12 @@ fn supplied_entries_changed_in_one_branch_and_created_in_the_other_merge() {
     let user_data = UserDataFolder::new();
     let mut orchestrator = support::orchestrator(&user_data);
     let state = open(&mut orchestrator, &folder);
-    assert_eq!(state.renovation_filters.len(), 9);
+    assert_eq!(state.renovation_filters.len(), 10);
 
     let state = merge(&mut orchestrator, "variante");
 
     assert_migrated(&state, &orchestrator);
-    assert_eq!(state.renovation_filters.len(), 9);
+    assert_eq!(state.renovation_filters.len(), 10);
     assert_eq!(state.renovation_filters[0].name, "Alles");
     assert_eq!(state.model_view_options.len(), 2);
     assert_eq!(state.model_view_options[1].name, "Klein");
@@ -692,6 +692,63 @@ fn after_the_migration_scenes_settings_and_overrides_go_by_the_new_views() {
     for scene in [&result.state.scenes[0], &result.state.view_scenes[0].scene] {
         assert!(scene.walls.iter().all(|wall| wall.entity_id != "wall-003"));
     }
+}
+
+/// #587: an old project without `cad/renovation-filters.json` looks as before without a choice,
+/// also with „Umbau“ (`colorBy`), although a wall without a Renovation Status counts as new: the
+/// scenes before the migration, while the question waits, are those after it.
+#[test]
+fn an_old_project_without_a_chosen_filter_is_drawn_after_the_migration_as_before() {
+    let folder = old_project();
+    folder.write(
+        "cad/pen-sets.json",
+        include_str!("../../../fixtures/merge/gleicher-stift/base/cad/pen-sets.json"),
+    );
+    change_record(&folder, "cad/pen-sets.json", |json| {
+        let mut umbau = json["entries"][0].clone();
+        umbau["id"] = json!("pen-set-002");
+        umbau["name"] = json!("Umbau");
+        umbau["colorBy"] = json!("renovationStatus");
+        json["entries"] = json!([json["entries"][0], umbau]);
+    });
+    change_record(&folder, "objects/wall-003/object.json", |json| {
+        json["renovationStatus"] = json!("demolish");
+    });
+    commit_by_git(&folder, "Umbau");
+    change_record(&folder, "project.json", |json| json["name"] = json!("Neu"));
+    let user_data = UserDataFolder::new();
+    let mut orchestrator = support::orchestrator(&user_data);
+    let waiting = open(&mut orchestrator, &folder);
+    assert_eq!(waiting.id_migration_pending.as_deref(), Some("main"));
+    assert!(!folder.path().join(FILTERS).exists());
+    let drawn_with = |orchestrator: &mut Orchestrator, view: &str, id: &str| {
+        let state = orchestrator.change_saved_view(view, &[pen_set(id)]);
+        state.unwrap().scenes
+    };
+    let standard = drawn_with(&mut orchestrator, "storey-ground", "pen-set-001");
+    let umbau = drawn_with(&mut orchestrator, "storey-ground", "pen-set-002");
+
+    let state = orchestrator
+        .migrate_current_branch(Some(commit("Umbenannt")))
+        .unwrap();
+
+    assert_migrated(&state, &orchestrator);
+    assert!(folder.path().join(FILTERS).is_file());
+    assert_eq!(state.scenes, umbau);
+    let after = drawn_with(&mut orchestrator, "view-ground-plan", "pen-set-001");
+    assert_eq!(after, standard);
+    // What the scenes compared show: no colours but those of „Umbau“.
+    assert!(standard.iter().all(|scene| scene.appearances.is_none()));
+    let colours: Vec<(&str, Option<&str>)> = umbau[0]
+        .appearances
+        .iter()
+        .flatten()
+        .map(|look| (look.entity_id.as_str(), look.color.as_deref()))
+        .collect();
+    assert_eq!(
+        colours,
+        [("wall-001", Some("#ff0000")), ("wall-003", Some("#ffcc00"))]
+    );
 }
 
 /// The Pen Set each floor plan is drawn with, by Storey.

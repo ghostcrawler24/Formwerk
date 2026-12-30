@@ -2336,16 +2336,7 @@
                   }
                 ],
                 "penSetId": "pen-set-001",
-                "appearances": [
-                  {
-                    "entityId": "wall-001",
-                    "color": "#ff0000"
-                  },
-                  {
-                    "entityId": "wall-002",
-                    "color": "#ffcc00"
-                  }
-                ],
+                "appearances": [],
                 "lineTypes": [
                   "line-type-001"
                 ]
@@ -4597,16 +4588,7 @@
                   }
                 ],
                 "penSetId": "pen-set-001",
-                "appearances": [
-                  {
-                    "entityId": "wall-001",
-                    "color": "#ff0000"
-                  },
-                  {
-                    "entityId": "wall-002",
-                    "color": "#ffcc00"
-                  }
-                ],
+                "appearances": [],
                 "lineTypes": [
                   "line-type-001"
                 ]

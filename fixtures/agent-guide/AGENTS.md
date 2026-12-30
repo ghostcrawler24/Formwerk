@@ -687,7 +687,7 @@ Die Einträge stehen in `cad/renovation-filters.json`, unter `entries`, mit IDs 
 ### Begriff
 
 **Renovation Filter (Umbau-Filter)**:
-Benannter Eintrag in `cad/renovation-filters.json`, der je Renovation Status sagt, ob seine Bauteile gezeigt werden (`visible`; fehlt das Feld, gezeigt) und wie: Stift (`pen`), Farbe (`color`) und Linientyp (`lineTypeRef`), zusätzlich zum Stiftset; ein leeres Feld ändert nichts. Mitgeliefert: „Alle“, „Neu und Bestand“, „Abbruch und Bestand“ in SIA-Farben, je auch „· Graustufen“ und „· Entwurf“; ein älteres Projekt bekommt sie beim Öffnen (#579). Eine der Kombinationen einer Saved View (`renovationFilterRef`), gewählt je View: Die Saved View speichert die Wahl, am Grundriss eines Geschosses und in 3D gilt sie für die Sitzung. Was er ausblendet, fehlt dort und wird dort nicht ausgewählt.
+Benannter Eintrag in `cad/renovation-filters.json`, der je Renovation Status sagt, ob seine Bauteile gezeigt werden (`visible`; fehlt das Feld, gezeigt) und wie: Stift (`pen`), Farbe (`color`) und Linientyp (`lineTypeRef`), zusätzlich zum Stiftset; ein leeres Feld ändert nichts. Mitgeliefert: „Alle“, das ohne Wahl gilt und nur sagt, dass alles gezeigt wird, „Neu und Bestand“, „Abbruch und Bestand“ und „Alle · SIA-Farben“ in SIA-Farben, alle drei auch „· Graustufen“ und „· Entwurf“; ein älteres Projekt bekommt sie beim Öffnen (#579). Eine der Kombinationen einer Saved View (`renovationFilterRef`), gewählt je View: Die Saved View speichert die Wahl, am Grundriss eines Geschosses und in 3D gilt sie für die Sitzung. Was er ausblendet, fehlt dort und wird dort nicht ausgewählt.
 _Avoid_: Filter, Phasenfilter
 
 ## Attributart `modelViewOptions` (Model View Options)
@@ -801,8 +801,8 @@ Einstellungen. Sie ändert kein Bauteil; ein Eintrag, den sie nennt, muss im Pro
 - `layerCombinationRef`: ID einer Layer-Kombination (`layerCombination`): welche Layer sichtbar
   sind; ohne sie gilt die Sichtbarkeit der Layer im Projekt; Einstellung `combination`
 - `renovationFilterRef`: ID eines Umbau-Filters (`renovationFilter`): welche Bauteile nach ihrem
-  Umbau-Status (Bestand, Abbruch, Neu) erscheinen und wie; ohne sie gilt der erste; Einstellung
-  `combination`
+  Umbau-Status (Bestand, Abbruch, Neu) erscheinen und wie; ohne sie gilt der erste, mitgeliefert
+  „Alle“ ohne eigene Farben; Einstellung `combination`
 - `modelViewOptionsRef`: ID von Modellansichtsoptionen (`modelViewOptions`): wie genau der Plan die
   Bauteile zeichnet; ohne sie gelten die ersten; Einstellung `combination`
 - `overrideRuleRefs`: Liste von IDs der Override-Regeln (`overrideRule`), die Bauteile nach
@@ -1148,7 +1148,7 @@ Dateien vorher (geänderte und gelöschte, vollständig):
   "counters": {
     "line-type": 4,
     "model-view-options": 2,
-    "renovation-filter": 9,
+    "renovation-filter": 10,
     "view": 1
   }
 }
@@ -1181,7 +1181,7 @@ Dateien nachher (neue und geänderte, vollständig):
   "counters": {
     "line-type": 4,
     "model-view-options": 2,
-    "renovation-filter": 9,
+    "renovation-filter": 10,
     "storey": 1,
     "view": 2
   }
@@ -1256,7 +1256,7 @@ Dateien vorher (geänderte und gelöschte, vollständig):
   "counters": {
     "line-type": 4,
     "model-view-options": 2,
-    "renovation-filter": 9,
+    "renovation-filter": 10,
     "view": 1
   }
 }
@@ -1273,7 +1273,7 @@ Dateien nachher (neue und geänderte, vollständig):
   "counters": {
     "line-type": 4,
     "model-view-options": 2,
-    "renovation-filter": 9,
+    "renovation-filter": 10,
     "view": 1,
     "wall": 7
   }
@@ -1365,7 +1365,7 @@ Dateien vorher (geänderte und gelöschte, vollständig):
   "counters": {
     "line-type": 4,
     "model-view-options": 2,
-    "renovation-filter": 9,
+    "renovation-filter": 10,
     "view": 1
   }
 }
@@ -1382,7 +1382,7 @@ Dateien nachher (neue und geänderte, vollständig):
   "counters": {
     "line-type": 4,
     "model-view-options": 2,
-    "renovation-filter": 9,
+    "renovation-filter": 10,
     "view": 1,
     "wall": 8
   }
@@ -1592,7 +1592,7 @@ Dateien vorher (geänderte und gelöschte, vollständig):
   "counters": {
     "line-type": 4,
     "model-view-options": 2,
-    "renovation-filter": 9,
+    "renovation-filter": 10,
     "view": 1
   }
 }
@@ -1636,7 +1636,7 @@ Dateien nachher (neue und geänderte, vollständig):
   "counters": {
     "line-type": 4,
     "model-view-options": 2,
-    "renovation-filter": 9,
+    "renovation-filter": 10,
     "view": 1,
     "wall": 6
   }
@@ -2162,7 +2162,7 @@ Dateien vorher (geänderte und gelöschte, vollständig):
   "counters": {
     "line-type": 4,
     "model-view-options": 2,
-    "renovation-filter": 9,
+    "renovation-filter": 10,
     "view": 1
   }
 }
@@ -2206,7 +2206,7 @@ Dateien nachher (neue und geänderte, vollständig):
   "counters": {
     "line-type": 4,
     "model-view-options": 2,
-    "renovation-filter": 9,
+    "renovation-filter": 10,
     "view": 1,
     "wall": 5
   }
@@ -2327,7 +2327,7 @@ Dateien vorher (geänderte und gelöschte, vollständig):
   "counters": {
     "line-type": 4,
     "model-view-options": 2,
-    "renovation-filter": 9,
+    "renovation-filter": 10,
     "view": 1
   }
 }
@@ -2371,7 +2371,7 @@ Dateien nachher (neue und geänderte, vollständig):
   "counters": {
     "line-type": 4,
     "model-view-options": 2,
-    "renovation-filter": 9,
+    "renovation-filter": 10,
     "view": 1,
     "wall": 7
   }
@@ -2823,7 +2823,7 @@ Dateien vorher (geänderte und gelöschte, vollständig):
   "counters": {
     "line-type": 4,
     "model-view-options": 2,
-    "renovation-filter": 9,
+    "renovation-filter": 10,
     "view": 1
   }
 }
@@ -2840,7 +2840,7 @@ Dateien nachher (neue und geänderte, vollständig):
   "counters": {
     "line-type": 4,
     "model-view-options": 2,
-    "renovation-filter": 9,
+    "renovation-filter": 10,
     "view": 1,
     "window": 1
   }
@@ -2923,7 +2923,7 @@ Dateien vorher (geänderte und gelöschte, vollständig):
   "counters": {
     "line-type": 4,
     "model-view-options": 2,
-    "renovation-filter": 9,
+    "renovation-filter": 10,
     "view": 1
   }
 }
@@ -2940,7 +2940,7 @@ Dateien nachher (neue und geänderte, vollständig):
   "counters": {
     "line-type": 4,
     "model-view-options": 2,
-    "renovation-filter": 9,
+    "renovation-filter": 10,
     "slab": 1,
     "view": 1
   }
@@ -3032,7 +3032,7 @@ Dateien vorher (geänderte und gelöschte, vollständig):
   "counters": {
     "line-type": 4,
     "model-view-options": 2,
-    "renovation-filter": 9,
+    "renovation-filter": 10,
     "view": 1
   }
 }
@@ -3049,7 +3049,7 @@ Dateien nachher (neue und geänderte, vollständig):
   "counters": {
     "line-type": 4,
     "model-view-options": 2,
-    "renovation-filter": 9,
+    "renovation-filter": 10,
     "slab": 1,
     "view": 1
   }
@@ -3507,7 +3507,7 @@ Dateien vorher (geänderte und gelöschte, vollständig):
     "door-type": 1,
     "line-type": 4,
     "model-view-options": 2,
-    "renovation-filter": 9,
+    "renovation-filter": 10,
     "view": 1,
     "window": 2,
     "window-type": 1
@@ -3528,7 +3528,7 @@ Dateien nachher (neue und geänderte, vollständig):
     "door-type": 1,
     "line-type": 4,
     "model-view-options": 2,
-    "renovation-filter": 9,
+    "renovation-filter": 10,
     "view": 1,
     "window": 2,
     "window-type": 1
@@ -3702,7 +3702,7 @@ Dateien vorher (geänderte und gelöschte, vollständig):
     "door-type": 1,
     "line-type": 4,
     "model-view-options": 2,
-    "renovation-filter": 9,
+    "renovation-filter": 10,
     "view": 1,
     "window": 2,
     "window-type": 1
@@ -3723,7 +3723,7 @@ Dateien nachher (neue und geänderte, vollständig):
     "door-type": 1,
     "line-type": 4,
     "model-view-options": 2,
-    "renovation-filter": 9,
+    "renovation-filter": 10,
     "view": 1,
     "window": 3,
     "window-type": 1
@@ -4289,7 +4289,7 @@ Dateien vorher (geänderte und gelöschte, vollständig):
     "door-type": 1,
     "line-type": 4,
     "model-view-options": 2,
-    "renovation-filter": 9,
+    "renovation-filter": 10,
     "view": 1,
     "window": 2,
     "window-type": 1
@@ -4375,7 +4375,7 @@ Dateien nachher (neue und geänderte, vollständig):
     "door-type": 1,
     "line-type": 4,
     "model-view-options": 2,
-    "renovation-filter": 9,
+    "renovation-filter": 10,
     "view": 1,
     "window": 2,
     "window-type": 2
@@ -4515,7 +4515,7 @@ Dateien vorher (geänderte und gelöschte, vollständig):
     "model-view-options": 2,
     "override": 1,
     "pen-set": 2,
-    "renovation-filter": 9,
+    "renovation-filter": 10,
     "saved-view": 1,
     "view": 1
   }
@@ -4535,7 +4535,7 @@ Dateien nachher (neue und geänderte, vollständig):
     "model-view-options": 2,
     "override": 1,
     "pen-set": 2,
-    "renovation-filter": 9,
+    "renovation-filter": 10,
     "saved-view": 2,
     "view": 1
   }
@@ -4636,7 +4636,7 @@ Dateien vorher (geänderte und gelöschte, vollständig):
   "counters": {
     "line-type": 4,
     "model-view-options": 2,
-    "renovation-filter": 9,
+    "renovation-filter": 10,
     "view": 1
   }
 }
@@ -4653,7 +4653,7 @@ Dateien nachher (neue und geänderte, vollständig):
   "counters": {
     "line-type": 4,
     "model-view-options": 2,
-    "renovation-filter": 9,
+    "renovation-filter": 10,
     "view": 2
   }
 }
@@ -4705,7 +4705,7 @@ Dateien vorher (geänderte und gelöschte, vollständig):
     "model-view-options": 2,
     "override": 1,
     "pen-set": 2,
-    "renovation-filter": 9,
+    "renovation-filter": 10,
     "saved-view": 1,
     "view": 1
   }
@@ -4725,7 +4725,7 @@ Dateien nachher (neue und geänderte, vollständig):
     "model-view-options": 2,
     "override": 2,
     "pen-set": 2,
-    "renovation-filter": 9,
+    "renovation-filter": 10,
     "saved-view": 1,
     "view": 1
   }
@@ -5143,7 +5143,7 @@ Ob ein Bauteil Bestand (`existing`), Abbruch (`demolish`) oder Neu (`new`) ist. 
 _Avoid_: Phase
 
 **Renovation Filter (Umbau-Filter)**:
-Benannter Eintrag in `cad/renovation-filters.json`, der je Renovation Status sagt, ob seine Bauteile gezeigt werden (`visible`; fehlt das Feld, gezeigt) und wie: Stift (`pen`), Farbe (`color`) und Linientyp (`lineTypeRef`), zusätzlich zum Stiftset; ein leeres Feld ändert nichts. Mitgeliefert: „Alle“, „Neu und Bestand“, „Abbruch und Bestand“ in SIA-Farben, je auch „· Graustufen“ und „· Entwurf“; ein älteres Projekt bekommt sie beim Öffnen (#579). Eine der Kombinationen einer Saved View (`renovationFilterRef`), gewählt je View: Die Saved View speichert die Wahl, am Grundriss eines Geschosses und in 3D gilt sie für die Sitzung. Was er ausblendet, fehlt dort und wird dort nicht ausgewählt.
+Benannter Eintrag in `cad/renovation-filters.json`, der je Renovation Status sagt, ob seine Bauteile gezeigt werden (`visible`; fehlt das Feld, gezeigt) und wie: Stift (`pen`), Farbe (`color`) und Linientyp (`lineTypeRef`), zusätzlich zum Stiftset; ein leeres Feld ändert nichts. Mitgeliefert: „Alle“, das ohne Wahl gilt und nur sagt, dass alles gezeigt wird, „Neu und Bestand“, „Abbruch und Bestand“ und „Alle · SIA-Farben“ in SIA-Farben, alle drei auch „· Graustufen“ und „· Entwurf“; ein älteres Projekt bekommt sie beim Öffnen (#579). Eine der Kombinationen einer Saved View (`renovationFilterRef`), gewählt je View: Die Saved View speichert die Wahl, am Grundriss eines Geschosses und in 3D gilt sie für die Sitzung. Was er ausblendet, fehlt dort und wird dort nicht ausgewählt.
 _Avoid_: Filter, Phasenfilter
 
 **CAD Attribute**:

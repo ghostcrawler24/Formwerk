@@ -697,10 +697,6 @@
                 {
                   "entityId": "wall-001",
                   "color": "#ff0000"
-                },
-                {
-                  "entityId": "wall-002",
-                  "color": "#ff0000"
                 }
               ],
               "lineTypes": [
@@ -2950,12 +2946,7 @@
               "appearances": [
                 {
                   "entityId": "wall-001",
-                  "color": "#ff0000",
                   "fill": "#eeeeee"
-                },
-                {
-                  "entityId": "wall-002",
-                  "color": "#ff0000"
                 }
               ],
               "lineTypes": [

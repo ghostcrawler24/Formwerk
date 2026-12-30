@@ -5452,9 +5452,9 @@ fn umbau_filter() {
     let text = |key: &str, value: &str| json!({ "key": key, "value": value });
     check_parity(
         "umbau-filter",
-        "Umbau-Filter (#587): zwei Wände, eine davon Abbruch, in SIA-Farben, in Graustufen mit \
-         gestricheltem Abbruch und mit einem eigenen Filter, der nur den Stift des Abbruchs \
-         setzt.",
+        "Umbau-Filter (#587): zwei Wände, eine davon Abbruch, mit „Alle“ in den Farben der \
+         Stifte, in SIA-Farben, in Graustufen mit gestricheltem Abbruch und mit einem eigenen \
+         Filter, der nur den Stift des Abbruchs setzt.",
         &[
             call("createWall", json!([wall([0.0, 0.0], [4.0, 0.0])])),
             call("createWall", json!([wall([0.0, 3.0], [4.0, 3.0])])),
@@ -5465,6 +5465,10 @@ fn umbau_filter() {
             draw_with(
                 "view-001",
                 combination("renovationFilter", "renovation-filter-001"),
+            ),
+            draw_with(
+                "view-001",
+                combination("renovationFilter", "renovation-filter-010"),
             ),
             draw_with(
                 "view-001",
@@ -5483,7 +5487,7 @@ fn umbau_filter() {
             ),
             draw_with(
                 "view-001",
-                combination("renovationFilter", "renovation-filter-010"),
+                combination("renovationFilter", "renovation-filter-011"),
             ),
         ],
     );

@@ -285,12 +285,7 @@
                   "kind": "cut"
                 }
               ],
-              "appearances": [
-                {
-                  "entityId": "wall-001",
-                  "color": "#ff0000"
-                }
-              ],
+              "appearances": [],
               "lineTypes": [
                 "line-type-001"
               ]

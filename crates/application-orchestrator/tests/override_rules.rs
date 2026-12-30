@@ -195,7 +195,7 @@ fn of_two_rules_on_the_same_wall_the_later_one_wins_field_by_field() {
     let before = orchestrator.project_state().unwrap();
     assert_eq!(rules_of(&before), [""; 0]);
     assert_eq!(before.override_rules.len(), 2);
-    let base = looks(&before).len();
+    assert_eq!(looks(&before), []);
     let files = folder_contents(folder.path());
 
     let state = choose(&mut orchestrator, &[&grey, &black]);
@@ -235,32 +235,12 @@ fn of_two_rules_on_the_same_wall_the_later_one_wins_field_by_field() {
     assert_eq!(swapped.all_storeys_scene, before.all_storeys_scene);
 
     let none = choose(&mut orchestrator, &[]);
-    assert_eq!(looks(&none).len(), base);
     assert_eq!(none.scenes, before.scenes);
 }
 
 #[test]
 fn a_changed_criteria_set_and_a_changed_rule_show_at_once() {
     let (mut orchestrator, folder, _user_data) = two_walls();
-    show(
-        &mut orchestrator,
-        combination(CadAttributeKind::RenovationFilter, WITHOUT_NEW),
-    );
-    orchestrator
-        .change_cad_attributes(&[CadAttributeEdit::Change {
-            id: WITHOUT_NEW.to_string(),
-            settings: vec![
-                ParameterSetting {
-                    key: "new.visible".to_string(),
-                    value: Some(ParameterValue::Switch(true)),
-                },
-                ParameterSetting {
-                    key: "new.color".to_string(),
-                    value: None,
-                },
-            ],
-        }])
-        .unwrap();
     let set = save_set(&mut orchestrator, "id", "wall-001");
     let rule = save_rule(&mut orchestrator, &set, &[text("color", "#000000")]);
     let chosen = choose(&mut orchestrator, &[&rule]);

@@ -285,6 +285,7 @@ fn an_own_filter_hides_and_a_changed_entry_takes_effect_at_once() {
             "Alle · Entwurf",
             "Neu und Bestand · Entwurf",
             "Abbruch und Bestand · Entwurf",
+            "Alle · SIA-Farben",
             "Nur Bestand"
         ]
     );
@@ -358,7 +359,7 @@ fn a_project_from_before_gets_the_supplied_filters_when_it_is_opened() {
         .iter()
         .map(|filter| filter.name.as_str())
         .collect();
-    assert_eq!(names.len(), 9);
+    assert_eq!(names.len(), 10);
     assert_eq!(
         names[..4],
         [
@@ -376,7 +377,7 @@ fn a_project_from_before_gets_the_supplied_filters_when_it_is_opened() {
         .into_iter()
         .find(|list| list.kind == CadAttributeKind::RenovationFilter)
         .unwrap();
-    assert_eq!(list.entries.len(), 9);
+    assert_eq!(list.entries.len(), 10);
     assert_eq!(list.entries[1].name, "Neu und Bestand");
 
     // Its Storey got a View too (#579), which takes a supplied filter.

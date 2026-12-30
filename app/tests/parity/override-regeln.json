@@ -1426,12 +1426,7 @@
                   "kind": "cut"
                 }
               ],
-              "appearances": [
-                {
-                  "entityId": "wall-001",
-                  "color": "#ff0000"
-                }
-              ],
+              "appearances": [],
               "lineTypes": [
                 "line-type-001"
               ]
@@ -1780,16 +1775,7 @@
                   "kind": "cut"
                 }
               ],
-              "appearances": [
-                {
-                  "entityId": "wall-001",
-                  "color": "#ff0000"
-                },
-                {
-                  "entityId": "wall-002",
-                  "color": "#ff0000"
-                }
-              ],
+              "appearances": [],
               "lineTypes": [
                 "line-type-001"
               ]

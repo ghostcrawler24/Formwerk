@@ -23,8 +23,6 @@ const GROUND: &str = "view-001";
 const UPPER: &str = "view-002";
 /// The supplied Umbau-Filter „Abbruch und Bestand“, which hides what is new.
 const WITHOUT_NEW: &str = "renovation-filter-003";
-/// The colour the standard Umbau-Filter „Alle“ draws a new wall in (#587).
-const NEW: &str = "#ff0000";
 
 fn text(key: &str, value: &str) -> ParameterSetting {
     ParameterSetting {
@@ -400,7 +398,7 @@ fn another_state_is_drawn_by_its_own_overrides_and_a_merge_without_any() {
     orchestrator.model_commit("Blau", "").unwrap();
     let main = orchestrator.switch_branch("main", None).unwrap();
     assert_eq!(walls(&main), ["wall-001", "wall-002"]);
-    assert_eq!(color_in(&main.scenes[0], "wall-001").as_deref(), Some(NEW));
+    assert_eq!(color_in(&main.scenes[0], "wall-001"), None);
 
     let branch = orchestrator
         .branch_scene("variante", "storey-ground", None)

@@ -116,7 +116,7 @@ test("the editor „Umbau-Filter“ sets pen, colour and Line Type per status wi
   expect(dashed(plan, "wall-001")).toBe(false);
 });
 
-test("a new project of the mock draws the statuses in SIA colours, „Alle · Graustufen“ in grey with demolition dashed", async () => {
+test("a new project of the mock leaves the colours to the Stiftset, „Alle · SIA-Farben“ draws the statuses in SIA colours, „Alle · Graustufen“ in grey with demolition dashed", async () => {
   const backend = new MockBackendClient({ folders: { [FOLDER]: { files: [] } } });
   await backend.createProject(FOLDER);
   const wall = (y: number) => ({
@@ -133,7 +133,12 @@ test("a new project of the mock draws the statuses in SIA colours, „Alle · Gr
     [{ key: "renovationStatus", value: "demolish" }],
   );
 
-  const sia = await backend.projectState();
+  const plain = await backend.projectState();
+  expect(plain.status === "ok" && plain.data.scenes[0].appearances).toBeUndefined();
+
+  const sia = await backend.changeSavedView("view-001", [
+    { setting: "combination", kind: "renovationFilter", id: "renovation-filter-010" },
+  ]);
   const scene = sia.status === "ok" ? sia.data.scenes[0] : undefined;
   expect(scene?.appearances).toEqual([
     { entityId: "wall-001", color: "#ff0000" },

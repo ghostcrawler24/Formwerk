@@ -48,17 +48,22 @@ fn every_storey_gets_its_view_and_the_project_the_supplied_entries() {
     );
     assert_eq!(json_of(&project, UPPER)["storeyRef"], "storey-upper");
     let filters = json_of(&project, FILTERS)["entries"].clone();
-    assert_eq!(filters.as_array().unwrap().len(), 9);
+    assert_eq!(filters.as_array().unwrap().len(), 10);
     assert_eq!(filters[0]["id"], "renovation-filter-001");
-    assert_eq!(filters[0]["demolish"]["color"], "#ffcc00");
-    assert_eq!(filters[8]["name"], "Abbruch und Bestand · Entwurf");
+    assert_eq!(
+        filters[0]["demolish"],
+        json!({ "visible": true }),
+        "drawn as before"
+    );
+    assert_eq!(filters[1]["demolish"]["color"], "#ffcc00");
+    assert_eq!(filters[9]["name"], "Alle · SIA-Farben");
     assert_eq!(
         ids_of(&project, OPTIONS),
         ["model-view-options-001", "model-view-options-002"]
     );
     let counters = json_of(&project, COUNTERS)["counters"].clone();
     assert_eq!(counters["view"], 2);
-    assert_eq!(counters["renovation-filter"], 9);
+    assert_eq!(counters["renovation-filter"], 10);
     assert_eq!(counters["model-view-options"], 2);
     assert_eq!(errors(&project), NONE);
 }
@@ -340,7 +345,7 @@ fn the_filters_of_an_old_file_are_completed_without_touching_changed_ones() {
     change_filter(
         &project,
         CadAttributeEdit::Change {
-            id: "renovation-filter-002".to_string(),
+            id: "renovation-filter-001".to_string(),
             settings: vec![setting("name", "Mein Filter")],
         },
     );
@@ -363,10 +368,10 @@ fn the_filters_of_an_old_file_are_completed_without_touching_changed_ones() {
     migrate_main(&project);
 
     let after = json_of(&project, FILTERS)["entries"].clone();
-    assert_eq!(after[0]["existing"]["color"], "#000000", "an unchanged one");
-    assert_eq!(after[1], before[1], "a changed one");
+    assert_eq!(after[0], before[0], "a changed one");
+    assert_eq!(after[1]["existing"]["color"], "#000000", "an unchanged one");
     assert_eq!(after[2], before[2], "an own one");
-    assert_eq!(after.as_array().unwrap().len(), 9);
+    assert_eq!(after.as_array().unwrap().len(), 10);
     assert_eq!(after[3]["id"], "renovation-filter-005");
     assert_eq!(after[3]["name"], "Alle · Graustufen");
     assert!(!needs_view_migration(&load(&project)));
@@ -467,7 +472,7 @@ fn supplied_entries_two_branches_wrote_into_a_file_of_their_own_merge() {
             .iter()
             .map(|filter| filter.name().to_string())
             .collect();
-        assert_eq!(names.len(), 10, "{names:?}");
+        assert_eq!(names.len(), 11, "{names:?}");
         assert_eq!(names[0], "Alles");
         assert!(names.contains(&"Variante".to_string()));
         let options = json_of(&main, OPTIONS)["entries"].clone();
@@ -499,7 +504,7 @@ fn a_branch_from_before_that_arrives_later_merges_into_a_migrated_one() {
         "view-ground-plan"
     );
     assert_eq!(state.saved_views().len(), 1);
-    assert_eq!(ids_of(&main, FILTERS).len(), 9);
+    assert_eq!(ids_of(&main, FILTERS).len(), 10);
     assert!(needs_view_migration(&state), "the new Storey is next");
     migrate_main(&main);
     assert_eq!(load(&main).views().len(), 3);
@@ -524,7 +529,7 @@ fn a_supplied_filter_deleted_in_a_branch_stays_deleted() {
 
     merge(&base, &main, &branch, "variante");
 
-    assert_eq!(ids_of(&main, FILTERS).len(), 8);
+    assert_eq!(ids_of(&main, FILTERS).len(), 9);
 }
 
 /// Two computers whose `main` differed gave one Storey two Views: it keeps the one of `main`, with

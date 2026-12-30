@@ -144,7 +144,7 @@ fn the_system_text_names_what_a_saved_view_can_be_shown_with() {
     let system = system_text(&orchestrator, "Hallo");
 
     let filters = entries(&system, "Umbau-Filter");
-    assert_eq!(filters.as_array().unwrap().len(), 9, "{filters}");
+    assert_eq!(filters.as_array().unwrap().len(), 10, "{filters}");
     assert_eq!(
         filters[1],
         json!(["renovation-filter-002", "Neu und Bestand"])
