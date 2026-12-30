@@ -387,9 +387,26 @@ Was die Kommentare schon zeigen (gesammelt, ausgewertet erst im AI Harness):
 - **Kontext der Nachfrage:** Die Ergebnisse der Werkzeugaufrufe (z. B. die Antwort von `propose_change`) und der Stand vor dem Auftrag fehlen der Nachfrage. Ein echtes Fortsetzen des Gesprächs beim Anbieter gibt es im Orchestrator nicht; das gehört zum Harness.
 - **Schema der Befehle:** Das Format von `changeObjectParameters` leitete die KI aus dem Muster ab, statt es mit `describe_type` nachzuschlagen.
 
-## Lauf M5.2 (ausstehend)
+## Lauf M5.2 (Haiku 5.5)
 
-Der neue Auftrag von M5.2, `decke-oberflaechen` ([#480](https://github.com/ghostcrawler24/Formwerk/issues/480)), ist noch nicht gegen Haiku 5.5 gelaufen. Der Koordinator führt den Lauf am Ende des Meilensteins aus (`FORMWERK_AI_TASKS_MILESTONE=M5.2`, höchstens 5 USD) und trägt das Ergebnis hier ein. Die Tests ohne Netz (`ai_tasks.rs`, `ai_slabs.rs`) prüfen nur die Verdrahtung; sie zählen nicht als KI-Test.
+Der neue Auftrag von M5.2, `decke-oberflaechen` ([#480](https://github.com/ghostcrawler24/Formwerk/issues/480)), lief am 29.12.2026 über `FORMWERK_AI_TASKS_MILESTONE=M5.2`, Variante `lesen`, Modell `claude-haiku-5-5`, Grenze 2 USD, gestartet vom Leitstand.
+
+- **Erster Lauf** (`lauf-1798537631`): nicht gelaufen, der Anbieter lehnte den alten Key ab (`invalid x-api-key`), 0 USD.
+- **`main` @ 7fb7c5ce** (`lauf-1798538613`): **0 von 1 erreicht**, 0,0095 USD mit Kommentar. Decke, Dicke, Höhe und Stift 3 richtig; die Oberflächen setzte die KI nicht, weil „Holz“ und „Putz“ (`surface-wood`, `surface-plaster`) in der Übersicht fehlten. Befund an M23.
+- **`m23-ai-harness` @ 0dddb9bf** (`lauf-1798550488`): **1 von 1 erreicht**, 0,0082 USD, 4 Werkzeugaufrufe (je zweimal `propose_change` und `read_component`), Unterkante 2,80 m richtig nachgelesen. Die Oberflächen in der Übersicht kamen mit [#515](https://github.com/ghostcrawler24/Formwerk/issues/515).
+
+## Lauf M23 (Haiku 5.5)
+
+Messung aus [#524](https://github.com/ghostcrawler24/Formwerk/issues/524) am 29.12.2026, gestartet vom Leitstand, Modell `claude-haiku-5-5`, beide Vergleichsläufe zusammen höchstens 2 USD.
+
+| Lauf | Stand | Variante | Aufträge | erreicht | Werkzeugaufrufe | Eingabe (davon Cache gelesen) | Ausgabe | Kosten Aufträge | mit Kommentar |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Referenz `lauf-1798581894` | `main` @ ef82c903 | `lesen` | 28 (alle bisherigen) | **28** | 57 | 1 595 870 (–) | 20 764 | 0,170 USD | 0,218 USD |
+| Harness `lauf-1798581255` | `m23-ai-harness` @ 2c2c5787 | `harness` | dieselben 28 | **28** | 61 | 1 875 249 (1 555 405) | 21 576 | 0,060 USD | 0,098 USD |
+| Neu M23 `lauf-1798581703` | `m23-ai-harness` @ 2c2c5787 | `harness` | 6 (`milestone` M23) | **6** | 15 | 346 361 (271 422) | 3 571 | 0,012 USD | 0,020 USD |
+
+- **Bewertung:** gleich viele erreicht, je ein Reparaturversuch. Die Eingabe ist mit dem Harness 17 % grösser (stabiler Kontext, Werkzeuge `read_help`, `recall`, `remember`), davon 83 % aus dem Cache; die Kosten sinken um 65 %. Kriterium „mindestens so gut wie der Referenzlauf“ erfüllt.
+- **Gesamtkosten:** 0,34 USD. Ein erster Referenzlauf brach beim Kompilieren ab (Registry nach einem Absturz des Rechners), ohne Kosten.
 
 ## Lauf M9.3 (nicht gelaufen)
 
