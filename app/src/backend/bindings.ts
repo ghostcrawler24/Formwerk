@@ -3640,7 +3640,7 @@ baseMeshes: SceneMesh[];
 /**
  * Their outlines in the floor plan, as in the commit.
  */
-baseOutlines: SceneOutline[]; 
+baseOutlines: SceneOutline[]; basePlanKeys?: ScenePlanKey[] | null;
 /**
  * Every component of the Storey that differs from the commit, by ID, in the order of
  * `changes`, the subblocks deleted with a host after it; the others are unchanged.
@@ -4230,7 +4230,7 @@ deletedMeshes: SceneMesh[];
 /**
  * The outlines in the floor plan of what the state deleted, as in the common state.
  */
-deletedOutlines: SceneOutline[]; 
+deletedOutlines: SceneOutline[]; deletedPlanKeys?: ScenePlanKey[] | null;
 /**
  * Every component of the Storey that differs from the common state, by ID.
  */
@@ -5592,7 +5592,7 @@ entityId: string;
  * its colour by the Renovation Status. It changes with any of them and with nothing else;
  * no two components share one.
  */
-planKey: string }
+planKey: string; geometryKey?: string | null }
 /**
  * A Renovation Status with the colour the floor plan draws its components in (#327).
  */
