@@ -161,3 +161,7 @@
   align-items: center;
   gap: 8px;
 }
+
+.field-varied {
+  color: var(--dim);
+}

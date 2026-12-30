@@ -47,8 +47,9 @@ import { usePointerState } from "./PointerState";
 import { SegmentPalette } from "./SegmentPalette";
 import { useReveal, useSelectionTarget, type SelectionTargets } from "./SelectionTarget";
 import { branchColour } from "./BranchViews";
-import { StoreySwitcher } from "./StoreySwitcher";
+import { floorPlanViewId, StoreySwitcher } from "./StoreySwitcher";
 import { useTools } from "./Tools";
+import { useOpenViewAppearance } from "./ViewAppearanceDialog";
 import { ViewHead } from "./ViewHead";
 import "./FloorPlan.css";
 
@@ -211,6 +212,9 @@ export function FloorPlan({
   const [marquee, setMarquee] = useMarquee(storey.id);
   // The preview of an open AI Change Set (#223) on this Storey, drawn over the plan.
   const proposal = useAiPreview()?.scenes.find((scene) => scene.storeyId === storey.id) ?? null;
+  // The View of this Storey, whose View Overrides „Darstellung in dieser View…“ sets (#592).
+  const view = project.views?.find(({ id }) => id === floorPlanViewId(project.views, storey.id));
+  const openAppearance = useOpenViewAppearance();
   const tools = useTools({
     storeyId: storey.id,
     savedViewId,
@@ -221,6 +225,14 @@ export function FloorPlan({
     handleChange,
     storeys,
     onChanged,
+    appearance: {
+      open: (entityIds) => {
+        if (view !== undefined) {
+          openAppearance({ viewId: view.id, entityIds });
+        }
+      },
+      impossible: view === undefined ? "Das Geschoss hat noch keine View im Projekt." : null,
+    },
   });
   // The components a panel or an entry of the AI last moved the plan to (#347, #522).
   const [revealed, reveal] = useReveal((entityId) => placeOf(scene, entityId));

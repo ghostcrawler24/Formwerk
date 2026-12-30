@@ -42,6 +42,7 @@ import { useSessionSetting } from "./SessionSettings";
 import { floorPlanId } from "./StoreySwitcher";
 import { TOOLS } from "./ToolRegistry";
 import { useUnits } from "./Units";
+import { viewAppearanceItem } from "./ViewAppearanceDialog";
 import { ViewHead } from "./ViewHead";
 import { readOnlyField } from "./ReadOnlyField";
 import { slabFields } from "./SlabInfobox";
@@ -206,6 +207,8 @@ export function BranchFloorPlan({
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
   const menuItems: ContextMenuItem[] = [
     { id: "properties", label: "Eigenschaften", disabled: !selected, run: openSelected },
+    // The View Overrides are those of the branch, which nothing here changes (#592).
+    viewAppearanceItem(`Nur lesbar: ${branch}`, () => {}),
     {
       id: "take-over",
       label: takeOverLabel,

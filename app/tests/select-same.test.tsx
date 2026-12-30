@@ -90,6 +90,8 @@ test("the context menu of a component offers „Alle gleichen auswählen“ with
     "Bezugsseite",
     "Schnittpunkt",
     "Eigenschaften",
+    // #592
+    "Darstellung in dieser View…",
     "Alle gleichen auswählen: gleicher Typ",
     "Alle gleichen auswählen: gleicher Aufbau",
     "Alle gleichen auswählen: gleicher Layer",

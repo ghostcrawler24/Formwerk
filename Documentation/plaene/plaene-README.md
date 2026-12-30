@@ -112,6 +112,16 @@ Views, Saved Views, Layouts und Plansets stehen im **Navigator** im linken Panel
 - **Was sie ausblendet**, ist in dieser View weder zu sehen noch auszuwählen: nicht per Klick, mit *Suchen & Auswählen* oder „Gleiche auswählen“ (`select_by_criteria` bekommt dafür die ID der Saved View), nicht im Vergleich (`compare_scene`) und nicht in einem überlagerten Branch (`branch_scene`). Die Liste der Änderungen im Vergleich bleibt vollständig. Umgekehrt zeigt sie auch einen Layer, der im Projekt ausgeblendet ist. „Durchscheinen“ folgt ihr ebenso (`ViewScene.sceneBelow`).
 - **Umsetzung:** `ProjectSnapshot::with_layer_states` im Kernel gibt den Zustand mit den Layern der Kombination, nur im Speicher. Der `MeshCache` leitet ihn je Kombination einmal ab und behält seine Körper neben denen des Projekts: Ein Bauteil, das die Kombination nicht ändert, ist derselbe Körper, und das Wechseln zwischen Views baut keinen neu.
 
+### View Overrides setzen und finden
+
+**Gebaut mit [#592](https://github.com/ghostcrawler24/Formwerk/issues/592)** (`app/src/workspace/ViewAppearanceDialog.tsx`, `NavigatorViewOverrides.tsx`). Was ein [View Override](../zeichenwerkzeuge/2d-annotationen.md#view-overrides) zeichnet, steht dort.
+
+- **Setzen:** *Darstellung in dieser View…* im Kontextmenü eines ausgewählten Bauteils im Grundriss (auch im Tab einer Saved View) öffnet den Dialog mit *Sichtbarkeit*, *Stift*, *Farbe*, *Füllung* und *Linientyp* für die **ganze Auswahl**. Ein leeres Feld sagt nichts; sind sich mehrere Bauteile nicht einig, steht dort „verschieden“. OK setzt nur die berührten Felder, für alle Bauteile in einem Undo Step; ein geleertes Feld fällt bei allen weg.
+- **Zurücksetzen** im Dialog entfernt die View Overrides der Auswahl in dieser View, ebenfalls ein Undo Step.
+- **Finden:** Der Abschnitt *View Overrides* im Navigator nennt die der zuletzt gewählten View, ob durch Klick auf einen Eintrag oder durch ihren Tab, je Bauteil mit dem, was gesetzt ist. So findet man auch ein **ausgeblendetes** Bauteil wieder: Ein Klick öffnet seinen Dialog, der Knopf dahinter setzt es zurück, *Alle zurücksetzen* alle der View in einem Undo Step. 3D hat keine.
+- **Ohne Wirkung:** Ein View Override, dessen Bauteil fehlt, auf einem anderen Geschoss steht oder nicht genannt ist, steht durchgestrichen mit dem Grund in der Liste und lässt sich nur zurücksetzen.
+- **Nur lesbar:** In einer View auf einem anderen Branch ist der Eintrag im Kontextmenü ausgegraut und nennt den Branch im Tooltip, ebenso der Abschnitt im Navigator.
+
 ### Ändern und speichern
 
 **Gebaut mit [#581](https://github.com/ghostcrawler24/Formwerk/issues/581)** für den Maßstab mit [#583](https://github.com/ghostcrawler24/Formwerk/issues/583) für das Stiftset und mit [#599](https://github.com/ghostcrawler24/Formwerk/issues/599) für die Layer-Kombination; Filter, Optionen, Regeln und Ausschnitt docken an derselben Stelle an.

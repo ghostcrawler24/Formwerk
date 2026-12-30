@@ -100,6 +100,7 @@ import { ShownView, type ShownHandler, type ShownViewInfo, type ViewKind } from 
 import { FloorPlanTab, THREE_D_TITLE, THREE_D_VIEW, ThreeDView } from "./ThreeDView";
 import { UnitsProvider } from "./Units";
 import { ValidationPanel, shownDiagnostics } from "./ValidationPanel";
+import { ViewAppearanceDialogHost } from "./ViewAppearanceDialog";
 
 /** For a view without overlaid branches: the same empty list every render. */
 const NO_BRANCHES: readonly string[] = [];
@@ -1359,6 +1360,7 @@ function workspaceRegistrations({
             <>
               <CurrentBranchButton project={project} panel={GIT_PANEL} />
               <IssueDialogHost project={project} onCreated={onIssueCreated} />
+              <ViewAppearanceDialogHost project={project} onChanged={onChanged} />
               {/* The row „Früher“ of the infobox for the selected entity that changed its ID (#461). */}
               <EarlierIdInfoboxHost targets={selectionTargets} aliases={project.idAliases} />
             </>
@@ -1487,6 +1489,7 @@ function workspaceRegistrations({
         <NavigatorPanel
           project={project}
           shownTabId={shownTabId}
+          shownBranch={shownBranch}
           capture={capture}
           onOpenSavedView={openSavedView}
           onSetSavedView={changeSavedView}

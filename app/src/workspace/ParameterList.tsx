@@ -326,7 +326,7 @@ function FieldInput({
   if (parameter.kind === "color") {
     // The colour of a Renovation Status of an Umbau-Filter (#587) and the colour and fill of an
     // Override-Regel (#590) may be empty: the input has no „none“, so a switch beside it sets or
-    // removes it.
+    // removes it, with „verschieden“ behind it where the components do not agree (#592).
     const removable =
       parameter.optional && /^((existing|demolish|new)\.color|color|fill)$/.test(parameter.key);
     const input = (
@@ -352,6 +352,7 @@ function FieldInput({
           onChange={(event) => onEdit(event.target.checked ? "#000000" : "")}
         />
         {input}
+        {varied ? <span className="field-varied">{VARIED}</span> : null}
       </span>
     );
   }

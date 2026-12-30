@@ -111,6 +111,8 @@ test("the menu of a wall ends with the layer entries; „Layer ausblenden“ hid
     "Bezugsseite",
     "Schnittpunkt",
     "Eigenschaften",
+    // #592
+    "Darstellung in dieser View…",
     "Alle gleichen auswählen: gleicher Typ",
     "Alle gleichen auswählen: gleicher Aufbau",
     "Alle gleichen auswählen: gleicher Layer",

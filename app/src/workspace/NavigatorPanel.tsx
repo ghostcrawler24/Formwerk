@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState } from "react";
 
 import { useLockReason } from "../backend/BackendContext";
 import type { ProjectState, SavedViewSetting } from "../backend/BackendClient";
@@ -6,6 +6,8 @@ import { useLayoutContract } from "../layout/contract";
 import { SymbolButton } from "../layout/SymbolButton";
 import { UnsavedMark } from "../layout/UnsavedMark";
 import { floorPlanTitle } from "./FloorPlan";
+import { NavigatorSection } from "./NavigatorSection";
+import { NavigatorViewOverrides, type OverridesOf } from "./NavigatorViewOverrides";
 import { useNewSavedViewDialog, type CapturedView } from "./NewSavedViewDialog";
 import { paperScaleText } from "./PaperScales";
 import { SavedViewFields } from "./SavedViewFields";
@@ -33,12 +35,16 @@ export type Capture = CapturedView | { readonly impossible: string };
  * the settings of the Saved View selected (#583), open or not: `onSetSavedView` shows it with
  * another one, unsaved until „Speichern“ beside them, whose answers go to `answers`.
  *
+ * Below stands the section *View Overrides* of the View chosen last, by a click here or by its tab
+ * (#592, see {@link NavigatorViewOverrides}).
+ *
  * The tab of a Saved View is there only while it is open: `onOpenSavedView` opens it and
  * answers with the ID of its tab, `null` if the core refuses; it is shown once it is there.
  */
 export function NavigatorPanel({
   project,
   shownTabId,
+  shownBranch,
   capture,
   onOpenSavedView,
   onSetSavedView,
@@ -46,6 +52,8 @@ export function NavigatorPanel({
 }: {
   project: ProjectState;
   shownTabId: string | null;
+  /** The branch of the view shown if it is only to look at (#385), else `null`. */
+  shownBranch: string | null;
   capture: Capture;
   onOpenSavedView: (savedViewId: string) => Promise<string | null>;
   onSetSavedView: (savedViewId: string, setting: SavedViewSetting) => void;
@@ -55,8 +63,20 @@ export function NavigatorPanel({
   const locked = useLockReason();
   // The entry selected, by the ID of its tab.
   const [selected, setSelected] = useState<string | null>(null);
+  // The tab of the View whose overrides the section below lists: the entry selected or the tab
+  // shown, whichever came last (#592).
+  const [chosen, setChosen] = useState(shownTabId);
+  const [lastShown, setLastShown] = useState(shownTabId);
+  if (lastShown !== shownTabId) {
+    setLastShown(shownTabId);
+    setChosen(shownTabId);
+  }
+  const select = (tabId: string) => {
+    setSelected(tabId);
+    setChosen(tabId);
+  };
   const askForSavedView = useNewSavedViewDialog(answers.handleChange, (id) =>
-    setSelected(savedViewTabId(id)),
+    select(savedViewTabId(id)),
   );
   // The tab of a Saved View just opened, shown once it is registered.
   const [opened, setOpened] = useState<string | null>(null);
@@ -70,7 +90,7 @@ export function NavigatorPanel({
   const entryOf = (tabId: string) => ({
     selected: tabId === selected,
     shown: tabId === shownTabId,
-    onSelect: () => setSelected(tabId),
+    onSelect: () => select(tabId),
   });
   const highestFirst = [...project.storeys].sort((a, b) => b.elevation - a.elevation);
   const savedViews = project.savedViews ?? [];
@@ -78,7 +98,7 @@ export function NavigatorPanel({
   const impossible = locked ?? ("impossible" in capture ? capture.impossible : null);
   return (
     <div className="navigator">
-      <Section title="Views">
+      <NavigatorSection title="Views">
         <ul className="navigator-list" aria-label="Views">
           {highestFirst.map((storey) => {
             const viewId = floorPlanViewId(project.views, storey.id);
@@ -101,8 +121,8 @@ export function NavigatorPanel({
             onOpen={() => contract.openTab(THREE_D_VIEW)}
           />
         </ul>
-      </Section>
-      <Section
+      </NavigatorSection>
+      <NavigatorSection
         title="Saved Views"
         action={
           <SymbolButton
@@ -140,9 +160,9 @@ export function NavigatorPanel({
             })}
           </ul>
         )}
-      </Section>
+      </NavigatorSection>
       {selectedSavedView === undefined ? null : (
-        <Section
+        <NavigatorSection
           title="Einstellungen"
           action={<SavedViewHead savedView={selectedSavedView} {...answers} />}
         >
@@ -151,31 +171,39 @@ export function NavigatorPanel({
             savedView={selectedSavedView}
             onSet={(setting) => onSetSavedView(selectedSavedView.id, setting)}
           />
-        </Section>
+        </NavigatorSection>
       )}
+      <NavigatorViewOverrides
+        project={project}
+        of={overridesOf(project, chosen) ?? overridesOf(project, shownTabId) ?? NO_VIEW}
+        readOnly={chosen === shownTabId ? shownBranch : null}
+        handleChange={answers.handleChange}
+      />
     </div>
   );
 }
 
-/** A section of the Navigator: its title with `action` beside it, and below it its entries. */
-function Section({
-  title,
-  action,
-  children,
-}: {
-  title: string;
-  action?: ReactNode;
-  children: ReactNode;
-}) {
-  return (
-    <section className="navigator-section" aria-label={title}>
-      <div className="navigator-head">
-        <h4 className="navigator-title">{title}</h4>
-        {action}
-      </div>
-      {children}
-    </section>
+/** Without a view shown and an entry selected. */
+const NO_VIEW: OverridesOf = { none: "Keine View gewählt." };
+
+/**
+ * The View the tab `tabId` shows, its own or that of a Saved View, on whichever branch (#592);
+ * `null` for a tab that shows none, e.g. of a Saved View deleted meanwhile.
+ */
+function overridesOf(project: ProjectState, tabId: string | null): OverridesOf | null {
+  if (tabId === null) {
+    return null;
+  }
+  if (tabId === THREE_D_VIEW || tabId.startsWith(`${THREE_D_VIEW}:`)) {
+    return { none: "3D hat keine View Overrides." };
+  }
+  const viewId = savedViewOfTab(project, tabId)?.viewId;
+  const view = project.views?.find(({ id }) =>
+    viewId === undefined
+      ? tabId === floorPlanId(id) || tabId.startsWith(`${floorPlanId(id)}:`)
+      : id === viewId,
   );
+  return view === undefined ? null : { view };
 }
 
 /**

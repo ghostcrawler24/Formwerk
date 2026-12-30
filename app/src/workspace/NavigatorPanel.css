@@ -1,4 +1,4 @@
-/* Panel „Navigator“ (#580): die Abschnitte Views und Saved Views untereinander, je Eintrag der
+/* Panel „Navigator“ (#580): die Abschnitte Views, Saved Views und View Overrides untereinander, je Eintrag der
    Name und rechts der Maßstab der Saved View. Ein langer Name wird gekürzt, nie der Maßstab. */
 .navigator {
   display: flex;
@@ -22,6 +22,16 @@
   color: var(--dim);
   font-size: 12px;
   font-weight: 600;
+}
+
+/* The View the section is about, behind its title (#592). */
+.navigator-detail {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--dim);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .navigator-action {
@@ -108,6 +118,26 @@
 .navigator-entry--broken .navigator-entry-name {
   color: var(--dim);
   text-decoration: line-through;
+}
+
+/* A View Override (#592): what it says breaks into further lines, „zurücksetzen“ stays beside it. */
+.navigator-override {
+  display: flex;
+  align-items: flex-start;
+}
+
+.navigator-override .navigator-entry {
+  flex: 1;
+  min-width: 0;
+}
+
+.navigator-override-text {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.navigator-override-summary {
+  color: var(--dim);
 }
 
 .navigator-empty {

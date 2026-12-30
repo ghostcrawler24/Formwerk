@@ -75,6 +75,7 @@ const MEASURED: Readonly<Record<string, string>> = {
   NEW_BRANCH_DIALOG: "Neuer Branch",
   NEW_BRANCH_AT_DIALOG: "Branch hier anlegen",
   NEW_SAVED_VIEW_DIALOG: "Saved View anlegen",
+  VIEW_APPEARANCE_DIALOG: "Darstellung in dieser View",
 };
 
 /**
@@ -266,6 +267,23 @@ test("no dialog and no popup scrolls sideways: the dialogs of the menus and butt
     await navigator.$('ul[aria-label="Saved Views"]').waitForDisplayed();
     await expectFits("aside.shell-left .navigator", "Navigator");
     seen.push("Navigator");
+  });
+
+  await step("„Darstellung in dieser View“ of the wall fits, and the Navigator with its View Override", async () => {
+    // The wall drawn above goes through the middle of the plan.
+    await floorPlan().click({ button: "right", x: 0, y: 0 });
+    const menu = browser().$(".floor-plan .context-menu");
+    await menu.waitForDisplayed();
+    await expectFits(".floor-plan .context-menu", "context menu of a component");
+    await menu.$("button=Darstellung in dieser View…").click();
+    const dialog = browser().$("dialog[open]");
+    await dialog.$('select[aria-label="Sichtbarkeit"]').waitForDisplayed();
+    seen.push(await expectOpenDialogFits());
+    await dialog.$('select[aria-label="Sichtbarkeit"]').selectByAttribute("value", "hidden");
+    await dialog.$("button=OK").click();
+    await dialog.waitForExist({ reverse: true });
+    await browser().$('aside.shell-left .navigator ul[aria-label="View Overrides"]').waitForDisplayed();
+    await expectFits("aside.shell-left .navigator", "Navigator with a View Override");
   });
 
   await step("every dialog registered in the sources is measured or named as not measured", async () => {
