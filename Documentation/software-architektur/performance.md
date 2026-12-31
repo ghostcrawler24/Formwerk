@@ -1384,6 +1384,7 @@ gebaut wird:
 | Strichstärke „dünn“ / „Stift“ | `setLineWeight` | alles im Frontend | nichts, nur ein Wert des Shaders |
 | Papiermassstab | `setPaperScale` | alles im Frontend | nichts, nur ein Wert und die Tabelle der Muster |
 | Stiftset, Umbau-Filter | Backend-Command → neuer Zustand | Backend + Frontend | Bauteile mit neuem Plan Key |
+| Geschoss wechseln (Tab) | neuer `Viewport` in [ViewportView.tsx](../../app/src/viewport/ViewportView.tsx) | alles im Frontend, dazu ein WebGL-Kontext mit allen Shadern | seit [#665](https://github.com/ghostcrawler24/Formwerk/issues/665) nichts, wenn das Geschoss schon gezeigt wurde, sonst seine Puffer; nie ein neuer Kontext |
 
 Pan (Verschieben) baut nichts neu, nur das Raster. Das ist gut.
 
@@ -1718,6 +1719,13 @@ flowchart LR
 ein WebGL-Kontext für alle 2D-Ansichten, Puffer und Shader, Genauigkeit, Schlüssel, View-Cache
 und Verdeckung, dazu, was M25 und M14 selbst entscheiden. Wo der Text unten abweicht, gilt der ADR.
 
+> **Gebaut** ([#665](https://github.com/ghostcrawler24/Formwerk/issues/665)): der eine Kontext für alle Grundrisse
+> (`PlanRenderer`) und Puffer, die der offenen View gehören (`PlanDrawing`). Der Wechsel zwischen
+> zwei schon gezeigten Geschossen legt 0 Renderer und 0 Geometrien an und schreibt nichts in die
+> Puffer; `app/tests/shared-renderer.test.tsx` hält das fest. Nur das Raster entsteht wie bei jeder
+> Bewegung der Ansicht neu. Einzelheiten:
+> [Rendering und Export](rendering-export.md). Zeiten im Fenster fehlen noch.
+
 Schnitte und Ansichten sind deutlich teurer als der Grundriss: Sie brauchen den Schnitt der
 3D-Körper mit einer beliebigen Ebene und für die Ansichtskanten eine **Verdeckungsrechnung**
 (Hidden Line Removal, HLR). OCCT-HLR (`HLRBRep`) braucht bei großen Modellen Sekunden. Das
@@ -1766,6 +1774,7 @@ flowchart TD
 | 7.7 Geometrie und Darstellung trennen, Plan-Stücke cachen | mittel–groß | Stiftset, Umbau, Vergleich ohne Neuberechnung |
 | 7.3 Batches nach Rolle, Bereiche pro Entity | mittel–groß | Draw Calls von Tausenden auf ≈ 10 |
 | 7.2/7.4b/7.5 Breite, Schraffur, Striche im Shader | groß | Zoom kostet nichts mehr |
+| 7.8 Ein Kontext für alle Grundrisse, Puffer je offene View (gebaut, [#665](https://github.com/ghostcrawler24/Formwerk/issues/665)) | mittel | Geschoss wechseln ohne neuen Renderer und ohne neue Geometrie |
 | 7.8 Architektur für Schnitt/Ansicht/Layout festlegen | Konzept | vermeidet Umbau in M25/M14 |
 
 ---

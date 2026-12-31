@@ -637,7 +637,25 @@ export interface ViewportDrag {
   readonly containedEntityIds: readonly string[];
 }
 
+/** What the drawing of a view is kept for, see {@link ViewportOptions.keep}. */
+export interface ViewportKeep {
+  /**
+   * The open view, e.g. its tab: once aborted, i.e. closed, the buffers are freed. `null`: there
+   * is none, nothing is kept.
+   */
+  readonly until: AbortSignal | null;
+  /** Names the drawing among several of the same view. */
+  readonly as?: string;
+}
+
 export interface ViewportOptions {
+  /**
+   * What keeps the buffers of the plan while no viewport shows it (#665), asked for when the
+   * viewport is made and when it goes: the next one with the same answer draws with them and
+   * writes only what changed. Zoom, selection and all else start as in any new viewport. Without
+   * it they go with the viewport.
+   */
+  readonly keep?: () => ViewportKeep | undefined;
   /**
    * `"webgl"` draws with three.js on WebGL 2. `"none"` switches the renderer off: the
    * viewport builds its scene, picks and converts coordinates just the same, but draws

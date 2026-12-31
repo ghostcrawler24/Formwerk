@@ -529,6 +529,10 @@ _Avoid_: Layer (ist ein CAD Attribute), Ebene
 Gemerkte Ergebnisse von Schnitt und Ansicht, je Bauteil unter einem Schlüssel aus den Parametern der View, seinem Cache Key und denen der Bauteile, die es verdecken können. Wird nur berechnet, nie im Projekt gespeichert. Kommt mit M25 ([ADR 0024](docs/adr/0024-2d-renderer-und-view-cache.md#schlüssel-und-caches)).
 _Avoid_: Mesh-Store (hält Geometrie für 3D)
 
+**Plan Drawing (Zeichnung einer View)**:
+Was eine offene 2D-Ansicht zeichnet: ihre Puffer und Materialien. Sie gehört der View, bleibt liegen, solange deren Tab offen ist, auch hinter einem anderen, und wird mit ihm frei. Ausschnitt, Zoom und Auswahl gehören nicht dazu ([ADR 0024](docs/adr/0024-2d-renderer-und-view-cache.md)).
+_Avoid_: Zeichnung (für das 2D-Element), View-Cache (Ergebnisse des Backends)
+
 ## KI
 
 **AI Interaction Mode**:

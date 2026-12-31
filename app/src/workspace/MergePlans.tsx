@@ -11,6 +11,7 @@ import type {
 } from "../backend/BackendClient";
 import { useBackend, useMeshStore, useWithMeshes } from "../backend/BackendContext";
 import { keysOfMeshes, keysOfPlans, type MeshStore } from "../backend/MeshStore";
+import { useTabLifetime } from "../layout/contract";
 import { SymbolButton } from "../layout/SymbolButton";
 import {
   ModelViewportView,
@@ -281,6 +282,7 @@ function MergePlan({
   onFullScreen: (on: boolean) => void;
 }) {
   const meshStore = useMeshStore();
+  const openUntil = useTabLifetime();
   const planMarks = useMemo(
     (): ViewportMarks | null =>
       plan === null
@@ -327,9 +329,12 @@ function MergePlan({
         )
       ) : plan === null ? null : (
         <ViewportView
+          // Each Storey has buffers of its own, which stay while another one is shown.
+          key={choice}
           label={`Grundriss ${name}`}
           scene={plan.scene}
           planGeometryOf={(geometryKey) => meshStore.planGeometry(geometryKey)}
+          keep={{ until: openUntil, as: `${choice} ${name}` }}
           marks={planMarks}
           highlighted={highlighted}
           pointerStyle="arrow"

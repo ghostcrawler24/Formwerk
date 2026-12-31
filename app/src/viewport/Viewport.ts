@@ -30,13 +30,11 @@ import {
   LineSegments,
   Mesh,
   MeshBasicMaterial,
-  OrthographicCamera,
   Points,
   PointsMaterial,
-  Scene,
+  type Scene,
   Vector2,
   Vector3,
-  WebGLRenderer,
 } from "three";
 
 import { StairLayoutError, stairEdges, stairLayout } from "../plan/StairLayout";
@@ -76,11 +74,12 @@ import {
   ComparisonShapes,
   type ViewportComparison,
 } from "./Comparison";
-import { DrawCount } from "./DrawCount";
+import type { DrawCount } from "./DrawCount";
 import { MarkShapes, type ViewportMarks } from "./Marks";
-import { enableSamples, OutlineMaterials, PenUniforms, PlanOrigin } from "./plan2d";
-import { PlanOutlines } from "./PlanOutlines";
-import { PlanShapes, type PlanStyle } from "./PlanShapes";
+import { giveDrawing, type PlanDrawing, takeDrawing } from "./PlanDrawing";
+import { onPixelRatioChange } from "./PixelRatio";
+import type { PlanPicture, PlanRenderer } from "./PlanRenderer";
+import type { PlanStyle } from "./PlanShapes";
 import { ProposedOutlines, type ViewportPlanProposal } from "./Proposed";
 import { OverlayShapes, underlayOutlines } from "./Underlays";
 import type {
@@ -119,12 +118,6 @@ const MIN_PIXELS_PER_METRE = 0.5;
 const MAX_PIXELS_PER_METRE = 20_000;
 /** The share of width or height the scene fills after {@link Viewport.showAll}. */
 const SHOW_ALL_FILL = 0.8;
-/** The underlay is drawn after the grid (−2, −1) and before the scene (0 and up). */
-const UNDERLAY_ORDER = -0.5;
-/** The overlaid branches (#392) are drawn over the underlay, still before the scene. */
-const OVERLAY_ORDER = -0.4;
-/** What a proposal, a merge and a comparison draw lies over the scene. */
-const OVER_SCENE = { order: 2, overScene: true } as const;
 /** The camera looks down from this height; it sees from 5 km below to 5 km above zero. */
 const CAMERA_HEIGHT = 5_000;
 
@@ -181,19 +174,23 @@ if (window.__FORMWERK_PROFILE__ === true) {
 /**
  * A viewport filling the element `host`: it puts a `<canvas>` into it and listens to the
  * pointer there. Before anyone moves the view, the project origin lies in the middle at
- * 50 px per metre. Throw it away with {@link dispose}.
+ * 50 px per metre. All viewports share one renderer, see {@link PlanRenderer}, which copies the
+ * picture into that canvas. Throw it away with {@link dispose}; what it draws stays for the next
+ * one if {@link ViewportOptions.keep} says so.
  */
 export class Viewport {
   readonly #host: HTMLElement;
   readonly #options: ViewportOptions;
   readonly #canvas: HTMLCanvasElement;
-  readonly #renderer: WebGLRenderer | null;
-  /** The pixels of the screen per CSS pixel the renderer draws with, see {@link createRenderer}. */
-  readonly #pixelRatio = window.devicePixelRatio;
+  /** What it draws; it may have been drawn by a viewport before. */
+  readonly #drawing: PlanDrawing;
+  readonly #renderer: PlanRenderer | null;
+  /** What the renderer has to know of the view. */
+  readonly #picture: PlanPicture;
+  /** Says that the drawing stands still, over the canvas; `null` while it does not. */
+  #stillNotice: HTMLElement | null = null;
   /** The commands whose scene the next frame draws first (#616). */
   #unshown: SentCommand[] = [];
-  readonly #scene = new Scene();
-  readonly #camera = new OrthographicCamera();
   /** The walls of the scene in plan, whose end points a click can hit. */
   #walls: readonly ViewportWall[] = [];
   /** The slabs of the scene in plan, whose points, edges (#309) and slope arrows (#314) a click can hit. */
@@ -205,7 +202,7 @@ export class Viewport {
   /** The IDs of the components under the pointer as last reported to `onHover`. */
   #hovered: readonly string[] = [];
   /** One line per shape of the preview, for outlines a group of them. */
-  readonly #previewShapes = new Group();
+  readonly #previewShapes: Group;
   readonly #previewMaterial: LineBasicMaterial;
   /** The fill of a temporary area of the preview, pale grey. */
   readonly #areaMaterial: MeshBasicMaterial;
@@ -223,10 +220,10 @@ export class Viewport {
   #keptPoints: readonly ProjectPoint[] = [];
   #keptRings: HTMLElement[] = [];
   /** The reference lines of the highlighted walls and their handles. */
-  readonly #referenceShapes = new Group();
+  readonly #referenceShapes: Group;
   readonly #handleMaterial: PointsMaterial;
   /** The floor plan's cut of the scene. */
-  readonly #plan: PlanShapes;
+  readonly #plan: PlanDrawing["plan"];
   /** How the plan draws its lines, see {@link setLineWeight}. */
   #lineWeight: ViewportLineWeight = "pen";
   /** The paper scale of the plan, 1:n, see {@link setPaperScale}. */
@@ -234,13 +231,11 @@ export class Viewport {
   /** The construction grid, see {@link setGrid}; `null`: none. */
   #grid: ViewportGrid | null = null;
   /** The lines of the grid, under everything else. */
-  readonly #gridShapes = new Group();
+  readonly #gridShapes: Group;
   readonly #gridMajorMaterial: LineBasicMaterial;
   readonly #gridMinorMaterial: LineBasicMaterial;
   /** What the grid draws, as plain data. */
   #gridContent: ViewportContent["grid"] = null;
-  /** The materials of all that is drawn by its outlines beside the scene. */
-  readonly #outlineMaterials: OutlineMaterials;
   /** The colour of the pale underlay, see {@link setUnderlay}. */
   readonly #underlayColour: string;
   /** The overlaid branches, see {@link setOverlays}, between the underlay and the scene. */
@@ -254,11 +249,7 @@ export class Viewport {
   /** What the Compare Mode draws from its base, over the scene. */
   readonly #comparisonShapes: ComparisonShapes;
   /** Everything drawn by its outlines beside the scene, by its source. */
-  readonly #layers: Readonly<
-    Record<"underlay" | "overlays" | "proposed" | "marks" | "comparison", PlanOutlines>
-  >;
-  /** Counts what it draws, once somebody asked for it. */
-  #drawCount: DrawCount | undefined;
+  readonly #layers: PlanDrawing["layers"];
 
   /** What the view shows: the project point in its middle and the scale. */
   #centre: ProjectPoint = { x: 0, y: 0 };
@@ -304,14 +295,34 @@ export class Viewport {
     this.#canvas.className = "viewport-canvas";
     host.append(this.#canvas);
     this.#pointer = new PointerLayer(host, this.#canvas, (point) => this.#toScreen(point));
-    this.#renderer = createRenderer(this.#canvas, options.renderer);
 
     // Colours of the template, from the CSS variables of the page.
     const colour = (variable: string, fallback: string) => {
       const value = getComputedStyle(host).getPropertyValue(variable).trim();
       return new Color(value === "" ? fallback : value);
     };
-    this.#renderer?.setClearColor(colour("--panel", "#ffffff"));
+    this.#drawing = takeDrawing(options.keep?.(), {
+      highlightFill: colour("--accent-dim", "#8ab8f0").getStyle(),
+      highlightLine: colour("--accent", "#0a84ff").getStyle(),
+      penFallback: `#${colour("--text", "#1d1d1f").getHexString()}`,
+    });
+    this.#drawing.planGeometryOf = options.planGeometryOf;
+    this.#plan = this.#drawing.plan;
+    this.#layers = this.#drawing.layers;
+    this.#gridShapes = this.#drawing.grid;
+    this.#referenceShapes = this.#drawing.referenceLines;
+    this.#previewShapes = this.#drawing.preview;
+    this.#picture = {
+      canvas: this.#canvas,
+      background: colour("--panel", "#ffffff"),
+      get pixelRatio() {
+        return window.devicePixelRatio;
+      },
+      redraw: () => this.#requestFrame(),
+      setStill: (still) => this.#showStill(still),
+    };
+    this.#renderer = this.#drawing.rendererFor(options.renderer);
+    this.#renderer?.add(this.#picture);
     // The preview, the reference lines and their handles are transparent, though fully
     // opaque to the eye: WebGL draws all opaque objects first and the transparent ones after,
     // `renderOrder` sorts only within each list. The floor plan is transparent, so in the
@@ -342,13 +353,6 @@ export class Viewport {
       opacity: 0.45,
       depthTest: false,
     });
-    const origin = new PlanOrigin();
-    const pens = new PenUniforms();
-    this.#plan = new PlanShapes({ origin, pens }, options.planGeometryOf, {
-      highlightFill: colour("--accent-dim", "#8ab8f0").getStyle(),
-      highlightLine: colour("--accent", "#0a84ff").getStyle(),
-      penFallback: `#${colour("--text", "#1d1d1f").getHexString()}`,
-    });
     // Squares of the same size at every zoom.
     this.#handleMaterial = new PointsMaterial({
       color: colour("--accent", "#0a84ff"),
@@ -368,16 +372,6 @@ export class Viewport {
       });
     this.#gridMajorMaterial = gridMaterial(1);
     this.#gridMinorMaterial = gridMaterial(0.45);
-    this.#outlineMaterials = new OutlineMaterials(pens);
-    const { planGeometryOf } = options;
-    const shared = { origin, materials: this.#outlineMaterials, planGeometryOf };
-    this.#layers = {
-      underlay: new PlanOutlines({ name: "underlay", order: UNDERLAY_ORDER }, shared),
-      overlays: new PlanOutlines({ name: "overlays", order: OVERLAY_ORDER }, shared),
-      proposed: new PlanOutlines({ name: "proposed", ...OVER_SCENE }, shared),
-      marks: new PlanOutlines({ name: "marks", ...OVER_SCENE }, shared),
-      comparison: new PlanOutlines({ name: "comparison", ...OVER_SCENE }, shared),
-    };
     this.#underlayColour = colour("--dim", "#86868b").getStyle();
     this.#overlays = new OverlayShapes(this.#layers.overlays, (value) => this.#cssColour(value));
     this.#proposed = new ProposedOutlines(
@@ -387,21 +381,13 @@ export class Viewport {
     );
     this.#marks = new MarkShapes(this.#layers.marks);
     this.#comparisonShapes = new ComparisonShapes(this.#layers.comparison);
-    this.#previewShapes.name = "preview";
-    this.#referenceShapes.name = "referenceLines";
-    this.#scene.add(
-      this.#gridShapes,
-      this.#layers.underlay.group,
-      this.#layers.overlays.group,
-      this.#plan.buffers,
-      this.#layers.proposed.group,
-      this.#layers.marks.group,
-      this.#layers.comparison.group,
-      this.#referenceShapes,
-      this.#previewShapes,
-    );
 
     this.#listen();
+    onPixelRatioChange(this.#listening.signal, () => {
+      // Only a value of the shaders; the canvases follow as they are drawn.
+      this.#plan.draw(this.#planStyle());
+      this.#requestRender();
+    });
     this.#resizeObserver =
       typeof ResizeObserver === "undefined" ? null : new ResizeObserver(() => this.#resize());
     this.#resizeObserver?.observe(host);
@@ -704,23 +690,12 @@ export class Viewport {
 
   /** The three.js scene it draws, for tests; see {@link viewportScene}. */
   get scene(): Scene {
-    return this.#scene;
+    return this.#drawing.scene;
   }
 
   /** Counts what it draws and builds, from the first time it is asked for. */
   get drawCount(): DrawCount {
-    this.#drawCount ??= new DrawCount(this.#scene, this.#camera, this.#renderer, {
-      storey: [this.#plan.buffers],
-      grid: [this.#gridShapes],
-      underlay: [this.#layers.underlay.group],
-      overlays: [this.#layers.overlays.group],
-      proposed: [this.#layers.proposed.group],
-      marks: [this.#layers.marks.group],
-      comparison: [this.#layers.comparison.group],
-      referenceLines: [this.#referenceShapes],
-      preview: [this.#previewShapes],
-    });
-    return this.#drawCount;
+    return this.#drawing.drawCount;
   }
 
   /** What the viewport shows, as plain data. */
@@ -774,7 +749,10 @@ export class Viewport {
     this.#pointer.setSnap(point);
   }
 
-  /** Stops listening, frees the resources of three.js and removes the canvas. */
+  /**
+   * Stops listening, removes the canvas and frees the resources of three.js, bar what
+   * {@link ViewportOptions.keep} keeps.
+   */
   dispose(): void {
     live.delete(this.#host);
     this.#listening.abort();
@@ -789,12 +767,11 @@ export class Viewport {
     this.#clearGrid();
     this.#gridMajorMaterial.dispose();
     this.#gridMinorMaterial.dispose();
-    Object.values(this.#layers).forEach((layer) => layer.clear());
-    this.#outlineMaterials.dispose();
     this.#clearReferenceLines();
     this.#handleMaterial.dispose();
-    this.#plan.dispose();
-    this.#renderer?.dispose();
+    this.#renderer?.remove(this.#picture);
+    this.#showStill(false);
+    giveDrawing(this.#options.keep?.(), this.#drawing);
     this.#canvas.remove();
     this.#pointer.dispose();
   }
@@ -1041,7 +1018,7 @@ export class Viewport {
         y: this.#height / 2 - (point.y - this.#centre.y) * this.#pixelsPerMetre,
       };
     }
-    const device = new Vector3(point.x, point.y, 0).project(this.#camera);
+    const device = new Vector3(point.x, point.y, 0).project(this.#drawing.camera);
     return { x: ((device.x + 1) / 2) * this.#width, y: ((1 - device.y) / 2) * this.#height };
   }
 
@@ -1101,7 +1078,7 @@ export class Viewport {
         y: this.#centre.y + (device.y * this.#height) / 2 / this.#pixelsPerMetre,
       };
     }
-    const point = new Vector3(device.x, device.y, 0).unproject(this.#camera);
+    const point = new Vector3(device.x, device.y, 0).unproject(this.#drawing.camera);
     return { x: point.x, y: point.y };
   }
 
@@ -1173,7 +1150,6 @@ export class Viewport {
     }
     this.#width = width;
     this.#height = height;
-    this.#renderer?.setSize(width, height, false);
     if (this.#showAllPending) {
       this.showAll();
     } else {
@@ -1185,7 +1161,7 @@ export class Viewport {
   /** Points the camera at what the view shows: straight down, x right, y up. */
   #updateCamera(): void {
     this.#cameraPending = false;
-    const camera = this.#camera;
+    const { camera } = this.#drawing;
     // The dashes are measured along the line in metres: so many px at this zoom.
     this.#dashedPreviewMaterial.dashSize = DASH_PIXELS / this.#pixelsPerMetre;
     this.#dashedPreviewMaterial.gapSize = GAP_PIXELS / this.#pixelsPerMetre;
@@ -1244,7 +1220,7 @@ export class Viewport {
 
   /** After every change of what it draws: draws once at the next frame, if there is a renderer. */
   #requestRender(): void {
-    this.#drawCount?.look();
+    this.#drawing.look();
     if (this.#renderer !== null) {
       this.#requestFrame();
     }
@@ -1261,16 +1237,45 @@ export class Viewport {
         this.#updateCamera();
       }
       this.#frame = 0;
-      this.#renderer?.render(this.#scene, this.#camera);
+      const { scene, camera } = this.#drawing;
+      const size = { width: this.#width, height: this.#height };
+      this.#drawing.calls = this.#renderer?.draw(scene, camera, this.#picture, size) ?? null;
       frameRendered(this.#unshown.splice(0));
     });
+  }
+
+  /**
+   * Says over the canvas that the drawing stands `still`, with a button that starts it anew
+   * (#665): the graphics card gave up and the browser does not bring it back. The view works on.
+   */
+  #showStill(still: boolean): void {
+    this.#stillNotice?.remove();
+    this.#stillNotice = null;
+    if (!still) {
+      return;
+    }
+    const notice = document.createElement("div");
+    notice.className = "viewport-still";
+    notice.setAttribute("role", "alert");
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "btn";
+    button.textContent = "Neu zeichnen";
+    button.addEventListener("click", () => this.#renderer?.renew());
+    notice.append("Die Grafik antwortet nicht mehr. Zu sehen ist das letzte Bild.", button);
+    // Nothing on it is meant for the plan below.
+    for (const kind of ["pointerdown", "pointerup", "click", "dblclick", "contextmenu"]) {
+      notice.addEventListener(kind, (event) => event.stopPropagation());
+    }
+    this.#host.append(notice);
+    this.#stillNotice = notice;
   }
 
   /** What the floor plan is drawn with now. */
   #planStyle(): PlanStyle {
     return {
       pixelsPerMetre: this.#pixelsPerMetre,
-      pixelRatio: this.#pixelRatio,
+      pixelRatio: this.#picture.pixelRatio,
       paperScale: this.#paperScale,
       lineWeight: this.#lineWeight,
       comparison: this.#comparison,
@@ -1292,7 +1297,7 @@ export class Viewport {
     this.#drawReferenceLines();
     // Outlines in the preview follow the new objects.
     this.#drawPreview();
-    this.#scene.updateMatrixWorld();
+    this.#drawing.scene.updateMatrixWorld();
     this.#requestRender();
   }
 
@@ -1513,27 +1518,6 @@ export class Viewport {
       label.remove();
     }
     this.#labels = [];
-  }
-}
-
-/** The renderer `choice` asks for; without a choice WebGL 2 where the browser has it. */
-export function createRenderer(
-  canvas: HTMLCanvasElement,
-  choice: ViewportOptions["renderer"],
-): WebGLRenderer | null {
-  const renderer = choice ?? (typeof WebGL2RenderingContext === "undefined" ? "none" : "webgl");
-  if (renderer === "none") {
-    return null;
-  }
-  try {
-    const webgl = new WebGLRenderer({ canvas, antialias: true });
-    webgl.setPixelRatio(window.devicePixelRatio);
-    enableSamples(webgl);
-    return webgl;
-  } catch (error) {
-    // Without a picture the viewport still reports clicks and the pointer.
-    console.error("The viewport cannot draw: WebGL 2 is not available.", error);
-    return null;
   }
 }
 

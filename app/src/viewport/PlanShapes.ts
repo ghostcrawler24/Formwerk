@@ -137,6 +137,9 @@ interface PlanComponent {
  * - its place among the other components: the index of each buffer,
  * - the highlight: an index of its own, the drawing stays as it is.
  *
+ * A scene without anything to draw, e.g. before its answer is there, only hides the buffers (#665):
+ * the next scene finds what it has in common with the one before.
+ *
  * It holds on to the scene it shows and never changes it.
  */
 export class PlanShapes {
@@ -160,6 +163,8 @@ export class PlanShapes {
   /** The fill of each component that has one of its own (#590). */
   #fills: ReadonlyMap<string, string> = new Map();
   #components = new Map<string, PlanComponent>();
+  /** The components shown last while the scene has none: their buffers wait for the next one. */
+  #waiting = new Map<string, PlanComponent>();
   #highlighted: ReadonlySet<string> = new Set();
   /** What the scene is drawn with. */
   #style: PlanStyle | null = null;
@@ -266,6 +271,17 @@ export class PlanShapes {
 
   /** Shows `scene` in `style` instead of the previous one, writing only what is new. */
   show(scene: ViewportScene, style: PlanStyle): void {
+    const before = this.#components.size > 0 ? this.#components : this.#waiting;
+    this.#layer.group.visible = !isEmpty(scene);
+    if (isEmpty(scene)) {
+      this.#scene = scene;
+      this.#components = new Map();
+      this.#waiting = before;
+      this.#origin.follow(null);
+      this.#setStyle(style);
+      return;
+    }
+    this.#waiting = new Map();
     const outlinesAsLines = (scene.lines ?? null) === null;
     // How a component is drawn, but for its key.
     const sameRules = outlinesAsLines === this.#outlinesAsLines;
@@ -291,7 +307,6 @@ export class PlanShapes {
     this.#areaMaterials.setPatterns(scene.hatchPatterns ?? []);
     this.#lineMaterials.setLineTypes(scene.lineTypes ?? []);
     const keys = new Map((scene.planKeys ?? []).map((entry) => [entry.entityId, entry]));
-    const before = this.#components;
     this.#components = new Map();
     for (const [entityId, places] of this.#placesOf(scene)) {
       const key = keys.get(entityId);
@@ -372,6 +387,8 @@ export class PlanShapes {
   dispose(): void {
     this.#components.forEach(free);
     this.#components.clear();
+    this.#waiting.forEach(free);
+    this.#waiting.clear();
     this.#backgrounds.clear();
     this.#areas.clear();
     this.#picks.clear();
@@ -686,6 +703,11 @@ function tintsOf(
   // One of its own, from „Umbau“ (#327), the Umbau-Filter (#587) or an Override-Regel (#590).
   const colours = new Map((scene.appearances ?? []).map((of) => [of.entityId, of.color]));
   return (entityId) => colours.get(entityId) ?? null;
+}
+
+/** Whether `scene` has nothing to draw. */
+function isEmpty({ outlines, lines, cutPolygons }: ViewportScene): boolean {
+  return outlines.length === 0 && !lines?.length && !cutPolygons?.length;
 }
 
 /** Frees the geometry of `component` outside the buffers. */

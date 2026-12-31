@@ -19,6 +19,7 @@ import { Infobox } from "./Infobox";
 import { ModalDialog } from "./ModalDialog";
 import { LayoutContractProvider, type ShellNavigation } from "./LayoutContractProvider";
 import { PanelSwitches, PanelVisibilityProvider, usePanelVisibility } from "./PanelSwitches";
+import { TabLifetimeContext, useTabLifetimes } from "./TabLifetime";
 import { TabStrip } from "./TabStrip";
 import { TitleBar } from "./TitleBar";
 import { Separator } from "./Separator";
@@ -195,6 +196,10 @@ export function Shell({
     setClosedTabIds(stillClosed);
   }
   const tabs = centre.filter((tab) => !closedTabIds.has(tab.id));
+  const lifetimeOf = useTabLifetimes(
+    tabs.map(({ id }) => id),
+    added.map(([, ids]) => ids),
+  );
   const activeTab = tabs.find((tab) => tab.id === activeTabId) ?? tabs[0];
   // Remembers the tab shown, so that a new first tab does not take its place.
   if (!renamed && activeTab !== undefined && activeTab.id !== activeTabId) {
@@ -278,6 +283,7 @@ export function Shell({
                 tabs={tabs}
                 active={activeTab}
                 activeKey={activeKey}
+                lifetime={activeTab === undefined ? null : lifetimeOf(activeTab.id)}
                 onSelect={setActiveTabId}
                 onClose={closeTab}
                 closed={centre.filter((tab) => closedTabIds.has(tab.id))}
@@ -501,6 +507,7 @@ function Tabs({
   tabs,
   active,
   activeKey,
+  lifetime,
   onSelect,
   onClose,
   closed,
@@ -510,6 +517,8 @@ function Tabs({
   active: Registration | undefined;
   /** The key of the component of `active`. */
   activeKey: number;
+  /** Until when `active` is open. */
+  lifetime: AbortSignal | null;
   onSelect: (id: string) => void;
   onClose: (id: string) => void;
   closed: readonly Registration[];
@@ -547,7 +556,9 @@ function Tabs({
         role="tabpanel"
         aria-labelledby={tabId(active)}
       >
-        {active.component}
+        <TabLifetimeContext.Provider value={lifetime}>
+          {active.component}
+        </TabLifetimeContext.Provider>
       </div>
     </>
   );

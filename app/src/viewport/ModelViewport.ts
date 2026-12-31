@@ -86,7 +86,8 @@ import {
   type ViewportModelComparison,
 } from "./Comparison";
 import { type BuiltMesh, MeshTable, type ModelGeometry } from "./MeshTable";
-import { createRenderer } from "./Viewport";
+import { onPixelRatioChange } from "./PixelRatio";
+import { createRenderer } from "./PlanRenderer";
 import {
   ProposedShapes,
   type ViewportProposal,
@@ -472,6 +473,10 @@ export class ModelViewport {
     this.#applyLights();
 
     this.#listen();
+    onPixelRatioChange(this.#listening.signal, () => {
+      this.#renderer?.setPixelRatio(window.devicePixelRatio);
+      this.#requestRender();
+    });
     this.#resizeObserver =
       typeof ResizeObserver === "undefined" ? null : new ResizeObserver(() => this.#resize());
     this.#resizeObserver?.observe(host);

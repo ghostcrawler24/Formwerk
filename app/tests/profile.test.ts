@@ -15,10 +15,18 @@ vi.mock("three", async (importOriginal) => ({
   WebGLRenderer: class {
     shadowMap = { enabled: false, type: 0 };
     toneMapping = 0;
+    domElement = document.createElement("canvas");
+    info = { render: { calls: 1 } };
     getContext() {
-      return { getExtension: () => null };
+      return { getExtension: () => null, isContextLost: () => false };
+    }
+    getPixelRatio() {
+      return 1;
     }
     setPixelRatio() {}
+    setViewport() {}
+    setScissor() {}
+    setScissorTest() {}
     setClearColor() {}
     setSize() {}
     dispose() {}

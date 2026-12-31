@@ -12,6 +12,7 @@ import type {
   ViewportDrag,
   ViewportGrid,
   ViewportHotspot,
+  ViewportKeep,
   ViewportLineWeight,
   ViewportPointer,
   ViewportPointerStyle,
@@ -40,6 +41,8 @@ export interface ViewportViewProps {
   scene: ViewportScene;
   /** See {@link ViewportOptions.planGeometryOf}. */
   planGeometryOf: (geometryKey: string) => ViewportPlanTriangles | undefined;
+  /** See {@link ViewportOptions.keep}; without it, nothing stays once the view is gone. */
+  keep?: ViewportKeep;
   /**
    * Shown pale under the scene, e.g. the scene of the Storey below, which nothing can hit
    * (see {@link Viewport.setUnderlay}); without it, none.
@@ -154,6 +157,7 @@ export function ViewportView({
   label,
   scene,
   planGeometryOf,
+  keep,
   underlay = null,
   overlays = NO_OVERLAYS,
   preview = NO_PREVIEW,
@@ -189,6 +193,7 @@ export function ViewportView({
   // The latest handlers, so that new functions on every render reach the same viewport.
   const handlers = useRef({
     planGeometryOf,
+    keep,
     onPick,
     onDoublePick,
     onContextPick,
@@ -202,6 +207,7 @@ export function ViewportView({
   useLayoutEffect(() => {
     handlers.current = {
       planGeometryOf,
+      keep,
       onPick,
       onDoublePick,
       onContextPick,
@@ -221,6 +227,7 @@ export function ViewportView({
     }
     const created = new Viewport(element, {
       planGeometryOf: (geometryKey) => handlers.current.planGeometryOf(geometryKey),
+      keep: () => handlers.current.keep,
       onPick: (entityId, pointer, hotspots, entityIds) =>
         handlers.current.onPick?.(entityId, pointer, hotspots, entityIds),
       onDoublePick: (entityId) => handlers.current.onDoublePick?.(entityId),

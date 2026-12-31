@@ -10,7 +10,6 @@ import {
   type Object3D,
   Points,
   type Scene,
-  type WebGLRenderer,
 } from "three";
 
 import type { RangeWrites } from "./plan2d";
@@ -77,7 +76,7 @@ type Part = Mesh | Line | Points;
 export class DrawCount {
   readonly #scene: Scene;
   readonly #camera: Camera;
-  readonly #renderer: WebGLRenderer | null;
+  readonly #rendererCalls: () => number | null;
   readonly #groups: Readonly<Record<DrawSource, readonly Object3D[]>>;
   #seen = new WeakSet<BufferGeometry>();
   /** How many geometries were built, by source and, for the storey, by role. */
@@ -85,16 +84,19 @@ export class DrawCount {
   /** What was written before the last {@link reset}. */
   #writtenBefore = new WeakMap<Object3D, RangeWrites>();
 
-  /** Counts in `scene`, whose `groups` hold the parts of each source. */
+  /**
+   * Counts in `scene`, whose `groups` hold the parts of each source; `rendererCalls` gives
+   * {@link DrawCounts.rendererCalls}.
+   */
   constructor(
     scene: Scene,
     camera: Camera,
-    renderer: WebGLRenderer | null,
+    rendererCalls: () => number | null,
     groups: Readonly<Record<DrawSource, readonly Object3D[]>>,
   ) {
     this.#scene = scene;
     this.#camera = camera;
-    this.#renderer = renderer;
+    this.#rendererCalls = rendererCalls;
     this.#groups = groups;
   }
 
@@ -178,7 +180,7 @@ export class DrawCount {
       ) as Record<DrawSource, DrawTally>,
       roles: Object.fromEntries([...roles].map((role) => [role, tallyOf(ROLE + role)])),
       callsInView,
-      rendererCalls: this.#renderer?.info.render.calls ?? null,
+      rendererCalls: this.#rendererCalls(),
     };
   }
 

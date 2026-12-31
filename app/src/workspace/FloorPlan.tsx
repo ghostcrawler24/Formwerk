@@ -18,7 +18,7 @@ import type {
   ViewRegion,
 } from "../backend/BackendClient";
 import { useMeshStore } from "../backend/BackendContext";
-import { useLayoutContract, useStatusChoice } from "../layout/contract";
+import { useLayoutContract, useStatusChoice, useTabLifetime } from "../layout/contract";
 import { useProject } from "../project/ProjectContext";
 import { useShortcuts } from "../shortcuts/useShortcuts";
 import {
@@ -189,6 +189,7 @@ export function FloorPlan({
 }) {
   const contract = useLayoutContract();
   const meshStore = useMeshStore();
+  const openUntil = useTabLifetime();
   const scene = useProject((project) => planSceneOf(project, storey.id, savedViewId));
   const underlay = useProject((project) => sceneBelow(project, storey, savedViewId));
   const project = useProject(projectViews);
@@ -352,6 +353,7 @@ export function FloorPlan({
           label={label ?? floorPlanTitle(storey)}
           scene={scene}
           planGeometryOf={(geometryKey) => meshStore.planGeometry(geometryKey)}
+          keep={{ until: openUntil }}
           underlay={underlay}
           overlays={overlays}
           preview={preview}

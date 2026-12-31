@@ -10,7 +10,7 @@ import type {
 } from "../backend/BackendClient";
 import { useBackend, useMeshStore, useWithMeshes } from "../backend/BackendContext";
 import { keysOfPlans } from "../backend/MeshStore";
-import { useAction, useInfobox, useLayoutContract } from "../layout/contract";
+import { useAction, useInfobox, useLayoutContract, useTabLifetime } from "../layout/contract";
 import { useShortcuts } from "../shortcuts/useShortcuts";
 import {
   ViewportView,
@@ -123,6 +123,7 @@ export function BranchFloorPlan({
 }) {
   const backend = useBackend();
   const meshStore = useMeshStore();
+  const openUntil = useTabLifetime();
   const contract = useLayoutContract();
   const loadAgain = useBranchReload();
   const target = currentBranch(branches);
@@ -253,6 +254,7 @@ export function BranchFloorPlan({
           label={branchViewTitle(storey, branch)}
           scene={scene}
           planGeometryOf={(geometryKey) => meshStore.planGeometry(geometryKey)}
+          keep={{ until: openUntil }}
           overlays={overlays}
           preview={tools.preview}
           highlighted={tools.highlighted}
