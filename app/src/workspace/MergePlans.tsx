@@ -313,7 +313,6 @@ function MergePlan({
   onFullScreen: (on: boolean) => void;
 }) {
   const meshStore = useMeshStore();
-  const geometryOf = (meshKey: string) => meshStore.geometry(meshKey);
   const planMarks = useMemo(
     (): ViewportMarks | null =>
       plan === null
@@ -349,7 +348,7 @@ function MergePlan({
           <ModelViewportView
             label={`3D ${name}`}
             scene={model.scene}
-            geometryOf={geometryOf}
+            geometryOf={meshStore.geometry}
             marks={modelMarks}
             highlighted={highlighted}
             pointerStyle="arrow"
@@ -362,7 +361,7 @@ function MergePlan({
         <ViewportView
           label={`Grundriss ${name}`}
           scene={plan.scene}
-          geometryOf={geometryOf}
+          geometryOf={meshStore.geometry}
           marks={planMarks}
           highlighted={highlighted}
           pointerStyle="arrow"

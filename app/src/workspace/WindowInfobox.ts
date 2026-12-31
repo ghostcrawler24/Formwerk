@@ -159,10 +159,9 @@ export interface InfoboxTypeValues {
 /**
  * The fields of the infobox for the selected window (#332) or door (#335): with exactly one
  * component selected and that one an opening of `openings`, the fields of {@link windowFields}
- * for it by the parameter list of its kind, in
- * the units of the project, loaded anew with every new state; a change goes to the core as
- * `changeObjectParameters` (the Undo Step „Einstellungen ändern“), after `onChange`, and the
- * answer to `handleChange`; „In Typ übernehmen“ and „Auf Typ zurücksetzen“ at a value the
+ * for it by the parameter list of its kind, in the units of the project, loaded anew whenever they
+ * may have changed; a change goes to the core as `changeObjectParameters` (the Undo Step
+ * „Einstellungen ändern“), after `onChange`, and the answer to `handleChange`; „In Typ übernehmen“ and „Auf Typ zurücksetzen“ at a value the
  * opening overrides (#345) likewise. Otherwise nothing, and nothing while `hidden` (the tool
  * „Fenster“ or „Tür“ is on and shows the next one, see `useOpeningTool`).
  */
@@ -215,7 +214,7 @@ export function useWindowInfobox({
       current = false;
     };
   }, [backend, load, windowId, kind]);
-  // The types to choose with their previews (#344), anew with every new state.
+  // The types to choose with their previews (#344), anew whenever they may have changed.
   const attributes = useCadAttributeLists(windowId !== null);
   const fields =
     windowId === null || loaded === null || loaded.windowId !== windowId

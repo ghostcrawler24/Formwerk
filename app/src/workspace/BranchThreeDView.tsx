@@ -30,11 +30,11 @@ import "./BranchThreeDView.css";
  * or the meshes cannot be fetched, the next state of the project asks again. As the floor plan on a
  * branch (see `BranchFloorPlan`) it has the band „Nur lesbar: <branch>“ with the button
  * „Zu <branch> wechseln“ in its head (once switched, the 3D view of the current branch is shown),
- * stays on its branch (shown as the 3D view of the current branch while its branch is current) and is
- * dropped by the workspace once the branch is deleted, with the 3D view of the current branch
- * shown instead. A click selects like in the 3D view (Shift adds or takes
- * out), shown highlighted and in the hint text; nothing changes the project, there is no
- * settings dialog and no Edit Action. Its selection is its own.
+ * stays on its branch (shown as the 3D view of the current branch while its branch is current) and
+ * is dropped by the workspace once the branch is deleted, with the 3D view of the current branch
+ * shown instead. A click selects like in the 3D view (Shift adds or takes out), shown highlighted
+ * and in the hint text; nothing changes the project, there is no settings dialog and no Edit
+ * Action. Its selection is its own.
  *
  * Its head has the parts of the Compare Mode as the 3D view has (#394, {@link CompareHead}):
  * while `compare` is on, the model is drawn in `compareColors` by its comparison, the last commit
@@ -111,7 +111,7 @@ export function BranchThreeDView({
         <ModelViewportView
           label={branchThreeDTitle(branch)}
           scene={scene}
-          geometryOf={(meshKey) => meshStore.geometry(meshKey)}
+          geometryOf={meshStore.geometry}
           highlighted={selection.ids}
           comparison={viewportComparison}
           pointerStyle={pointerStyle}

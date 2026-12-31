@@ -311,7 +311,7 @@ export function useTools({
     () =>
       marquee === null
         ? null
-        : touchedBy(marquee.points, scene, (meshKey) => meshStore.geometry(meshKey)),
+        : touchedBy(marquee.points, scene, meshStore.geometry),
     [marquee, scene, meshStore],
   );
   const within = (entityIds: readonly string[]) => markedOf(marked, entityIds);

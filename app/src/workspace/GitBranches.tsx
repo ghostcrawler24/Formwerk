@@ -1097,8 +1097,8 @@ function ChangeBranchCodeDialog({
 /**
  * The current branch in the status bar (#360): a button with its name that shows the panel
  * „Git“ (`panel`) with the list of its branch button folded out (#376), the same list. It
- * loads anew with every new state; without a current branch (a repository on no branch) or
- * before the answer it shows nothing.
+ * loads anew whenever the branches may have changed; without a current branch (a repository on no
+ * branch) or before the answer it shows nothing.
  */
 export function CurrentBranchButton({ panel }: { panel: string }) {
   const contract = useLayoutContract();

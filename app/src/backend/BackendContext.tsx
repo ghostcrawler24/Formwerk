@@ -51,8 +51,8 @@ export function useMeshStore(): MeshStore {
  * merge), once the mesh store has the meshes `meshKeysOf` names of it, which it holds as long as
  * the view shows them (#622). Until then the value before, at first `empty`, so that a view never
  * draws a part; also if they cannot be had, which the user reads (see {@link MeshStore.load}) and
- * `onFailure` is called with it for: the core may not have them any more, so whoever asked it for `value`
- * asks again with the next state of the project, and the new answer brings its meshes.
+ * `onFailure` gets it for: the core may not have them any more, so whoever asked for `value` asks
+ * again with the next state of the project, and the new answer brings its meshes.
  * `value` must stay the same object as long as nothing changes, and `meshKeysOf` the same function.
  */
 export function useWithMeshes<Value>(

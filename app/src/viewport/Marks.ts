@@ -154,9 +154,9 @@ const MARK_ORDER = 2;
 /**
  * The marks of the floor plan of a merge in a view (#368, ADR 0016), apart from its scene:
  * created, updated and deleted components each in its colour of the diff palette, deleted ones
- * dashed, each in that of unchanged once an answer confirmed it. The floor plan draws their outlines, filled pale, a deleted one only
- * dashed; the fills and the edges of a mesh without outlines come from the {@link MeshTable} of
- * the view (#622). Nothing of it can be clicked.
+ * dashed, each in that of unchanged once an answer confirmed it. The floor plan draws their
+ * outlines, filled pale, a deleted one only dashed; the fills and the edges of a mesh without
+ * outlines come from the {@link MeshTable} of the view (#622). Nothing of it can be clicked.
  */
 export class MarkShapes {
   /** Add it to the scene of the view. */
