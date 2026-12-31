@@ -242,6 +242,24 @@ test("the values of a detail are the same at the part and at its window", async 
   );
 });
 
+test("the Building Material of a promoted detail is used by it, no longer by its window", async () => {
+  const backend = await openBackend();
+  const usages = async () =>
+    ok(await backend.cadAttributes())
+      .find(({ kind }) => kind === "buildingMaterial")
+      ?.entries.find(({ id }) => id === "material-001")?.usages ?? 0;
+  const before = await usages();
+  const material = (key: string) => [{ key, value: "material-001" }];
+  accepted(await backend.changeObjectParameters(["window-001"], material("frame.materialRef")));
+  expect(await usages()).toBe(before + 1);
+
+  accepted(await promote(backend, "window-001", "frame"));
+  expect(await usages()).toBe(before + 1);
+  // The window names it as well now, for its glazing.
+  accepted(await backend.changeObjectParameters(["window-001"], material("glazing.materialRef")));
+  expect(await usages()).toBe(before + 2);
+});
+
 const TYPE_OF_A_PART =
   "part-001 ist ein gefördertes Detail (Fensterbank innen) und hat keinen eigenen Typ; wähle " +
   "window-001, dessen Typ auch für das Detail gilt";

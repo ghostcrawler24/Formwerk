@@ -109,7 +109,6 @@ import {
 import { attributeUsages } from "./mock/AttributeUsages";
 import {
   MOCK_STANDARD_TYPES,
-  partMaterialUsages,
   typeUsages,
   mockKindParameters,
   mockNewKindValues,
@@ -2726,8 +2725,7 @@ function cadAttributes(state: MockProjectState): CadAttributeList[] {
       values: shown(withRowPositions(mockTypeEntryValues(kind, entry)), kind),
       usages:
         (usages.get(entry.id)?.length ?? 0) +
-        typeUsages(state, entry.id) +
-        partMaterialUsages(state, entry.id),
+        typeUsages(state, entry.id),
     })),
     supplied: (MOCK_SUPPLIED[kind] ?? []).map(({ name, values }) => ({
       name,

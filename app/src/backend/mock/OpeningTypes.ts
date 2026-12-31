@@ -30,7 +30,6 @@ import {
   MOCK_WINDOW_PARAMETERS,
   MOCK_WINDOW_PRESETS,
   openingRecordPath,
-  openingsOf,
   type MockWindowParameters,
 } from "./Openings";
 
@@ -294,24 +293,6 @@ function materialReferences(
       ? [[parameter.key, id] as const]
       : [];
   });
-}
-
-/**
- * How many windows, doors and types of `state` name the Building Material `id` for one of their
- * parts, each once (#638).
- */
-export function partMaterialUsages(state: MockProjectState, id: string): number {
-  const names = (kind: keyof typeof TYPE_KINDS, values: MockWindowParameters) =>
-    materialReferences(kind, values).some(([, material]) => material === id);
-  const openings = state.project.scenes
-    .flatMap(openingsOf)
-    .filter((opening) =>
-      names(typeKindOf(opening.kind), state.parameters.get(opening.entityId) ?? {}),
-    );
-  const types = (["windowType", "doorType"] as const).flatMap((kind) =>
-    state.attributes[kind].filter((entry) => names(kind, entry.values)),
-  );
-  return openings.length + types.length;
 }
 
 /**

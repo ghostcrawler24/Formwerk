@@ -7,6 +7,7 @@ import type { ParameterDefinition } from "../BackendClient";
 import { MOCK_DOOR_PARAMETERS } from "./Doors";
 import type { MockProjectState } from "./MockProject";
 import { MOCK_WINDOW_PARAMETERS } from "./Openings";
+import { isValueOf, partsOf } from "./PartDetails";
 import { slabContour, slabSurfaces } from "./SlabParameters";
 import { stairAttributes, stairsOf } from "./Stairs";
 import { wallParameters } from "./WallParameters";
@@ -22,7 +23,8 @@ const materialKeys = (parameters: readonly ParameterDefinition[]) =>
  * Type of their contour or of their boundaries (#180), by its ID, then the slabs with each
  * Line Type of their contour (#471) and with each Surface of their sides (#478), the stairs
  * with each CAD Attribute they name (#604), and the windows, doors and their types with each
- * Building Material they name themselves for a part (#613). Each stands there once per ID.
+ * Building Material they name themselves for a part (#613), a promoted detail (#643) with those
+ * of its own instead of its opening. Each stands there once per ID.
  */
 export function attributeUsages(state: MockProjectState): Map<string, string[]> {
   const usages = new Map<string, string[]>();
@@ -49,10 +51,15 @@ export function attributeUsages(state: MockProjectState): Map<string, string[]> 
     door: materialKeys(MOCK_DOOR_PARAMETERS),
   };
   for (const { entityId, kind } of project.scenes.flatMap((scene) => scene.openings ?? [])) {
+    const named = (among: readonly string[]) => among.map((key) => parameters.get(entityId)?.[key]);
+    const parts = partsOf(state, entityId);
     uses(
       entityId,
-      keys[kind].map((key) => parameters.get(entityId)?.[key]),
+      named(keys[kind].filter((key) => !parts.some(({ detail }) => isValueOf(detail, key)))),
     );
+    for (const { id, detail } of parts) {
+      uses(id, named(keys[kind].filter((key) => isValueOf(detail, key))));
+    }
   }
   for (const [kind, entries] of [
     ["window", attributes.windowType],
