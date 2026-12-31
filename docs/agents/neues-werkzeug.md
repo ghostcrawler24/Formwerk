@@ -37,7 +37,7 @@ Checkliste der Regel *Werkzeug-Muster* in [`docs/plan.md`](../plan.md#regeln). Z
 ### 4. `ProposedChange` mit Beispiel
 
 - **Stelle:** Variante von `ProposedChange` in `crates/application-orchestrator/src/ai/proposal.rs`, samt Hinweis und Übersetzung in `ProjectChange`. Ihr Doc-Kommentar ist die Beschreibung, die die KI liest.
-- **Anmeldung der Art:** Datei `crates/application-orchestrator/src/ai/commands/<art>.rs` mit `AiRegistration`: die Befehle der Art, je mit KI-Beispiel und den Feldern, die der Befehl ändert (`covers`); dazu eine Zeile in `REGISTRATIONS` in `crates/application-orchestrator/src/ai/commands/mod.rs`, vor `WITHOUT_COMMANDS`. Vorbild `crates/application-orchestrator/src/ai/commands/door.rs`. Eine Art ohne eigenen Befehl steht in `WITHOUT_COMMANDS`.
+- **Anmeldung der Art:** Datei `crates/application-orchestrator/src/ai/commands/<art>.rs` mit `AiRegistration`: die Befehle der Art, je mit KI-Beispiel und den Feldern, die der Befehl ändert (`covers`); dazu eine Zeile in `REGISTRATIONS` in `crates/application-orchestrator/src/ai/commands/mod.rs`. Vorbild `crates/application-orchestrator/src/ai/commands/door.rs`. Eine Art ohne eigenen Befehl bekommt Datei und Zeile ebenso, mit leerer Liste `commands`.
 - **Kriterien:** `criteria` im Modul der Art nennt die Felder, nach denen die KI sie auswählen kann, z. B. `host` bei der Tür. `plan_parts` sagt, wo der Körper im Grundriss liegt (Kriterien `insideArea`, `touchesArea`); die Vorgabe ist der Hüllquader.
 - **Beispiel:** Ordner `fixtures/ai-examples/<befehl>/` (Vorbild `fixtures/ai-examples/createDoor/`), genannt in der Anmeldung.
 - **Test:** `crates/application-orchestrator/tests/ai_commands.rs` nennt eine Art oder einen Befehl ohne Anmeldung; `crates/application-orchestrator/tests/ai_examples.rs` verlangt zu jedem Befehl ein Beispiel und führt es aus.
@@ -157,7 +157,7 @@ Vorbild ist die Freiform ([#552](https://github.com/ghostcrawler24/Formwerk/issu
 1. **Modul** `crates/project-kernel/src/component/freeform.rs`: `kind`, `id_prefix`, `rules`, `key_values`, `validate`, `bounding_box`, `quantities`. Eine Regel sagt, dass kein Befehl die Art anlegt.
 2. **Art und Registry:** `crates/project-kernel/src/component_kind.rs`, `crates/project-kernel/src/component/mod.rs`.
 3. **Mock:** `COMPONENT_PREFIXES` in `app/src/backend/mock/Github.ts`, Anzeigename in `app/src/backend/mock/WorkingChanges.ts`.
-4. **KI:** `WITHOUT_COMMANDS` in `crates/application-orchestrator/src/ai/commands/mod.rs`; der Wert `type` von `select_by_criteria` in `crates/application-orchestrator/src/ai/tools.rs`; die Regeln und Felder in `crates/application-orchestrator/src/ai/docs.rs` nur, wenn das Modul sie nicht liefert.
+4. **KI:** die Anmeldung `crates/application-orchestrator/src/ai/commands/freeform.rs` mit der Zeile in `REGISTRATIONS` (`crates/application-orchestrator/src/ai/commands/mod.rs`); der Wert `type` von `select_by_criteria` in `crates/application-orchestrator/src/ai/tools.rs`; die Regeln und Felder in `crates/application-orchestrator/src/ai/docs.rs` nur, wenn das Modul sie nicht liefert.
 5. **Suchen & Auswählen:** `TYPES` in `app/src/workspace/FindSelectPanel.tsx`. Auswählen lässt sich die Art ohne weiteren Eintrag: Was keine Szene zeichnet, ergibt sich aus der Bauteil-Liste (`app/src/workspace/ComponentListSource.tsx`, im Mock `app/src/backend/mock/Undrawn.ts`).
 6. **Fixture** `fixtures/valid-freeform/`.
 7. **Glossar und Doku:** `GLOSSARY.md`, Seite der Art unter `Documentation/zeichenwerkzeuge/`, die Listen der Arten in `Documentation/`; Agent Guide wie in Schritt 9.
