@@ -31,12 +31,12 @@ projekt/                                = Git-Repository
 │   └── asset-chair-001/
 │       ├── asset.json                  Metadaten: Originalname, Format, Hash        Prototyp
 │       └── source.glb                  Original-Importdatei                         Beschlossen
-├── views/                              Views als Project Records (M24)
+├── views/                              Views als Project Records (M24)              Gebaut
 │   └── view-001/
-│       ├── view.json                   View: Typ, Geschoss bzw. Schnittlinie        Beschlossen
+│       ├── view.json                   View: `viewType`, `name`, `storeyRef` (#577) Gebaut
 │       ├── annotations/*.json          Bemaßungen, Texte, 2D-Freiformen …           Beschlossen
-│       └── overrides/*.json            View Overrides, nur Darstellung              Beschlossen
-├── saved-views/<id>.json               Ausschnitt, Maßstab, Darstellung (M24)       Beschlossen
+│       └── overrides/*.json            View Overrides, nur Darstellung (#591)       Gebaut
+├── saved-views/saved-view-001.json     Ausschnitt, Maßstab, Darstellung (#578)      Gebaut
 ├── layouts/
 │   └── layout-001/
 │       ├── layout.json                 Format, Plankopf, platzierte Saved Views     Beschlossen
@@ -57,8 +57,9 @@ projekt/                                = Git-Repository
 │   ├── profiles.json                   Profile aus dem Node Profil (21.10.2026)     Beschlossen
 │   ├── zone-categories.json            Zonenkategorien mit Flächenart SIA 416       Beschlossen
 │   ├── criteria.json                   Kriterien-Sets für Suchen, Regeln, Listen    Gebaut
-│   ├── model-view-options.json         Modellansichtsoptionen (21.10.2026)          Beschlossen
-│   ├── override-rules.json             Override-Regeln                              Beschlossen
+│   ├── renovation-filters.json         Umbau-Filter                                 Gebaut
+│   ├── model-view-options.json         Modellansichtsoptionen (21.10.2026)          Gebaut
+│   ├── override-rules.json             Override-Regeln                              Gebaut
 │   ├── properties.json                 Definitionen eigener Eigenschaften           Beschlossen
 │   ├── classifications.json            Klassifizierungssysteme (eBKP-H, eigene)     Beschlossen
 │   ├── node-templates/                 eigene Node-Vorlagen (Standardvorlagen liefert die App)  Beschlossen
@@ -73,7 +74,7 @@ projekt/                                = Git-Repository
 
 ## Neues Projekt
 
-Ein neues Projekt entsteht in einem **leeren Ordner**. Liegt darin schon irgendetwas, auch nur ein versteckter Ordner wie `.git/`, legt der Project Kernel nichts an und meldet einen Fehler, damit sich ein Projekt nie mit fremden Dateien vermischt. Sonst schreibt er `project.json` und `storeys.json` wie unten, seit M3 ([#63](https://github.com/ghostcrawler24/Formwerk/issues/63)) dazu den [Standardsatz der CAD-Attribute](../zeichenwerkzeuge/cad-attribute.md#standardsatz) in die sechs Dateien unter `cad/` und `id-counters.json` mit den Zählern ihrer IDs:
+Ein neues Projekt entsteht in einem **leeren Ordner**. Liegt darin schon irgendetwas, auch nur ein versteckter Ordner wie `.git/`, legt der Project Kernel nichts an und meldet einen Fehler, damit sich ein Projekt nie mit fremden Dateien vermischt. Sonst schreibt er `project.json` und `storeys.json` wie unten, seit M3 ([#63](https://github.com/ghostcrawler24/Formwerk/issues/63)) dazu den [Standardsatz der CAD-Attribute](../zeichenwerkzeuge/cad-attribute.md#standardsatz) unter `cad/` (heute elf Dateien), seit M24 die Grundriss-View des Erdgeschosses `views/view-001/view.json` ([#577](https://github.com/ghostcrawler24/Formwerk/issues/577)) und `id-counters.json` mit den Zählern ihrer IDs:
 
 - **`project.json`:** `id` = `project-` + Ordnername in Kleinbuchstaben, Umlaute vorher umschrieben (ä → ae, ö → oe, ü → ue, ß → ss), alles außer a–z und 0–9 zu einem `-` zusammengefasst, ohne `-` am Anfang und Ende, seit [#545](https://github.com/ghostcrawler24/Formwerk/issues/545) (M23) dazu `-` und sechs zufällige Hex-Ziffern, damit zwei Projekte mit gleichem Ordnernamen verschiedene IDs haben (ohne brauchbare Zeichen im Ordnernamen nur `project-` und die Ziffern). Die ID ändert sich danach nie: Eine Kopie oder ein Klon behält sie, und ein Projekt von vorher ohne Endung bleibt, wie es ist; `recordSchemaVersion` 1; `type` `formwerkProject`; `name` = Ordnername. Die [Projekt-Einstellungen](../ui/ui-README.md#einstellungen) stehen seit M3 ([#73](https://github.com/ghostcrawler24/Formwerk/issues/73)) optional unter `settings`: `units` (`length`: `m`, `cm` oder `mm`, `area`: `m2`, `volume`: `m3`, `angle`: `deg`, dazu `lengthDecimals`, `areaDecimals`, `volumeDecimals`, `angleDecimals` als ganze Zahl 0–6), `projectInfo` (`address`, `client`), `referenceElevation` (Bezugshöhe ±0.00 in m über Meer) und seit M5 ([#314](https://github.com/ghostcrawler24/Formwerk/issues/314)) `minimumSlope` (Mindestgefälle eines Flachdachs in %, Zahl ab 0; darunter warnt die Prüfung) und seit M5 ([#347](https://github.com/ghostcrawler24/Formwerk/issues/347)) `minimumDoorClearWidth` (kleinstes lichtes Maß einer Tür in m, Zahl ab 0; darunter gibt die Prüfung den Hinweis *schmale Tür*) und seit M5.1 ([#443](https://github.com/ghostcrawler24/Formwerk/issues/443)) `pocketClearance` (Spiel der Wandtasche einer Schiebetür je Seite in m, Zahl ab 0). Ein neues Projekt schreibt kein `settings`; fehlende Felder nehmen die Standards an (m, m², m³ mit 2 Stellen, Grad mit 1, Bezugshöhe 0, Mindestgefälle 1,5 %, Mindestbreite Tür 0,80 m, Spiel Wandtasche 0,01 m), unbekannte Werte sind ein Validation Error.
 - **`storeys.json`:** `recordSchemaVersion` 1, `type` `storeyCollection` und ein Storey `storey-ground` „Erdgeschoss“ auf Höhenlage 0.0 mit der Geschosshöhe 3.0.
@@ -115,7 +116,8 @@ Wo die einzelnen Teile beschrieben sind:
 | `objects/` | [Zeichenwerkzeuge](../zeichenwerkzeuge/zeichenwerkzeuge-README.md), [Aufbau einer Bauteil-Datei](bauteil-datei.md), [Freier Node-Workflow](../node-flow/node-flow-README.md#freier-node-workflow) |
 | `assets/` | [Objekt (`genericObject`)](../zeichenwerkzeuge/objekt.md) |
 | `views/` | [2D-Annotationen und Views](../zeichenwerkzeuge/2d-annotationen.md) |
-| `saved-views/`, `layouts/`, `plansets/` | [Views, Layouts und Plansets](../plaene/plaene-README.md) |
+| `saved-views/` | [Saved Views](../plaene/plaene-README.md#saved-views), Abschnitt [saved-views/](#saved-views) |
+| `layouts/`, `plansets/` | [Views, Layouts und Plansets](../plaene/plaene-README.md) |
 | `cad/` | [CAD-Attribute](../zeichenwerkzeuge/cad-attribute.md) |
 | `routines/` | [Routinen](../routinen/routinen-README.md) |
 | `groups/`, `modules/` | [Gruppen und Module](text-basiertes-speichern-README.md#gruppen-und-module) |
@@ -125,11 +127,11 @@ Wo die einzelnen Teile beschrieben sind:
 | `provenance/` | [Git-Struktur](../git-struktur/git-struktur-README.md), [Merge und Konflikte](../git-struktur/git-struktur-README.md#merge-und-konflikte) |
 | `AGENTS.md`, `schema/` (nicht mehr im Projekt) | Abschnitt [AGENTS.md und schema/](#agentsmd-und-schema) |
 
-**Nicht im Projekt** (beschlossen am 21.10.2026, siehe [Leitplanken](../archicad-funktionen.md#text-basiertes-speichern)): Auswahl, Benutzerursprung, temporäre Hilfslinien, Trace & Reference, Tracker-Felder, Fangradius, Winkel-Liste, Konstruktionsraster, aktive Ebene und Kataloge der App. Seit 23.11.2026 auch der Branch, auf dem eine offene View steht: Er ist nutzerlokal; im Projekt hält nur eine Saved View auf einem Layout ihren Branch (siehe [Saved Views](../plaene/plaene-README.md#saved-views)). Sie liegen in der Arbeitsumgebung des Nutzers oder in der App und erzeugen keine Working Changes.
+**Nicht im Projekt** (beschlossen am 21.10.2026, siehe [Leitplanken](../archicad-funktionen.md#text-basiertes-speichern)): Auswahl, Benutzerursprung, temporäre Hilfslinien, Trace & Reference, Tracker-Felder, Fangradius, Winkel-Liste, Konstruktionsraster, aktive Ebene und Kataloge der App. Seit 23.11.2026 auch der Branch, auf dem eine offene View steht: Er ist nutzerlokal (`view-branches.json`, [#585](https://github.com/ghostcrawler24/Formwerk/issues/585)); im Projekt hält nur eine Saved View auf einem Layout ihren Branch (siehe [Saved Views](../plaene/plaene-README.md#saved-views)). Sie liegen in der Arbeitsumgebung des Nutzers oder in der App und erzeugen keine Working Changes.
 
 **IDs** (beschlossen am 23.11.2026, [ADR 0019](../../docs/adr/0019-id-system-branch-id-und-main-id.md)): Jede Project Entity, ob Bauteil, CAD-Attribut, Geschoss, Kommentar, Notiz, View oder Annotation, hat eine Main-ID (`wall-001`, `view-001`, `layout-001`) oder, solange es sie nur in einem Branch außer `main` gibt, eine Branch-ID (`wall~DV-7f3k9q`). Beim ersten Ankommen in `main` wechselt die Branch-ID einmal auf die Main-ID, mit dem Ordner und allen Verweisen (siehe [Wie IDs vergeben werden](bauteil-datei.md#wie-ids-vergeben-werden)).
 
-**Views und Darstellung** (beschlossen am 23.11.2026): Views werden mit M24 Project Records mit Main- oder Branch-ID (`view-001`), Layouts mit M14 (`layout-001`). Die Darstellung (Ausschnitt, Maßstab, Layer-Kombination, Stiftset, Override-Regeln) steht nicht in `view.json`, sondern in der Saved View; die View behält Typ, Geschoss bzw. Schnittlinie und ihre Annotationen. View Overrides und Override-Regeln ändern nur die Darstellung, nie das Bauteil. Saved Views kommen mit M24; M14 setzt sie auf Layouts.
+**Views und Darstellung** (beschlossen am 23.11.2026, [ADR 0023](../../docs/adr/0023-darstellung-in-der-saved-view.md)): Views sind seit M24 Project Records mit Main- oder Branch-ID (`view-001`, Abschnitt [views/](#views)), Layouts werden es mit M14 (`layout-001`). Die Darstellung (Ausschnitt, Maßstab, Layer-Kombination, Stiftset, Umbau-Filter, Modellansichtsoptionen, Override-Regeln, Stil) steht nicht in `view.json`, sondern in der Saved View; die View behält Typ, Geschoss bzw. Schnittlinie und ihre Annotationen. View Overrides und Override-Regeln ändern nur die Darstellung, nie das Bauteil. Saved Views sind seit #578 Project Records (Abschnitt [saved-views/](#saved-views)); M14 setzt sie auf Layouts.
 
 > **Unterschied zur Ursprungsidee:** Ursprünglich war das Modell geschossweise geordnet (`model/eg/blocks/<uuid>/block.json`, dazu 2D unter `model/eg/draft/`) und arbeitete mit UUIDs. Heute liegen alle Bauteile flach unter `objects/<id>/`, 2D gehört zu den Views, und IDs sind lesbar (`wall-001`).
 
@@ -199,6 +201,64 @@ Eine **Notiz** (M8, [#384](https://github.com/ghostcrawler24/Formwerk/issues/384
 - `created`: Zeit des Anlegens (RFC 3339 in UTC); *Notiz ändern* lässt sie stehen.
 
 Die Prüfung verlangt `recordSchemaVersion` 1, `type` `note`, eine `id` mit dem Präfix `note-`, die gleich dem Dateinamen ist und nicht schon vergeben, und `title`, `text`, `author` und `created` als Text. Der Merge nimmt eine Notiz pro Feld wie einen Comment Thread.
+
+## views/
+
+Jedes Geschoss hat genau eine **Grundriss-View** (M24, [#577](https://github.com/ghostcrawler24/Formwerk/issues/577)): `views/<id>/view.json` mit Präfix und Zähler `view`. Sie entsteht mit dem Geschoss und geht mit ihm, samt `overrides/` und `annotations/`.
+
+```json
+{
+  "id": "view-001",
+  "recordSchemaVersion": 1,
+  "type": "view",
+  "viewType": "floorPlan",
+  "name": "Erdgeschoss",
+  "storeyRef": "storey-ground"
+}
+```
+
+- `viewType`: `floorPlan`; Schnitt und Ansicht kommen mit M25. `plan` ist das Format von vor M24; das Öffnen stellt es um (siehe [Grundriss-Views beim Öffnen](bauteil-datei.md#wie-ids-vergeben-werden)). Ein anderer Wert ist ein Validation Error.
+- `name`: folgt dem Namen des Geschosses, solange beide gleich sind.
+- `storeyRef`: das Geschoss. Ein Geschoss von `main` hat in jedem Branch die View mit derselben ID.
+- **Wie sie aussieht**, steht nicht in ihr, sondern in ihren [Saved Views](#saved-views).
+
+Ein **View Override** ([#591](https://github.com/ghostcrawler24/Formwerk/issues/591)) liegt daneben in `views/<view-id>/overrides/<id>.json`, mit Präfix und Zähler `override`; seine Felder stehen unter [View Overrides](../zeichenwerkzeuge/2d-annotationen.md#view-overrides).
+
+## saved-views/
+
+Eine **Saved View** (M24, [#578](https://github.com/ghostcrawler24/Formwerk/issues/578)) ist ein Project Record ohne Host: eine Datei pro Saved View, `saved-views/<id>.json`, mit Präfix und Zähler `saved-view` in `id-counters.json` (`saved-view-001`, eine gelöschte Nummer kommt nie wieder). Eine View hat beliebig viele. „Saved View anlegen“ ([#580](https://github.com/ghostcrawler24/Formwerk/issues/580)) schreibt `name`, `viewRef`, `scale`, den gezeigten Ausschnitt (`region`, [#584](https://github.com/ghostcrawler24/Formwerk/issues/584)) und von Kombinationen, Regeln, eigenen Werten und Stil, was vom Standard abweicht, in eine neue Datei und die Nummer in `id-counters.json`. *Umbenennen* ändert nur `name`; *Duplizieren* schreibt alle Felder außer `id`, `branchId` und `name` in eine neue Datei; *Löschen* entfernt die Datei ([#582](https://github.com/ghostcrawler24/Formwerk/issues/582)). Der Kernel lädt, prüft und schreibt sie wie jeden Record; sie erscheint in den Working Changes und im Merge mit ihrem Namen („Saved View Umbau 1:50“). Wird das Geschoss gelöscht, gehen die Saved Views seiner View in derselben Änderung mit.
+
+```json
+{
+  "id": "saved-view-001",
+  "recordSchemaVersion": 1,
+  "type": "savedView",
+  "name": "Umbau 1:50",
+  "viewRef": "view-001",
+  "scale": 50,
+  "region": {
+    "center": [4.0, 3.0],
+    "width": 12.0
+  },
+  "penSetRef": "pen-set-004",
+  "layerCombinationRef": "layer-combination-001",
+  "renovationFilterRef": "renovation-filter-002",
+  "modelViewOptionsRef": "model-view-options-001",
+  "overrideRuleRefs": ["override-rule-001", "override-rule-002"],
+  "display": {
+    "style": "hiddenLine"
+  }
+}
+```
+
+- `name`, `viewRef`, `scale`: Pflicht. `viewRef` ist die View, die sie zeigt, `scale` der Nenner des Maßstabs (50 für 1:50), größer als 0.
+- `region` (optional): der Ausschnitt, Mittelpunkt `[x, y]` und Breite in Metern, größer als 0 (sonst ein Validation Error); fehlt er, die ganze View. Die Höhe steht nicht in der Datei, sie folgt aus dem Fenster.
+- `penSetRef`, `layerCombinationRef`, `renovationFilterRef`, `modelViewOptionsRef` (optional; die letzten beiden seit [#593](https://github.com/ghostcrawler24/Formwerk/issues/593)): die Kombinationen unter `cad/`; fehlen sie, gilt der Standard. Ein Verweis auf eine Kombination, die es nicht (mehr) gibt, ist nur eine **Warnung**: Es gilt der Standard, die Datei bleibt, wie sie ist.
+- `overrideRuleRefs` (optional, [#593](https://github.com/ghostcrawler24/Formwerk/issues/593)): die Override-Regeln in ihrer Reihenfolge, die spätere gewinnt; fehlt das Feld, keine. Eine Regel, die es nicht (mehr) gibt, ist nur eine Warnung: Es wird ohne sie gezeichnet.
+- `penSet`, `layerCombination`, `renovationFilter`, `modelViewOptions`, `overrideRules` (optional, [#594](https://github.com/ghostcrawler24/Formwerk/issues/594)): **eigene Werte** nur für diese Saved View statt des Verweises. Die ersten vier sind je ein Objekt mit den Feldern eines solchen Eintrags unter `cad/`, ohne `id` und `name`, z. B. `"renovationFilter": { "demolish": { "visible": false } }`; `overrideRules` ist eine Liste von Regeln, je ohne `id`, auch leer (keine Regel). Es gelten dieselben Prüfungen wie für den Eintrag. Verweis und eigene Werte für dasselbe zugleich sind ein **Validation Error**.
+- `display.style` (optional): `hiddenLine` (Standard, mit Flächen und Schraffuren) oder `wireframe` (nur Linien). Die Generated View Geometry entsteht je Saved View mit diesem Stil; eine View ohne Saved View gilt als `hiddenLine`. Ein `display` in einer View im alten Format wird noch gelesen, solange die Saved View keinen eigenen Stil hat; das Öffnen stellt es in eine Saved View um ([#579](https://github.com/ghostcrawler24/Formwerk/issues/579)), siehe [Grundriss-Views beim Öffnen](bauteil-datei.md#wie-ids-vergeben-werden).
+
+Die Prüfung verlangt `recordSchemaVersion` 1, `type` `savedView`, eine `id` mit dem Präfix `saved-view-`, die gleich dem Dateinamen ist und nicht schon vergeben, eine View, die es gibt, und lesbare Werte in den Feldern oben. Der Merge nimmt eine Saved View pro Feld wie eine Notiz; `region.center` und `region.width` sind zwei Felder; hebt ein Branch den Ausschnitt auf und ändert ihn der andere, ist `region` als Ganzes ein Widerspruch. Ein Verweis und die eigenen Werte für dasselbe zählen als ein Wert: Hat jede Seite etwas anderes davon, ist es ein Widerspruch am Feld des Verweises, und das Ergebnis hat nie beides. Eine Umstellung in der Oberfläche steht erst nach *Saved View speichern* in der Datei ([#581](https://github.com/ghostcrawler24/Formwerk/issues/581)), und nur die umgestellten Felder ändern sich.
 
 ## Nicht im Projektordner: Gespräche der KI
 

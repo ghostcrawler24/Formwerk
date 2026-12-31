@@ -10,7 +10,7 @@ use std::path::Path;
 use std::sync::Mutex;
 
 use application_orchestrator::{
-    CompareBase, Orchestrator, OrchestratorError, ProjectState, PullOutcome, SwitchChoice,
+    CompareBase, Orchestrator, OrchestratorError, ProjectState, PullOutcome, Stage, SwitchChoice,
     pull_remote,
 };
 use git2::build::CheckoutBuilder;
@@ -161,15 +161,26 @@ fn a_second_opening_and_a_project_without_an_old_freeform_make_no_commit() {
         let folder = fixture_project(name);
         repository(&folder);
         orchestrator.close_project();
-        open(&mut orchestrator, &folder);
+        orchestrator
+            .profiled("open_project", |orchestrator| {
+                orchestrator.open_project(folder.path())
+            })
+            .unwrap();
         assert_eq!(
             message_on(folder.path(), "main"),
             "Projekt angelegt",
             "{name}"
         );
-        assert!(
-            !folder.path().join(".cache/commits").exists(),
-            "{name}: no state of a branch is loaded for it"
+        // The last commit counts because opening adds the supplied CAD Attributes that the fixture
+        // lacks: they are its Working Changes, which every state carries (#629).
+        assert_eq!(
+            orchestrator
+                .last_profile()
+                .unwrap()
+                .stage(Stage::Load)
+                .count,
+            2,
+            "{name}: the project and its last commit, but no state of a branch for the migration"
         );
     }
 }

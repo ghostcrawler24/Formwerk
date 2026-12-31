@@ -24,7 +24,8 @@ const materialKeys = (parameters: readonly ParameterDefinition[]) =>
  * Line Type of their contour (#471) and with each Surface of their sides (#478), the stairs
  * with each CAD Attribute they name (#604), and the windows, doors and their types with each
  * Building Material they name themselves for a part (#613), a promoted detail (#643) with those
- * of its own instead of its opening. Each stands there once per ID.
+ * of its own instead of its opening; then the Umbau-Filters (#587), Override-Regeln (#590), Saved
+ * Views (#583) and View Overrides (#591) with what they name. Each stands there once per ID.
  */
 export function attributeUsages(state: MockProjectState): Map<string, string[]> {
   const usages = new Map<string, string[]>();
@@ -71,6 +72,32 @@ export function attributeUsages(state: MockProjectState): Map<string, string[]> 
         keys[kind].map((key) => values[key]),
       );
     }
+  }
+  // The Line Types the Umbau-Filters name.
+  for (const { id, values } of attributes.renovationFilter) {
+    const lineTypes = Object.entries(values).filter(([key]) => key.endsWith(".lineTypeRef"));
+    uses(
+      id,
+      lineTypes.map(([, value]) => value),
+    );
+  }
+  // The Criteria Set and the Line Type of the Override-Regeln.
+  for (const { id, values } of attributes.overrideRule) {
+    uses(id, [values.criteriaSetRef, values.lineTypeRef]);
+  }
+  // The combinations the Saved Views name, of every kind, and what their own values name like
+  // such an entry (#594).
+  for (const { id, saved } of project.savedViews ?? []) {
+    const own = (saved.own ?? [])
+      .filter(({ kind }) => kind === "renovationFilter" || kind === "overrideRule")
+      .flatMap(({ entries }) => entries.flat())
+      .filter(({ key }) => /(^|\.)(lineTypeRef|criteriaSetRef)$/.test(key))
+      .map(({ value }) => value);
+    uses(id, [...saved.combinations.map((named) => named.id), ...own]);
+  }
+  // The Line Type of the View Overrides.
+  for (const { id, values } of project.viewOverrides ?? []) {
+    uses(id, [values.find(({ key }) => key === "lineTypeRef")?.value]);
   }
   return usages;
 }

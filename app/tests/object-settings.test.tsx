@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 
 import { App } from "../src/App";
@@ -6,7 +6,7 @@ import type { ParameterDefinition, ProjectState } from "../src/backend/BackendCl
 import { MockBackendClient, mockProject, mockStoreyScene } from "../src/backend/MockBackendClient";
 import { modelViewportContent, viewportContent } from "../src/viewport";
 import { findToolButton, toolButton } from "./shellButtons";
-import { type Metres, clientPoint } from "./planSupport";
+import { type Metres, choiceAtPlan, clientPoint } from "./planSupport";
 
 const FOLDER = "C:\\Projekte\\Musterhaus";
 
@@ -133,12 +133,9 @@ test("OK sends only what was changed as one change, one Undo Step, and closes th
       { key: "thickness", value: 0.365 },
     ],
   );
-  // The action offers its new title in an effect after the dialog has closed.
-  await waitFor(() =>
-    expect(
-      within(screen.getByRole("banner")).getByRole("button", { name: "Rückgängig" }),
-    ).toHaveAttribute("title", "Rückgängig: Einstellungen ändern (Strg+Z)"),
-  );
+  expect(
+    within(screen.getByRole("banner")).getByRole("button", { name: "Rückgängig" }),
+  ).toHaveAttribute("title", "Rückgängig: Einstellungen ändern (Strg+Z)");
 });
 
 test("the layer boundary shows only with the Reference Side Schicht, the offset only with Frei, and the body stays where it is", async () => {
@@ -795,4 +792,18 @@ test("a description of more than 500 characters is blocked with the core's messa
   expect(result.status === "ok" ? result.data.message : result.error.message).toBe(
     "Die Einstellungen wurden nicht geändert: wall wall-001 description must be a text of at most 500 characters.",
   );
+});
+
+test("what is typed stays when the project changes meanwhile", async () => {
+  const plan = await openPlan(musterhausBackend());
+  doubleClick(plan, ON_WALL_001);
+  const dialog = await settingsDialog();
+  const thickness = () => within(dialog).getByRole("textbox", { name: "Dicke (m)" });
+  fireEvent.change(thickness(), { target: { value: "0,365" } });
+
+  fireEvent.change(choiceAtPlan("Umbau-Filter"), { target: { value: "renovation-filter-002" } });
+  await waitFor(() => expect(choiceAtPlan("Umbau-Filter")).toHaveDisplayValue("Neu und Bestand"));
+  await act(async () => {});
+
+  expect(thickness()).toHaveValue("0,365");
 });

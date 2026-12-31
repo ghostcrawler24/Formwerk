@@ -8,7 +8,7 @@ import { PLANE_TOLERANCE } from "../../plan/Plane";
 import { MOCK_RENOVATION_STATUSES } from "./RenovationStatus";
 
 /** What a criterion compares of a component, by field. */
-export type CriterionProperties = Record<string, string | number | null>;
+export type CriterionProperties = Record<string, string | number | null | readonly string[]>;
 
 /** The operators of each field of a criterion, as in the core. */
 const CRITERION_OPERATORS: Record<string, readonly string[] | undefined> = {
@@ -92,6 +92,10 @@ export function criterionHolds(
   properties: CriterionProperties,
 ): boolean {
   const actual = properties[field] ?? null;
+  if (typeof actual === "object" && actual !== null) {
+    const has = value === null ? actual.length === 0 : actual.includes(String(value));
+    return has === (operator === "is");
+  }
   if (typeof value === "number") {
     if (typeof actual !== "number") {
       return operator === "isNot";
@@ -119,6 +123,28 @@ export function criterionHolds(
     );
   }
   return actuals.includes(value as string | null) === (operator === "is");
+}
+
+/**
+ * `criterion` with the ID the components have: `id`, `host` and `block` name one by its ID, and either
+ * form of `aliases` finds it (#461), also in a branch that still has the Branch ID in its
+ * records; `known` are the IDs of the components.
+ */
+export function withRecordId(
+  criterion: Criterion,
+  aliases: readonly { readonly earlier: string; readonly current: string }[],
+  known: ReadonlySet<string>,
+): Criterion {
+  const { field, operator, value } = criterion;
+  const alias =
+    ["id", "host", "block"].includes(field) && operator !== "contains"
+      ? aliases.find(({ earlier, current }) => earlier === value || current === value)
+      : undefined;
+  const id =
+    alias === undefined
+      ? undefined
+      : [alias.current, alias.earlier].find((candidate) => known.has(candidate));
+  return id === undefined ? criterion : { ...criterion, value: id };
 }
 
 /**

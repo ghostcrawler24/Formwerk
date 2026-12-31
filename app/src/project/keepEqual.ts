@@ -20,7 +20,7 @@ const PLAN_PIECES: ReadonlySet<string> = new Set<keyof StoreyScene>([
  * one that got longer or shorter from both ends. Only for the pieces of the floor plan, by far
  * most of a state, it takes the word of the Plan Keys instead (#624), wherever a scene has them;
  * all the rest of a scene (the order of its components, `locked`, `wireframe`, `aiAccess`, the
- * colours of the Renovation Status) no key covers, so it is compared. The numbers of a mesh are
+ * `appearances`) no key covers, so it is compared. The numbers of a mesh are
  * never here: the Mesh Key stands for them (#623).
  */
 export function keepEqual<Value>(before: unknown, after: Value): Value {

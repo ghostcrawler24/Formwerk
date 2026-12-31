@@ -175,6 +175,7 @@ test("a stair hosts like every other component: what sits in it goes along with 
     const found = await backend.selectByCriteria(
       [{ field, operator: "is", value }],
       "storey-ground",
+      null,
     );
     return found.status === "ok" ? found.data.sort() : found.error.message;
   };

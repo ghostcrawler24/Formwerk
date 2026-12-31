@@ -13,13 +13,23 @@
   min-height: 0;
 }
 
-/* The navigation over the top right corner of the floor plan („Alles zeigen“). */
+/* The navigation over the top right corner of the floor plan („Alles zeigen“). It ends before the
+   Storey switcher (at most 124 px, StoreySwitcher.css) and breaks into further lines instead; between
+   its buttons the pointer reaches the plan. */
 .floor-plan-navigation {
   position: absolute;
   top: 8px;
   right: 8px;
+  left: 140px;
   display: flex;
+  flex-wrap: wrap;
   gap: 4px;
+  justify-content: flex-end;
+  pointer-events: none;
+}
+
+.floor-plan-navigation > * {
+  pointer-events: auto;
 }
 
 /* A switch with a symbol in that bar, e.g. „Dünne Linien“: as high as the buttons there. */

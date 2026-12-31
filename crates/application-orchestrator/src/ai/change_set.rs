@@ -20,7 +20,7 @@ use ai_provider::{AiToolCall, AiToolResult};
 use project_kernel::{
     ChangeOutcome, ChangeSource, EntityKind, HostChain, IdRandom, LockedForAi, ProjectChange,
     ProjectSnapshot, ValidationReport, ValidationSeverity, check_change_with_report,
-    promoted_details,
+    promoted_details, saved_view_of,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -84,6 +84,11 @@ pub struct AiEntryChange {
     /// (wall-004)“.
     pub label: String,
     pub operation: ChangeOperation,
+    /// ID of the component a View Override draws (#596), which a click on the entry selects; left
+    /// out for every other entity.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[specta(optional)]
+    pub component: Option<String>,
     /// The changed fields of an updated 3D Object, each with its name and its value before and
     /// after, as the Working Changes give them (#612); none for a created or deleted one and
     /// for any other Project Entity. They are for the user: the AI reads [`change_text`],
@@ -165,7 +170,8 @@ pub(crate) struct SetEntry {
     /// user that names them.
     omitted: Option<String>,
     /// The earlier entries it depends on, by index: entries that create a component it
-    /// changes or puts something into (host before Subblock), or change the host of one whose
+    /// changes or puts something into (host before Subblock), or another Project Entity it
+    /// needs (a View before its Saved View), or change the host of one whose
     /// host it changes again, promote or take back the detail it takes back or promotes again,
     /// or take something out of the `part` it takes back.
     pub(crate) depends_on: Vec<usize>,
@@ -185,8 +191,9 @@ pub(crate) enum EntryCheck {
         changes: Vec<AiEntryChange>,
         /// The Validation Warnings it adds.
         warnings: Vec<String>,
-        /// The IDs of the hosts of its components after it, up to the topmost Block.
-        hosts: BTreeSet<String>,
+        /// The IDs of what its Project Entities need after it ([`needs_of`]), e.g. the hosts of a
+        /// component up to the topmost Block.
+        needs: BTreeSet<String>,
         /// What changes its host; in a box, which keeps the check result small.
         moves: Box<Moves>,
     },
@@ -333,11 +340,12 @@ impl ChangeSet {
             Err(message) => return result(message, true),
         };
         if self.base.is_none() {
-            match orchestrator.current_project() {
-                Ok(project) => self.set_base(
-                    orchestrator.with_id_scheme(project.snapshot.clone()),
-                    &project.report,
-                ),
+            let base = orchestrator.current_project().and_then(|project| {
+                let snapshot = orchestrator.with_id_scheme(project.snapshot.clone())?;
+                Ok((snapshot, &project.report))
+            });
+            match base {
+                Ok((snapshot, report)) => self.set_base(snapshot, report),
                 Err(error) => return result(error.to_string(), true),
             }
         }
@@ -691,8 +699,8 @@ impl ChangeSet {
     }
 
     /// Sets [`SetEntry::depends_on`] of every entry: an earlier valid entry it depends on
-    /// created one of the components among its Change Entries, or a host of one of them at any
-    /// level, or changed the host of one whose host it changes again, or promoted or took back
+    /// created one of the Project Entities among its Change Entries, or one they need, e.g. a
+    /// host at any level, or changed the host of one whose host it changes again, or promoted or took back
     /// the same detail, or emptied the `part` it takes back, which needs that.
     fn find_dependencies(&mut self) {
         let all: Vec<usize> = (0..self.entries.len()).collect();
@@ -726,7 +734,7 @@ impl ChangeSet {
             let entry = &mut self.entries[index];
             let EntryCheck::Valid {
                 entries,
-                hosts,
+                needs,
                 moves: moves_again,
                 ..
             } = &entry.check
@@ -737,7 +745,7 @@ impl ChangeSet {
             let named: BTreeSet<&str> = entries
                 .iter()
                 .map(|change| change.entity_id())
-                .chain(hosts.iter().map(String::as_str))
+                .chain(needs.iter().map(String::as_str))
                 .collect();
             let taken_back = match &entry.change {
                 ProjectChange::DemotePart(id) => Some(id),
@@ -844,6 +852,41 @@ pub(super) fn host_references<'i>(
         .collect()
 }
 
+/// The IDs of the Project Entities that those among `entries` need in `snapshot`: a 3D Object its
+/// hosts up to the topmost Block, a View its Storey, a Saved View its View, a View Override its
+/// View and the component it draws, also where the entry removed it.
+fn needs_of(
+    snapshot: &ProjectSnapshot,
+    entries: &[project_kernel::ChangeEntry],
+) -> BTreeSet<String> {
+    let changed: BTreeSet<&str> = entries.iter().map(|entry| entry.entity_id()).collect();
+    let mut needs = host_references(snapshot, changed.iter().copied());
+    let storeys = snapshot
+        .views()
+        .iter()
+        .filter(|view| changed.contains(view.id()))
+        .filter_map(|view| view.storey_reference());
+    let views = snapshot
+        .saved_views()
+        .iter()
+        .filter(|saved_view| changed.contains(saved_view.id()))
+        .filter_map(|saved_view| saved_view.view_reference());
+    let views_of_overrides = snapshot
+        .view_overrides()
+        .iter()
+        .filter(|view_override| changed.contains(view_override.id()))
+        .map(|view_override| view_override.view_id());
+    let drawn = entries.iter().filter_map(overridden_component);
+    needs.extend(
+        storeys
+            .chain(views)
+            .chain(views_of_overrides)
+            .chain(drawn)
+            .map(str::to_string),
+    );
+    needs
+}
+
 /// The IDs of the 3D Objects among `entries` that `before` and `after` have with another host,
 /// and the places (`<opening>/<detail>`) of the details only one of them has promoted.
 fn moved_between_hosts(
@@ -934,11 +977,13 @@ fn check(
         random_parts: Vec::new(),
     };
     let (change, patch, notice) = match proposal {
-        EntryProposal::Command { change, .. } => (
-            change.kernel_change(snapshot),
-            None,
-            change.notice(snapshot),
-        ),
+        EntryProposal::Command { change, .. } => {
+            let kernel_change = change.kernel_change(snapshot);
+            if let Some(message) = change.refusal(snapshot) {
+                return not_applied(kernel_change, None, EntryCheck::Invalid { message }, None);
+            }
+            (kernel_change, None, change.notice(snapshot))
+        }
         EntryProposal::Patch(patch) => match patch.on(snapshot, allowed) {
             Ok(patched) => match patched.locked {
                 Some(locked) => {
@@ -972,10 +1017,7 @@ fn check(
         return not_applied(change, patch, blocked(&outcome), notice);
     };
     let warnings = new_warnings(report, outcome.report());
-    let hosts = host_references(
-        &after,
-        outcome.entries().iter().map(|entry| entry.entity_id()),
-    );
+    let needs = needs_of(&after, outcome.entries());
     let changes = outcome
         .entries()
         .iter()
@@ -988,7 +1030,7 @@ fn check(
             entries: outcome.entries().to_vec(),
             changes,
             warnings,
-            hosts,
+            needs,
             moves: Box::new(Moves {
                 moved: moved_between_hosts(snapshot, &after, outcome.entries()),
                 left: left_hosts(snapshot, &after, outcome.entries()),
@@ -1059,13 +1101,24 @@ pub(super) fn entry_change(
         label: label(&change.entity_id, snapshots),
         entity_id: change.entity_id,
         operation: change.operation,
+        component: overridden_component(entry).map(str::to_string),
         parameters,
     }
 }
 
+/// The component whose drawing the Change Entry `entry` of a View Override changes; `None` for
+/// every other entity.
+pub(super) fn overridden_component(entry: &project_kernel::ChangeEntry) -> Option<&str> {
+    (entry.entity_kind() == EntityKind::ViewOverride)
+        .then(|| entry.record_name())
+        .flatten()
+        .filter(|id| !id.is_empty())
+}
+
 /// The name of the Project Entity `id` for the chat: its type in German and its name, or
-/// its ID, e.g. „Wand wall-004“, „Wand „Nord“ (wall-004)“, „Geschoss „EG“ (storey-ground)“;
-/// a name that is just the type is left out.
+/// its ID, e.g. „Wand wall-004“, „Wand „Nord“ (wall-004)“, „Geschoss „EG“ (storey-ground)“,
+/// „Saved View „Umbau 1:50“ (saved-view-001)“, „View Override override-001 von Wand wall-004“; a
+/// name that is just the type is left out.
 pub(super) fn label(id: &str, snapshots: &[&ProjectSnapshot]) -> String {
     let named = |kind: &str, name: Option<&str>| match name {
         // A new wall is named „Wand“, which says nothing beside the type.
@@ -1078,6 +1131,20 @@ pub(super) fn label(id: &str, snapshots: &[&ProjectSnapshot]) -> String {
         }
         if let Some(storey) = snapshot.first_storey(id) {
             return named("Geschoss", Some(storey.name()));
+        }
+        if let Some(view) = snapshot.views().iter().find(|view| view.id() == id) {
+            return named(EntityKind::View.label(), view.name());
+        }
+        if let Ok(saved_view) = saved_view_of(snapshot, id) {
+            return named(EntityKind::SavedView.label(), Some(saved_view.name()));
+        }
+        let mut overrides = snapshot.view_overrides().iter();
+        if let Some(view_override) = overrides.find(|view_override| view_override.id() == id) {
+            let name = format!("{} {id}", EntityKind::ViewOverride.label());
+            return match view_override.related_object_reference() {
+                Some(component) => format!("{name} von {}", label(component, snapshots)),
+                None => name,
+            };
         }
     }
     id.to_string()

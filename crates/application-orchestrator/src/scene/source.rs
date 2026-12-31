@@ -3,6 +3,7 @@
 //! and their pieces of the floor plan at the cut plane. The wall is one (`wall.rs`); a
 //! further kind, like the slab, is an adapter of its own beside it.
 
+use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use geometry::GeometryEngine;
@@ -42,6 +43,16 @@ pub trait ComponentSource {
     /// with the Surfaces of their faces; or the geometry hint if the component cannot be built.
     /// A component with a hint has no pieces in the floor plan.
     fn bodies(&self, engine: &dyn GeometryEngine) -> Result<Vec<ComponentMesh>, GeometryHint>;
+
+    /// The component as a view shows it whose Umbau-Filter hides the windows and doors `closed`
+    /// (#655): with bodies that are whole where those are, under a cache key of their own, which
+    /// is the same for the same component and the same of its openings. None for a component
+    /// without a hole of any of them: its bodies are those of [`Self::bodies`]. The pieces of the
+    /// floor plan are always asked of the component itself, which learns from the
+    /// [`PlanAttributes`] what is closed.
+    fn with_closed_openings(&self, _closed: &BTreeSet<String>) -> Option<Box<dyn ComponentSource>> {
+        None
+    }
 
     /// The pieces of the floor plan of the component with the cut plane at the height
     /// `cut_z`, drawn with the CAD Attributes `attributes`. The scene keeps them (#624): the
@@ -84,6 +95,10 @@ pub struct PlanPieces {
     pub outlines: Vec<SceneOutline>,
     /// The lines by kind, as `StoreyScene::lines`.
     pub lines: Vec<SceneLine>,
+    /// Lines after those that keep their Line Type, whatever an Umbau-Filter, an Override-Regel
+    /// or a View Override draws the component with: it is part of what they say, e.g. that a
+    /// piece of a stair lies above the cut plane, and dashes would break up a number.
+    pub symbols: Vec<SceneLine>,
 }
 
 /// The sources of the components of one kind in a snapshot with its derived model.

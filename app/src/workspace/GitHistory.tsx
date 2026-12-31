@@ -18,12 +18,16 @@ import { ContextMenu } from "./ContextMenu";
 import { NewBranchDialog, SwitchChangesDialog } from "./GitBranches";
 import { historyLanes, type HistoryRow } from "./HistoryLanes";
 import { useOpenModelCommit } from "./ModelCommitDialog";
+import { useUnsavedLostQuestion } from "./UnsavedLostDialog";
 
 /** The id of the dialog „Branch hier anlegen“ with the layout contract. */
 export const NEW_BRANCH_AT_DIALOG = "new-branch-at";
 
 /** The id of the dialog that asks about Working Changes before „Branch hier anlegen“. */
 export const NEW_BRANCH_AT_CHANGES_DIALOG = "new-branch-at-with-changes";
+
+/** The id of the dialog before „Branch hier anlegen“ loses something unsaved of a Saved View (#579). */
+export const NEW_BRANCH_AT_UNSAVED_DIALOG = "new-branch-at-with-unsaved";
 
 /** How many commits the history loads at once; more load while the list is scrolled. */
 export const HISTORY_PAGE_SIZE = 50;
@@ -66,7 +70,9 @@ type Loaded =
  * which opens the dialog {@link NEW_BRANCH_AT_DIALOG}; the new branch becomes the current one,
  * like „Neuer Branch“ (#354), and the core loads the project from that commit, which
  * `onChanged` hands to the workspace. Working Changes do not block it for good: as before
- * „Wechseln“ (#361), the dialog {@link NEW_BRANCH_AT_CHANGES_DIALOG} asks what to do with them.
+ * „Wechseln“ (#361), the dialog {@link NEW_BRANCH_AT_CHANGES_DIALOG} asks what to do with them, and
+ * {@link NEW_BRANCH_AT_UNSAVED_DIALOG} before it if the commit lacks a Saved View with something
+ * unsaved (#579).
  * „Mit aktuellem Stand vergleichen“ (#394) hands the commit to `onCompare`, which puts a floor
  * plan into the Compare Mode against it and answers with the ID of its tab (`null` without
  * one); the tab and the panel „Änderungen“ are shown once they are there.
@@ -193,6 +199,9 @@ export function GitHistory({
     return result.error.message;
   }
 
+  // The commit may lack a Saved View with something unsaved (#579), as before a switch.
+  const askAboutUnsaved = useUnsavedLostQuestion(NEW_BRANCH_AT_UNSAVED_DIALOG, onChanged);
+
   const openBranchAt = useDialogFor<HistoryCommit>({
     id: NEW_BRANCH_AT_DIALOG,
     title: "Branch hier anlegen",
@@ -201,7 +210,9 @@ export function GitHistory({
       <NewBranchDialog
         dialog={NEW_BRANCH_AT_DIALOG}
         createAt={(name, code) =>
-          commit === undefined ? Promise.resolve(null) : tryCreateAt(name, code, commit.id, null)
+          commit === undefined
+            ? Promise.resolve(null)
+            : askAboutUnsaved(name, commit.id, () => tryCreateAt(name, code, commit.id, null))
         }
       />
     ),

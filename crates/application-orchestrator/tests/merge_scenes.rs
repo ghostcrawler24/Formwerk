@@ -8,13 +8,13 @@
 //! and sets the author in each repository.
 
 use application_orchestrator::{
-    MergeAnswer, MergeMark, MergeMarkChange, MergeModelScene, MergeScene, MergeSceneSide,
-    Orchestrator, ParameterSetting,
+    CadAttributeKind, DisplayStyle, MergeAnswer, MergeMark, MergeMarkChange, MergeModelScene,
+    MergeScene, MergeSceneSide, Orchestrator, ParameterSetting, SavedViewSetting,
 };
 
 mod support;
 use support::{
-    FakeEngine, ProjectFixture, UserDataFolder, assert_accepted, geometry_of,
+    FakeEngine, ProjectFixture, UserDataFolder, assert_accepted, combination, geometry_of,
     hide_machine_git_configuration, set_test_author, wall_from,
 };
 
@@ -78,6 +78,33 @@ fn the_scenes_of_a_merge_mark_each_component_against_the_common_state_and_follow
     assert_eq!(walls(&result), ["wall-001", "wall-003"]);
     assert_eq!(deleted(&result), ["wall-002"]);
     assert_eq!(height(&result, "wall-001"), 2.8);
+}
+
+/// The plans of a merge show everything, whatever the floor plan and 3D are shown with (#593).
+#[test]
+fn the_plans_of_a_merge_go_by_no_view() {
+    let user_data = UserDataFolder::new();
+    let folder = ProjectFixture::empty_folder("Musterhaus");
+    let mut orchestrator = variante_deletes_main_adds(&user_data, &folder);
+    // „Abbruch und Bestand“ hides the walls, which are new, in the floor plan and in 3D.
+    let filter = "renovation-filter-003";
+    orchestrator.choose_renovation_filter(filter).unwrap();
+    let settings = [
+        combination(CadAttributeKind::RenovationFilter, filter),
+        SavedViewSetting::Style {
+            value: DisplayStyle::Wireframe,
+        },
+    ];
+    let state = orchestrator
+        .change_saved_view("view-001", &settings)
+        .unwrap();
+    assert_eq!(state.scenes[0].walls, []);
+
+    orchestrator.merge_start("variante").unwrap();
+    let scenes = orchestrator.merge_scene("storey-ground").unwrap();
+
+    assert_eq!(walls(&scenes.target), ["wall-001", "wall-002", "wall-003"]);
+    assert!(!scenes.target.scene.cut_polygons.is_empty());
 }
 
 #[test]

@@ -342,7 +342,7 @@ test("a promoted detail has the Layer and the Renovation Status of its window", 
   );
   accepted(await promote(backend, "window-001", "frame"));
   const found = async (field: "layer" | "renovationStatus" | "type", is: string) =>
-    ok(await backend.selectByCriteria([{ field, operator: "is", value: is }], null));
+    ok(await backend.selectByCriteria([{ field, operator: "is", value: is }], null, null));
 
   expect(await found("renovationStatus", "existing")).toEqual(["window-001", "part-001"]);
   expect(await found("renovationStatus", "new")).not.toContain("part-001");

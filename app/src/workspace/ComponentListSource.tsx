@@ -6,11 +6,13 @@ import type {
   ErrorMessage,
   ProjectState,
   Result,
+  SavedViewSettings,
 } from "../backend/BackendClient";
 import { useBackend } from "../backend/BackendContext";
 import { useAnswerEffect, useLoad, useProjectStore } from "../project/ProjectContext";
 import { COMPONENT_LIST } from "../project/questions";
 import { isUndrawnKind, type UndrawnKind } from "./ComponentKinds";
+import { shownSettings } from "./SavedViews";
 
 /**
  * Gives the Bauteil-Liste (`componentList`) of the open project as it is now: asked of the core
@@ -61,7 +63,19 @@ const DetailComponentsContext = createContext<DetailComponents>(NO_DETAILS);
 
 const NestableComponentsContext = createContext<NestableComponents>(NONE_NESTABLE);
 
-const UndrawnComponentsContext = createContext<UndrawnComponents>(NONE_UNDRAWN);
+/**
+ * The {@link UndrawnComponents} of the views: `model` those of 3D, `ofViews` those of each floor
+ * plan shown otherwise (#593): of a Storey, by its ID, and of an open Saved View (#599), by its.
+ */
+interface UndrawnOfViews {
+  readonly model: UndrawnComponents;
+  readonly ofViews: ReadonlyMap<string, UndrawnComponents>;
+}
+
+/** None in any view, the same object on every render. */
+const NONE_IN_VIEWS: UndrawnOfViews = { model: NONE_UNDRAWN, ofViews: new Map() };
+
+const UndrawnComponentsContext = createContext<UndrawnOfViews>(NONE_IN_VIEWS);
 
 /**
  * Gives the components inside what the views do not draw of the open project
@@ -73,15 +87,16 @@ export function ComponentListProvider({ children }: { children: ReactNode }) {
   const store = useProjectStore();
   const load = useComponentListLoader();
   // Those of the last state stay until the list of the new one is there.
-  const [undrawn, setUndrawn] = useState(NONE_UNDRAWN);
-  // What a scene draws changes with nothing else either.
+  const [undrawn, setUndrawn] = useState(NONE_IN_VIEWS);
+  // What a scene draws changes with nothing else either; another setting of a view names no
+  // change, so it counts as every one.
   useAnswerEffect(
     ["components"],
     () => {
       let current = true;
       void undrawnOf(backend, store.project, load).then((found) => {
         if (current && found !== null) {
-          setUndrawn((last) => (sameComponents(last, found) ? last : found));
+          setUndrawn((last) => (sameInViews(last, found) ? last : found));
         }
       });
       return () => {
@@ -121,9 +136,16 @@ export function ComponentListProvider({ children }: { children: ReactNode }) {
   );
 }
 
-/** The {@link UndrawnComponents} of the open project; none outside a {@link ComponentListProvider}. */
+/**
+ * The {@link UndrawnComponents} of the open project that any view may take; none outside a
+ * {@link ComponentListProvider}.
+ */
 export function useUndrawnComponents(): UndrawnComponents {
-  return useContext(UndrawnComponentsContext);
+  const { model, ofViews } = useContext(UndrawnComponentsContext);
+  return useMemo(
+    () => new Map([model, ...ofViews.values()].flatMap((components) => [...components])),
+    [model, ofViews],
+  );
 }
 
 /** The {@link NestableComponents} of the open project; none outside a {@link ComponentListProvider}. */
@@ -183,10 +205,16 @@ function nestableAmong(listed: readonly ComponentEntry[]): NestableComponents {
 
 /**
  * The IDs of the {@link UndrawnComponents} on the Storey `storeyId`, for the selection of its
- * floor plan; `null` for those of every Storey, as in 3D. The same list until they change.
+ * floor plan, that of the Saved View `savedViewId` if one is given; `null` for those of every
+ * Storey, as in 3D. The same list until they change.
  */
-export function useUndrawnIds(storeyId: string | null): readonly string[] {
-  const undrawn = useUndrawnComponents();
+export function useUndrawnIds(
+  storeyId: string | null,
+  savedViewId: string | null = null,
+): readonly string[] {
+  const { model, ofViews } = useContext(UndrawnComponentsContext);
+  const view = savedViewId ?? storeyId;
+  const undrawn = (view === null ? undefined : ofViews.get(view)) ?? model;
   return useMemo(
     () => [...undrawn].filter(([, on]) => storeyId === null || on === storeyId).map(([id]) => id),
     [undrawn, storeyId],
@@ -203,27 +231,28 @@ export function useComponentListLoader(): ComponentListLoader {
  * The {@link UndrawnComponents} of `project`: those of its Bauteil-Liste of which no scene has a
  * part and which a selection may take. The list says nothing of Layers, so where it has any such
  * component, the core says which it would select (`selectByCriteria` without a criterion); most
- * projects have none, and nothing more is asked. `null` if the core does not answer.
+ * projects have none, and nothing more is asked. That is asked for 3D and for each floor plan that
+ * may show others: with something chosen for it (#599, #593), with View Overrides that hide or
+ * show (#591), or once 3D has another Umbau-Filter than the standard. `null` if the core does not answer.
  */
 async function undrawnOf(
   backend: BackendClient,
   project: ProjectState,
   load: ComponentListLoader,
-): Promise<UndrawnComponents | null> {
+): Promise<UndrawnOfViews | null> {
   const listed = await load();
   if (listed.status === "error") {
     return null;
   }
-  const meshes = [
-    ...project.allStoreysScene.meshes,
-    ...project.scenes.flatMap((scene) => scene.meshes),
-  ];
+  const viewScenes = project.viewScenes ?? [];
+  const scenes = [...project.scenes, ...viewScenes.map(({ scene }) => scene)];
+  const meshes = [...project.allStoreysScene.meshes, ...scenes.flatMap((scene) => scene.meshes)];
   const drawn = new Set(
     [
       ...meshes,
       // The promoted details are drawn with their opening (#646).
       ...meshes.flatMap((mesh) => mesh.parts ?? []),
-      ...project.scenes.flatMap((scene) => [
+      ...scenes.flatMap((scene) => [
         ...scene.walls,
         ...(scene.slabs ?? []),
         ...(scene.openings ?? []),
@@ -233,15 +262,65 @@ async function undrawnOf(
   );
   const undrawn = listed.data.filter(({ id }) => !drawn.has(id));
   if (undrawn.length === 0) {
-    return NONE_UNDRAWN;
+    return NONE_IN_VIEWS;
   }
-  const selectable = await backend.selectByCriteria([], null);
-  if (selectable.status === "error") {
+  const selectableIn = async (
+    storeyId: string | null,
+    savedViewId: string | null,
+  ): Promise<UndrawnComponents | null> => {
+    const selectable = await backend.selectByCriteria([], storeyId, savedViewId);
+    if (selectable.status === "error") {
+      return null;
+    }
+    const allowed = new Set(selectable.data);
+    return new Map(
+      undrawn.filter(({ id }) => allowed.has(id)).map(({ id, storeyId: on }) => [id, on ?? null]),
+    );
+  };
+  // With the first Umbau-Filter 3D shows what a floor plan with nothing chosen shows.
+  const { renovationFilter, renovationFilters = [] } = project;
+  const filtered = (renovationFilter ?? "") !== "" && renovationFilter !== renovationFilters[0]?.id;
+  // One that hides or shows a component takes what sits in it along (#591, ADR 0022).
+  const overridden = (project.viewOverrides ?? []).some(({ values }) =>
+    values.some(({ key }) => key === "visibility"),
+  );
+  const differs = (shown: SavedViewSettings | null | undefined) =>
+    filtered ||
+    overridden ||
+    (shown?.combinations.length ?? 0) > 0 ||
+    (shown?.overrideRules ?? []).length > 0 ||
+    (shown?.own ?? []).length > 0;
+  const storeyIds = [...new Set(undrawn.map(({ storeyId }) => storeyId ?? null))].filter((id) => id !== null);
+  const views = [
+    ...storeyIds
+      .filter((id) => differs(shownSettings(project, undefined, id)))
+      .map((id) => ({ id, storeyId: id, savedViewId: null })),
+    ...viewScenes
+      .filter(({ viewId }) => differs(project.savedViews?.find(({ id }) => id === viewId)?.shown))
+      .map(({ viewId }) => ({ id: viewId, storeyId: null, savedViewId: viewId })),
+  ];
+  const [model, ...inViews] = await Promise.all([
+    selectableIn(null, null),
+    ...views.map((view) => selectableIn(view.storeyId, view.savedViewId)),
+  ]);
+  if (model === null) {
     return null;
   }
-  const allowed = new Set(selectable.data);
-  return new Map(
-    undrawn.filter(({ id }) => allowed.has(id)).map(({ id, storeyId }) => [id, storeyId ?? null]),
+  return {
+    model,
+    ofViews: new Map(views.map(({ id }, index) => [id, inViews[index] ?? NONE_UNDRAWN])),
+  };
+}
+
+/** Whether `left` and `right` have the same components in every view. */
+function sameInViews(left: UndrawnOfViews, right: UndrawnOfViews): boolean {
+  return (
+    sameComponents(left.model, right.model) &&
+    left.ofViews.size === right.ofViews.size &&
+    [...left.ofViews].every(([viewId, components]) => {
+      const others = right.ofViews.get(viewId);
+      return others !== undefined && sameComponents(components, others);
+    })
   );
 }
 

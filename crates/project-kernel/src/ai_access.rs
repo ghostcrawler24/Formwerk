@@ -11,6 +11,9 @@
 //! (`allowed_once`) is changed despite both locks. For the user nothing changes: AI Access
 //! never blocks, the Layer blocks as before (`layer_lock.rs`).
 //!
+//! A View Override (#591) is no part of its component, but it says how the component is drawn:
+//! the AI sets, changes and removes none of a locked 3D Object (#596), with the same message.
+//!
 //! Like the Layer lock, it leaves alone the changes whose description is exempt from the
 //! locks (Wiederherstellen, CAD-Attribute ergänzen, Attribute ändern), and a 3D Object whose record changes in nothing but
 //! `references.connections`: the AI may delete a wall connected to a locked one. Reading a
@@ -34,6 +37,7 @@ use crate::layer_lock::{
 };
 use crate::representation::{EntityKind, object_json, string_field};
 use crate::validation::ValidationDiagnostic;
+use crate::view_override::target_of;
 use crate::writing::format_project_record;
 use crate::{ChangeEntry, ChangedRecord, ProjectKernelError, ProjectRecord, ProjectSnapshot};
 
@@ -154,11 +158,11 @@ pub(crate) fn change_ai_access(
 }
 
 /// For a change of the AI: every 3D Object among the Change Entries `entries` of the change
-/// with the description `change` from `before` to `after` that is locked for the AI and not
-/// among `allowed_once`, with the error that names it, in the order of the entries, and last
-/// the host the change puts components into (#642), if that one is locked; for a promoted
-/// detail its host, each 3D Object once. Empty for a change the locks leave alone (see the
-/// module).
+/// with the description `change` from `before` to `after`, or whose View Override is among
+/// them, that is locked for the AI and not among `allowed_once`, with the error that names it,
+/// in the order of the entries, and last the host the change puts components into (#642), if
+/// that one is locked; for a promoted detail its host, each 3D Object once. Empty for a change
+/// the locks leave alone (see the module).
 pub(crate) fn locked_for_ai(
     change: &ChangeDescription,
     before: &ProjectSnapshot,
@@ -204,24 +208,26 @@ pub(crate) fn locked_for_ai(
             ValidationDiagnostic::entity_error_at(path, id, message),
         ));
     };
-    for entry in entries
-        .iter()
-        .filter(|entry| entry.entity_kind() == EntityKind::Object3d)
-    {
+    for entry in entries.iter() {
         let paths = entry.record_paths();
         let old = record_json(before, paths.before());
         let new = record_json(after, paths.after());
-        if let Some(path) = paths.after().or(paths.before())
-            && !only_connections_change(old, new)
-        {
-            let layer = locked_layer_message(before, after, entry);
-            check(
-                entry.entity_id(),
-                path,
-                [(before, old), (after, new)],
-                layer,
-            );
-        }
+        let Some(path) = paths.after().or(paths.before()) else {
+            continue;
+        };
+        let (id, old, new) = match entry.entity_kind() {
+            EntityKind::Object3d if only_connections_change(old, new) => continue,
+            EntityKind::Object3d => (entry.entity_id(), old, new),
+            EntityKind::ViewOverride => {
+                let Some(id) = new.or(old).and_then(target_of) else {
+                    continue;
+                };
+                (id, object_json(before, id), object_json(after, id))
+            }
+            _ => continue,
+        };
+        let layer = locked_layer_message(id, (before, old), (after, new));
+        check(id, path, [(before, old), (after, new)], layer);
     }
     if let Some(host) = receiving_host(change, before, entries)
         && let Some(json) = object_json(before, host.id())

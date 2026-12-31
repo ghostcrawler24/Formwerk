@@ -18,6 +18,7 @@ import {
   partsOf,
 } from "../PartDetails";
 import { objectRecordPath, undrawnAmong } from "../Undrawn";
+import { overrideNumber, withoutOverrides } from "../ViewOverrides";
 
 /*
  * „Detail fördern“ and „Detail zurücknehmen“ (#647) in the mock, like the kernel's
@@ -89,8 +90,8 @@ export function promotePart({ entityId, part }: PartPromotion): MockChange {
 }
 
 /**
- * „Detail zurücknehmen“ of the `part` `entityId`: it goes, and its opening has the values again;
- * its ID never comes back. An ID that is no `part` and one other components sit in are the
+ * „Detail zurücknehmen“ of the `part` `entityId`: it goes with its View Overrides (#591), and its
+ * opening has the values again; its ID never comes back. An ID that is no `part` and one other components sit in are the
  * kernel's errors.
  */
 export function demotePart(entityId: string): MockChange {
@@ -111,13 +112,15 @@ export function demotePart(entityId: string): MockChange {
     }
     const after: MockProjectState = {
       ...state,
+      project: withoutOverrides(state.project, (override) => override.entityId === entityId),
       components: state.components?.filter(({ id }) => id !== entityId),
     };
     const errors = partLockErrors(after, state, entityId, part.hostId);
     const number = highestNumber(listed.map(({ id }) => id), "part", numbers.part ?? 0);
+    const override = overrideNumber(state, numbers.override);
     return errors.length > 0
       ? blockedBy(errors, after)
-      : changedTo(after, { numbers: { part: number } });
+      : changedTo(after, { numbers: { part: number, override } });
   };
 }
 

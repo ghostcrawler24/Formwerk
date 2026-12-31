@@ -42,19 +42,9 @@ pub(crate) fn supplied_pen_set_entries(ids: &mut IdAssignment<'_>) -> Vec<Value>
         .collect()
 }
 
-/// Whether the Pen Set `pen_set_id` of `snapshot` (the first without an ID) draws a floor
-/// plan by the Renovation Status of the components instead of by its pens (#327): it has
-/// `colorBy` `renovationStatus`.
-pub fn colors_by_renovation_status(snapshot: &ProjectSnapshot, pen_set_id: Option<&str>) -> bool {
-    snapshot
-        .cad_attributes()
-        .iter()
-        .filter(|entry| entry.kind() == CadAttributeKind::PenSet)
-        .find(|entry| pen_set_id.is_none_or(|chosen| entry.id() == chosen))
-        .is_some_and(|entry| is_by_renovation_status(entry.json()))
-}
-
-fn is_by_renovation_status(pen_set: &Value) -> bool {
+/// Whether a floor plan is drawn by the Renovation Status of the components instead of by the
+/// pens of `pen_set`, the fields of a Pen Set (#327): it has `colorBy` `renovationStatus`.
+pub fn colors_by_renovation_status(pen_set: &Value) -> bool {
     pen_set.get(COLOR_BY).and_then(Value::as_str) == Some(COLOR_BY_RENOVATION_STATUS)
 }
 
@@ -71,10 +61,10 @@ pub(crate) fn complete_pen_sets(
     let mut json = snapshot.record(path)?.json()?.clone();
     let mut completed = fill_pens(&mut json).is_some();
     let entries = json.get_mut("entries")?.as_array_mut()?;
-    if !entries.iter().any(is_by_renovation_status) {
+    if !entries.iter().any(colors_by_renovation_status) {
         let supplied = supplied_pen_sets()
             .into_iter()
-            .find(is_by_renovation_status)?;
+            .find(colors_by_renovation_status)?;
         let mut entry = Map::new();
         entry.insert("id".to_string(), Value::from(ids.next_id("pen-set")));
         entry.extend(supplied.as_object().cloned().unwrap_or_default());

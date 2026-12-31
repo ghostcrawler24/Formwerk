@@ -3,8 +3,8 @@
 //! open state lists, for each entity with a Branch ID of its own history, the Main ID and
 //! whether the records of the open branch have it yet (`ProjectState::id_aliases`). The merge
 //! logs of `main` give the Main IDs a branch that is not updated yet does not have in its own
-//! records; they come from the state of the last commit of `main` (and of `origin/main`) in
-//! `.cache/commits/`, read once per commit.
+//! records; they come from the state of the last commit of `main` (and of `origin/main`), made in
+//! memory once per commit.
 
 use std::collections::BTreeMap;
 
@@ -49,8 +49,20 @@ impl Orchestrator {
     }
 
     /// The aliases of `snapshot` (see [`project_kernel::id_aliases`]), with the merge logs of
-    /// `main` where `snapshot` is a branch that has Branch IDs left.
+    /// `main` where `snapshot` is a branch that has Branch IDs left. A branch that cannot be read
+    /// counts as one (#678), so that it keeps its aliases.
     pub(crate) fn aliases_of(&mut self, snapshot: &ProjectSnapshot) -> Vec<IdAlias> {
+        let folder = snapshot.root();
+        let current = self.version_control.current_branch(folder);
+        if current.ok().flatten().as_deref() == Some(MAIN) {
+            return id_aliases(snapshot, &[]);
+        }
+        self.aliases_in_branch(snapshot)
+    }
+
+    /// [`Self::aliases_of`] for the state `snapshot` of any branch, also one that is not the
+    /// current one.
+    pub(crate) fn aliases_in_branch(&mut self, snapshot: &ProjectSnapshot) -> Vec<IdAlias> {
         let has_branch_ids = snapshot
             .index()
             .entities()
@@ -63,14 +75,11 @@ impl Orchestrator {
         id_aliases(snapshot, &main_logs)
     }
 
-    /// The merge logs of the last commit of `main` and of its Upstream, if the project in
-    /// `snapshot` is in another branch; none on `main` and where they cannot be read.
+    /// The merge logs of the last commit of `main` and of its Upstream in the project of
+    /// `snapshot`; none where they cannot be read.
     fn main_logs(&mut self, snapshot: &ProjectSnapshot) -> Vec<MergeLog> {
         let folder = snapshot.root().to_path_buf();
         let vc = self.version_control.clone();
-        if vc.current_branch(&folder).ok().flatten().as_deref() == Some(MAIN) {
-            return Vec::new();
-        }
         let tips = [
             branch_tip(vc.as_ref(), &folder, MAIN).ok().flatten(),
             vc.upstream_commit(&folder, MAIN).ok().flatten(),
@@ -79,7 +88,7 @@ impl Orchestrator {
         for commit in tips.into_iter().flatten() {
             if !self.main_logs.contains_key(&commit) {
                 let read = self
-                    .commit_state(&folder, &commit)
+                    .commit_state_like(&folder, &commit, snapshot)
                     .map(|state| read_merge_logs(&state))
                     .unwrap_or_default();
                 self.main_logs.insert(commit.clone(), read);

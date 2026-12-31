@@ -1,0 +1,11 @@
+{
+  "change": {
+    "type": "setViewOverride",
+    "viewId": "view-001",
+    "entityIds": ["wall-001"],
+    "settings": [
+      { "key": "color", "value": "#cc0000" },
+      { "key": "pen", "value": 7 }
+    ]
+  }
+}

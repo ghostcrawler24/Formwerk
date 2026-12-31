@@ -1577,6 +1577,96 @@
         { "toolCalls": [{ "name": "read_component", "arguments": { "id": "part-001" } }] },
         { "text": "Der Rahmen heisst jetzt #part-001: #wall-001 › #window-001 › #part-001." }
       ]
+    },
+    {
+      "id": "saved-view-umbau",
+      "milestone": "M24",
+      "category": "format",
+      "text": "Leg eine Saved View „Umbau 1:50“ vom Erdgeschoss mit dem Stiftset Umbau und dem Filter Neu und Bestand an.",
+      "mode": "approval",
+      "records": {
+        "cad/pen-sets.json": {
+          "recordSchemaVersion": 1,
+          "entries": [
+            {
+              "id": "pen-set-001",
+              "name": "Standard",
+              "pens": [
+                {
+                  "number": 1,
+                  "color": "#000000",
+                  "width": 0.25
+                }
+              ]
+            },
+            {
+              "id": "pen-set-002",
+              "name": "Umbau",
+              "colorBy": "renovationStatus",
+              "pens": [
+                {
+                  "number": 1,
+                  "color": "#000000",
+                  "width": 0.25
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "expect": [
+        {
+          "savedView": "Umbau 1:50",
+          "storey": "storey-ground",
+          "values": {
+            "scale": 50,
+            "penSetRef": "pen-set-002",
+            "renovationFilterRef": "renovation-filter-002"
+          }
+        },
+        {
+          "criteria": [
+            {
+              "field": "type",
+              "operator": "is",
+              "value": "wall"
+            }
+          ],
+          "count": 7
+        }
+      ],
+      "solution": [
+        {
+          "toolCalls": [
+            {
+              "name": "propose_change",
+              "arguments": {
+                "change": {
+                  "type": "createSavedView",
+                  "viewId": "view-001",
+                  "name": "Umbau 1:50",
+                  "scale": 50,
+                  "settings": [
+                    {
+                      "setting": "combination",
+                      "kind": "penSet",
+                      "id": "pen-set-002"
+                    },
+                    {
+                      "setting": "combination",
+                      "kind": "renovationFilter",
+                      "id": "renovation-filter-002"
+                    }
+                  ]
+                }
+              }
+            }
+          ]
+        },
+        {
+          "text": "Die Saved View „Umbau 1:50“ vom Erdgeschoss ist angelegt, im Maßstab 1:50 mit dem Stiftset Umbau und dem Filter Neu und Bestand."
+        }
+      ]
     }
   ]
 }

@@ -1,0 +1,31 @@
+/* The Override-Regeln of a view (#590), in „Darstellung“ at the plan and in the Navigator. */
+.override-rules-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.override-rules-entry {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 28px;
+}
+
+.override-rules-name {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.override-rules-note {
+  margin: 0;
+  color: var(--dim);
+  font-size: 12px;
+}

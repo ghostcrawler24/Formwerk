@@ -22,7 +22,6 @@ use serde::{Deserialize, Serialize};
 
 use crate::history::Direction;
 use crate::opening_parts::taken_back_notice;
-use crate::projects::kernel_error;
 use crate::state_on_disk::StateOnDisk;
 use crate::{
     Orchestrator, OrchestratorError, ParameterSetting, ProgressAction, ProjectDiagnostic,
@@ -204,10 +203,22 @@ impl Orchestrator {
     /// An error means there is no open project or the kernel could not read or write the
     /// project folder; after a write that failed the open project is loaded again.
     pub fn create_wall(&mut self, wall: &NewWall) -> Result<ChangeResult, OrchestratorError> {
+        self.create_wall_in(wall, None)
+    }
+
+    /// [`Self::create_wall`], drawn in the Saved View `saved_view` (#593), which may hide other
+    /// Layers than the floor plan of the Storey. An ID that is no Saved View is an error and
+    /// creates nothing.
+    pub fn create_wall_in(
+        &mut self,
+        wall: &NewWall,
+        saved_view: Option<&str>,
+    ) -> Result<ChangeResult, OrchestratorError> {
+        self.check_saved_view(saved_view)?;
         let (wall, notice) = wall.for_kernel(&self.current_project()?.snapshot);
         let change = ProjectChange::CreateWall(wall);
         let mut result = self.apply(&change)?;
-        let notice = self.new_walls_notice(&result, notice)?;
+        let notice = self.new_walls_notice(&result, notice, saved_view)?;
         result.add_notice(notice);
         Ok(result)
     }
@@ -437,9 +448,7 @@ impl Orchestrator {
         action: Option<ProgressAction>,
     ) -> Result<ChangeResult, OrchestratorError> {
         let folder = self.open_folder()?;
-        let mut disk = self
-            .load_for_change(&folder)
-            .map_err(|error| kernel_error(&folder, error))?;
+        let mut disk = self.load_for_change(&folder)?;
         let outcome = match self.apply_to_disk(&mut disk, change, &ChangeSource::User, &[]) {
             Ok(outcome) => outcome,
             Err(error) => return Err(self.change_failed(disk, error)),
@@ -466,9 +475,7 @@ impl Orchestrator {
         );
         let step = self.history.next(direction).ok_or(nothing)?;
         let change = step.change(direction);
-        let mut disk = self
-            .load_for_change(&folder)
-            .map_err(|error| kernel_error(&folder, error))?;
+        let mut disk = self.load_for_change(&folder)?;
         let outcome = match self.apply_to_disk(&mut disk, change, &ChangeSource::User, &[]) {
             Ok(outcome) => outcome,
             Err(ProjectKernelError::RestoreConflict { path }) => {

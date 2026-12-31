@@ -186,7 +186,7 @@ impl Orchestrator {
             vc.fast_forward(folder, &upstream_commit)
                 .map_err(version_control_error)?;
             self.leave_ai_state(Lapse::BranchSwitched);
-            self.reload_after_checkout(action)?;
+            self.reload_after_checkout(Some(MAIN), action)?;
         }
         let source_commit = local_branch(vc.as_ref(), folder, source)?
             .ok_or_else(|| {
@@ -237,7 +237,7 @@ impl Orchestrator {
     }
 
     /// The own new objects of `main` that moved up when the merge that runs started (#463).
-    fn moved_ids(&self) -> Vec<MovedId> {
+    pub(crate) fn moved_ids(&self) -> Vec<MovedId> {
         self.merge
             .as_ref()
             .map(|session| {
@@ -397,7 +397,7 @@ pub fn merge_into_main_finish(
         let back = vc
             .reset_branch(&folder, &before)
             .map_err(version_control_error)
-            .and_then(|()| locked.reload_after_checkout(None));
+            .and_then(|()| locked.reload_after_checkout(Some(MAIN), None));
         if let Err(error) = back {
             locked.forget_into_main();
             return Err(error);

@@ -7,11 +7,12 @@ use std::collections::BTreeSet;
 use project_kernel::{
     AiAccess, AiLock, ChangeOutcome, ChangeSource, ChangeStatus, Criterion, MoveIntoBlock,
     OpeningTypeValue, ParameterSetting, ParameterValue, PartPromotion, ProjectChange,
-    ProjectKernelError, ProjectSnapshot, ValidationSeverity, ValueOrigin, apply_change,
-    apply_change_from, cad_attribute_usages, component_module, load_project, object_parameter_list,
-    object_parameters, objects_locked_for_ai, objects_on_locked_layers,
-    objects_with_renovation_status, parameter_list, parameter_origins, parameter_record_path,
-    preset_parameter_list, renovation_plan_status, select_by_criteria, validate_project,
+    ProjectKernelError, ProjectSnapshot, ValidationSeverity, ValueOrigin, ViewOverrideSetting,
+    apply_change, apply_change_from, cad_attribute_usages, component_module, load_project,
+    migrate_views_in_folder, object_parameter_list, object_parameters, objects_locked_for_ai,
+    objects_on_locked_layers, objects_with_renovation_status, parameter_list, parameter_origins,
+    parameter_record_path, preset_parameter_list, renovation_plan_status, select_by_criteria,
+    validate_project,
 };
 use serde_json::{Value, json};
 
@@ -323,6 +324,38 @@ fn undo_gives_every_file_back_and_the_id_stays_retired() {
     assert_eq!(files, start);
     let counters: Value = serde_json::from_str(&counters[0].1).unwrap();
     assert_eq!(counters["counters"]["part"], 2);
+}
+
+#[test]
+fn a_part_taken_back_takes_its_view_override_along() {
+    let fixture = furnished();
+    migrate_views_in_folder(&load(&fixture)).unwrap();
+    applied(&fixture, &promotion("window-001", "frame"));
+    let view = load(&fixture).views()[0].id().to_string();
+    applied(
+        &fixture,
+        &ProjectChange::SetViewOverride(ViewOverrideSetting {
+            view_id: view,
+            entity_ids: vec!["part-001".to_string(), "window-001".to_string()],
+            settings: vec![setting("color", ParameterValue::Text("#cc0000".into()))],
+        }),
+    );
+    let targets = || -> Vec<String> {
+        let snapshot = load(&fixture);
+        let overrides = snapshot.view_overrides().iter();
+        overrides
+            .filter_map(|item| item.related_object_reference())
+            .map(str::to_string)
+            .collect()
+    };
+    assert_eq!(targets(), ["part-001", "window-001"]);
+
+    let demoted = applied(&fixture, &demotion("part-001"));
+
+    assert_eq!(targets(), ["window-001"]);
+    assert_eq!(errors(&fixture), []);
+    applied(&fixture, demoted.undo().expect("an Undo Step"));
+    assert_eq!(targets(), ["part-001", "window-001"]);
 }
 
 #[test]

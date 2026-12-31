@@ -1,50 +1,43 @@
 /*
- * The Umbau-Filter of the floor plan (#326) in the mock, like the core: which components, by
- * their Renovation Status (#319), the scenes show and a selection takes. It holds for the
- * session in the open project and writes nothing.
+ * The Umbau-Filter (#326) in the mock, like the core: which components, by their Renovation
+ * Status (#319), a view shows and a selection takes (see `Visibility.ts`). The filters are
+ * entries of the project (#586); which one applies says each view for its floor plan (#593, see
+ * `SavedViews.ts`), for 3D the session in the open project, which writes nothing.
  */
 
-import type { RenovationFilter } from "../BackendClient";
+import {
+  MOCK_FILTERED_STATUSES,
+  type MockAttributeEntry,
+  type MockAttributes,
+} from "./Attributes";
 import type { MockProjectState } from "./MockProject";
-import { slabParameters } from "./SlabParameters";
-import { slabsOf } from "./Slabs";
-import { stairsOf } from "./Stairs";
-import { wallParameters } from "./WallParameters";
+import { openingOf } from "./PartDetails";
+import { findStair } from "./Stairs";
 
-/** The Renovation Statuses the filter hides; a component without the field is new. */
-const HIDDEN: Record<RenovationFilter, readonly string[]> = {
-  all: [],
-  newAndExisting: ["demolish"],
-  demolitionAndExisting: ["new"],
-};
-
-/** Whether `filter` hides a component with the Renovation Status `status`. */
-export function hidesStatus(filter: RenovationFilter, status: string): boolean {
-  return HIDDEN[filter].includes(status);
+/** The Umbau-Filter that applies with `chosen`: that entry if the project has it, else the first. */
+export function mockRenovationFilter(
+  attributes: MockAttributes,
+  chosen: string | null,
+): MockAttributeEntry | undefined {
+  const filters = attributes.renovationFilter;
+  return filters.find(({ id }) => id === chosen) ?? filters[0];
 }
 
-/** The IDs of the walls, slabs and stairs of the open project in `state` that `filter` hides. */
-export function hiddenByRenovationFilter(
-  state: MockProjectState,
-  filter: RenovationFilter,
-): Set<string> {
-  const hides = HIDDEN[filter];
-  if (hides.length === 0) {
-    return new Set();
-  }
-  const statusOf = (values: { renovationStatus?: unknown } | null): string =>
-    typeof values?.renovationStatus === "string" ? values.renovationStatus : "new";
-  return new Set([
-    ...stairsOf(state)
-      .filter(({ values }) => hides.includes(statusOf(values)))
-      .map(({ id }) => id),
-    ...state.project.scenes.flatMap((scene) => [
-      ...scene.walls
-        .filter((wall) => hides.includes(statusOf(wallParameters(state, wall.entityId))))
-        .map((wall) => wall.entityId),
-      ...slabsOf(scene)
-        .filter((slab) => hides.includes(statusOf(slabParameters(state, slab.entityId))))
-        .map((slab) => slab.entityId),
-    ]),
-  ]);
+/** The Renovation Statuses that `filter` hides; none without one. */
+export function hiddenStatuses(filter: MockAttributeEntry | undefined): readonly string[] {
+  return MOCK_FILTERED_STATUSES.map(([status]) => status).filter(
+    (status) => filter?.values[`${status}.visible`] === false,
+  );
+}
+
+/**
+ * The Renovation Status by which the floor plan of `state` draws the component `entityId`; one
+ * without the field, e.g. one no scene of the mock draws, is new, a promoted detail has that of
+ * its opening (ADR 0022).
+ */
+export function mockRenovationStatus(state: MockProjectState, entityId: string): string {
+  const id = openingOf(state, entityId);
+  const status = (state.parameters.get(id) ?? findStair(state, id)?.values)
+    ?.renovationStatus;
+  return status === "demolish" || status === "existing" ? status : "new";
 }

@@ -1,4 +1,4 @@
-import type { ProjectState, ProjectStorey } from "../backend/BackendClient";
+import type { ProjectSavedView, ProjectState, ProjectStorey } from "../backend/BackendClient";
 import { useAction } from "../layout/contract";
 import { useCheckForUpdatesAction } from "../layout/updates";
 import { useAccountsAction } from "./AccountsDialog";
@@ -10,10 +10,12 @@ import { useIdMigrationQuestion } from "./IdMigrationQuestion";
 import type { InputAids } from "./InputAids";
 import { useModelCommitAction } from "./ModelCommitDialog";
 import { useProjectSettingsAction } from "./ProjectSettingsDialog";
+import { useSavedViewActions } from "./SavedViewSaving";
 import { useSelectionMethodAction } from "./SelectionTool";
 import { useSpecialSnapAction } from "./SpecialSnapDialog";
 import { useStoreysAction } from "./StoreysDialog";
 import { useThreeDAction } from "./ThreeDView";
+import { useLeaveQuestion } from "./UnsavedLostDialog";
 import { useWorkEnvironmentAction } from "./WorkEnvironmentDialog";
 
 /**
@@ -31,9 +33,11 @@ import { useWorkEnvironmentAction } from "./WorkEnvironmentDialog";
  * special snap is chosen, which opens its dialog; each switch, the Arbeitsumgebung and the
  * Sonderfang hand the new input aids to `onAidsChange`. The dialogs hand a new project state
  * to `onChanged`. „Projekt schließen“ at the end of the menu „Projekt“ hands on to
- * `onCloseProject` (#206). „Von GitHub öffnen…“ (#407), which clones a project and opens it
- * instead of this one, hands it to `onOpened`. If the core names a branch from before the ID
- * system in `idMigrationPending` (#465), it asks about its Working Changes (see
+ * `onCloseProject` (#206), after a question while one of `savedViews` has something unsaved. „Von GitHub öffnen…“ (#407), which clones a project and opens it
+ * instead of this one, after the same question, hands it to `onOpened`. „Saved View speichern“ and „Saved View
+ * zurücksetzen“ (#581) are for `savedView`, the one of the tab shown, `null` for another tab. If the core names a branch from before the ID
+ * system in `idMigrationPending` (#465), it asks about its Working Changes or, with
+ * `idMigrationFailure` (#678), says why the migration failed (see
  * {@link useIdMigrationQuestion}). It shows nothing itself.
  */
 export function ProjectActions({
@@ -50,6 +54,9 @@ export function ProjectActions({
   onCloseProject,
   onOpened,
   idMigrationPending,
+  idMigrationFailure,
+  savedView,
+  savedViews,
 }: {
   undo: string | null;
   undoSteps: readonly string[];
@@ -61,9 +68,12 @@ export function ProjectActions({
   storeys: readonly ProjectStorey[];
   aids: InputAids;
   onAidsChange: (update: (aids: InputAids) => InputAids) => void;
-  onCloseProject: () => void;
+  onCloseProject: () => Promise<void>;
   onOpened: (project: ProjectState) => void;
   idMigrationPending?: string | null;
+  idMigrationFailure?: string | null;
+  savedView: ProjectSavedView | null;
+  savedViews: readonly ProjectSavedView[];
 }): null {
   const { snapping, specialSnap } = aids;
   const grid = aids.environment.grid;
@@ -77,10 +87,12 @@ export function ProjectActions({
     }));
   useHistoryActions({ undo, undoSteps, redo, onStep: onHistoryStep, handleChange });
   useModelCommitAction(notify);
-  useIdMigrationQuestion(idMigrationPending, onChanged);
+  useIdMigrationQuestion(idMigrationPending, idMigrationFailure, onChanged);
   useProjectSettingsAction(onChanged);
   useStoreysAction(storeys, onChanged);
-  useCloneAction(onOpened);
+  const askBeforeLeaving = useLeaveQuestion({ savedViews }, onChanged);
+  useCloneAction(onOpened, (open) => void askBeforeLeaving("replace", open));
+  useSavedViewActions(savedView, { handleChange, onChanged, notify });
   useAttributeActions(onChanged);
   useThreeDAction();
   useSelectionMethodAction();
@@ -126,7 +138,7 @@ export function ProjectActions({
     label: "Projekt schließen",
     title: "Projekt schließen und zur Startseite",
     menu: "project",
-    run: onCloseProject,
+    run: () => void askBeforeLeaving("close", onCloseProject),
   });
   return null;
 }

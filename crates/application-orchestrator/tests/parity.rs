@@ -3,7 +3,7 @@
 //! `app/tests/parity/`, which `app/tests/parity.test.ts` plays against the mock. Each test is
 //! one file; see `support::parity` for what it holds and how to write it anew.
 
-use serde_json::json;
+use serde_json::{Value, json};
 
 mod support;
 use support::parity::{call, check_parity, check_parity_with_freeforms};
@@ -1733,7 +1733,8 @@ fn attribute_aendern() {
         "attribute-aendern",
         "„Attribute ändern“: ein neuer Layer, der Layer der Wände gesperrt (eigener Undo Step), \
          dann eine Wand auf ihm (Meldung der Prüfung), der neue Layer umbenannt und mit einem \
-         ungültigen Wert (Meldung der Prüfung).",
+         ungültigen Wert (Meldung der Prüfung), zuletzt ein Layer ohne „Sichtbar“ (Meldung der \
+         Prüfung).",
         &[
             call(
                 "changeCadAttributes",
@@ -1772,6 +1773,14 @@ fn attribute_aendern() {
                     "action": "change",
                     "id": "layer-002",
                     "settings": [{ "key": "visible", "value": "ja" }],
+                }]]),
+            ),
+            call(
+                "changeCadAttributes",
+                json!([[{
+                    "action": "create",
+                    "kind": "layer",
+                    "settings": [{ "key": "name", "value": "Möbel" }],
                 }]]),
             ),
         ],
@@ -2757,6 +2766,48 @@ fn geschosse_aendern_mit_fenster() {
             ),
             call("undo", json!([])),
             call("redo", json!([])),
+        ],
+    );
+}
+
+#[test]
+fn geschosse_und_ihre_views() {
+    let ground =
+        json!({ "id": "storey-ground", "name": "Erdgeschoss", "elevation": 0.0, "height": 3.0 });
+    let upper = |id: serde_json::Value, name: &str| json!({ "id": id, "name": name, "elevation": 3.0, "height": 3.0 });
+    check_parity(
+        "geschosse-und-ihre-views",
+        "Die Grundriss-View je Geschoss (#577): nach einem Model Commit ein Obergeschoss dazu, \
+         umbenannt, gelöscht und zurückgeholt, dann gelöscht und neu angelegt (neue Nummer), \
+         schließlich auf einem Branch noch ein Dachgeschoss mit Branch IDs.",
+        &[
+            call("modelCommit", json!(["Neues Projekt", ""])),
+            call(
+                "changeStoreys",
+                json!([[ground, upper(json!(null), "Obergeschoss")]]),
+            ),
+            call("workingChanges", json!([])),
+            call(
+                "changeStoreys",
+                json!([[ground, upper(json!("storey-001"), "1. OG")]]),
+            ),
+            call("changeStoreys", json!([[ground]])),
+            call("undo", json!([])),
+            call("redo", json!([])),
+            call(
+                "changeStoreys",
+                json!([[ground, upper(json!(null), "Obergeschoss")]]),
+            ),
+            call("modelCommit", json!(["Obergeschoss", ""])),
+            call("createBranch", json!(["dach-variante", "dv"])),
+            call(
+                "changeStoreys",
+                json!([[
+                    ground,
+                    upper(json!("storey-002"), "Obergeschoss"),
+                    { "id": null, "name": "Dachgeschoss", "elevation": 6.0, "height": 3.0 }
+                ]]),
+            ),
         ],
     );
 }
@@ -4696,11 +4747,11 @@ fn branch_floor_plan() {
             call("modelCommit", json!(["Höher, ohne wall-002", ""])),
             call("switchBranch", json!(["main"])),
             call("createWall", json!([wall([0.0, 6.0], [4.0, 6.0])])),
-            call("branchScene", json!(["variante", "storey-ground"])),
-            call("branchScene", json!(["main", "storey-ground"])),
+            call("branchScene", json!(["variante", "storey-ground", null])),
+            call("branchScene", json!(["main", "storey-ground", null])),
             call("branches", json!([])),
-            call("branchScene", json!(["skizze", "storey-ground"])),
-            call("branchScene", json!(["variante", "storey-x"])),
+            call("branchScene", json!(["skizze", "storey-ground", null])),
+            call("branchScene", json!(["variante", "storey-x", null])),
         ],
     );
 }
@@ -4968,7 +5019,7 @@ fn vergleich_working_changes() {
             call("modelCommit", json!(["Drei Wände", ""])),
             call(
                 "compareScene",
-                json!(["storey-ground", last_commit(), null]),
+                json!(["storey-ground", last_commit(), null, null]),
             ),
             call(
                 "changeObjectParameters",
@@ -4978,14 +5029,17 @@ fn vergleich_working_changes() {
             call("createWall", json!([wall([0.0, 9.0], [4.0, 9.0])])),
             call(
                 "compareScene",
-                json!(["storey-ground", last_commit(), null]),
+                json!(["storey-ground", last_commit(), null, null]),
             ),
             call("undo", json!([])),
             call(
                 "compareScene",
-                json!(["storey-ground", last_commit(), null]),
+                json!(["storey-ground", last_commit(), null, null]),
             ),
-            call("compareScene", json!(["storey-x", last_commit(), null])),
+            call(
+                "compareScene",
+                json!(["storey-x", last_commit(), null, null]),
+            ),
         ],
     );
 }
@@ -5016,7 +5070,7 @@ fn vergleich_gegen_branch() {
             call("createWall", json!([wall([0.0, 9.0], [4.0, 9.0])])),
             call(
                 "compareScene",
-                json!(["storey-ground", { "kind": "branch", "name": "variante" }, null]),
+                json!(["storey-ground", { "kind": "branch", "name": "variante" }, null, null]),
             ),
             call(
                 "compareModelScene",
@@ -5024,16 +5078,16 @@ fn vergleich_gegen_branch() {
             ),
             call(
                 "compareScene",
-                json!(["storey-ground", last_commit(), "variante"]),
+                json!(["storey-ground", last_commit(), "variante", null]),
             ),
             call("compareModelScene", json!([last_commit(), "variante"])),
             call(
                 "compareScene",
-                json!(["storey-ground", { "kind": "branch", "name": "skizze" }, null]),
+                json!(["storey-ground", { "kind": "branch", "name": "skizze" }, null, null]),
             ),
             call(
                 "compareScene",
-                json!(["storey-x", last_commit(), "variante"]),
+                json!(["storey-x", last_commit(), "variante", null]),
             ),
         ],
     );
@@ -5578,6 +5632,906 @@ fn freeforms_go_into_a_block_and_out_of_it() {
     );
 }
 
+/// Shows the View or Saved View `id` with `setting` (#581).
+fn draw_with(id: &str, setting: Value) -> (String, Value) {
+    call("changeSavedView", json!([id, [setting]]))
+}
+
+/// The setting of a view that names the entry `id` of `kind`.
+fn combination(kind: &str, id: &str) -> Value {
+    json!({ "setting": "combination", "kind": kind, "id": id })
+}
+
+#[test]
+fn modellansichtsoptionen() {
+    check_parity(
+        "modellansichtsoptionen",
+        "Modellansichtsoptionen (#588): „Übersicht“ wählen (ohne Wirkung auf die Wand ohne \
+         Aufbau), dann beide mitgelieferten Einträge löschen (blockiert).",
+        &[
+            call("createWall", json!([wall([0.0, 0.0], [4.0, 0.0])])),
+            draw_with(
+                "view-001",
+                combination("modelViewOptions", "model-view-options-002"),
+            ),
+            call(
+                "changeCadAttributes",
+                json!([[
+                    { "action": "delete", "id": "model-view-options-001" },
+                    { "action": "delete", "id": "model-view-options-002" },
+                ]]),
+            ),
+        ],
+    );
+}
+
+#[test]
+fn fenster_und_tueren_vereinfacht() {
+    let leaves = |kind: &str| json!([{ "key": "doorKind", "value": kind }]);
+    check_parity(
+        "fenster-und-tueren-vereinfacht",
+        "Fenster und Türen vereinfacht oder detailliert (#589): ein Fenster, eine einflügelige \
+         und eine zweiflügelige Tür in „Übersicht“, in „Detailliert“ und mit eigenen \
+         Modellansichtsoptionen, die nur die Türen vereinfachen.",
+        &[
+            call("createWall", json!([wall([0.0, 0.0], [8.0, 0.0])])),
+            call(
+                "createWindow",
+                json!([window("wall-001", 1.5, "center", "left")]),
+            ),
+            call(
+                "createDoor",
+                json!([door_with("wall-001", 3.5, leaves("single"))]),
+            ),
+            call(
+                "createDoor",
+                json!([door_with("wall-001", 6.0, leaves("double"))]),
+            ),
+            draw_with(
+                "view-001",
+                combination("modelViewOptions", "model-view-options-002"),
+            ),
+            draw_with(
+                "view-001",
+                combination("modelViewOptions", "model-view-options-001"),
+            ),
+            call(
+                "changeCadAttributes",
+                json!([[{
+                    "action": "create",
+                    "kind": "modelViewOptions",
+                    "settings": [
+                        { "key": "name", "value": "Türen vereinfacht" },
+                        { "key": "door.display", "value": "simplified" },
+                    ],
+                }]]),
+            ),
+            draw_with(
+                "view-001",
+                combination("modelViewOptions", "model-view-options-003"),
+            ),
+        ],
+    );
+}
+
+#[test]
+fn umbau_filter() {
+    let text = |key: &str, value: &str| json!({ "key": key, "value": value });
+    check_parity(
+        "umbau-filter",
+        "Umbau-Filter (#587): zwei Wände, eine davon Abbruch, mit „Alle“ in den Farben der \
+         Stifte, in SIA-Farben, in Graustufen mit gestricheltem Abbruch und mit einem eigenen \
+         Filter, der nur den Stift des Abbruchs setzt.",
+        &[
+            call("createWall", json!([wall([0.0, 0.0], [4.0, 0.0])])),
+            call("createWall", json!([wall([0.0, 3.0], [4.0, 3.0])])),
+            call(
+                "changeObjectParameters",
+                json!([["wall-002"], [text("renovationStatus", "demolish")]]),
+            ),
+            draw_with(
+                "view-001",
+                combination("renovationFilter", "renovation-filter-001"),
+            ),
+            draw_with(
+                "view-001",
+                combination("renovationFilter", "renovation-filter-010"),
+            ),
+            draw_with(
+                "view-001",
+                combination("renovationFilter", "renovation-filter-004"),
+            ),
+            call(
+                "changeCadAttributes",
+                json!([[{
+                    "action": "create",
+                    "kind": "renovationFilter",
+                    "settings": [
+                        { "key": "name", "value": "Abbruch mit Stift 2" },
+                        { "key": "demolish.pen", "value": 2 },
+                    ],
+                }]]),
+            ),
+            draw_with(
+                "view-001",
+                combination("renovationFilter", "renovation-filter-011"),
+            ),
+        ],
+    );
+}
+
+#[test]
+fn umbau_filter_fenster() {
+    let status = |id: &str, value: &str| {
+        call(
+            "changeObjectParameters",
+            json!([[id], [{ "key": "renovationStatus", "value": value }]]),
+        )
+    };
+    let draw = |filter: &str| draw_with("view-001", combination("renovationFilter", filter));
+    check_parity(
+        "umbau-filter-fenster",
+        "Umbau-Filter (#587): ein neues Fenster in einer Bestandswand fehlt mit „Abbruch und \
+         Bestand“ samt seinem Loch, als Abbruch ist es wieder da und fehlt mit „Neu und \
+         Bestand“; „Alle“ zeigt beides.",
+        &[
+            call("createWall", json!([wall([0.0, 0.0], [8.0, 0.0])])),
+            call(
+                "createWindow",
+                json!([window("wall-001", 1.5, "center", "left")]),
+            ),
+            status("wall-001", "existing"),
+            draw("renovation-filter-003"),
+            status("window-001", "demolish"),
+            draw("renovation-filter-002"),
+            draw("renovation-filter-001"),
+        ],
+    );
+}
+
+#[test]
+fn saved_view_anlegen() {
+    let ground =
+        json!({ "id": "storey-ground", "name": "Erdgeschoss", "elevation": 0.0, "height": 3.0 });
+    let upper = json!({ "id": null, "name": "Obergeschoss", "elevation": 3.0, "height": 3.0 });
+    let saved_view = |view: &str, name: &str, scale: f64| {
+        call(
+            "createSavedView",
+            json!([{ "viewId": view, "name": name, "scale": scale }]),
+        )
+    };
+    check_parity(
+        "saved-view-anlegen",
+        "Saved Views (#580): Model Commit; ohne Name, ohne View und mit Maßstab 0 abgelehnt; zwei Saved Views derselben View mit eigenem Maßstab sind Working Changes und je ein Undo Step, Rückgängig und Wiederholen, die nächste bekommt eine neue Nummer; ein gelöschtes Geschoss nimmt die Saved Views seiner View mit.",
+        &[
+            call("changeStoreys", json!([[ground, upper]])),
+            call("modelCommit", json!(["Leer", ""])),
+            saved_view("view-001", "  ", 50.0),
+            saved_view("view-009", "Umbau", 50.0),
+            saved_view("view-001", "Umbau", 0.0),
+            saved_view("view-001", "Umbau 1:50", 50.0),
+            saved_view("view-001", "Detail", 12.5),
+            call("workingChanges", json!([])),
+            call("undo", json!([])),
+            call("redo", json!([])),
+            call("undo", json!([])),
+            saved_view("view-002", "Oben", 200.0),
+            call("changeStoreys", json!([[ground]])),
+            call("undo", json!([])),
+        ],
+    );
+}
+
+#[test]
+fn override_regeln() {
+    let text = |key: &str, value: &str| json!({ "key": key, "value": value });
+    let set = |name: &str, field: &str, value: &str| {
+        let criterion = [
+            text("field", field),
+            text("operator", "is"),
+            text("value", value),
+        ];
+        json!({
+            "action": "create",
+            "kind": "criteriaSet",
+            "settings": [text("name", name), { "key": "criteria", "value": [criterion] }],
+        })
+    };
+    let rule = |name: &str, set: &str, look: [Value; 2]| {
+        let [first, second] = look;
+        json!({
+            "action": "create",
+            "kind": "overrideRule",
+            "settings": [text("name", name), text("criteriaSetRef", set), first, second],
+        })
+    };
+    let rules = |ids: &[&str]| json!({ "setting": "overrideRules", "ids": ids });
+    check_parity(
+        "override-regeln",
+        "Override-Regeln (#590): zwei Wände, eine Regel für beide und eine für die erste, in \
+         beiden Reihenfolgen, eine unbekannte ist abgelehnt; das Kriterien-Set der zweiten \
+         trifft dann die andere Wand; eine Regel blendet sie aus; ohne ihr Kriterien-Set trifft \
+         sie nichts, mit einer Warnung.",
+        &[
+            call("createWall", json!([wall([0.0, 0.0], [4.0, 0.0])])),
+            call("createWall", json!([wall([0.0, 3.0], [4.0, 3.0])])),
+            call(
+                "changeCadAttributes",
+                json!([[
+                    set("Wände", "type", "wall"),
+                    set("Eine Wand", "id", "wall-001"),
+                ]]),
+            ),
+            call(
+                "changeCadAttributes",
+                json!([[
+                    rule(
+                        "Grau gestrichelt",
+                        "criteria-001",
+                        [
+                            text("color", "#999999"),
+                            text("lineTypeRef", "line-type-002")
+                        ],
+                    ),
+                    rule(
+                        "Schwarz gefüllt",
+                        "criteria-002",
+                        [text("color", "#000000"), text("fill", "#222222")],
+                    ),
+                ]]),
+            ),
+            draw_with(
+                "view-001",
+                rules(&["override-rule-001", "override-rule-002"]),
+            ),
+            draw_with(
+                "view-001",
+                rules(&["override-rule-001", "override-rule-099"]),
+            ),
+            draw_with(
+                "view-001",
+                rules(&["override-rule-002", "override-rule-001"]),
+            ),
+            call(
+                "changeCadAttributes",
+                json!([[{
+                    "action": "change",
+                    "id": "criteria-002",
+                    "settings": [{ "key": "criteria", "value": [[
+                        text("field", "id"),
+                        text("operator", "is"),
+                        text("value", "wall-002"),
+                    ]] }],
+                }, {
+                    "action": "change",
+                    "id": "override-rule-002",
+                    "settings": [text("visibility", "hidden")],
+                }]]),
+            ),
+            draw_with("view-001", rules(&["override-rule-002"])),
+            call(
+                "changeCadAttributes",
+                json!([[{ "action": "delete", "id": "criteria-002" }]]),
+            ),
+            draw_with("view-001", rules(&[])),
+        ],
+    );
+}
+
+#[test]
+fn saved_view_speichern() {
+    let set = |id: &str, scale: f64| {
+        call(
+            "changeSavedView",
+            json!([id, [{ "setting": "scale", "value": scale }]]),
+        )
+    };
+    let saved = |id: &str| call("saveSavedView", json!([id]));
+    check_parity(
+        "saved-view-speichern",
+        "Ändern heißt speichern (#581): Saved View und Model Commit; ohne Änderung, mit fremder ID und mit Maßstab 0 abgelehnt; umgestellt ist sie ungespeichert, ohne Working Change und Undo Step, mit dem gespeicherten Wert nicht mehr; Zurücksetzen; Speichern ist eine Änderung und ein Undo Step; eine neue Umstellung bleibt über Rückgängig und geht mit dem Speichern.",
+        &[
+            call(
+                "createSavedView",
+                json!([{ "viewId": "view-001", "name": "Umbau", "scale": 50.0 }]),
+            ),
+            call("modelCommit", json!(["Start", ""])),
+            saved("saved-view-001"),
+            saved("saved-view-009"),
+            set("saved-view-009", 20.0),
+            set("saved-view-001", 0.0),
+            set("saved-view-001", 20.0),
+            call("workingChanges", json!([])),
+            set("saved-view-001", 50.0),
+            set("saved-view-001", 10.0),
+            call("resetSavedView", json!(["saved-view-001"])),
+            set("saved-view-001", 20.0),
+            saved("saved-view-001"),
+            call("workingChanges", json!([])),
+            set("saved-view-001", 10.0),
+            call("undo", json!([])),
+            saved("saved-view-001"),
+        ],
+    );
+}
+
+#[test]
+fn saved_view_ausschnitt() {
+    let region = |x: f64, y: f64, width: f64| json!({ "center": [x, y], "width": width });
+    let set = |id: &str, region: Value| {
+        call(
+            "changeSavedView",
+            json!([id, [{ "setting": "region", "value": region }]]),
+        )
+    };
+    let create = |name: &str, region: Value| {
+        call(
+            "createSavedView",
+            json!([{ "viewId": "view-001", "name": name, "scale": 50.0, "region": region }]),
+        )
+    };
+    let saved = |id: &str| call("saveSavedView", json!([id]));
+    check_parity(
+        "saved-view-ausschnitt",
+        "Ausschnitt in der Saved View (#584): eine mit dem Ausschnitt des Grundrisses, eine mit Breite 0 abgelehnt, eine ohne; Model Commit; ein übernommener Ausschnitt ist ungespeichert, mit dem gespeicherten Wert nicht mehr; Breite 0 und die View eines Geschosses abgelehnt; Speichern, Working Changes, Rückgängig; ohne Ausschnitt wieder die ganze View.",
+        &[
+            create("Bad", region(4.0, 3.0, 12.0)),
+            create("Leer", region(4.0, 3.0, 0.0)),
+            create("Übersicht", Value::Null),
+            call("modelCommit", json!(["Start", ""])),
+            set("saved-view-001", region(2.5, -1.25, 7.5)),
+            set("saved-view-001", region(4.0, 3.0, 12.0)),
+            saved("saved-view-001"),
+            set("saved-view-001", region(0.0, 0.0, -1.0)),
+            set("view-001", region(0.0, 0.0, 4.0)),
+            set("saved-view-001", region(2.5, -1.25, 7.5)),
+            saved("saved-view-001"),
+            call("workingChanges", json!([])),
+            call("undo", json!([])),
+            set("saved-view-001", Value::Null),
+            saved("saved-view-001"),
+            call("workingChanges", json!([])),
+        ],
+    );
+}
+
+/// The mock keeps the open Saved Views and what each is drawn with like the backend (#583).
+#[test]
+fn the_mock_draws_each_open_saved_view_with_its_own_pen_set() {
+    let set = |id: &str, pen_set: Value| {
+        call(
+            "changeSavedView",
+            json!([id, [{ "setting": "combination", "kind": "penSet", "id": pen_set }]]),
+        )
+    };
+    let create = |name: &str, combinations: Value| {
+        call(
+            "createSavedView",
+            json!([{ "viewId": "view-001", "name": name, "scale": 50.0, "combinations": combinations }]),
+        )
+    };
+    let open = |id: &str| call("openSavedView", json!([id]));
+    let close = |id: &str| call("closeSavedView", json!([id]));
+    check_parity(
+        "saved-view-stiftset",
+        "Stiftset in der Saved View (#583): eine Saved View mit dem Stiftset des Grundrisses, eine mit unbekanntem abgelehnt, eine ohne; Öffnen gibt jeder ihre Szene, eine unbekannte nicht; ein Stiftset gilt nur in seiner Saved View und ist ungespeichert, ein unbekanntes und eine Art, die eine Saved View nicht hat, sind abgelehnt; am Grundriss lässt es sich wählen, aber weder Maßstab noch Speichern; Speichern, Rückgängig, zurück auf den Standard; Schließen verwirft Ungespeichertes.",
+        &[
+            create("Umbau", json!([{ "kind": "penSet", "id": "pen-set-002" }])),
+            create("Fremd", json!([{ "kind": "penSet", "id": "pen-set-999" }])),
+            create("Übersicht", json!([])),
+            open("saved-view-009"),
+            open("saved-view-002"),
+            open("saved-view-001"),
+            set("saved-view-002", json!("pen-set-003")),
+            set("saved-view-002", json!("pen-set-999")),
+            call(
+                "changeSavedView",
+                json!(["saved-view-002", [{ "setting": "combination", "kind": "layer", "id": "layer-001" }]]),
+            ),
+            set("view-001", json!("pen-set-004")),
+            call(
+                "changeSavedView",
+                json!(["view-001", [{ "setting": "scale", "value": 50.0 }]]),
+            ),
+            call("saveSavedView", json!(["view-001"])),
+            call("saveSavedView", json!(["saved-view-002"])),
+            call("undo", json!([])),
+            set("saved-view-001", Value::Null),
+            close("saved-view-001"),
+            close("saved-view-009"),
+            open("saved-view-001"),
+        ],
+    );
+}
+
+/// The mock shows each view with its own Umbau-Filter, Modellansichtsoptionen, Override-Regeln and
+/// style like the backend (#593).
+#[test]
+fn the_mock_draws_each_view_with_its_own_filter_rules_and_style() {
+    let text = |key: &str, value: &str| json!({ "key": key, "value": value });
+    let rule = |name: &str, colour: &str| {
+        json!({
+            "action": "create",
+            "kind": "overrideRule",
+            "settings": [
+                text("name", name),
+                text("criteriaSetRef", "criteria-001"),
+                text("color", colour)
+            ]
+        })
+    };
+    let rules = |ids: &[&str]| json!({ "setting": "overrideRules", "ids": ids });
+    let style = |value: &str| json!({ "setting": "style", "value": value });
+    let compare = |saved_view: Value| {
+        call(
+            "compareScene",
+            json!(["storey-ground", last_commit(), null, saved_view]),
+        )
+    };
+    check_parity(
+        "saved-view-darstellung",
+        "Umbau-Filter, Modellansichtsoptionen, Override-Regeln und Stil in der Saved View \
+         (#593): eine neue und eine abzubrechende Wand, zwei Regeln für alle Wände. „Umbau \
+         1:50“ blendet den Abbruch aus und zeichnet die Wand rot, nur mit Linien; mit \
+         unbekannter Regel wird keine angelegt. Übersicht zeigt daneben alles, der Grundriss \
+         nur Abbruch und Bestand. Jede Regel zählt einmal, die spätere gewinnt, eine unbekannte \
+         ist abgelehnt; Speichern schreibt nur die Saved View; Vergleich und Grundriss von main \
+         folgen ihr, 3D hat seinen eigenen Filter. Ein geänderter Filter ändert sie, eine \
+         gelöschte Regel fehlt ihr mit einer Warnung; Rückgängig.",
+        &[
+            call("createWall", json!([wall([0.0, 0.0], [4.0, 0.0])])),
+            call("createWall", json!([wall([0.0, 3.0], [4.0, 3.0])])),
+            call(
+                "changeObjectParameters",
+                json!([["wall-002"], [text("renovationStatus", "demolish")]]),
+            ),
+            call(
+                "changeCadAttributes",
+                json!([[{
+                    "action": "create",
+                    "kind": "criteriaSet",
+                    "settings": [
+                        text("name", "Wände"),
+                        {
+                            "key": "criteria",
+                            "value": [[
+                                text("field", "type"),
+                                text("operator", "is"),
+                                text("value", "wall")
+                            ]]
+                        }
+                    ]
+                }]]),
+            ),
+            call(
+                "changeCadAttributes",
+                json!([[rule("Rot", "#ff0000"), rule("Blau", "#0000ff")]]),
+            ),
+            call(
+                "createSavedView",
+                json!([{
+                    "viewId": "view-001",
+                    "name": "Fremd",
+                    "scale": 50.0,
+                    "overrideRules": ["override-rule-009"]
+                }]),
+            ),
+            call(
+                "createSavedView",
+                json!([{
+                    "viewId": "view-001",
+                    "name": "Umbau 1:50",
+                    "scale": 50.0,
+                    "combinations": [
+                        { "kind": "renovationFilter", "id": "renovation-filter-002" },
+                        { "kind": "modelViewOptions", "id": "model-view-options-002" }
+                    ],
+                    "overrideRules": ["override-rule-001"],
+                    "displayStyle": "wireframe"
+                }]),
+            ),
+            call(
+                "createSavedView",
+                json!([{ "viewId": "view-001", "name": "Übersicht", "scale": 100.0 }]),
+            ),
+            call("modelCommit", json!(["Start", ""])),
+            call("openSavedView", json!(["saved-view-001"])),
+            call("openSavedView", json!(["saved-view-002"])),
+            draw_with(
+                "view-001",
+                combination("renovationFilter", "renovation-filter-003"),
+            ),
+            draw_with(
+                "saved-view-002",
+                rules(&[
+                    "override-rule-001",
+                    "override-rule-002",
+                    "override-rule-001",
+                ]),
+            ),
+            draw_with(
+                "saved-view-002",
+                rules(&["override-rule-002", "override-rule-001"]),
+            ),
+            draw_with("saved-view-002", rules(&["override-rule-009"])),
+            draw_with("saved-view-002", style("wireframe")),
+            call("saveSavedView", json!(["saved-view-002"])),
+            call("workingChanges", json!([])),
+            draw_with("saved-view-002", style("hiddenLine")),
+            draw_with("saved-view-002", rules(&[])),
+            call("resetSavedView", json!(["saved-view-002"])),
+            call(
+                "changeObjectParameters",
+                json!([["wall-001", "wall-002"], [{ "key": "height", "value": 3.0 }]]),
+            ),
+            compare(json!("saved-view-001")),
+            compare(json!("saved-view-002")),
+            compare(Value::Null),
+            call(
+                "branchScene",
+                json!(["main", "storey-ground", "saved-view-001"]),
+            ),
+            call("branchScene", json!(["main", "storey-ground", null])),
+            call(
+                "changeCadAttributes",
+                json!([[{
+                    "action": "change",
+                    "id": "renovation-filter-002",
+                    "settings": [{ "key": "demolish.visible", "value": true }]
+                }]]),
+            ),
+            call(
+                "changeCadAttributes",
+                json!([[{ "action": "delete", "id": "override-rule-001" }]]),
+            ),
+            call("undo", json!([])),
+        ],
+    );
+}
+
+/// The mock gives a Saved View own values, edits them and makes entries of them like the backend
+/// (#594).
+#[test]
+fn the_mock_gives_a_saved_view_values_of_its_own() {
+    let text = |key: &str, value: &str| json!({ "key": key, "value": value });
+    let id = "saved-view-001";
+    let use_own = |id: &str, kind: &str| call("useOwnSettings", json!([id, kind]));
+    let own = |kind: &str, entries: Value| {
+        draw_with(
+            id,
+            json!({ "setting": "own", "kind": kind, "entries": entries }),
+        )
+    };
+    let save_as = |kind: &str, names: &[&str]| call("saveAsCombination", json!([id, kind, names]));
+    let hides_existing = json!([[{ "key": "existing.visible", "value": false }]]);
+    check_parity(
+        "saved-view-eigene-werte",
+        "Eigene Einstellungen einer Saved View (#594): eine neue und eine abzubrechende Wand. \
+         Ohne eigene Werte lässt sich keiner ändern; „Eigene Einstellungen“ beginnt mit dem \
+         gewählten Umbau-Filter, ein zweites Mal, für einen Grundriss und für eine Art, die eine \
+         Saved View nicht hat, ist es abgelehnt. Ein geänderter Wert ist ungespeichert, ein \
+         Name und eine unbekannte Angabe sind abgelehnt; Speichern, Duplizieren, eine neue Saved \
+         View mit denselben Werten. „Als Kombination speichern…“ braucht einen Namen. Eigene \
+         Override-Regeln: erst keine, dann eine, daraus eine Regel des Projekts; Rückgängig.",
+        &[
+            call("createWall", json!([wall([0.0, 0.0], [4.0, 0.0])])),
+            call("createWall", json!([wall([0.0, 3.0], [4.0, 3.0])])),
+            call(
+                "changeObjectParameters",
+                json!([["wall-002"], [text("renovationStatus", "demolish")]]),
+            ),
+            call(
+                "changeCadAttributes",
+                json!([[{
+                    "action": "create",
+                    "kind": "criteriaSet",
+                    "settings": [
+                        text("name", "Wände"),
+                        {
+                            "key": "criteria",
+                            "value": [[
+                                text("field", "type"),
+                                text("operator", "is"),
+                                text("value", "wall")
+                            ]]
+                        }
+                    ]
+                }]]),
+            ),
+            call(
+                "createSavedView",
+                json!([{ "viewId": "view-001", "name": "Umbau", "scale": 50.0 }]),
+            ),
+            call("modelCommit", json!(["Start", ""])),
+            call("openSavedView", json!([id])),
+            own("renovationFilter", hides_existing.clone()),
+            draw_with(id, combination("renovationFilter", "renovation-filter-002")),
+            use_own(id, "renovationFilter"),
+            use_own(id, "renovationFilter"),
+            use_own(id, "layer"),
+            use_own("view-001", "renovationFilter"),
+            own(
+                "renovationFilter",
+                json!([[
+                    { "key": "new.visible", "value": false },
+                    { "key": "demolish.visible", "value": true }
+                ]]),
+            ),
+            own("renovationFilter", json!([])),
+            own("renovationFilter", json!([[text("name", "Bad")]])),
+            own(
+                "renovationFilter",
+                json!([[{ "key": "height", "value": 3.0 }]]),
+            ),
+            call("saveSavedView", json!([id])),
+            call("duplicateSavedView", json!([id])),
+            call(
+                "createSavedView",
+                json!([{
+                    "viewId": "view-001",
+                    "name": "Abbruch",
+                    "scale": 100.0,
+                    "ownOf": id
+                }]),
+            ),
+            save_as("renovationFilter", &[" "]),
+            save_as("renovationFilter", &["Nur Abbruch"]),
+            save_as("renovationFilter", &["Nur Abbruch"]),
+            use_own(id, "overrideRule"),
+            save_as("overrideRule", &[]),
+            own(
+                "overrideRule",
+                json!([[
+                    text("name", "Rot"),
+                    text("criteriaSetRef", "criteria-001"),
+                    text("color", "#ff0000")
+                ]]),
+            ),
+            save_as("overrideRule", &["Wände rot"]),
+            call("workingChanges", json!([])),
+            call("undo", json!([])),
+            call("undo", json!([])),
+            call("undo", json!([])),
+        ],
+    );
+}
+
+/// The mock shows each open Saved View with its Layer Combination like the backend (#599).
+#[test]
+fn the_mock_shows_each_open_saved_view_by_its_layer_combination() {
+    let row = |layer: &str, visible: bool, wireframe: bool, group: f64| {
+        json!([
+            { "key": "layerRef", "value": layer },
+            { "key": "visible", "value": visible },
+            { "key": "locked", "value": false },
+            { "key": "wireframe", "value": wireframe },
+            { "key": "intersectionGroup", "value": group }
+        ])
+    };
+    let combination = |name: &str, facing: Value| {
+        json!({
+            "action": "create",
+            "kind": "layerCombination",
+            "settings": [
+                { "key": "name", "value": name },
+                { "key": "layers", "value": [row("layer-001", true, false, 1.0), facing] }
+            ]
+        })
+    };
+    let on_layer_002 = |mut wall: Value| {
+        let parameters = wall["parameters"].as_array_mut().expect("a list");
+        parameters.push(json!({ "key": "layerRef", "value": "layer-002" }));
+        wall
+    };
+    let create = |name: &str, combinations: Value| {
+        call(
+            "createSavedView",
+            json!([{ "viewId": "view-001", "name": name, "scale": 50.0, "combinations": combinations }]),
+        )
+    };
+    let set = |id: &str, combination: &str| {
+        call(
+            "changeSavedView",
+            json!([id, [{ "setting": "combination", "kind": "layerCombination", "id": combination }]]),
+        )
+    };
+    let compare = |saved_view: Value| {
+        call(
+            "compareScene",
+            json!(["storey-ground", last_commit(), null, saved_view]),
+        )
+    };
+    check_parity(
+        "saved-view-layer-kombination",
+        "Layer-Kombination in der Saved View (#599): zwei Wände auf zwei Layern mit einer Ecke; „Tragwerk“ blendet den zweiten Layer aus, „Getrennt“ zeigt ihn in Verschneidungsgruppe 0. Umbau zeigt „Tragwerk“, Übersicht erst die Layer des Projekts, dann „Getrennt“, eine unbekannte ist abgelehnt; der Grundriss des Geschosses bleibt. Vergleich und Grundriss von main lassen weg, was die Saved View ausblendet, eine unbekannte Saved View ist ein Fehler. Eine geänderte Kombination ändert die Saved View, ohne sie gelten die Layer des Projekts mit einer Warnung; Rückgängig.",
+        &[
+            call(
+                "changeCadAttributes",
+                json!([[{
+                    "action": "create",
+                    "kind": "layer",
+                    "settings": [
+                        { "key": "name", "value": "Vorsatzschale" },
+                        { "key": "visible", "value": true }
+                    ]
+                }]]),
+            ),
+            call("createWall", json!([wall([0.0, 0.0], [4.0, 0.0])])),
+            call(
+                "createWall",
+                json!([on_layer_002(connected(
+                    wall([4.0, 0.0], [4.0, 3.0]),
+                    json!({ "start": [{ "wallId": "wall-001", "end": "end" }], "end": [] }),
+                ))]),
+            ),
+            call(
+                "changeCadAttributes",
+                json!([[
+                    combination("Tragwerk", row("layer-002", false, false, 1.0)),
+                    combination("Getrennt", row("layer-002", true, true, 0.0))
+                ]]),
+            ),
+            create(
+                "Umbau",
+                json!([{ "kind": "layerCombination", "id": "layer-combination-001" }]),
+            ),
+            create("Übersicht", json!([])),
+            call("modelCommit", json!(["Start", ""])),
+            call("openSavedView", json!(["saved-view-001"])),
+            call("openSavedView", json!(["saved-view-002"])),
+            set("saved-view-002", "layer-combination-002"),
+            set("saved-view-002", "layer-combination-009"),
+            call(
+                "changeObjectParameters",
+                json!([["wall-001", "wall-002"], [{ "key": "height", "value": 3.0 }]]),
+            ),
+            compare(json!("saved-view-001")),
+            compare(json!("saved-view-002")),
+            compare(Value::Null),
+            compare(json!("saved-view-009")),
+            call(
+                "branchScene",
+                json!(["main", "storey-ground", "saved-view-001"]),
+            ),
+            call(
+                "branchScene",
+                json!(["main", "storey-ground", "saved-view-009"]),
+            ),
+            call(
+                "changeCadAttributes",
+                json!([[{
+                    "action": "change",
+                    "id": "layer-combination-001",
+                    "settings": [{
+                        "key": "layers",
+                        "value": [
+                            row("layer-001", false, false, 1.0),
+                            row("layer-002", true, false, 1.0)
+                        ]
+                    }]
+                }]]),
+            ),
+            call(
+                "changeCadAttributes",
+                json!([[{ "action": "delete", "id": "layer-combination-001" }]]),
+            ),
+            call("undo", json!([])),
+        ],
+    );
+}
+
+#[test]
+fn saved_view_umbenennen_duplizieren_loeschen() {
+    let rename = |id: &str, name: &str| call("renameSavedView", json!([id, name]));
+    let duplicate = |id: &str| call("duplicateSavedView", json!([id]));
+    let delete = |id: &str| call("deleteSavedView", json!([id]));
+    check_parity(
+        "saved-view-umbenennen-duplizieren-loeschen",
+        "Saved View umbenennen, duplizieren und löschen (#582): Saved View und Model Commit; eine View, ein leerer und der gleiche Name abgelehnt; umbenannt mit etwas Ungespeichertem, das bleibt; zwei Kopien mit eigener ID und eigenem Namen, wie gespeichert; gelöscht, Rückgängig bringt sie wie gespeichert zurück; die nächste Kopie bekommt eine neue Nummer.",
+        &[
+            call(
+                "createSavedView",
+                json!([{ "viewId": "view-001", "name": "Umbau", "scale": 50.0 }]),
+            ),
+            call("modelCommit", json!(["Start", ""])),
+            rename("view-001", "Bad"),
+            rename("saved-view-001", "  "),
+            rename("saved-view-001", "Umbau"),
+            duplicate("view-001"),
+            delete("view-001"),
+            call(
+                "changeSavedView",
+                json!(["saved-view-001", [{ "setting": "scale", "value": 20.0 }]]),
+            ),
+            rename("saved-view-001", "Bad"),
+            duplicate("saved-view-001"),
+            duplicate("saved-view-002"),
+            call("workingChanges", json!([])),
+            delete("saved-view-001"),
+            delete("saved-view-003"),
+            call("workingChanges", json!([])),
+            call("undo", json!([])),
+            call("undo", json!([])),
+            call("redo", json!([])),
+            duplicate("saved-view-002"),
+        ],
+    );
+}
+
+#[test]
+fn view_overrides() {
+    let text = |key: &str, value: &str| json!({ "key": key, "value": value });
+    // The state after a change, and how the plans draw it.
+    let drawn = || draw_with("view-001", json!({ "setting": "overrideRules", "ids": [] }));
+    check_parity(
+        "view-overrides",
+        "View Overrides (#591): zwei Wände, die erste rot und gestrichelt, dann mit Stift und \
+         ausgeblendet; Geometrie, eine unbekannte View und keine Farbe werden abgelehnt; die \
+         gelöschte Wand nimmt ihre Darstellung im selben Schritt mit; ein Zurücksetzen; im Merge \
+         ein Eintrag je View Override.",
+        &[
+            call("createWall", json!([wall([0.0, 0.0], [4.0, 0.0])])),
+            call("createWall", json!([wall([0.0, 3.0], [4.0, 3.0])])),
+            call("modelCommit", json!(["Zwei Wände", ""])),
+            call(
+                "setViewOverride",
+                json!([
+                    "view-001",
+                    ["wall-001"],
+                    [
+                        text("lineTypeRef", "line-type-002"),
+                        text("color", "#ff0000")
+                    ]
+                ]),
+            ),
+            drawn(),
+            call("workingChanges", json!([])),
+            call(
+                "setViewOverride",
+                json!([
+                    "view-001",
+                    ["wall-001", "wall-002"],
+                    [{ "key": "pen", "value": 2 }, { "key": "color", "value": null }]
+                ]),
+            ),
+            drawn(),
+            call(
+                "setViewOverride",
+                json!(["view-001", ["wall-001"], [text("visibility", "hidden")]]),
+            ),
+            call(
+                "setViewOverride",
+                json!(["view-001", ["wall-001"], [{ "key": "offset", "value": 0.1 }]]),
+            ),
+            call(
+                "setViewOverride",
+                json!(["view-009", ["wall-001"], [text("color", "#ff0000")]]),
+            ),
+            call(
+                "setViewOverride",
+                json!(["view-001", ["wall-002"], [text("color", "rot")]]),
+            ),
+            call("deleteObjects", json!([["wall-001"]])),
+            call("undo", json!([])),
+            call("resetViewOverrides", json!(["view-001", ["wall-001"]])),
+            call("resetViewOverrides", json!(["view-001", ["wall-009"]])),
+            call("modelCommit", json!(["Stift", ""])),
+            call("createBranch", json!(["variante"])),
+            call(
+                "setViewOverride",
+                json!(["view-001", ["wall-001"], [text("fill", "#eeeeee")]]),
+            ),
+            call("resetViewOverrides", json!(["view-001", ["override-002"]])),
+            call("modelCommit", json!(["Füllung", ""])),
+            call("switchBranch", json!(["main"])),
+            call("mergeStart", json!(["variante"])),
+            call("mergeTakeAllWithoutConflict", json!([])),
+            call("mergeFinish", json!([])),
+            drawn(),
+        ],
+    );
+}
+
 /// Three Storeys, 2.8 m each: `storey-ground`, `storey-001` and `storey-002`, for the stairs.
 fn three_storeys() -> (String, serde_json::Value) {
     call(
@@ -5818,6 +6772,62 @@ fn treppe_anlegen() {
             ),
             call("undo", json!([])),
             call("redo", json!([])),
+        ],
+    );
+}
+
+#[test]
+fn treppe_in_views() {
+    let text = |key: &str, value: &str| json!({ "key": key, "value": value });
+    let status = |value: &str| {
+        json!([
+            text("renovationStatus", value),
+            { "key": "handrail.enabled", "value": true },
+            { "key": "plan.numbers", "value": true },
+        ])
+    };
+    let filter = |id: &str| draw_with("view-001", combination("renovationFilter", id));
+    check_parity(
+        "treppe-in-views",
+        "Die Treppe in den Views (M24): eine auf Abbruch und eine neue, mit „Alle · Graustufen“ \
+         (Abbruch gestrichelt bis zur Bruchlinie), ohne Abbruch, mit „Übersicht“ ohne Handlauf \
+         und Stufennummern, als „Nur Linien“, mit Stift, Farbe und Linientyp als View Override, \
+         dann ausgeblendet; die gelöschte Treppe nimmt ihn mit.",
+        &[
+            three_storeys(),
+            stair("storey-001", &STRAIGHT_STAIR, status("demolish")),
+            stair("storey-001", &[[1.0, 5.0], [5.2, 5.0]], status("new")),
+            filter("renovation-filter-004"),
+            filter("renovation-filter-002"),
+            filter("renovation-filter-001"),
+            draw_with(
+                "view-001",
+                combination("modelViewOptions", "model-view-options-002"),
+            ),
+            draw_with(
+                "view-001",
+                json!({ "setting": "style", "value": "wireframe" }),
+            ),
+            call(
+                "setViewOverride",
+                json!([
+                    "view-001",
+                    ["stair-001"],
+                    [
+                        { "key": "pen", "value": 2 },
+                        text("color", "#ff0000"),
+                        text("lineTypeRef", "line-type-002"),
+                    ],
+                ]),
+            ),
+            filter("renovation-filter-004"),
+            call(
+                "setViewOverride",
+                json!(["view-001", ["stair-001"], [text("visibility", "hidden")]]),
+            ),
+            filter("renovation-filter-001"),
+            call("deleteObjects", json!([["stair-001"]])),
+            call("undo", json!([])),
         ],
     );
 }

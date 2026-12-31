@@ -23,6 +23,14 @@
           "height": 3.0
         }
       ],
+      "views": [
+        {
+          "id": "view-001",
+          "viewType": "floorPlan",
+          "name": "Erdgeschoss",
+          "storeyId": "storey-ground"
+        }
+      ],
       "diagnostics": [],
       "geometryHints": [],
       "undo": null,
@@ -120,6 +128,14 @@
                 "name": "Erdgeschoss",
                 "elevation": 0.0,
                 "height": 3.0
+              }
+            ],
+            "views": [
+              {
+                "id": "view-001",
+                "viewType": "floorPlan",
+                "name": "Erdgeschoss",
+                "storeyId": "storey-ground"
               }
             ],
             "diagnostics": [],
@@ -269,6 +285,14 @@
                 "name": "Erdgeschoss",
                 "elevation": 0.0,
                 "height": 3.0
+              }
+            ],
+            "views": [
+              {
+                "id": "view-001",
+                "viewType": "floorPlan",
+                "name": "Erdgeschoss",
+                "storeyId": "storey-ground"
               }
             ],
             "diagnostics": [],
@@ -451,6 +475,14 @@
                 "name": "Erdgeschoss",
                 "elevation": 0.0,
                 "height": 3.0
+              }
+            ],
+            "views": [
+              {
+                "id": "view-001",
+                "viewType": "floorPlan",
+                "name": "Erdgeschoss",
+                "storeyId": "storey-ground"
               }
             ],
             "diagnostics": [],
@@ -646,6 +678,14 @@
                 "name": "Erdgeschoss",
                 "elevation": 0.0,
                 "height": 3.0
+              }
+            ],
+            "views": [
+              {
+                "id": "view-001",
+                "viewType": "floorPlan",
+                "name": "Erdgeschoss",
+                "storeyId": "storey-ground"
               }
             ],
             "diagnostics": [],
@@ -869,6 +909,14 @@
                 "height": 3.0
               }
             ],
+            "views": [
+              {
+                "id": "view-001",
+                "viewType": "floorPlan",
+                "name": "Erdgeschoss",
+                "storeyId": "storey-ground"
+              }
+            ],
             "diagnostics": [],
             "geometryHints": [],
             "undo": "Punkt verschieben",
@@ -1088,6 +1136,14 @@
                 "name": "Erdgeschoss",
                 "elevation": 0.0,
                 "height": 3.0
+              }
+            ],
+            "views": [
+              {
+                "id": "view-001",
+                "viewType": "floorPlan",
+                "name": "Erdgeschoss",
+                "storeyId": "storey-ground"
               }
             ],
             "diagnostics": [],
@@ -1322,6 +1378,14 @@
                 "height": 3.0
               }
             ],
+            "views": [
+              {
+                "id": "view-001",
+                "viewType": "floorPlan",
+                "name": "Erdgeschoss",
+                "storeyId": "storey-ground"
+              }
+            ],
             "diagnostics": [],
             "geometryHints": [],
             "undo": "Punkt verschieben",
@@ -1526,6 +1590,14 @@
                 "name": "Erdgeschoss",
                 "elevation": 0.0,
                 "height": 3.0
+              }
+            ],
+            "views": [
+              {
+                "id": "view-001",
+                "viewType": "floorPlan",
+                "name": "Erdgeschoss",
+                "storeyId": "storey-ground"
               }
             ],
             "diagnostics": [],

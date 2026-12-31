@@ -47,10 +47,11 @@ struct BranchState {
 
 impl Orchestrator {
     /// Migrates the old Freeforms of every local branch in the repository of `folder` (see the
-    /// module), but the current one if it has Working Changes; returns its name then.
+    /// module), but `current`, the current one, if it has Working Changes; returns its name then.
     pub(crate) fn migrate_freeforms(
         &self,
         folder: &Path,
+        current: Option<&str>,
     ) -> Result<Option<String>, OrchestratorError> {
         let version_control = self.version_control.as_ref();
         let mut tips: Vec<(String, String)> = version_control
@@ -59,11 +60,21 @@ impl Orchestrator {
             .into_iter()
             .filter_map(|branch| Some((branch.name, branch.commit_id?)))
             .collect();
-        if !self.have_old_freeforms(folder, &tips)? {
+        let unknown = self.unknown_tips(folder, &tips.iter().cloned().collect());
+        if !self.have_old_freeforms(folder, &unknown)? {
             return Ok(None);
         }
         let waiting_for_ids = self.branches_from_before(folder)?;
         tips.retain(|(name, _)| !waiting_for_ids.contains(name));
+        let waits = match current {
+            Some(_) => self.has_blocking_working_changes(folder)?,
+            None => false,
+        };
+        if let Some(current) = current.filter(|_| waits)
+            && self.only_waits(folder, &tips, &unknown, current)?
+        {
+            return Ok(Some(current.to_string()));
+        }
 
         // `main` first, then by name: the order in which the numbers are given out.
         tips.sort_by(|(left, _), (right, _)| (left != MAIN, left).cmp(&(right != MAIN, right)));
@@ -72,14 +83,14 @@ impl Orchestrator {
         for (name, tip) in &tips {
             branches.push(BranchState {
                 name: name.clone(),
-                snapshot: self.commit_state(folder, tip)?,
+                snapshot: self.commit_records(folder, tip)?,
             });
             let upstream = version_control
                 .upstream_commit(folder, name)
                 .map_err(version_control_error)?
                 .filter(|upstream| upstream != tip);
             if let Some(upstream) = upstream {
-                upstreams.push(self.commit_state(folder, &upstream)?);
+                upstreams.push(self.commit_records(folder, &upstream)?);
             }
         }
         let states: Vec<&ProjectSnapshot> = branches
@@ -96,19 +107,15 @@ impl Orchestrator {
                     || (branch.name == MAIN && lacks_a_number(&branch.snapshot, &ids))
             })
             .collect();
-        let current = version_control
-            .current_branch(folder)
-            .map_err(version_control_error)?;
         let mut pending = None;
-        if let Some(current) = current
+        if let Some(current) = current.filter(|_| waits)
             && to_migrate.iter().any(|branch| branch.name == current)
-            && self.has_blocking_working_changes(folder)?
         {
             if current == MAIN {
-                return Ok(Some(current));
+                return Ok(Some(current.to_string()));
             }
             to_migrate.retain(|branch| branch.name != current);
-            pending = Some(current);
+            pending = Some(current.to_string());
         }
 
         let time = rfc3339_utc(self.merge_now());
@@ -138,9 +145,40 @@ impl Orchestrator {
         Ok(pending)
     }
 
+    /// Whether of the branches with the last commits `tips` only `current`, which waits for the
+    /// question, has an old Freeform, and `main` lists the numbers of those already, so that there
+    /// is nothing to do: it loads only the states of these two. `unknown` are the last commits that
+    /// may have one.
+    fn only_waits(
+        &self,
+        folder: &Path,
+        tips: &[(String, String)],
+        unknown: &[(String, String)],
+        current: &str,
+    ) -> Result<bool, OrchestratorError> {
+        let (of_current, others): (Vec<_>, Vec<_>) = tips
+            .iter()
+            .filter(|tip| unknown.contains(tip))
+            .cloned()
+            .partition(|(name, _)| name == current);
+        if current == MAIN
+            || self.have_old_freeforms(folder, &others)?
+            || !self.have_old_freeforms(folder, &of_current)?
+        {
+            return Ok(false);
+        }
+        let Some((_, main)) = tips.iter().find(|(name, _)| name == MAIN) else {
+            return Ok(true);
+        };
+        let main = self.commit_records(folder, main)?;
+        let waiting = self.commit_records(folder, &of_current[0].1)?;
+        let ids = freeform_ids(&[&main, &waiting]);
+        Ok(!lacks_a_number(&main, &ids))
+    }
+
     /// Whether a last commit of `tips` has an old Freeform. Most projects have none, so it loads
     /// no state and reads only the records of the Objects.
-    fn have_old_freeforms(
+    pub(crate) fn have_old_freeforms(
         &self,
         folder: &Path,
         tips: &[(String, String)],
@@ -173,19 +211,14 @@ impl Orchestrator {
         Ok(migrate_freeforms_in_folder(&snapshot, &time, &short_id(&time))?.unwrap_or(snapshot))
     }
 
-    /// The current branch if only its Working Changes have an old Freeform: it waits for the
-    /// question as well. `snapshot` is the project folder being opened.
+    /// Whether only the Working Changes of the current branch have an old Freeform: it waits for the
+    /// question as well. `snapshot` is the project folder being opened. An error if version control
+    /// cannot tell the Working Changes (#678).
     pub(crate) fn freeforms_waiting_in_working_changes(
         &self,
         snapshot: &ProjectSnapshot,
-    ) -> Option<String> {
-        let folder = snapshot.root();
-        if !has_old_freeforms(snapshot)
-            || !self.has_blocking_working_changes(folder).unwrap_or(false)
-        {
-            return None;
-        }
-        self.version_control.current_branch(folder).ok().flatten()
+    ) -> Result<bool, OrchestratorError> {
+        Ok(has_old_freeforms(snapshot) && self.has_blocking_working_changes(snapshot.root())?)
     }
 
     /// The Validation Report that says whether `snapshot`, the state of the folder of `open` with

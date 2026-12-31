@@ -47,12 +47,14 @@ Mit [#637](https://github.com/ghostcrawler24/Formwerk/issues/637) gebaut sind di
 - **Typ:** *Typ zuweisen*, *In Typ übernehmen*, *Auf Typ zurücksetzen* und *Als Typ speichern* gelten für das Fenster samt den Werten seiner `part`; das `part` selbst bleibt. Mit der ID eines `part` ([#644](https://github.com/ghostcrawler24/Formwerk/issues/644)) gelten *In Typ übernehmen* und *Auf Typ zurücksetzen* für sein Fenster, aber nur für Werte seines Details: Dort sieht man sie, auch ob sie den Typ überschreiben. *Typ zuweisen* und *Als Typ speichern* sind abgelehnt, denn ein Typ beschreibt das ganze Fenster, und niemand erwartet, dass er sich vom Rahmen aus ändert.
 - **Nicht ausschalten:** Ein gefördertes Detail lässt sich nicht wegnehmen (Fensterbank aus, leere Öffnung, Typ ohne das Detail). Das ist ein Fehler, der auf „Detail zurücknehmen“ verweist.
 - **Nur einmal:** Zwei `part` desselben Details am selben Host sind ein **Validation Error** (Code `duplicatePart`).
+- **Sichtbarkeit in Views** ([ADR 0023](0023-darstellung-in-der-saved-view.md)): Blenden Umbau-Filter, Override-Regel oder View Override ein Bauteil aus oder ein, geht alles mit, was auf irgendeiner Ebene in ihm sitzt, auch Freiform und Objekt. Einen eigenen Umbau-Status, den der Filter ausblenden könnte, hat ein `part` nicht. Nach dem Layer geht ein `part` mit seinem Fenster, Freiform und Objekt nach ihrem eigenen.
+- **Farbe in Views:** Der Grundriss zeichnet eine Öffnung als Ganzes, und in 3D färben Override-Regeln und View Overrides nichts. Trifft eine Regel nur ein `part` (Kriterium `part`, oder `host` mit dem Fenster), ändert sich an der Zeichnung nichts, auch das Fenster bekommt die Farbe nicht. Blendet sie das `part` aus, ist es im Grundriss nicht mehr wählbar; das Fenster bleibt gezeichnet, wie es ist.
 - **Auswahl:** Ein Klick auf das geförderte Detail wählt das `part`. Das Fenster wählt man über seine übrigen Teile, den Grundriss, die Bauteil-Liste oder „Host auswählen“ in der Infobox des `part`.
 
 ### Löschen und Zurücknehmen
 
 - **Löschen** nimmt alles mit, was im Bauteil sitzt, auf jeder Ebene. Jede ID wird stillgelegt ([ADR 0019](0019-id-system-branch-id-und-main-id.md)), und *Rückgängig* stellt alle Dateien wieder her.
-- **Detail zurücknehmen** geht nur ohne eigene Subblocks: Die Werte wandern in den Host zurück, die Datei verschwindet, die ID bleibt stillgelegt.
+- **Detail zurücknehmen** geht nur ohne eigene Subblocks: Die Werte wandern in den Host zurück, die Datei und die View Overrides des `part` verschwinden, die ID bleibt stillgelegt.
 - **Löschen eines `part`** nimmt es ebenso zurück und löscht seine Subblocks. Ein Detail ist nie weg, solange sein Host lebt; wird der Host mitgelöscht, wird nichts zurückgeschrieben. Alles zusammen ist ein Undo Step.
 - **Working Changes** zeigen je gelöschter Ebene einen Eintrag, eingerückt unter seinem Host. Zusammengefasst sind sie nur in der Kurzform der Change Summary (`ChangeSummary::folded`), für einen vorgeschlagenen Titel des Model Commit; heute nutzt sie `cad-agent-kernel summarize`, das Titelfeld ist noch leer.
 

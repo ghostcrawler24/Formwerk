@@ -12,10 +12,10 @@ use std::path::Path;
 
 use application_orchestrator::{
     ChangeOperation, ChangeResult, NewWindow, OpeningAnchor, Orchestrator, ParameterSetting,
-    SwitchChoice, WallSide,
+    ProjectState, SwitchChoice, WallSide,
 };
 use git2::build::CheckoutBuilder;
-use git2::{BranchType, IndexAddOption, Oid, Repository, RepositoryInitOptions};
+use git2::{BranchType, ConfigLevel, IndexAddOption, Oid, Repository, RepositoryInitOptions};
 use serde_json::{Value, json};
 
 mod support;
@@ -180,6 +180,75 @@ fn working_changes_in_a_branch_from_before_are_asked_for() {
         walls(folder.path()),
         ["objects/wall-001", "objects/wall~VA-m23ynw"]
     );
+}
+
+/// Without an author in the Git configuration nothing can be committed (#678): the project opens,
+/// and the question stands with this reason at each opening, until trying again migrates the branch.
+#[test]
+fn a_migration_without_an_author_waits_with_the_reason() {
+    let user_data = UserDataFolder::new();
+    let folder = ProjectFixture::empty_folder("Musterhaus");
+    let mut orchestrator = old_project_with_a_branch(&user_data, &folder);
+    orchestrator.close_project();
+    check_out_by_git(folder.path(), "variante");
+    remove_author(folder.path());
+
+    for _ in 0..2 {
+        let state = orchestrator.open_project(folder.path()).unwrap();
+        assert_waits_for_an_author(&state);
+        orchestrator.close_project();
+    }
+    orchestrator.open_project(folder.path()).unwrap();
+    let state = orchestrator.migrate_current_branch(None).unwrap();
+    assert_waits_for_an_author(&state);
+    assert_eq!(message_on(folder.path(), "variante"), "Wand mit Fenster\n");
+
+    set_test_author(folder.path());
+    let state = orchestrator.migrate_current_branch(None).unwrap();
+
+    assert_eq!(state.id_migration_pending, None);
+    assert_eq!(state.id_migration_failure, None);
+    assert!(message_on(folder.path(), "variante").starts_with("ID-System umgestellt\n"));
+    assert_eq!(
+        walls(folder.path()),
+        ["objects/wall-001", "objects/wall~VA-m23ynw"]
+    );
+}
+
+/// With Working Changes too, the author comes first, because neither answer would help without one;
+/// trying again keeps the changes and asks about them then.
+#[test]
+fn a_migration_without_an_author_asks_about_the_working_changes_afterwards() {
+    let user_data = UserDataFolder::new();
+    let folder = ProjectFixture::empty_folder("Musterhaus");
+    let mut orchestrator = old_project_with_a_branch(&user_data, &folder);
+    orchestrator.close_project();
+    check_out_by_git(folder.path(), "variante");
+    rename_wall(&folder);
+    remove_author(folder.path());
+    let state = orchestrator.open_project(folder.path()).unwrap();
+    assert_waits_for_an_author(&state);
+
+    set_test_author(folder.path());
+    let state = orchestrator.migrate_current_branch(None).unwrap();
+
+    assert_eq!(state.id_migration_pending.as_deref(), Some("variante"));
+    assert_eq!(state.id_migration_failure, None);
+    let wall = record(folder.path(), "objects/wall-002/object.json");
+    assert_eq!(wall["name"], "Nordwand");
+}
+
+/// After a switch the question stands as after opening.
+#[test]
+fn a_switch_without_an_author_waits_with_the_reason() {
+    let user_data = UserDataFolder::new();
+    let folder = ProjectFixture::empty_folder("Musterhaus");
+    let mut orchestrator = old_project_with_a_branch(&user_data, &folder);
+    remove_author(folder.path());
+
+    let state = orchestrator.switch_branch("variante", None).unwrap();
+
+    assert_waits_for_an_author(&state);
 }
 
 /// A branch of the Remote from before is migrated when it is first checked out.
@@ -423,6 +492,25 @@ fn rename_wall(folder: &ProjectFixture) {
     let mut wall = record(folder.path(), path);
     wall["name"] = json!("Nordwand");
     folder.write(path, format!("{wall:#}\n"));
+}
+
+/// Takes the author out of the configuration of the repository in `folder`.
+fn remove_author(folder: &Path) {
+    let config = Repository::open(folder).unwrap().config().unwrap();
+    let mut config = config.open_level(ConfigLevel::Local).unwrap();
+    for setting in ["user.name", "user.email"] {
+        config.remove(setting).unwrap();
+    }
+}
+
+/// `variante` waits because the Git configuration names no author.
+#[track_caller]
+fn assert_waits_for_an_author(state: &ProjectState) {
+    assert_eq!(state.id_migration_pending.as_deref(), Some("variante"));
+    let failure = state.id_migration_failure.as_deref().unwrap_or_default();
+    for part in ["Autor", "user.name", "user.email"] {
+        assert!(failure.contains(part), "{part}: {failure}");
+    }
 }
 
 /// Checks the branch `name` out by Git alone, without Formwerk migrating it.

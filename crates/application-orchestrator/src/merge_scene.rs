@@ -10,10 +10,9 @@
 use project_kernel::{MergeItemKind, MergeSession, MergeSide, ProjectSnapshot};
 use serde::{Deserialize, Serialize};
 
-use crate::plan_pen_sets::PlanPenSets;
+use crate::plan_views::PlanViews;
 use crate::profile::Profiler;
-use crate::renovation_filter::RenovationFilter;
-use crate::scene::{ComponentSources, MeshStore};
+use crate::scene::{ComponentSources, MeshStore, RenovationDisplay};
 use crate::state_scene::{KeptStates, SceneMark, StateKey, StateModel, StatePainter, StatePlan};
 use crate::{
     AllStoreysScene, Orchestrator, OrchestratorError, SceneMesh, SceneOutline, StoreyScene,
@@ -106,11 +105,9 @@ impl Orchestrator {
         {
             return Err(error(&format!("Einen Storey „{storey_id}“ gibt es nicht.")));
         }
-        let pen_sets = PlanPenSets::default();
         let painter = merge_painter(
             self.geometry_engine.as_ref(),
             &self.component_sources,
-            &pen_sets,
             &self.mesh_store,
             &self.profiler,
         );
@@ -150,11 +147,9 @@ impl Orchestrator {
         let Some((snapshot, marks)) = preview(session, side) else {
             return Ok(None);
         };
-        let pen_sets = PlanPenSets::default();
         let painter = merge_painter(
             self.geometry_engine.as_ref(),
             &self.component_sources,
-            &pen_sets,
             &self.mesh_store,
             &self.profiler,
         );
@@ -197,20 +192,20 @@ fn preview(session: &MergeSession, side: MergeSide) -> Option<(ProjectSnapshot, 
     Some((preview.snapshot().clone(), marks))
 }
 
-/// The painter of the scenes of a merge: with the Pen Set the project gives each floor plan
-/// (`pen_sets` chose none), without Umbau-Filter.
+/// The painter of the scenes of a merge, which shows everything: each floor plan with the first
+/// Pen Set and without Umbau-Filter, Modellansichtsoptionen, Override-Regeln and View Overrides,
+/// whatever the views of the project are shown with (#593).
 fn merge_painter<'a>(
     engine: &'a dyn geometry::GeometryEngine,
     sources: &'a ComponentSources,
-    pen_sets: &'a PlanPenSets,
     mesh_store: &'a MeshStore,
     profiler: &'a Profiler,
 ) -> StatePainter<'a> {
     StatePainter {
         engine,
         sources,
-        pen_sets,
-        renovation_filter: RenovationFilter::default(),
+        views: PlanViews::default(),
+        renovation: RenovationDisplay::default(),
         view: None,
         mesh_store,
         profiler,

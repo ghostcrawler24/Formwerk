@@ -14,6 +14,7 @@ use crate::component_kind::ComponentKind;
 use crate::host_chain::HostChain;
 use crate::id_counters::IdAssignment;
 use crate::representation::{block_folder_path, object_json};
+use crate::view_override::deleted_view_overrides_of;
 use crate::writing::format_project_record;
 use crate::{ChangedRecord, ProjectKernelError, ProjectSnapshot};
 
@@ -119,8 +120,8 @@ pub(crate) fn promote_part(
 }
 
 /// The records of „Detail zurücknehmen“ of the `part` `entity_id`: its file deleted, the opening
-/// with its values where they stood before, if it has any, and `id-counters.json`, so that its
-/// ID never comes back. Of two `part` of one detail, a Validation Error, the values of the one
+/// with its values where they stood before, if it has any, its View Overrides deleted (#591), and
+/// `id-counters.json`, so that its ID never comes back. Of two `part` of one detail, a Validation Error, the values of the one
 /// that stays are kept.
 ///
 /// An ID that is no `part` and one other components sit in are a
@@ -154,7 +155,8 @@ pub(crate) fn demote_part(
     };
 
     let mut records = vec![ChangedRecord::new(snapshot, object.record_path(), None)];
-    let after = taken_back(snapshot, before, &BTreeSet::from([entity_id]));
+    let gone = BTreeSet::from([entity_id]);
+    let after = taken_back(snapshot, before, &gone);
     if after != *before {
         records.push(ChangedRecord::new(
             snapshot,
@@ -164,6 +166,7 @@ pub(crate) fn demote_part(
     }
     let mut ids = IdAssignment::new(snapshot);
     ids.retire(entity_id);
+    records.extend(deleted_view_overrides_of(snapshot, &mut ids, &gone));
     records.extend(ids.changed_record());
     Ok(records)
 }

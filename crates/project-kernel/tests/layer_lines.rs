@@ -19,6 +19,9 @@ use project_fixture::ProjectFixture;
 fn new_project() -> ProjectFixture {
     let fixture = ProjectFixture::empty_folder("Musterhaus");
     create_project(fixture.path()).unwrap();
+    // The supplied Umbau-Filters name „Gestrichelt“ too (#587); these tests count the uses of
+    // the other records alone, as in a project without their file.
+    std::fs::remove_file(fixture.path().join("cad/renovation-filters.json")).unwrap();
     fixture
 }
 

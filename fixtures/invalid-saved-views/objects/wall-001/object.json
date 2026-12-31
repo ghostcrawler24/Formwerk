@@ -1,0 +1,22 @@
+{
+  "id": "wall-001",
+  "recordSchemaVersion": 1,
+  "type": "wall",
+  "role": "block",
+  "name": "Reference Wall",
+  "layerRef": "layer-001",
+  "references": {
+    "baseStorey": "storey-ground"
+  },
+  "placement": {
+    "coordinateFrame": "project",
+    "axis": [
+      [0.0, 0.0, 0.0],
+      [4.0, 0.0, 0.0]
+    ]
+  },
+  "parameters": {
+    "height": 2.8,
+    "thickness": 0.24
+  }
+}

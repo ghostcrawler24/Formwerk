@@ -3,7 +3,6 @@ import { memo, useCallback } from "react";
 import type {
   CommentThread,
   ProjectState,
-  ProjectStorey,
   SceneOpening,
   SceneSlab,
   SceneStair,
@@ -15,10 +14,11 @@ import { useAnswerEffect, useLoad, useProject } from "../project/ProjectContext"
 import { COMMENT_THREADS } from "../project/questions";
 import { useKeptState } from "../project/useKeptState";
 import type { ProjectPoint, ViewportCamera } from "../viewport";
+import { planSceneOf } from "./StoreyScenes";
 import "./CommentBubbles.css";
 
 /**
- * The speech bubbles of the open Comment Threads in the floor plan of `storey` (#388): one
+ * The speech bubbles of the open Comment Threads in the floor plan of the Storey `storeyId` (#388): one
  * at the middle of the first component of a thread that the project still has, if that
  * stands on this Storey; a resolved thread has none. `camera` is what the plan shows, so the
  * bubbles follow every zoom and move; a change of the comments loads the threads anew and the
@@ -26,11 +26,14 @@ import "./CommentBubbles.css";
  * The layer lets every click through but the bubbles'.
  */
 export const CommentBubbles = memo(function CommentBubbles({
-  storey,
+  storeyId,
+  savedViewId = null,
   camera,
   onShow,
 }: {
-  storey: ProjectStorey;
+  storeyId: string;
+  /** The Saved View the plan shows, whose scene is one of its own (#599); `null` without one. */
+  savedViewId?: string | null;
   /** What the plan shows now; `null` before it has reported. */
   camera: ViewportCamera | null;
   onShow: (threadId: string) => void;
@@ -52,8 +55,9 @@ export const CommentBubbles = memo(function CommentBubbles({
   // Only where they stand, so that no other component moves them.
   const bubbles = useProject(
     useCallback(
-      (project: ProjectState) => bubblesOf(threads, project.scenes, storey.id),
-      [threads, storey.id],
+      (project: ProjectState) =>
+        bubblesOf(threads, project.scenes, planSceneOf(project, storeyId, savedViewId)),
+      [threads, storeyId, savedViewId],
     ),
   );
   if (camera === null) {
@@ -90,24 +94,20 @@ export const CommentBubbles = memo(function CommentBubbles({
 });
 
 /**
- * The bubbles on the Storey `storeyId`: of each open thread the first component in
- * `objectRefs` that any scene has, if the scene of this Storey has it, at its middle.
+ * The bubbles on the plan `here`: of each open thread the first component in `objectRefs` that it
+ * or any of `scenes` has, if it is the one of `here`, at its middle.
  */
 function bubblesOf(
   threads: readonly CommentThread[],
   scenes: readonly StoreyScene[],
-  storeyId: string,
+  here: StoreyScene,
 ): readonly { threadId: string; point: ProjectPoint }[] {
-  const here = scenes.find((scene) => scene.storeyId === storeyId);
-  if (here === undefined) {
-    return [];
-  }
   return threads.flatMap((thread) => {
     if (thread.resolved) {
       return [];
     }
     const first = thread.objectRefs.find((id) =>
-      scenes.some((scene) => placeOf(scene, id) !== null),
+      [here, ...scenes].some((scene) => placeOf(scene, id) !== null),
     );
     const point = first === undefined ? null : placeOf(here, first);
     return point === null ? [] : [{ threadId: thread.id, point }];

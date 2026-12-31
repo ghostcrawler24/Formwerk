@@ -26,7 +26,8 @@ export const SAMENESS_LABELS: readonly { readonly sameness: Sameness; readonly l
  * components of that Storey that are like the component `entityId`, through „nach
  * Kriterien auswählen“ (`selectByCriteria`), which the core evaluates. The hits replace the
  * selection, only those `within` keeps (those that touch the Markierungsbereich, #162); it is
- * a normal selection, no change and no Undo Step.
+ * a normal selection, no change and no Undo Step. In the Saved View `savedViewId` only what that
+ * shows is hit (#599).
  *
  * - *gleicher Typ*: `type is` its type (every component of the floor plan is a wall);
  * - *gleicher Aufbau*: `assembly is` its Assembly; for a wall with direct thickness the
@@ -41,12 +42,14 @@ export const SAMENESS_LABELS: readonly { readonly sameness: Sameness; readonly l
  */
 export function useSelectSame({
   storeyId,
+  savedViewId,
   walls,
   selection,
   within,
   handleChange,
 }: {
   storeyId: string;
+  savedViewId: string | null;
   walls: readonly SceneWall[];
   selection: Selection;
   within: (entityIds: readonly string[]) => readonly string[];
@@ -72,7 +75,7 @@ export function useSelectSame({
         }
         criteria = sameCriteria(sameness, parameters.data);
       }
-      const hits = await backend.selectByCriteria(criteria, storeyId);
+      const hits = await backend.selectByCriteria(criteria, storeyId, savedViewId);
       if (hits.status === "error") {
         handleChange(hits);
         return;

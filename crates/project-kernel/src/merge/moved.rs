@@ -11,13 +11,14 @@ use super::outcome::counters_text;
 use super::provenance::IdMove;
 use super::{Record, Records, Side, other_entities, parts, three_way};
 use crate::id_counters::ID_COUNTERS_RECORD;
-use crate::id_rewrite::{OldId, rename_ids};
+use crate::id_rewrite::{OldId, rename_ids, rewrite_references};
 use crate::{ChangedRecord, IdForm, ProjectSnapshot};
 
 /// The Main IDs both the target and the incoming branch created since the common state
 /// (`[base, target, incoming]`) for different entities, each with the next free number of its
 /// prefix in the order of the IDs: one more than every counter of the three states, every
-/// Main ID of the target and the incoming branch and every number given out before. With the
+/// Main ID of the target and the incoming branch and every number given out before. What both
+/// created alike moves up too where it goes with one of them, e.g. the View of a Storey. With the
 /// records that rename them in the target and count them in its `id-counters.json`. `same_parts`
 /// are the IDs of details both promoted, which are no different entities (`details.rs`).
 pub(super) fn move_own_new_ids(
@@ -47,18 +48,26 @@ pub(super) fn move_own_new_ids(
         }
     }
 
-    let mut colliding = same_new_main_ids(
-        [&sides[0].records, &sides[1].records, &sides[2].records],
-        |_| true,
-        |left, right| other_entities(left, right, same_parts),
-    );
-    colliding.extend(same_new_main_ids(
-        [&parts.base, &parts.target, &parts.incoming],
-        parts::has_entity_id,
-        |_, _| true,
-    ));
-    colliding.sort();
-    colliding.dedup();
+    // Until nothing more goes with the entities that move up.
+    let mut colliding = BTreeSet::new();
+    loop {
+        let mut found = same_new_main_ids(
+            [&sides[0].records, &sides[1].records, &sides[2].records],
+            &colliding,
+            |_| true,
+            |left, right| other_entities(left, right, same_parts),
+        );
+        found.extend(same_new_main_ids(
+            [&parts.base, &parts.target, &parts.incoming],
+            &colliding,
+            parts::has_entity_id,
+            |_, _| true,
+        ));
+        if found.len() == colliding.len() {
+            break;
+        }
+        colliding = found;
+    }
 
     let mut renamed = BTreeMap::new();
     let mut moved = Vec::new();
@@ -93,13 +102,20 @@ pub(super) fn move_own_new_ids(
 }
 
 /// The Main IDs by which both the target and the incoming branch (of `[base, target,
-/// incoming]`) have a record the common state lacks, with different contents, among the
-/// records that are entities (`is_entity`) and, by `distinct`, not the same entity.
+/// incoming]`) have a record the common state lacks, among the records that are entities
+/// (`is_entity`) and, by `distinct`, not the same entity: with different contents, or with a
+/// reference to one of `moving`, which the target's move away from.
 fn same_new_main_ids(
     [base, target, incoming]: [&Records; 3],
+    moving: &BTreeSet<String>,
     is_entity: impl Fn(&Record) -> bool,
     distinct: impl Fn(&Record, &Record) -> bool,
-) -> Vec<String> {
+) -> BTreeSet<String> {
+    // Any other ID will do to find the references.
+    let elsewhere: BTreeMap<String, String> = moving
+        .iter()
+        .map(|id| (id.clone(), format!("{id} moved")))
+        .collect();
     incoming
         .iter()
         .filter(|(id, record)| {
@@ -107,8 +123,8 @@ fn same_new_main_ids(
                 && !base.contains_key(*id)
                 && is_entity(record)
                 && target.get(*id).is_some_and(|other| {
-                    !three_way::same(Some(&other.json), Some(&record.json))
-                        && distinct(other, record)
+                    let own = rewrite_references(&other.json, &elsewhere);
+                    !three_way::same(Some(&own), Some(&record.json)) && distinct(other, record)
                 })
         })
         .map(|(id, _)| id.clone())

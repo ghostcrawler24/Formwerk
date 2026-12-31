@@ -11,15 +11,17 @@ import {
 } from "../MockProject";
 import { findPart, type MockPart } from "../PartDetails";
 import { undrawnAmong } from "../Undrawn";
+import { overrideNumber, withoutOverrides } from "../ViewOverrides";
 import { partLockErrors } from "./PartPromotion";
 
 /**
  * Deletes the walls, slabs, windows and doors `entityIds`, the components the mock knows (from
  * the scenes and the geometry hints), and those no scene draws (from the Bauteil-Liste), with
  * the kernel's texts for no ID and an unknown one. What sits in a deleted component goes with it
- * (#332), at any depth (#641); a deleted window leaves its wall as it is. A promoted detail whose
- * opening stays is taken back instead (#647), which the notice says. Every deletion is accepted
- * but that of a detail whose opening is on a locked Layer.
+ * (#332), at any depth (#641), and so do the View Overrides of all that goes (#591); a deleted
+ * window leaves its wall as it is. A promoted detail whose opening stays is taken back instead
+ * (#647), which the notice says. Every deletion is accepted but that of a detail whose opening is
+ * on a locked Layer.
  */
 export function deleteObjects(entityIds: string[]): MockChange {
   return (state, numbers) => {
@@ -50,8 +52,12 @@ export function deleteObjects(entityIds: string[]): MockChange {
         }
       }
     }
+    // The View Overrides go with their component (#591).
     const changed: MockContent = {
-      ...project,
+      ...withoutOverrides(
+        project,
+        ({ entityId }) => entityId !== null && deleted.has(entityId),
+      ),
       geometryHints: project.geometryHints.filter((hint) => !deleted.has(hint.entityId)),
       scenes: project.scenes.map((scene) => ({
         ...scene,
@@ -89,7 +95,11 @@ export function deleteObjects(entityIds: string[]): MockChange {
     if (errors.length > 0) {
       return blockedBy(errors.slice(0, 1), next);
     }
-    return changedTo(next, { numbers: counted, notice: takenBackNotice(takenBack) });
+    const override = overrideNumber(state, numbers.override);
+    return changedTo(next, {
+      numbers: { ...counted, override },
+      notice: takenBackNotice(takenBack),
+    });
   };
 }
 

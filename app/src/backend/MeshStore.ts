@@ -295,7 +295,15 @@ export class MeshStore {
 
 /** The Mesh Keys of every scene of `state`, each once. */
 function meshKeysOf(state: ProjectState): ReadonlySet<string> {
-  return keysOfMeshes(state.allStoreysScene.meshes, ...state.scenes.map(({ meshes }) => meshes));
+  const { viewScenes = [], scenesBelow = [] } = state;
+  return keysOfMeshes(
+    state.allStoreysScene.meshes,
+    ...state.scenes.map(({ meshes }) => meshes),
+    // An open Saved View and what shows through a floor plan may have others (#583, #591).
+    ...viewScenes.map(({ scene }) => scene.meshes),
+    ...viewScenes.map(({ sceneBelow }) => sceneBelow?.meshes ?? []),
+    ...scenesBelow.map(({ scene }) => scene.meshes),
+  );
 }
 
 /** The Mesh Keys of the meshes in `lists`, each once. */

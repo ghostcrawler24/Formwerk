@@ -1,0 +1,775 @@
+{
+  "about": "Die Grundriss-View je Geschoss (#577): nach einem Model Commit ein Obergeschoss dazu, umbenannt, gelöscht und zurückgeholt, dann gelöscht und neu angelegt (neue Nummer), schließlich auf einem Branch noch ein Dachgeschoss mit Branch IDs.",
+  "folder": "geschosse-und-ihre-views",
+  "start": {
+    "status": "ok",
+    "data": {
+      "name": "geschosse-und-ihre-views",
+      "units": {
+        "length": "m",
+        "lengthDecimals": 2,
+        "area": "m2",
+        "areaDecimals": 2,
+        "volume": "m3",
+        "volumeDecimals": 2,
+        "angle": "deg",
+        "angleDecimals": 1
+      },
+      "storeys": [
+        {
+          "id": "storey-ground",
+          "name": "Erdgeschoss",
+          "elevation": 0.0,
+          "height": 3.0
+        }
+      ],
+      "views": [
+        {
+          "id": "view-001",
+          "viewType": "floorPlan",
+          "name": "Erdgeschoss",
+          "storeyId": "storey-ground"
+        }
+      ],
+      "diagnostics": [],
+      "geometryHints": [],
+      "undo": null,
+      "undoSteps": [],
+      "redo": null,
+      "scenes": [
+        {
+          "storeyId": "storey-ground",
+          "walls": [],
+          "outlines": []
+        }
+      ]
+    }
+  },
+  "steps": [
+    {
+      "call": "modelCommit",
+      "args": [
+        "Neues Projekt",
+        ""
+      ],
+      "answer": {
+        "status": "ok",
+        "data": null
+      }
+    },
+    {
+      "call": "changeStoreys",
+      "args": [
+        [
+          {
+            "id": "storey-ground",
+            "name": "Erdgeschoss",
+            "elevation": 0.0,
+            "height": 3.0
+          },
+          {
+            "id": null,
+            "name": "Obergeschoss",
+            "elevation": 3.0,
+            "height": 3.0
+          }
+        ]
+      ],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "status": "accepted",
+          "report": [],
+          "message": null,
+          "entries": [
+            {
+              "entityId": "storey-001",
+              "operation": "created",
+              "recordPath": "storeys.json"
+            },
+            {
+              "entityId": "view-002",
+              "operation": "created",
+              "recordPath": "views/view-002/view.json"
+            }
+          ],
+          "state": {
+            "name": "geschosse-und-ihre-views",
+            "units": {
+              "length": "m",
+              "lengthDecimals": 2,
+              "area": "m2",
+              "areaDecimals": 2,
+              "volume": "m3",
+              "volumeDecimals": 2,
+              "angle": "deg",
+              "angleDecimals": 1
+            },
+            "storeys": [
+              {
+                "id": "storey-ground",
+                "name": "Erdgeschoss",
+                "elevation": 0.0,
+                "height": 3.0
+              },
+              {
+                "id": "storey-001",
+                "name": "Obergeschoss",
+                "elevation": 3.0,
+                "height": 3.0
+              }
+            ],
+            "views": [
+              {
+                "id": "view-001",
+                "viewType": "floorPlan",
+                "name": "Erdgeschoss",
+                "storeyId": "storey-ground"
+              },
+              {
+                "id": "view-002",
+                "viewType": "floorPlan",
+                "name": "Obergeschoss",
+                "storeyId": "storey-001"
+              }
+            ],
+            "diagnostics": [],
+            "geometryHints": [],
+            "undo": "Geschosse ändern",
+            "undoSteps": [
+              "Geschosse ändern"
+            ],
+            "redo": null,
+            "scenes": [
+              {
+                "storeyId": "storey-ground",
+                "walls": [],
+                "outlines": []
+              },
+              {
+                "storeyId": "storey-001",
+                "walls": [],
+                "outlines": []
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "call": "workingChanges",
+      "args": [],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "entries": [
+            {
+              "entityId": "storey-001",
+              "entityKind": "storey",
+              "name": "Geschoss",
+              "operation": "created",
+              "hostId": null,
+              "deletedSubblocks": [],
+              "parameters": [],
+              "validation": "valid"
+            },
+            {
+              "entityId": "view-002",
+              "entityKind": "view",
+              "name": "View",
+              "operation": "created",
+              "hostId": null,
+              "deletedSubblocks": [],
+              "parameters": [],
+              "validation": "valid"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "call": "changeStoreys",
+      "args": [
+        [
+          {
+            "id": "storey-ground",
+            "name": "Erdgeschoss",
+            "elevation": 0.0,
+            "height": 3.0
+          },
+          {
+            "id": "storey-001",
+            "name": "1. OG",
+            "elevation": 3.0,
+            "height": 3.0
+          }
+        ]
+      ],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "status": "accepted",
+          "report": [],
+          "message": null,
+          "entries": [
+            {
+              "entityId": "storey-001",
+              "operation": "updated",
+              "recordPath": "storeys.json"
+            },
+            {
+              "entityId": "view-002",
+              "operation": "updated",
+              "recordPath": "views/view-002/view.json"
+            }
+          ],
+          "state": {
+            "name": "geschosse-und-ihre-views",
+            "units": {
+              "length": "m",
+              "lengthDecimals": 2,
+              "area": "m2",
+              "areaDecimals": 2,
+              "volume": "m3",
+              "volumeDecimals": 2,
+              "angle": "deg",
+              "angleDecimals": 1
+            },
+            "storeys": [
+              {
+                "id": "storey-ground",
+                "name": "Erdgeschoss",
+                "elevation": 0.0,
+                "height": 3.0
+              },
+              {
+                "id": "storey-001",
+                "name": "1. OG",
+                "elevation": 3.0,
+                "height": 3.0
+              }
+            ],
+            "views": [
+              {
+                "id": "view-001",
+                "viewType": "floorPlan",
+                "name": "Erdgeschoss",
+                "storeyId": "storey-ground"
+              },
+              {
+                "id": "view-002",
+                "viewType": "floorPlan",
+                "name": "1. OG",
+                "storeyId": "storey-001"
+              }
+            ],
+            "diagnostics": [],
+            "geometryHints": [],
+            "undo": "Geschosse ändern",
+            "undoSteps": [
+              "Geschosse ändern",
+              "Geschosse ändern"
+            ],
+            "redo": null,
+            "scenes": [
+              {
+                "storeyId": "storey-ground",
+                "walls": [],
+                "outlines": []
+              },
+              {
+                "storeyId": "storey-001",
+                "walls": [],
+                "outlines": []
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "call": "changeStoreys",
+      "args": [
+        [
+          {
+            "id": "storey-ground",
+            "name": "Erdgeschoss",
+            "elevation": 0.0,
+            "height": 3.0
+          }
+        ]
+      ],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "status": "accepted",
+          "report": [],
+          "message": null,
+          "entries": [
+            {
+              "entityId": "storey-001",
+              "operation": "deleted",
+              "recordPath": "storeys.json"
+            },
+            {
+              "entityId": "view-002",
+              "operation": "deleted",
+              "recordPath": "views/view-002/view.json"
+            }
+          ],
+          "state": {
+            "name": "geschosse-und-ihre-views",
+            "units": {
+              "length": "m",
+              "lengthDecimals": 2,
+              "area": "m2",
+              "areaDecimals": 2,
+              "volume": "m3",
+              "volumeDecimals": 2,
+              "angle": "deg",
+              "angleDecimals": 1
+            },
+            "storeys": [
+              {
+                "id": "storey-ground",
+                "name": "Erdgeschoss",
+                "elevation": 0.0,
+                "height": 3.0
+              }
+            ],
+            "views": [
+              {
+                "id": "view-001",
+                "viewType": "floorPlan",
+                "name": "Erdgeschoss",
+                "storeyId": "storey-ground"
+              }
+            ],
+            "diagnostics": [],
+            "geometryHints": [],
+            "undo": "Geschosse ändern",
+            "undoSteps": [
+              "Geschosse ändern",
+              "Geschosse ändern",
+              "Geschosse ändern"
+            ],
+            "redo": null,
+            "scenes": [
+              {
+                "storeyId": "storey-ground",
+                "walls": [],
+                "outlines": []
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "call": "undo",
+      "args": [],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "status": "accepted",
+          "report": [],
+          "message": null,
+          "entries": [
+            {
+              "entityId": "storey-001",
+              "operation": "created",
+              "recordPath": "storeys.json"
+            },
+            {
+              "entityId": "view-002",
+              "operation": "created",
+              "recordPath": "views/view-002/view.json"
+            }
+          ],
+          "state": {
+            "name": "geschosse-und-ihre-views",
+            "units": {
+              "length": "m",
+              "lengthDecimals": 2,
+              "area": "m2",
+              "areaDecimals": 2,
+              "volume": "m3",
+              "volumeDecimals": 2,
+              "angle": "deg",
+              "angleDecimals": 1
+            },
+            "storeys": [
+              {
+                "id": "storey-ground",
+                "name": "Erdgeschoss",
+                "elevation": 0.0,
+                "height": 3.0
+              },
+              {
+                "id": "storey-001",
+                "name": "1. OG",
+                "elevation": 3.0,
+                "height": 3.0
+              }
+            ],
+            "views": [
+              {
+                "id": "view-001",
+                "viewType": "floorPlan",
+                "name": "Erdgeschoss",
+                "storeyId": "storey-ground"
+              },
+              {
+                "id": "view-002",
+                "viewType": "floorPlan",
+                "name": "1. OG",
+                "storeyId": "storey-001"
+              }
+            ],
+            "diagnostics": [],
+            "geometryHints": [],
+            "undo": "Geschosse ändern",
+            "undoSteps": [
+              "Geschosse ändern",
+              "Geschosse ändern"
+            ],
+            "redo": "Geschosse ändern",
+            "scenes": [
+              {
+                "storeyId": "storey-ground",
+                "walls": [],
+                "outlines": []
+              },
+              {
+                "storeyId": "storey-001",
+                "walls": [],
+                "outlines": []
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "call": "redo",
+      "args": [],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "status": "accepted",
+          "report": [],
+          "message": null,
+          "entries": [
+            {
+              "entityId": "storey-001",
+              "operation": "deleted",
+              "recordPath": "storeys.json"
+            },
+            {
+              "entityId": "view-002",
+              "operation": "deleted",
+              "recordPath": "views/view-002/view.json"
+            }
+          ],
+          "state": {
+            "name": "geschosse-und-ihre-views",
+            "units": {
+              "length": "m",
+              "lengthDecimals": 2,
+              "area": "m2",
+              "areaDecimals": 2,
+              "volume": "m3",
+              "volumeDecimals": 2,
+              "angle": "deg",
+              "angleDecimals": 1
+            },
+            "storeys": [
+              {
+                "id": "storey-ground",
+                "name": "Erdgeschoss",
+                "elevation": 0.0,
+                "height": 3.0
+              }
+            ],
+            "views": [
+              {
+                "id": "view-001",
+                "viewType": "floorPlan",
+                "name": "Erdgeschoss",
+                "storeyId": "storey-ground"
+              }
+            ],
+            "diagnostics": [],
+            "geometryHints": [],
+            "undo": "Geschosse ändern",
+            "undoSteps": [
+              "Geschosse ändern",
+              "Geschosse ändern",
+              "Geschosse ändern"
+            ],
+            "redo": null,
+            "scenes": [
+              {
+                "storeyId": "storey-ground",
+                "walls": [],
+                "outlines": []
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "call": "changeStoreys",
+      "args": [
+        [
+          {
+            "id": "storey-ground",
+            "name": "Erdgeschoss",
+            "elevation": 0.0,
+            "height": 3.0
+          },
+          {
+            "id": null,
+            "name": "Obergeschoss",
+            "elevation": 3.0,
+            "height": 3.0
+          }
+        ]
+      ],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "status": "accepted",
+          "report": [],
+          "message": null,
+          "entries": [
+            {
+              "entityId": "storey-002",
+              "operation": "created",
+              "recordPath": "storeys.json"
+            },
+            {
+              "entityId": "view-003",
+              "operation": "created",
+              "recordPath": "views/view-003/view.json"
+            }
+          ],
+          "state": {
+            "name": "geschosse-und-ihre-views",
+            "units": {
+              "length": "m",
+              "lengthDecimals": 2,
+              "area": "m2",
+              "areaDecimals": 2,
+              "volume": "m3",
+              "volumeDecimals": 2,
+              "angle": "deg",
+              "angleDecimals": 1
+            },
+            "storeys": [
+              {
+                "id": "storey-ground",
+                "name": "Erdgeschoss",
+                "elevation": 0.0,
+                "height": 3.0
+              },
+              {
+                "id": "storey-002",
+                "name": "Obergeschoss",
+                "elevation": 3.0,
+                "height": 3.0
+              }
+            ],
+            "views": [
+              {
+                "id": "view-001",
+                "viewType": "floorPlan",
+                "name": "Erdgeschoss",
+                "storeyId": "storey-ground"
+              },
+              {
+                "id": "view-003",
+                "viewType": "floorPlan",
+                "name": "Obergeschoss",
+                "storeyId": "storey-002"
+              }
+            ],
+            "diagnostics": [],
+            "geometryHints": [],
+            "undo": "Geschosse ändern",
+            "undoSteps": [
+              "Geschosse ändern",
+              "Geschosse ändern",
+              "Geschosse ändern",
+              "Geschosse ändern"
+            ],
+            "redo": null,
+            "scenes": [
+              {
+                "storeyId": "storey-ground",
+                "walls": [],
+                "outlines": []
+              },
+              {
+                "storeyId": "storey-002",
+                "walls": [],
+                "outlines": []
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "call": "modelCommit",
+      "args": [
+        "Obergeschoss",
+        ""
+      ],
+      "answer": {
+        "status": "ok",
+        "data": null
+      }
+    },
+    {
+      "call": "createBranch",
+      "args": [
+        "dach-variante",
+        "dv"
+      ],
+      "answer": {
+        "status": "error",
+        "error": {
+          "message": "Das Kürzel „dv“ ist ungültig: erlaubt sind 1 bis 4 Zeichen, Großbuchstaben und Ziffern, mit einem Buchstaben am Anfang."
+        }
+      }
+    },
+    {
+      "call": "changeStoreys",
+      "args": [
+        [
+          {
+            "id": "storey-ground",
+            "name": "Erdgeschoss",
+            "elevation": 0.0,
+            "height": 3.0
+          },
+          {
+            "id": "storey-002",
+            "name": "Obergeschoss",
+            "elevation": 3.0,
+            "height": 3.0
+          },
+          {
+            "id": null,
+            "name": "Dachgeschoss",
+            "elevation": 6.0,
+            "height": 3.0
+          }
+        ]
+      ],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "status": "accepted",
+          "report": [],
+          "message": null,
+          "entries": [
+            {
+              "entityId": "storey-003",
+              "operation": "created",
+              "recordPath": "storeys.json"
+            },
+            {
+              "entityId": "view-004",
+              "operation": "created",
+              "recordPath": "views/view-004/view.json"
+            }
+          ],
+          "state": {
+            "name": "geschosse-und-ihre-views",
+            "units": {
+              "length": "m",
+              "lengthDecimals": 2,
+              "area": "m2",
+              "areaDecimals": 2,
+              "volume": "m3",
+              "volumeDecimals": 2,
+              "angle": "deg",
+              "angleDecimals": 1
+            },
+            "storeys": [
+              {
+                "id": "storey-ground",
+                "name": "Erdgeschoss",
+                "elevation": 0.0,
+                "height": 3.0
+              },
+              {
+                "id": "storey-002",
+                "name": "Obergeschoss",
+                "elevation": 3.0,
+                "height": 3.0
+              },
+              {
+                "id": "storey-003",
+                "name": "Dachgeschoss",
+                "elevation": 6.0,
+                "height": 3.0
+              }
+            ],
+            "views": [
+              {
+                "id": "view-001",
+                "viewType": "floorPlan",
+                "name": "Erdgeschoss",
+                "storeyId": "storey-ground"
+              },
+              {
+                "id": "view-003",
+                "viewType": "floorPlan",
+                "name": "Obergeschoss",
+                "storeyId": "storey-002"
+              },
+              {
+                "id": "view-004",
+                "viewType": "floorPlan",
+                "name": "Dachgeschoss",
+                "storeyId": "storey-003"
+              }
+            ],
+            "diagnostics": [],
+            "geometryHints": [],
+            "undo": "Geschosse ändern",
+            "undoSteps": [
+              "Geschosse ändern",
+              "Geschosse ändern",
+              "Geschosse ändern",
+              "Geschosse ändern",
+              "Geschosse ändern"
+            ],
+            "redo": null,
+            "scenes": [
+              {
+                "storeyId": "storey-ground",
+                "walls": [],
+                "outlines": []
+              },
+              {
+                "storeyId": "storey-002",
+                "walls": [],
+                "outlines": []
+              },
+              {
+                "storeyId": "storey-003",
+                "walls": [],
+                "outlines": []
+              }
+            ]
+          }
+        }
+      }
+    }
+  ]
+}

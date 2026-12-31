@@ -5,7 +5,8 @@
 //! other Project Entities in `validation.rs`. A criterion of a Criteria Set that does not
 //! fit is an error; one naming a Layer, Assembly, Building Material or Storey that does not
 //! exist is only a warning, it hits nothing for it (#161). So is a Layer Combination naming
-//! a Layer that does not exist, which applying it passes over (#176).
+//! a Layer that does not exist, which applying it passes over (#176), and an Override-Regel
+//! without a Criteria Set that exists, which hits nothing (#590).
 //!
 //! Each file is checked entry by entry in file order, the files in the order of
 //! [`CadAttributeKind::ALL`]; for an entry first its format, then its references, then its
@@ -21,16 +22,23 @@ use std::collections::BTreeSet;
 use serde::Deserialize;
 use serde_json::Value;
 
+use crate::appearance::{COLOR, FILL, PEN, VISIBILITIES, VISIBILITY};
 use crate::cad_attribute_table::pen_number_definition;
 use crate::component::component_module;
 use crate::component::contour::CUT_CONTOUR_LINE_TYPE_REF;
 use crate::component::opening::details::{material_references, type_material_references};
+use crate::component::renovation::STATUSES as RENOVATION_STATUSES;
 use crate::component::types::{all_types, types_of_attribute, value_errors};
 use crate::component_kind::ComponentKind;
 use crate::criteria::{CriterionReference, check_criterion};
 use crate::hatch_orientation::{HATCH_ORIENTATION, is_hatch_orientation};
+use crate::model_view_options::{
+    ASSEMBLIES, ASSEMBLY_DISPLAYS, DISPLAY, HATCHES, kinds_with_plan_displays,
+};
 use crate::object_parameters::ParameterDefinition;
+use crate::override_rules::{CRITERIA_SET, FIELDS as OVERRIDE_RULE_FIELDS};
 use crate::parameter_schema::ParameterSchema;
+use crate::renovation_filters::{LINE_TYPE, VISIBLE};
 use crate::representation::{cad_entries, string_field};
 use crate::side_surfaces::{ALL_SIDES, SIDE_SURFACES, sides_of};
 use crate::validation::{ValidationDiagnostic, require_schema_version};
@@ -58,10 +66,20 @@ pub(crate) fn validate_cad_records(
             ));
             continue;
         }
-        if kind == CadAttributeKind::PenSet && cad_entries(record).is_empty() {
+        if matches!(
+            kind,
+            CadAttributeKind::PenSet
+                | CadAttributeKind::RenovationFilter
+                | CadAttributeKind::ModelViewOptions
+        ) && cad_entries(record).is_empty()
+        {
             diagnostics.push(ValidationDiagnostic::error(
                 Some(record.relative_path().to_path_buf()),
-                format!("{} must contain at least one Pen Set", kind.record_path()),
+                format!(
+                    "{} must contain at least one {}",
+                    kind.record_path(),
+                    kind.label()
+                ),
             ));
         }
         let schema = kind.table().schema();
@@ -86,22 +104,41 @@ pub(crate) fn validate_cad_records(
                 diagnostics,
             };
             check.string(entry, "name");
-            match kind {
-                CadAttributeKind::Layer => check.layer(entry),
-                CadAttributeKind::PenSet => check.pen_set(entry),
-                CadAttributeKind::HatchPattern => check.hatch_pattern(entry),
-                CadAttributeKind::Surface => check.surface(entry),
-                CadAttributeKind::BuildingMaterial => check.building_material(entry),
-                CadAttributeKind::Assembly => check.assembly(entry),
-                CadAttributeKind::LineType => check.line_type(entry),
-                CadAttributeKind::CriteriaSet => check.criteria_set(entry),
-                CadAttributeKind::LayerCombination => check.layer_combination(entry),
-                CadAttributeKind::WindowType | CadAttributeKind::DoorType => {
-                    check.opening_type(entry, kind);
-                }
-            }
-            check.use_with(entry, kind);
+            check.fields_of(entry, kind);
         }
+    }
+}
+
+/// The own values of `kind` that the Saved View `id` in `record` has in its field `field` (#594),
+/// `entries`: by the rules of an entry of the kind, but only an Override-Regel has a name.
+pub(crate) fn validate_own_values(
+    snapshot: &ProjectSnapshot,
+    record: &ProjectRecord,
+    id: &str,
+    kind: CadAttributeKind,
+    field: &str,
+    entries: &[&Value],
+    diagnostics: &mut Vec<ValidationDiagnostic>,
+) {
+    let schema = kind.table().schema();
+    let is_rule = kind == CadAttributeKind::OverrideRule;
+    for (index, entry) in entries.iter().enumerate() {
+        let mut check = EntryCheck {
+            snapshot,
+            record,
+            schema: &schema,
+            id,
+            subject: if is_rule {
+                format!("Saved View {id} {field} {}", index + 1)
+            } else {
+                format!("Saved View {id} {field}")
+            },
+            diagnostics,
+        };
+        if is_rule {
+            check.string(entry, "name");
+        }
+        check.fields_of(entry, kind);
     }
 }
 
@@ -333,7 +370,50 @@ struct EntryCheck<'a> {
     diagnostics: &'a mut Vec<ValidationDiagnostic>,
 }
 
+/// How the View Override `id` in `record` draws, its `parameters` (#591), by the rules of an
+/// Override-Regel; `schema` has the fields.
+pub(crate) fn validate_look(
+    snapshot: &ProjectSnapshot,
+    record: &ProjectRecord,
+    schema: &ParameterSchema,
+    id: &str,
+    parameters: &Value,
+    diagnostics: &mut Vec<ValidationDiagnostic>,
+) {
+    EntryCheck {
+        snapshot,
+        record,
+        schema,
+        id,
+        subject: format!("View Override {id}"),
+        diagnostics,
+    }
+    .look(parameters);
+}
+
 impl<'a> EntryCheck<'a> {
+    /// Checks the fields of `entry` that an entry of `kind` has beside its ID and its name.
+    fn fields_of(&mut self, entry: &Value, kind: CadAttributeKind) {
+        match kind {
+            CadAttributeKind::Layer => self.layer(entry),
+            CadAttributeKind::PenSet => self.pen_set(entry),
+            CadAttributeKind::HatchPattern => self.hatch_pattern(entry),
+            CadAttributeKind::Surface => self.surface(entry),
+            CadAttributeKind::BuildingMaterial => self.building_material(entry),
+            CadAttributeKind::Assembly => self.assembly(entry),
+            CadAttributeKind::LineType => self.line_type(entry),
+            CadAttributeKind::CriteriaSet => self.criteria_set(entry),
+            CadAttributeKind::LayerCombination => self.layer_combination(entry),
+            CadAttributeKind::WindowType | CadAttributeKind::DoorType => {
+                self.opening_type(entry, kind);
+            }
+            CadAttributeKind::RenovationFilter => self.renovation_filter(entry),
+            CadAttributeKind::ModelViewOptions => self.model_view_options(entry),
+            CadAttributeKind::OverrideRule => self.override_rule(entry),
+        }
+        self.use_with(entry, kind);
+    }
+
     /// The definition of the field `key` of the entry, of a column of a table as
     /// `table.column`, e.g. `pens.width`: its bounds are the ones checked.
     fn definition(&self, key: &str) -> &'a ParameterDefinition {
@@ -479,6 +559,142 @@ impl<'a> EntryCheck<'a> {
             self.error(format_args!(
                 r#"{field} must be a path like "Tragwerk/Wände""#
             ));
+        }
+    }
+
+    /// Modellansichtsoptionen (#588): `hatches` a switch, `assemblies` one of its values, for
+    /// each kind with stages an object whose `display` is one of them (#589); each may be
+    /// missing.
+    fn model_view_options(&mut self, entry: &Value) {
+        self.optional_boolean(entry, HATCHES);
+        let known = |value: &Value| {
+            ASSEMBLY_DISPLAYS
+                .iter()
+                .any(|(known, _)| value.as_str() == Some(known))
+        };
+        if entry.get(ASSEMBLIES).is_some_and(|value| !known(value)) {
+            let [(full, _), (core, _)] = ASSEMBLY_DISPLAYS;
+            self.error(format_args!(r#"{ASSEMBLIES} must be "{full}" or "{core}""#));
+        }
+        for (kind, displays) in kinds_with_plan_displays() {
+            let kind = kind.record_text();
+            let Some(options) = entry.get(kind) else {
+                continue;
+            };
+            if !options.is_object() {
+                self.error(format_args!("{kind} must be an object"));
+                continue;
+            }
+            let known = |value: &Value| {
+                displays
+                    .iter()
+                    .any(|display| value.as_str() == Some(display.value()))
+            };
+            if options.get(DISPLAY).is_some_and(|value| !known(value)) {
+                let values: Vec<String> = displays
+                    .iter()
+                    .map(|display| format!(r#""{}""#, display.value()))
+                    .collect();
+                self.error(format_args!(
+                    "{kind}.{DISPLAY} must be {}",
+                    values.join(" or ")
+                ));
+            }
+        }
+    }
+
+    /// An Umbau-Filter (#586): for each Renovation Status an object if it has one, whose
+    /// `visible` is a switch, `pen` a pen number, `color` a colour and `lineTypeRef` a Line
+    /// Type, each if it has it (#587).
+    fn renovation_filter(&mut self, entry: &Value) {
+        for (status, _) in RENOVATION_STATUSES {
+            let Some(shown) = entry.get(status) else {
+                continue;
+            };
+            if !shown.is_object() {
+                self.error(format_args!("{status} must be an object"));
+                continue;
+            }
+            if shown
+                .get(VISIBLE)
+                .is_some_and(|visible| !visible.is_boolean())
+            {
+                self.error(format_args!("{status}.{VISIBLE} must be true or false"));
+            }
+            let prefix = format!("{status}.");
+            if shown.get(PEN).is_some_and(|pen| {
+                !is_whole_number(pen, self.definition(&format!("{prefix}{PEN}")))
+            }) {
+                self.error(format_args!("{prefix}{PEN} must be a pen number"));
+            }
+            if shown.get(COLOR).is_some() {
+                self.color(shown, COLOR, &prefix);
+            }
+            if shown.get(LINE_TYPE).is_some() {
+                self.reference(shown, LINE_TYPE, CadAttributeKind::LineType, &prefix);
+            }
+        }
+    }
+
+    /// An Override-Regel (#590): only the fields of a rule, so none of the geometry; its
+    /// Criteria Set, whose lack is a warning; and how it draws ([`Self::look`]).
+    fn override_rule(&mut self, entry: &Value) {
+        let foreign = entry
+            .as_object()
+            .into_iter()
+            .flatten()
+            .map(|(field, _)| field.as_str())
+            .filter(|field| !OVERRIDE_RULE_FIELDS.contains(field));
+        for field in foreign {
+            self.error(format_args!(
+                "{field} is no field of a rule, which changes only how components are drawn"
+            ));
+        }
+        let kind = CadAttributeKind::CriteriaSet;
+        match entry.get(CRITERIA_SET).map(Value::as_str) {
+            None => self.warning(format_args!(
+                "has no {CRITERIA_SET}, so it hits no component"
+            )),
+            Some(None) => self.error(format_args!(
+                "{CRITERIA_SET} must be the ID of a {}",
+                kind.label()
+            )),
+            Some(Some(target)) if !resolves(self.snapshot, target, kind) => {
+                self.warning(format_args!(
+                    "{CRITERIA_SET} references missing {} {target}, so it hits no component",
+                    kind.label()
+                ));
+            }
+            Some(Some(_)) => {}
+        }
+        self.look(entry);
+    }
+
+    /// What an Override-Regel (#590) or a View Override (#591) says about the drawing:
+    /// `visibility` one of its values, `pen` a pen number, `color` and `fill` colours and
+    /// `lineTypeRef` a Line Type, each if `entry` has it.
+    fn look(&mut self, entry: &Value) {
+        let known = |value: &Value| {
+            VISIBILITIES
+                .iter()
+                .any(|(known, _)| value.as_str() == Some(known))
+        };
+        if entry.get(VISIBILITY).is_some_and(|value| !known(value)) {
+            let [(visible, _), (hidden, _)] = VISIBILITIES;
+            self.error(format_args!(
+                r#"{VISIBILITY} must be "{visible}" or "{hidden}""#
+            ));
+        }
+        if entry.get(PEN).is_some() {
+            self.pen(entry, PEN, false);
+        }
+        for field in [COLOR, FILL] {
+            if entry.get(field).is_some() {
+                self.color(entry, field, "");
+            }
+        }
+        if entry.get(LINE_TYPE).is_some() {
+            self.reference(entry, LINE_TYPE, CadAttributeKind::LineType, "");
         }
     }
 

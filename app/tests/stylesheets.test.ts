@@ -249,7 +249,7 @@ describe("no dialog and no popup scrolls sideways (#400)", () => {
     // Border box: the padding and the border on both sides are not the form's.
     const frame = 2 * (pxOf(rules, ".dialog", "padding")! + pxOf(rules, ".dialog", "border")!);
     const forms = dialogForms();
-    expect(forms).toEqual(expect.arrayContaining(["accounts-form", "clone-form", "github-sign-in"]));
+    expect(forms).toEqual(expect.arrayContaining(["accounts-form", "clone-form", "github-sign-in", "view-appearance-form"]));
     const tooWide = forms.flatMap((form) => {
       const demand = pxOf(rules, `.${form}`, "min-width");
       const room = (pxOf(rules, `.dialog:has(.${form})`, "width") ?? dialogWidth) - frame;

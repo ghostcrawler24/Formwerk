@@ -1,0 +1,144 @@
+/* The row of the tabs of the middle (#598). It scrolls without a scroll bar; with more tabs than fit an
+   arrow stands at each end. */
+.shell-tab-strip {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+}
+
+.shell-tabs {
+  position: relative;
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.shell-tab-arrow {
+  flex: none;
+  width: 24px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 16px;
+  cursor: pointer;
+}
+
+.shell-tab-arrow:hover:not(:disabled) {
+  background: var(--panel2);
+  color: var(--accent);
+}
+
+.shell-tab-arrow:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.shell-tab {
+  padding: 8px 14px;
+  overflow: hidden;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: none;
+  color: var(--dim);
+  font: inherit;
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.shell-tab:hover {
+  color: var(--text);
+}
+
+.shell-tab[aria-selected="true"] {
+  border-bottom-color: var(--accent);
+  color: var(--accent);
+}
+
+.shell-tab:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+/* The mark of a tab in its colour, e.g. of the Model Branch a view shows (#385). */
+.shell-tab-accent {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 6px;
+  border-radius: var(--radius-xs);
+  background: var(--tab-accent);
+  vertical-align: baseline;
+}
+
+/* A tab with its ×; the line under the active tab runs under both. */
+.shell-tab-item {
+  position: relative;
+  display: flex;
+  flex: none;
+  align-items: center;
+  max-width: min(240px, 100%);
+  border-bottom: 2px solid transparent;
+}
+
+/* While the others scroll, it stays at the edge over them. */
+.shell-tab-item--active {
+  position: sticky;
+  right: 0;
+  left: 0;
+  z-index: 1;
+  background: var(--panel);
+  border-bottom-color: var(--accent);
+}
+
+.shell-tabs--more .shell-tab-item--active {
+  box-shadow: 0 0 6px var(--shadow);
+}
+
+.shell-tab-item .shell-tab {
+  flex: 1;
+  min-width: 0;
+  padding-right: 4px;
+  border-bottom: 0;
+}
+
+/* The sign „ungespeichert“ stays in sight behind a title that is cut. */
+.shell-tab:has(.unsaved-mark) {
+  padding-right: 18px;
+}
+
+.shell-tab .unsaved-mark {
+  position: absolute;
+  top: 50%;
+  right: 30px;
+  transform: translateY(-50%);
+}
+
+.shell-tab-close {
+  flex: none;
+  margin-right: 6px;
+  padding: 0 4px;
+  border: 0;
+  border-radius: var(--radius-s);
+  background: none;
+  color: var(--dim);
+  font: inherit;
+  font-size: 14px;
+  line-height: 1.2;
+  cursor: pointer;
+}
+
+.shell-tab-close:hover {
+  background: var(--line);
+  color: var(--text);
+}
+
+.shell-tab-close:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}

@@ -23,6 +23,14 @@
           "height": 3.0
         }
       ],
+      "views": [
+        {
+          "id": "view-001",
+          "viewType": "floorPlan",
+          "name": "Erdgeschoss",
+          "storeyId": "storey-ground"
+        }
+      ],
       "diagnostics": [],
       "geometryHints": [],
       "undo": null,
@@ -94,6 +102,14 @@
                 "name": "Erdgeschoss",
                 "elevation": 0.0,
                 "height": 3.0
+              }
+            ],
+            "views": [
+              {
+                "id": "view-001",
+                "viewType": "floorPlan",
+                "name": "Erdgeschoss",
+                "storeyId": "storey-ground"
               }
             ],
             "diagnostics": [],
@@ -216,6 +232,14 @@
                 "name": "Erdgeschoss",
                 "elevation": 0.0,
                 "height": 3.0
+              }
+            ],
+            "views": [
+              {
+                "id": "view-001",
+                "viewType": "floorPlan",
+                "name": "Erdgeschoss",
+                "storeyId": "storey-ground"
               }
             ],
             "diagnostics": [],
@@ -406,6 +430,14 @@
                 "height": 3.0
               }
             ],
+            "views": [
+              {
+                "id": "view-001",
+                "viewType": "floorPlan",
+                "name": "Erdgeschoss",
+                "storeyId": "storey-ground"
+              }
+            ],
             "diagnostics": [],
             "geometryHints": [],
             "undo": "Einstellungen ändern",
@@ -556,6 +588,14 @@
                 "height": 3.0
               }
             ],
+            "views": [
+              {
+                "id": "view-001",
+                "viewType": "floorPlan",
+                "name": "Erdgeschoss",
+                "storeyId": "storey-ground"
+              }
+            ],
             "diagnostics": [],
             "geometryHints": [],
             "undo": "Löschen",
@@ -659,6 +699,14 @@
               "name": "Erdgeschoss",
               "elevation": 0.0,
               "height": 3.0
+            }
+          ],
+          "views": [
+            {
+              "id": "view-001",
+              "viewType": "floorPlan",
+              "name": "Erdgeschoss",
+              "storeyId": "storey-ground"
             }
           ],
           "diagnostics": [],
@@ -824,6 +872,14 @@
                 "height": 3.0
               }
             ],
+            "views": [
+              {
+                "id": "view-001",
+                "viewType": "floorPlan",
+                "name": "Erdgeschoss",
+                "storeyId": "storey-ground"
+              }
+            ],
             "diagnostics": [],
             "geometryHints": [],
             "undo": "Wand anlegen",
@@ -980,7 +1036,8 @@
       "call": "branchScene",
       "args": [
         "variante",
-        "storey-ground"
+        "storey-ground",
+        null
       ],
       "answer": {
         "status": "ok",
@@ -1041,7 +1098,8 @@
       "call": "branchScene",
       "args": [
         "main",
-        "storey-ground"
+        "storey-ground",
+        null
       ],
       "answer": {
         "status": "ok",
@@ -1166,7 +1224,8 @@
       "call": "branchScene",
       "args": [
         "skizze",
-        "storey-ground"
+        "storey-ground",
+        null
       ],
       "answer": {
         "status": "error",
@@ -1179,7 +1238,8 @@
       "call": "branchScene",
       "args": [
         "variante",
-        "storey-x"
+        "storey-x",
+        null
       ],
       "answer": {
         "status": "error",

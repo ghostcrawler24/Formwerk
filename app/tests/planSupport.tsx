@@ -4,7 +4,7 @@
  * (800 × 600 px, `VIEWPORT_SIZE` in `viewportSize.ts`) is set for every test in `setup.ts`, not by the files.
  */
 
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 
 import { App } from "../src/App";
 import type { BackendClient } from "../src/backend/BackendClient";
@@ -50,4 +50,22 @@ export function clientPoint(
     clientX: VIEWPORT_SIZE.width / 2 + scale * (point.x - centre.x),
     clientY: VIEWPORT_SIZE.height / 2 - scale * (point.y - centre.y),
   };
+}
+
+/** The button „Darstellung“ at the floor plan (#598). */
+export function viewDisplayButton(): HTMLElement {
+  return within(screen.getByRole("main")).getByRole("button", { name: /^Darstellung/ });
+}
+
+/** What „Darstellung“ at the floor plan folds out; opens it if it is closed. */
+export function openViewDisplay(): HTMLElement {
+  if (viewDisplayButton().getAttribute("aria-expanded") !== "true") {
+    fireEvent.click(viewDisplayButton());
+  }
+  return screen.getByRole("dialog", { name: "Darstellung" });
+}
+
+/** The choice `name` in „Darstellung“ at the floor plan, e.g. „Umbau-Filter“. */
+export function choiceAtPlan(name: string): HTMLElement {
+  return within(openViewDisplay()).getByRole("combobox", { name });
 }

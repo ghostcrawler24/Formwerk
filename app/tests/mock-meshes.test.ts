@@ -91,9 +91,9 @@ test("like the core, no answer of the mock holds the numbers of a mesh, it only 
     moved,
     ok(await backend.projectState()),
     ok(await backend.compareModelScene({ kind: "lastCommit" }, null)),
-    ok(await backend.compareScene("storey-ground", { kind: "lastCommit" }, null)),
+    ok(await backend.compareScene("storey-ground", { kind: "lastCommit" }, null, null)),
     ok(await backend.branchModelScene("main")),
-    ok(await backend.branchScene("main", "storey-ground")),
+    ok(await backend.branchScene("main", "storey-ground", null)),
   ];
 
   expect(moved.state.allStoreysScene.meshes).toHaveLength(3);

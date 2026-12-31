@@ -18,6 +18,7 @@ export type {
   OpeningTypePreview,
   PenPreview,
   PreviewHatch,
+  StatusLinePreview,
   SurfacePreview,
 } from "./AttributePreview";
 export { LongSelect, type LongOption } from "./LongSelect";

@@ -24,12 +24,16 @@ import { useBranches } from "./Branches";
 import { ContextMenu } from "./ContextMenu";
 import { LockableButton } from "./LockableButton";
 import { useOpenModelCommit } from "./ModelCommitDialog";
+import { useUnsavedLostQuestion } from "./UnsavedLostDialog";
 
 /** The id of the dialog „Neuer Branch“ with the layout contract. */
 export const NEW_BRANCH_DIALOG = "new-branch";
 
 /** The id of the dialog „Du hast Änderungen, die nicht committet sind“ (#361). */
 export const SWITCH_CHANGES_DIALOG = "switch-with-changes";
+
+/** The id of the dialog before a switch that loses something unsaved of a Saved View (#579). */
+export const SWITCH_UNSAVED_DIALOG = "switch-with-unsaved";
 
 /** The id of the dialog „Branch löschen“ (#361). */
 export const DELETE_BRANCH_DIALOG = "delete-branch";
@@ -90,7 +94,8 @@ export function onBranchDeleted(listener: (name: string) => void): () => void {
  * to the workspace, so the plans, 3D and every panel show it. Working Changes do not block it
  * for good (#361): the dialog {@link SWITCH_CHANGES_DIALOG} asks what to do with them, „Erst
  * committen…“ (the dialog „Model Commit“, then the switch), „Verwerfen und wechseln“ (after one
- * more question) or „Abbrechen“. When the core does not switch for another reason, its message
+ * more question) or „Abbrechen“. Before it, the dialog {@link SWITCH_UNSAVED_DIALOG} asks if the
+ * other branch lacks a Saved View with something unsaved (#579). When the core does not switch for another reason, its message
  * stands under the button until the next try.
  *
  * The context menu of a branch in the list offers „In <aktuell> mergen“ (#363, greyed out for
@@ -195,9 +200,20 @@ export function GitBranches({
     return result.error.message;
   }
 
-  async function switchTo(name: string) {
+  /** Switches to `name` without asking about unsaved Saved Views (again). */
+  async function switchNow(name: string) {
     setRefusal(null);
     setRefusal(await trySwitch(name, null));
+  }
+
+  const askAboutUnsaved = useUnsavedLostQuestion(SWITCH_UNSAVED_DIALOG, onChanged);
+  async function switchTo(name: string) {
+    const commitId =
+      loaded.kind === "loaded"
+        ? (loaded.branches.find((branch) => branch.name === name)?.commitId ?? null)
+        : null;
+    setRefusal(null);
+    setRefusal(await askAboutUnsaved(name, commitId, () => trySwitch(name, null)));
   }
 
   // A switch asked for from elsewhere, e.g. the band of a view on another branch (#385).
@@ -233,7 +249,7 @@ export function GitBranches({
       ) : (
         <SwitchChangesDialog
           branch={name}
-          onCommit={() => openModelCommit(() => void switchTo(name))}
+          onCommit={() => openModelCommit(() => void switchNow(name))}
           onDiscard={() => trySwitch(name, { kind: "discard" })}
         />
       ),
@@ -642,13 +658,15 @@ export interface ChangesQuestion {
  * switches after the commit), „Verwerfen und wechseln“, which asks once more what is lost, and
  * „Abbrechen“. The second question has „Verwerfen“ (`onDiscard` switches and drops the
  * changes; it answers with the core's message if that did not work, which stays in the
- * dialog) and „Zurück“. Registered under another id `dialog`, it asks the same before „Branch
- * hier anlegen“ (#354), with other `texts` before a Pull (#406).
+ * dialog) and „Zurück“; `onDiscarded` is called once the dialog has closed after it. Registered
+ * under another id `dialog`, it asks the same before „Branch hier anlegen“ (#354), with other
+ * `texts` before a Pull (#406).
  */
 export function SwitchChangesDialog({
   branch,
   onCommit,
   onDiscard,
+  onDiscarded,
   dialog = SWITCH_CHANGES_DIALOG,
   texts = {
     question: `Zu „${branch}“ wechseln? Die Änderungen im Projekt lassen sich committen oder verwerfen.`,
@@ -659,6 +677,7 @@ export function SwitchChangesDialog({
   branch: string;
   onCommit: () => void;
   onDiscard: () => Promise<string | null>;
+  onDiscarded?: () => void;
   dialog?: string;
   texts?: ChangesQuestion;
 }) {
@@ -674,6 +693,7 @@ export function SwitchChangesDialog({
       const message = await onDiscard();
       if (message === null) {
         contract.closeDialog(dialog);
+        onDiscarded?.();
       } else {
         setRefusal(message);
       }

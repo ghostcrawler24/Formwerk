@@ -24,18 +24,23 @@ import type {
   MergeScenes,
   MergeState,
   ModelBranch,
+  MovedId,
   ProjectDiagnostic,
   ProjectIdAlias,
   ProjectRemote,
   PullOutcome,
   ProjectState,
-  RenovationFilter,
   Result,
   StoreyScene,
   WorkingChanges,
 } from "../BackendClient";
 import { mockLockedForAi } from "../MockComponents";
-import { MOCK_ATTRIBUTES, mockRecordPath, type MockAttributes } from "./Attributes";
+import {
+  MOCK_ATTRIBUTES,
+  mockRecordPath,
+  type MockAttributeEntry,
+  type MockAttributes,
+} from "./Attributes";
 import {
   NO_COMMIT_YET,
   branchExists,
@@ -52,6 +57,14 @@ import { branchCodeProblem, suggestBranchCode } from "./BranchCodes";
 import { compareModelScene, compareScene } from "./Compare";
 import { noteRecordPath, notes } from "./Notes";
 import {
+  MockViewSessions,
+  savedViewRecordPath,
+  savedViews,
+  savedViewWithoutPlan,
+  type MockPlanDisplay,
+  type MockPlans,
+} from "./SavedViews";
+import {
   MockMerge,
   NOT_DONE,
   RECORDS_WITHOUT_HOST_KINDS,
@@ -66,6 +79,7 @@ import {
 import { onePartEach } from "./MergeDetails";
 import { MockMeshes, mockContent, type MockContent } from "./Meshes";
 import { NO_PROJECT_INFO, type MockProjectInfo } from "./ProjectSettings";
+import { mockRenovationFilter } from "./RenovationFilter";
 import { detachedErrors } from "./Openings";
 import { pocketErrors } from "./Pockets";
 import { comparedValues, cornerWindowErrors, partErrors } from "./OpeningSettings";
@@ -89,6 +103,8 @@ import {
 } from "./Ids";
 import { objectRecordPath, undrawnAmong, type MockListedComponent } from "./Undrawn";
 import { stairRecordPath, stairsOf, type MockStair } from "./Stairs";
+import { viewOverrideRecordPath, viewOverrides } from "./ViewOverrides";
+import { viewRecordPath, views } from "./Views";
 import type { MockWallParameters } from "./WallParameters";
 import { mockRecords, workingChanges } from "./WorkingChanges";
 
@@ -121,6 +137,11 @@ export type MockFolder =
        * is at the same commit. Left out, the project opens on `main`.
        */
       idMigrationPending?: string;
+      /**
+       * Why the migration of `idMigrationPending` failed (#678): the state says so until it is
+       * tried again, which works in the mock.
+       */
+      idMigrationFailure?: string;
     }
   | { files: string[] };
 
@@ -178,6 +199,12 @@ export interface MockIdNumbers {
   readonly comment?: number;
   /** Of the Notes of the folder (#384); left out, none were given out. */
   readonly note?: number;
+  /** Of the Views of the folder (#577); left out, none were given out. */
+  readonly view?: number;
+  /** Of the Saved Views of the folder (#580); left out, none were given out. */
+  readonly "saved-view"?: number;
+  /** Of the View Overrides of the folder (#591); left out, none were given out. */
+  readonly override?: number;
   /** Of the CAD Attributes, per ID prefix. */
   readonly attributes: ReadonlyMap<string, number>;
 }
@@ -205,6 +232,12 @@ export interface MockIdCounters {
   readonly comments?: Map<string, number>;
   /** The Notes per folder (#384); left out, none were given out. */
   readonly notes?: Map<string, number>;
+  /** The Views per folder (#577); left out, none were given out. */
+  readonly views?: Map<string, number>;
+  /** The Saved Views per folder (#580); left out, none were given out. */
+  readonly savedViews?: Map<string, number>;
+  /** The View Overrides per folder (#591); left out, none were given out. */
+  readonly overrides?: Map<string, number>;
   readonly attributes: Map<string, number>;
 }
 
@@ -352,6 +385,9 @@ const FOLDER_NUMBERS = [
   "storey",
   "comment",
   "note",
+  "view",
+  "saved-view",
+  "override",
 ] as const;
 
 /** The prefixes of the IDs of the components no scene draws, each with its counter (#647). */
@@ -420,6 +456,7 @@ export class MockProject {
    * to the question about its Working Changes; `null` without one.
    */
   #idMigrationPending: string | null = null;
+  #idMigrationFailure: string | null = null;
   /** The commits of the history (#362), the newest first, without the names of branches. */
   #history: HistoryCommit[] = [];
   /** Every Model Commit by ID, for the common state of two branches (#363). */
@@ -446,9 +483,12 @@ export class MockProject {
   /** The Undo Steps, the latest last; like the core, they last as long as the project is open. */
   #undoSteps: MockUndoStep[] = [];
   #redoSteps: MockUndoStep[] = [];
-  /** The Pen Set chosen for the floor plan of each Storey, by its ID, for the session (#185). */
-  readonly #planPenSets = new Map<string, string>();
-  #renovationFilter: RenovationFilter = "all";
+  /** The Umbau-Filter chosen for 3D (#326); `null` for the first. */
+  #renovationFilter: string | null = null;
+  /** The open Saved Views and what was set of a view and is not saved, for the session (#581, #583). */
+  readonly viewSessions = new MockViewSessions();
+  /** What has another ID since the merge that gave the state `state` (#463, #579). */
+  #moved: { readonly state: MockProjectState; readonly ids: MovedId[] } | null = null;
 
   constructor(
     folder: string,
@@ -480,6 +520,7 @@ export class MockProject {
     this.#committed = contents.workingChanges === true ? null : this.#state;
     if (contents.idMigrationPending !== undefined) {
       this.#idMigrationPending = contents.idMigrationPending;
+      this.#idMigrationFailure = contents.idMigrationFailure ?? null;
       this.#currentBranch = contents.idMigrationPending;
       // The state opened is the last commit; the Working Changes come on top (below).
       this.#committed = this.#state;
@@ -553,9 +594,16 @@ export class MockProject {
   /**
    * The floor plan of the Storey `storeyId` compared with `base` (#386, #394), see
    * `mock/Compare.ts`; with `branch`, of a view on that branch: the state of its last commit
-   * instead of the state now. The core's message for a base or branch it cannot read.
+   * instead of the state now; with `savedView`, as that Saved View is shown (#599). The core's
+   * message for a base or branch it cannot read, and for a Saved View that does not exist or,
+   * without `branch`, is not open.
    */
-  compareScene(storeyId: string, base: CompareBase, branch: string | null): CompareScene | string {
+  compareScene(
+    storeyId: string,
+    base: CompareBase,
+    branch: string | null,
+    savedView: string | null,
+  ): CompareScene | string {
     const committed = this.#compareBase(base);
     if (typeof committed === "string") {
       return committed;
@@ -564,12 +612,22 @@ export class MockProject {
     if (typeof subject === "string") {
       return subject;
     }
+    const plans = this.#storeyPlans(storeyId, savedView);
+    if (typeof plans === "string") {
+      return plans;
+    }
+    if (
+      branch === null &&
+      savedView !== null &&
+      !this.plans().open.some(({ viewId }) => viewId === savedView)
+    ) {
+      return savedViewWithoutPlan(savedView);
+    }
     return compareScene(
       storeyId,
       { state: subject, branch },
       committed,
-      this.#planPenSets,
-      this.#renovationFilter,
+      plans,
     );
   }
 
@@ -586,7 +644,12 @@ export class MockProject {
     if (typeof subject === "string") {
       return subject;
     }
-    return compareModelScene(subject, committed, this.#planPenSets, this.#renovationFilter);
+    return compareModelScene(
+      subject,
+      committed,
+      this.#storeysAsShown(),
+      this.renovation,
+    );
   }
 
   /**
@@ -681,6 +744,9 @@ export class MockProject {
     this.#counters.storeys.set(this.folder, numbers.storey);
     this.#counters.comments?.set(this.folder, numbers.comment ?? 0);
     this.#counters.notes?.set(this.folder, numbers.note ?? 0);
+    this.#counters.views?.set(this.folder, numbers.view ?? 0);
+    this.#counters.savedViews?.set(this.folder, numbers["saved-view"] ?? 0);
+    this.#counters.overrides?.set(this.folder, numbers.override ?? 0);
   }
 
   /**
@@ -1133,15 +1199,17 @@ export class MockProject {
    * Changes are committed or discarded: a commit „ID-System umgestellt“ `commitId` that gives
    * it its Branch Code (the suggestion for its name). The mock renames no IDs: what its
    * branches from before drew is not told apart from `main`. The core's message while Working
-   * Changes block it.
+   * Changes block it, but after a failure (#678) the state that asks about them.
    */
   migrateCurrentBranch(commitId: string): ProjectState | string {
     const name = this.#idMigrationPending;
     if (name === null) {
       return this.answer();
     }
+    const failed = this.#idMigrationFailure !== null;
+    this.#idMigrationFailure = null;
     if (this.hasWorkingChanges()) {
-      return switchBlocked(name);
+      return failed ? this.answer() : switchBlocked(name);
     }
     const code = this.suggestBranchCode(name).code;
     this.#commitBranchCode(commitId, name, code, "ID-System umgestellt");
@@ -1235,6 +1303,7 @@ export class MockProject {
   #checkOut(commit: MockCommit): void {
     // As in the core, a checkout drops the question of the migration (#465).
     this.#idMigrationPending = null;
+    this.#idMigrationFailure = null;
     this.#branches.set(this.#currentBranch, commit);
     this.#committed = commit.state;
     if (commit.numbers !== undefined) {
@@ -1436,20 +1505,23 @@ export class MockProject {
 
   /**
    * The floor plan of the Storey `storeyId` on the branch `name` (#385), like
-   * `Orchestrator::branch_scene`: of the state of its last commit, drawn with the Pen Set of the
-   * session and its Umbau-Filter, without a checkout; the core's message as for
-   * {@link branchState} and for a Storey the state lacks.
+   * `Orchestrator::branch_scene`: of the state of its last commit, drawn as the View of the
+   * Storey, or with `savedView` that Saved View (#599), is shown, without a checkout; the core's
+   * message as for {@link branchState}, for a Storey the state lacks and for an ID that is no Saved
+   * View.
    */
-  branchScene(name: string, storeyId: string): StoreyScene | string {
+  branchScene(name: string, storeyId: string, savedView: string | null): StoreyScene | string {
     const state = this.branchState(name);
     if (typeof state === "string") {
       return state;
     }
-    const scene = derivedState(state, this.#planPenSets, this.#renovationFilter, {
-      undo: null,
-      undoSteps: [],
-      redo: null,
-    }).scenes.find((candidate) => candidate.storeyId === storeyId);
+    const plans = this.#storeyPlans(storeyId, savedView);
+    if (typeof plans === "string") {
+      return plans;
+    }
+    const scene = derivedState(state, plans, this.renovation, NO_HISTORY).scenes.find(
+      (candidate) => candidate.storeyId === storeyId,
+    );
     return scene ?? storeyMissingOnBranch(name, storeyId);
   }
 
@@ -1564,11 +1636,7 @@ export class MockProject {
     if (typeof state === "string") {
       return state;
     }
-    return derivedState(state, this.#planPenSets, this.#renovationFilter, {
-      undo: null,
-      undoSteps: [],
-      redo: null,
-    }).allStoreysScene;
+    return derivedState(state, this.#storeysAsShown(), this.renovation, NO_HISTORY).allStoreysScene;
   }
 
   /** The floor plans of the Storey `storeyId` in the merge (#368), see {@link MockMerge.scenes}. */
@@ -1656,6 +1724,7 @@ export class MockProject {
       part: highest("part"),
       generic: highest("generic"),
       storey: highest("storey"),
+      view: highest("view"),
       ...Object.fromEntries(
         RECORDS_WITHOUT_HOST_KINDS.map(({ prefix }) => [prefix, highest(prefix)] as const),
       ),
@@ -1709,6 +1778,9 @@ export class MockProject {
       components: this.components === undefined ? undefined : [...this.components],
       stairs: this.#state.stairs,
     });
+    const ids = merge.moved.map(([from, to]): MovedId => ({ from, to }));
+    this.#moved = { state: result, ids };
+    this.viewSessions.rename((id) => ids.find(({ from }) => from === id)?.to ?? id);
     return this.answer();
   }
 
@@ -1776,6 +1848,9 @@ export class MockProject {
       storey: this.#counters.storeys.get(this.folder) ?? 0,
       comment: this.#counters.comments?.get(this.folder) ?? 0,
       note: this.#counters.notes?.get(this.folder) ?? 0,
+      view: this.#counters.views?.get(this.folder) ?? 0,
+      "saved-view": this.#counters.savedViews?.get(this.folder) ?? 0,
+      override: this.#counters.overrides?.get(this.folder) ?? 0,
       attributes: new Map(this.#counters.attributes),
     };
   }
@@ -1809,8 +1884,12 @@ export class MockProject {
             outcome.after === undefined
               ? [...structuredClone(state.diagnostics), ...outcome.errors]
               : reportAfter(
-                  derivedState(outcome.after, this.#planPenSets, this.#renovationFilter, NO_HISTORY)
-                    .diagnostics,
+                  derivedState(
+                    outcome.after,
+                    this.#storeysAsShown(),
+                    this.renovation,
+                    NO_HISTORY,
+                  ).diagnostics,
                   outcome.errors,
                 ),
           message: `${notDone}: ${outcome.errors.map((diagnostic) => diagnostic.message).join("; ")}.`,
@@ -1855,9 +1934,11 @@ export class MockProject {
           storey,
           comment,
           note,
+          view,
+          "saved-view": savedView,
+          override,
           attributes,
-        } =
-          scheme === null ? outcome.numbers : {};
+        } = scheme === null ? outcome.numbers : {};
         if (wall !== undefined) {
           this.#counters.walls.set(this.folder, wall);
         }
@@ -1890,6 +1971,15 @@ export class MockProject {
         }
         if (note !== undefined) {
           this.#counters.notes?.set(this.folder, note);
+        }
+        if (view !== undefined) {
+          this.#counters.views?.set(this.folder, view);
+        }
+        if (savedView !== undefined) {
+          this.#counters.savedViews?.set(this.folder, savedView);
+        }
+        if (override !== undefined) {
+          this.#counters.overrides?.set(this.folder, override);
         }
         for (const [prefix, number] of attributes ?? []) {
           this.#counters.attributes.set(prefix, number);
@@ -1930,26 +2020,44 @@ export class MockProject {
     return this.#step("redo");
   }
 
+  /** What the floor plans of the Storeys and the open Saved Views are drawn with (#593). */
+  plans(): MockPlans {
+    return this.viewSessions.plans(this.#state, this.idAliases());
+  }
+
+  /** What the Saved View `id` is drawn with; the core's message for an ID that is none. */
+  displayOfSavedView(id: string): MockPlanDisplay | string {
+    return this.viewSessions.display(this.#state, id, this.idAliases());
+  }
+
+  /** What the floor plan of each Storey is drawn with, for the same Storeys in another state. */
+  #storeysAsShown(): MockPlans {
+    return { ...this.plans(), open: [] };
+  }
+
   /**
-   * Draws the floor plan of `storeyId` with the Pen Set `penSetId` (`null`: the first again),
-   * for the session only: no Working Change, no Undo Step (#185).
+   * As {@link MockProject.#storeysAsShown}, but the Storey `storeyId` as the Saved View
+   * `savedView` is shown, if one is given (#599); the core's message for an ID that is none.
    */
-  choosePlanPenSet(storeyId: string, penSetId: string | null): void {
-    if (penSetId === null) {
-      this.#planPenSets.delete(storeyId);
-    } else {
-      this.#planPenSets.set(storeyId, penSetId);
+  #storeyPlans(storeyId: string, savedView: string | null): MockPlans | string {
+    const plans = this.#storeysAsShown();
+    if (savedView === null) {
+      return plans;
     }
+    const display = this.displayOfSavedView(savedView);
+    return typeof display === "string"
+      ? display
+      : { ...plans, storeys: new Map([...plans.storeys, [storeyId, display]]) };
   }
 
-  /** The Umbau-Filter of the session (#326), which the scenes and selections follow. */
-  get renovationFilter(): RenovationFilter {
-    return this.#renovationFilter;
+  /** The Umbau-Filter of 3D in the session (#326), which its scenes and selections follow. */
+  get renovation(): MockAttributeEntry | undefined {
+    return mockRenovationFilter(this.#state.attributes, this.#renovationFilter);
   }
 
-  /** Shows the components `filter` keeps, for the session only: no Working Change, no Undo Step. */
-  chooseRenovationFilter(filter: RenovationFilter): void {
-    this.#renovationFilter = filter;
+  /** Shows in 3D what the filter `filterId` keeps, for the session only: no Working Change, no Undo Step. */
+  chooseRenovationFilter(filterId: string): void {
+    this.#renovationFilter = filterId;
   }
 
   /**
@@ -1957,7 +2065,8 @@ export class MockProject {
    * scenes derived from it (see `derivedState`) and its Working Changes (#629).
    */
   answer(): ProjectState {
-    const state = derivedState(this.#state, this.#planPenSets, this.#renovationFilter, {
+    this.viewSessions.settle(this.#state, this.idAliases());
+    const state = derivedState(this.#state, this.plans(), this.renovation, {
       undo: this.#undoSteps.at(-1)?.name ?? null,
       undoSteps: this.#undoSteps.map((step) => step.name).reverse(),
       redo: this.#redoSteps.at(-1)?.name ?? null,
@@ -1970,13 +2079,39 @@ export class MockProject {
     }
     if (this.#idMigrationPending !== null) {
       state.idMigrationPending = this.#idMigrationPending;
+      if (this.#idMigrationFailure !== null) {
+        state.idMigrationFailure = this.#idMigrationFailure;
+      }
     }
     const idAliases = this.idAliases();
     if (idAliases.length > 0) {
       state.idAliases = idAliases;
     }
     state.workingChanges = this.workingChanges();
-    return state;
+    if (this.movedIds.length > 0) {
+      state.movedIds = [...this.movedIds];
+    }
+    return this.viewSessions.shownIn(state);
+  }
+
+  /**
+   * The Saved Views with something unsaved that the state of the commit `commitId` does not have
+   * (#579), like the core; its message for an unknown commit.
+   */
+  unsavedLostAtCommit(commitId: string): string[] | string {
+    const commit = this.#commits.get(commitId);
+    return commit === undefined
+      ? `Es gibt keinen Commit „${commitId}“.`
+      : this.viewSessions.lostIn(
+          this.#state.project,
+          commit.state.project,
+          this.#idAliasesOf(commit.state, commit.mainIds ?? [], false),
+        );
+  }
+
+  /** What has another ID since the merge that gave the state (#463, #579), else nothing. */
+  get movedIds(): readonly MovedId[] {
+    return this.#moved?.state === this.#state ? this.#moved.ids : [];
   }
 
   /**
@@ -1986,22 +2121,36 @@ export class MockProject {
    * a branch not updated since, but whose Main ID `main` (or `origin/main`) knows, is pending.
    */
   idAliases(): ProjectIdAlias[] {
-    const state = this.#state;
+    return this.#idAliasesOf(
+      this.#state,
+      this.#branches.get(this.#currentBranch)?.mainIds ?? [],
+      this.#currentBranch === MAIN_BRANCH,
+    );
+  }
+
+  /** {@link idAliases} of `state`, whose Zuordnungstabelle is `own`; `isMain` for one of `main`. */
+  #idAliasesOf(
+    state: MockProjectState,
+    own: readonly (readonly [string, string])[],
+    isMain: boolean,
+  ): ProjectIdAlias[] {
     const ids = new Set([
       ...objectIdsOf(state),
       ...undrawnAmong(state.components).map(({ id }) => id),
       ...state.project.storeys.map(({ id }) => id),
+      ...views(state.project).map(({ id }) => id),
+      ...savedViews(state.project).map(({ id }) => id),
+      ...viewOverrides(state.project).map(({ id }) => id),
       ...commentThreads(state).map(({ id }) => id),
       ...notes(state).map(({ id }) => id),
     ]);
-    const own = this.#branches.get(this.#currentBranch)?.mainIds ?? [];
     const aliases = new Map<string, ProjectIdAlias>();
     for (const [earlier, current] of own) {
       if (ids.has(current)) {
         aliases.set(earlier, { earlier, current, pending: false });
       }
     }
-    if (this.#currentBranch !== MAIN_BRANCH) {
+    if (!isMain) {
       const main = [
         ...(this.#branches.get(MAIN_BRANCH)?.mainIds ?? []),
         ...(this.#commits.get(this.#tracking.get(MAIN_BRANCH) ?? "")?.mainIds ?? []),
@@ -2131,6 +2280,9 @@ function withBranchIds<T>(
       ...objectIdsOf(state),
       ...undrawnAmong(state.components).map(({ id }) => id),
       ...state.project.storeys.map(({ id }) => id),
+      ...views(state.project).map(({ id }) => id),
+      ...savedViews(state.project).map(({ id }) => id),
+      ...viewOverrides(state.project).map(({ id }) => id),
       ...commentThreads(state).map(({ id }) => id),
       ...notes(state).map(({ id }) => id),
     ]),
@@ -2276,6 +2428,16 @@ export function mockEntities(state: MockProjectState): MockEntities {
   for (const storey of project.storeys) {
     entities.set(storey.id, { recordPath: "storeys.json", contents: JSON.stringify(storey) });
   }
+  for (const view of views(project)) {
+    entities.set(view.id, { recordPath: viewRecordPath(view.id), contents: JSON.stringify(view) });
+  }
+  // Each View Override a record of its own beside its View (#591).
+  for (const override of viewOverrides(project)) {
+    entities.set(override.id, {
+      recordPath: viewOverrideRecordPath(override),
+      contents: JSON.stringify(override),
+    });
+  }
   for (const kind of Object.keys(attributes) as CadAttributeKind[]) {
     for (const entry of attributes[kind]) {
       entities.set(entry.id, { recordPath: mockRecordPath(kind), contents: JSON.stringify(entry) });
@@ -2291,6 +2453,13 @@ export function mockEntities(state: MockProjectState): MockEntities {
   // Each Note a record of its own (#384).
   for (const note of notes(state)) {
     entities.set(note.id, { recordPath: noteRecordPath(note.id), contents: JSON.stringify(note) });
+  }
+  // Each Saved View a record of its own (#580).
+  for (const savedView of savedViews(project)) {
+    entities.set(savedView.id, {
+      recordPath: savedViewRecordPath(savedView.id),
+      contents: JSON.stringify(savedView),
+    });
   }
   return entities;
 }

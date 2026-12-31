@@ -13,7 +13,7 @@ use ai_provider::ScriptedProvider;
 use application_orchestrator::ai::{AiCancel, AiMode, AiOrder, AiOrderStatus, run_ai_order};
 use application_orchestrator::{
     ChangeStatus, MergeIntoMain, Orchestrator, OrchestratorError, ParameterSetting, ProjectState,
-    PullOutcome, RenovationFilter, Stage, SwitchChoice, connect_remote, merge_into_main_finish,
+    PullOutcome, Stage, SwitchChoice, connect_remote, merge_into_main_finish,
     merge_into_main_start, pull_remote, push_remote,
 };
 use git2::{Repository, RepositoryInitOptions};
@@ -152,7 +152,7 @@ fn an_edit_by_hand_shows_in_the_state_read_anew_and_stays_there() {
         ["wall-001"]
     );
     let state = orchestrator
-        .choose_renovation_filter(RenovationFilter::DemolitionAndExisting)
+        .choose_renovation_filter("renovation-filter-003")
         .unwrap();
     assert_eq!(changed(&state), ["wall-001"]);
 
@@ -195,10 +195,11 @@ fn a_change_after_the_first_loads_and_validates_nothing_for_the_working_changes(
     assert_eq!((height, deletion), ([1, 1], [1, 4]));
 }
 
-/// Without a repository, or with one Git cannot read, nobody can tell the Working Changes. The
-/// change is made all the same, and the state says why it has none.
+/// With a last commit Git cannot read, nobody can tell the Working Changes. The change is made all
+/// the same, and the state says why it has none. Without a repository there is no branch to give
+/// out IDs for either, so changes are refused (#678), and the state says why as before.
 #[test]
-fn where_git_fails_the_change_holds_and_the_state_says_why() {
+fn where_git_fails_the_state_says_why_it_has_no_working_changes() {
     let user_data = UserDataFolder::new();
     let folder = ProjectFixture::empty_folder("Musterhaus");
     let mut orchestrator = committed_project(&user_data, &folder);
@@ -224,15 +225,20 @@ fn where_git_fails_the_change_holds_and_the_state_says_why() {
     let git = folder.path().join(".git");
     fs::create_dir_all(folder.path().join(".cache")).unwrap();
     fs::rename(&git, folder.path().join(".cache/git-weg")).unwrap();
-    let state = draw_wall(&mut orchestrator, 3.0);
-    assert_failed(&orchestrator, &state);
-    let undone = orchestrator.undo().unwrap();
-    assert_accepted(&undone);
-    assert_failed(&orchestrator, &undone.state);
+    let refused = [
+        orchestrator.create_wall(&wall_from([0.0, 3.0], [6.0, 3.0])),
+        orchestrator.undo(),
+    ];
+    for result in refused {
+        assert!(matches!(
+            result,
+            Err(OrchestratorError::VersionControl { .. })
+        ));
+    }
     assert_failed(&orchestrator, &orchestrator.project_state().unwrap());
 
     fs::rename(folder.path().join(".cache/git-weg"), &git).unwrap();
-    let state = orchestrator.redo().unwrap().state;
+    let state = draw_wall(&mut orchestrator, 3.0);
     assert_eq!(changed(&state), ["wall-001", "wall-002"]);
 }
 

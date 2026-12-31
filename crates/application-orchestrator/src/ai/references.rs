@@ -1,20 +1,22 @@
 //! References in the text of an order (#228): `#storey-ground`, `#wall-001` and
-//! `#wall-001.height` name a Storey, a component and one of its parameters. What an order
-//! references goes into the context with details (the parameters of the component), the
-//! rest of the model stays in the overview.
+//! `#wall-001.height` name a Storey, a component and one of its parameters, `#view-001` and
+//! `#saved-view-001` a View and a Saved View (#595). What an order references goes into the
+//! context with details (the parameters of the component), the rest of the model stays in the
+//! overview.
 //!
 //! The text of the order is the only source: the UI offers the references with `@` and
 //! shows them as chips, but sends the text as the user wrote it, so what the AI reads is
 //! what the user sees.
 
-use project_kernel::HostChain;
+use project_kernel::{HostChain, saved_view_of};
 use serde_json::{Map, Value, json};
 
 use super::ids::record_id;
+use super::saved_views::{saved_view_entry, view_entry};
 use crate::Orchestrator;
 
-/// A reference in the text of an order: the ID of a Storey or a component, and perhaps one
-/// of its parameters.
+/// A reference in the text of an order: the ID of a Storey, a View, a Saved View or a component,
+/// and perhaps one of its parameters.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Reference {
     /// The ID after the `#`.
@@ -85,10 +87,10 @@ pub(crate) fn parse(text: &str) -> Vec<Reference> {
     references
 }
 
-/// The part of the context for the references in `text`: the Storeys with their components
-/// and the components with their parameters, then the references the project does not
-/// know. Empty without a reference. The parameters are all of the component, also for
-/// `#wall-001.height`, but only of referenced components.
+/// The part of the context for the references in `text`: the Storeys with their components,
+/// the components with their parameters, the Views and the Saved Views, then the references the
+/// project does not know. Empty without a reference. The parameters are all of the component,
+/// also for `#wall-001.height`, but only of referenced components.
 pub(crate) fn details(orchestrator: &Orchestrator, text: &str) -> String {
     let references = parse(text);
     if references.is_empty() {
@@ -100,6 +102,8 @@ pub(crate) fn details(orchestrator: &Orchestrator, text: &str) -> String {
     let snapshot = &project.snapshot;
     let mut storeys = Vec::<Value>::new();
     let mut components = Vec::<Value>::new();
+    let mut views = Vec::<Value>::new();
+    let mut saved_views = Vec::<Value>::new();
     let mut unknown = Vec::<String>::new();
     for reference in &references {
         // Either form of an ID names the Storey or component the records have (#462, #453).
@@ -143,16 +147,31 @@ pub(crate) fn details(orchestrator: &Orchestrator, text: &str) -> String {
             {
                 components.push(component(orchestrator, object));
             }
+        } else if let Some(view) = snapshot.views().iter().find(|view| view.id() == id)
+            && reference.key.is_none()
+        {
+            views.push(view_entry(snapshot, view));
+        } else if let Ok(saved_view) = saved_view_of(snapshot, &id)
+            && reference.key.is_none()
+        {
+            saved_views.push(saved_view_entry(saved_view));
         } else {
             unknown.push(reference.text());
         }
     }
     let mut section = String::new();
-    if !storeys.is_empty() || !components.is_empty() {
+    let lists = [&storeys, &components, &views, &saved_views];
+    let some_known = lists.iter().any(|list| !list.is_empty());
+    let mut details = json!({ "storeys": storeys, "components": components });
+    for (key, entries) in [("views", views), ("savedViews", saved_views)] {
+        if !entries.is_empty() {
+            details[key] = Value::Array(entries);
+        }
+    }
+    if some_known {
         section.push_str(&format!(
             "\nReferenziert im Auftrag (Details; die Parameter nur dieser Bauteile, alles \
-             andere steht oben in der Übersicht):\n{}",
-            json!({ "storeys": storeys, "components": components })
+             andere steht oben in der Übersicht):\n{details}"
         ));
     }
     if !unknown.is_empty() {

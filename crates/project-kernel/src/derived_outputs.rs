@@ -7,11 +7,13 @@ use crate::component::cache_inputs::{input_text, output_inputs};
 use crate::component::component_module;
 use crate::component_kind::ComponentKind;
 use crate::derivation::{DerivedOutputKind, DerivedOutputMetadata};
+use crate::floor_plan_view::is_floor_plan;
 use crate::host_chain::HostChain;
 use crate::representation::{
     Object3d, ProjectRecord, ProjectSnapshot, deduplicate_preserving_order, string_field,
     view_object_reference_groups,
 };
+use crate::saved_view::HIDDEN_LINE;
 
 pub fn derive_project_outputs(snapshot: &ProjectSnapshot) -> DerivedProjectOutputs {
     let derived = DerivedModel::of(snapshot);
@@ -66,21 +68,41 @@ pub fn derive_project_outputs(snapshot: &ProjectSnapshot) -> DerivedProjectOutpu
         let object_references = view_object_references(snapshot, json);
         let input_text = view_derivation_input(snapshot, record, &object_references);
 
-        generated_view_geometry.push(GeneratedViewGeometry {
-            entity_id: view.id().to_string(),
-            view_type: view.view_type().to_string(),
-            display_style: json
-                .get("display")
-                .and_then(|display| string_field(display, "style"))
-                .map(str::to_string),
-            projected_object_count: object_references.len(),
-            object_references,
-            metadata: DerivedOutputMetadata::new(
-                view.id(),
-                DerivedOutputKind::GeneratedViewGeometry,
-                &input_text,
-            ),
-        });
+        // Only the format from before says in the View how it is shown.
+        let standard_style = json
+            .get("display")
+            .filter(|_| !is_floor_plan(view))
+            .and_then(|display| string_field(display, "style"))
+            .unwrap_or(HIDDEN_LINE);
+        let geometry =
+            |entity_id: &str, display_style: &str, input_text: &str| GeneratedViewGeometry {
+                entity_id: entity_id.to_string(),
+                view_id: view.id().to_string(),
+                view_type: view.view_type().to_string(),
+                display_style: display_style.to_string(),
+                projected_object_count: object_references.len(),
+                object_references: object_references.clone(),
+                metadata: DerivedOutputMetadata::new(
+                    entity_id,
+                    DerivedOutputKind::GeneratedViewGeometry,
+                    input_text,
+                ),
+            };
+
+        let mut saved_views = snapshot.saved_views_of(view.id()).peekable();
+        if saved_views.peek().is_none() {
+            generated_view_geometry.push(geometry(view.id(), standard_style, &input_text));
+        }
+        for saved_view in saved_views {
+            let text = snapshot
+                .record(saved_view.record_path())
+                .map_or("", ProjectRecord::text);
+            generated_view_geometry.push(geometry(
+                saved_view.id(),
+                saved_view.display_style().unwrap_or(standard_style),
+                &format!("{input_text}\n# saved view {}\n{text}", saved_view.id()),
+            ));
+        }
     }
 
     DerivedProjectOutputs {
@@ -137,27 +159,36 @@ impl ObjectBoundingGeometry {
     }
 }
 
+/// The derived 2D geometry of a View, one per Saved View (#578).
 #[derive(Debug, Clone, PartialEq)]
 pub struct GeneratedViewGeometry {
     entity_id: String,
+    view_id: String,
     view_type: String,
-    display_style: Option<String>,
+    display_style: String,
     object_references: Vec<String>,
     projected_object_count: usize,
     metadata: DerivedOutputMetadata,
 }
 
 impl GeneratedViewGeometry {
+    /// ID of the Saved View it belongs to, or of the View if that has none.
     pub fn entity_id(&self) -> &str {
         &self.entity_id
+    }
+
+    /// ID of the View it shows.
+    pub fn view_id(&self) -> &str {
+        &self.view_id
     }
 
     pub fn view_type(&self) -> &str {
         &self.view_type
     }
 
-    pub fn display_style(&self) -> Option<&str> {
-        self.display_style.as_deref()
+    /// How it is drawn: the `display.style` of the Saved View, `hiddenLine` without one.
+    pub fn display_style(&self) -> &str {
+        &self.display_style
     }
 
     pub fn object_references(&self) -> &[String] {

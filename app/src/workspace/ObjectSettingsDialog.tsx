@@ -38,7 +38,7 @@ import {
   type SettingsSource,
 } from "./SettingsSource";
 import { toolOfKind } from "./ToolRegistry";
-import { useUnits } from "./Units";
+import { HeldUnits, useUnits } from "./Units";
 import "./ObjectSettingsDialog.css";
 
 /**
@@ -56,7 +56,9 @@ export function useObjectSettingsDialog(
     id: OBJECT_SETTINGS_DIALOG,
     title: "Einstellungen",
     component: (target) => (
-      <ObjectSettingsDialog target={target} onChanged={onChanged} onSelect={select} />
+      <HeldUnits>
+        <ObjectSettingsDialog target={target} onChanged={onChanged} onSelect={select} />
+      </HeldUnits>
     ),
   });
   return (entityIds, branch) => open({ entityIds, branch });
@@ -72,7 +74,11 @@ export function useToolPresetsDialog(): void {
     id: TOOL_PRESETS_DIALOG,
     title: "Werkzeug-Voreinstellungen",
     // Saving the presets changes no project state.
-    component: (target) => <ObjectSettingsDialog target={target} onChanged={() => {}} />,
+    component: (target) => (
+      <HeldUnits>
+        <ObjectSettingsDialog target={target} onChanged={() => {}} />
+      </HeldUnits>
+    ),
   });
 }
 

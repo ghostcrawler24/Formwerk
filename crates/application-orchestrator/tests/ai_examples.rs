@@ -5,6 +5,8 @@
 //!
 //! - `before.txt`: das Projekt als Stand vorher, ein Ordner unter `fixtures/` (meist
 //!   `ai-tasks/project`; ein Ordner `before/` im Beispiel ersetzt die Datei);
+//! - `lacks.txt`: Dateien, eine je Zeile, die dem Stand vorher fehlen, obwohl Formwerk sie beim
+//!   Öffnen anlegt, z. B. eine Grundriss-View; fehlt, wenn keine fehlt;
 //! - `input.json`: die Eingabe von `propose_change`, genau so, wie die KI sie schickt;
 //! - `after/`: die geänderten und neuen Dateien nachher, mit ihren Pfaden im Projekt;
 //! - `previous/`: die geänderten und gelöschten Dateien, wie sie vorher waren (Story 41: die KI
@@ -77,6 +79,11 @@ fn command_name(change: &ProposedChange) -> &'static str {
         ProposedChange::SaveAsType(_) => "saveAsType",
         ProposedChange::ChangeOpeningTypes { .. } => "changeOpeningTypes",
         ProposedChange::MoveIntoBlock(_) => "moveIntoBlock",
+        ProposedChange::CreateSavedView(_) => "createSavedView",
+        ProposedChange::ChangeSavedView(_) => "changeSavedView",
+        ProposedChange::CreateFloorPlanView { .. } => "createFloorPlanView",
+        ProposedChange::SetViewOverride(_) => "setViewOverride",
+        ProposedChange::ResetViewOverrides(_) => "resetViewOverrides",
         ProposedChange::CreateStair(_) => "createStair",
         ProposedChange::EditWalkingLine(_) => "editWalkingLine",
         ProposedChange::PromotePart(_) => "promotePart",
@@ -91,8 +98,11 @@ const COMMANDS: &[&str] = &[
     "adjustWalls",
     "changeObjectParameters",
     "changeOpeningTypes",
+    "changeSavedView",
     "changeStoreys",
     "createDoor",
+    "createFloorPlanView",
+    "createSavedView",
     "createSlab",
     "createSlabCutout",
     "createSlabFromWalls",
@@ -119,7 +129,9 @@ const COMMANDS: &[&str] = &[
     "promotePart",
     "rehostOpening",
     "resetToType",
+    "resetViewOverrides",
     "saveAsType",
+    "setViewOverride",
     "splitObjects",
     "splitWall",
     "switchReferenceSides",
@@ -167,6 +179,13 @@ fn before_fixture(name: &str) -> String {
         .to_string()
 }
 
+/// The files the Stand vorher of the example `name` lacks although opening makes them.
+fn lacking_files(name: &str) -> Vec<String> {
+    fs::read_to_string(examples_folder().join(name).join("lacks.txt"))
+        .map(|text| text.lines().map(str::to_string).collect())
+        .unwrap_or_default()
+}
+
 /// Every file of the project outside its repository and Provenance Log, as text with `\n`.
 fn project_files(project: &Path) -> BTreeMap<String, String> {
     folder_contents(project)
@@ -201,6 +220,16 @@ fn play(name: &str) -> Played {
     let project = support::fixture_project(&before_fixture(name));
     let mut orchestrator = orchestrator_with(FakeEngine::new(), &user_data);
     orchestrator.open_project(project.path()).unwrap();
+    let lacking = lacking_files(name);
+    if !lacking.is_empty() {
+        // Committed with them, opening does not make them again.
+        support::set_test_author(project.path());
+        orchestrator.model_commit("Ausgangsstand", "").unwrap();
+        for path in &lacking {
+            fs::remove_file(project.path().join(path)).unwrap();
+        }
+        orchestrator.open_project(project.path()).unwrap();
+    }
     orchestrator.add_ai_provider(
         "fake",
         "Fake",
@@ -441,8 +470,10 @@ fn assert_shows(name: &str, example: &str) {
         .replace("\r\n", "\n");
     assert!(example.contains(input.trim_end()), "{name}:\n{example}");
     let held = written(name);
-    let (before, after) = example
-        .split_once("Dateien nachher")
+    // A command that only deletes, e.g. resetViewOverrides, has no files after it.
+    let (before, after) = ["Dateien nachher", "Gelöschte Dateien"]
+        .into_iter()
+        .find_map(|heading| example.split_once(heading))
         .unwrap_or((example, ""));
     for (path, text) in &held.previous {
         assert!(

@@ -21,8 +21,9 @@ test("outside the viewport no module imports three.js", () => {
     .map(([path]) => path);
 
   expect(importing.length).toBeGreaterThan(0);
-  // The tests of the viewport's drawing table and its scene build three.js objects.
-  const allowed = (path: string) =>
-    path.startsWith("../src/viewport/") || path === "./preview-drawers.test.ts" || path === "./viewport.test.ts";
+  // The tests of the viewport's drawing table, its scene and the AI preview (#596) build or read
+  // three.js objects.
+  const tests = ["./preview-drawers.test.ts", "./proposed.test.ts", "./viewport.test.ts"];
+  const allowed = (path: string) => path.startsWith("../src/viewport/") || tests.includes(path);
   expect(importing.filter((path) => !allowed(path))).toEqual([]);
 });

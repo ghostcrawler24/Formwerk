@@ -113,7 +113,8 @@ pub enum ProjectChange {
     JoinCorners(Vec<String>),
     /// „Geschosse ändern“: the complete new list of Storeys, in any order. An entry without
     /// ID is a new Storey, a Storey missing from the list is deleted; the 3D Objects on a
-    /// Storey with a new elevation follow it.
+    /// Storey with a new elevation follow it. The floor plan View of a Storey (#577) comes and
+    /// goes with it.
     ChangeStoreys(Vec<StoreyEntry>),
     /// „Bezugsseite umschalten“: each of these walls (at least one) goes to the next
     /// Reference Side, `left`, `center`, `right`, then `left` again, and its axis to the new
@@ -382,6 +383,19 @@ pub enum ProjectChange {
     /// „Notiz löschen“ (#384): removes the record of the Note with this ID, which is not given
     /// out again. An ID that is no note is an invalid change.
     DeleteNote(String),
+    /// „View Override setzen“ (#591): another look of components in one floor plan View (see
+    /// [`crate::ViewOverrideSetting`]). Each has at most one override there, a Project Record
+    /// `views/<view-id>/overrides/<id>.json`: the first setting makes it, with a new ID in
+    /// [`ChangeOutcome::new_entity_ids`], the next ones change it, and removing its last field
+    /// removes it. A field that is not about the drawing, e.g. `offset`, an unknown View or
+    /// component, one on another Storey and no component are an invalid change. No component
+    /// changes, so the Layer lock leaves it alone.
+    SetViewOverride(crate::ViewOverrideSetting),
+    /// „View Override zurücksetzen“ (#591): removes the overrides of components in one View,
+    /// also those of a component that is missing (see [`crate::ViewOverrideReset`]); their IDs
+    /// are not given out again. An unknown View or ID and no ID are an invalid change, and only
+    /// an error it would add blocks it.
+    ResetViewOverrides(crate::ViewOverrideReset),
 
     /// „Aus Branch übernehmen“ (#389): the components of a read-only view of another Model
     /// Branch come into the current one, with the state of that branch and the common state of
@@ -423,6 +437,42 @@ pub enum ProjectChange {
     /// invalid change. Only an error it would add blocks it, so that it mends a `part` its host
     /// cannot have.
     DemotePart(String),
+    /// „Saved View anlegen“ (#580): a new Saved View `saved-views/<id>.json` (see
+    /// [`crate::NewSavedView`]) with a new ID in [`ChangeOutcome::new_entity_ids`]; no other
+    /// record changes but `id-counters.json`. A name of only spaces, an ID that is no View and
+    /// a scale that is not above 0 are an invalid change. Locks and blocking as
+    /// [`ProjectChange::CreateNote`].
+    CreateSavedView(crate::NewSavedView),
+    /// „Saved View speichern“ (#581): gives a Saved View the settings of
+    /// [`crate::SavedViewEdit`]; only its record changes. An ID that is no Saved View, a value it
+    /// cannot have and settings it has already are an invalid change. Locks and blocking as
+    /// [`ProjectChange::CreateNote`].
+    ChangeSavedView(crate::SavedViewEdit),
+    /// „Als Kombination speichern…“ (#594): the own values a Saved View has of a kind become an
+    /// entry of the project, the Override-Regeln one each, with their new IDs in
+    /// [`ChangeOutcome::new_entity_ids`], and the Saved View names it instead. An ID that is no
+    /// Saved View, one without own values of the kind and a name of only spaces are an invalid
+    /// change. Locks and blocking as [`ProjectChange::CreateNote`].
+    SaveAsCombination(crate::SavedViewCombination),
+    /// „Saved View umbenennen“ (#582): gives the Saved View `id` the name `name`; only its record
+    /// changes. An ID that is no Saved View, a name of only spaces and the name it has already
+    /// are an invalid change. Locks and blocking as [`ProjectChange::CreateNote`].
+    RenameSavedView { id: String, name: String },
+    /// „Saved View duplizieren“ (#582): a new Saved View like the one with this ID as it is
+    /// saved, with a new ID in [`ChangeOutcome::new_entity_ids`] and a name no other has, e.g.
+    /// „Umbau Kopie“. An ID that is no Saved View and one whose View is missing are an invalid
+    /// change. Locks and blocking as [`ProjectChange::CreateNote`].
+    DuplicateSavedView(String),
+    /// „Saved View löschen“ (#582): removes the record of the Saved View with this ID, which is
+    /// not given out again; its View and the View Overrides there stay. An ID that is no Saved
+    /// View, e.g. of a View itself, is an invalid change. Locks and blocking as
+    /// [`ProjectChange::CreateNote`].
+    DeleteSavedView(String),
+    /// „Grundriss-View anlegen“ (#595): the floor plan View of the Storey with this ID, named
+    /// after it, for one that lacks it, e.g. after a merge that took the Storey alone; otherwise
+    /// the View comes with its Storey. An ID that is no Storey and a Storey that has its View are
+    /// an invalid change. Locks and blocking as [`ProjectChange::CreateNote`].
+    CreateFloorPlanView(String),
     /// „Treppe anlegen“ (#604): a new stair along its Walking Line from its Base Storey up to
     /// its Top Storey, with a new ID `stair-<n>` (see [`crate::NewStair`]). A Walking Line on
     /// which no stair can be built (e.g. fewer than two points, no room for a landing), a Top

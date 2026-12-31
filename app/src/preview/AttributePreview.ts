@@ -10,6 +10,7 @@ export type AttributePreview =
   | SurfacePreview
   | AssemblyPreview
   | LineTypePreview
+  | StatusLinePreview
   | OpeningTypePreview;
 
 /** A pen: a colour field as thick as the pen, its width in mm on paper. */
@@ -67,6 +68,19 @@ export interface LineTypePreview {
   readonly lineTypeId: string;
   readonly dashes: readonly { readonly dash: number; readonly gap: number }[];
   readonly scale: "paper" | "model";
+}
+
+/**
+ * How an Umbau-Filter draws the lines of a Renovation Status (#587): the colour and the width in
+ * mm on paper where it sets them (`null`: those of the Stiftset) and the dashes of its Line
+ * Type, like those of a {@link LineTypePreview}; none for a solid line or without one.
+ */
+export interface StatusLinePreview {
+  readonly kind: "statusLine";
+  readonly color: string | null;
+  readonly width: number | null;
+  readonly dashes: LineTypePreview["dashes"];
+  readonly scale: LineTypePreview["scale"];
 }
 
 /**

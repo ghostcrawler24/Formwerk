@@ -1,0 +1,10 @@
+/* Der Teil des Kopfs für die Saved View (#581): Speichern, Zurücksetzen und „Ungespeichert“. */
+.saved-view-saving {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+}
+
+.saved-view-unsaved {
+  color: var(--accent);
+}

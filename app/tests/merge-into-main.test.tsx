@@ -4,11 +4,15 @@ import { afterEach, expect, test, vi } from "vitest";
 import { App } from "../src/App";
 import { MockBackendClient, mockProject, mockStoreyScene } from "../src/backend/MockBackendClient";
 import { viewportContent } from "../src/viewport";
-import { branchMenu, createBranch, expectCurrentBranch, gitPanel, switchToBranch } from "./branchSupport";
+import {
+  branchMenu,
+  createBranch,
+  expectCurrentBranch,
+  findMovedBand,
+  gitPanel,
+  switchToBranch,
+} from "./branchSupport";
 import { findToolButton } from "./shellButtons";
-
-/** The band in the panel Git, behind the tab „Merge“, which comes to the front with it. */
-const BEHIND_MERGE = { name: "Neue Nummern", hidden: true };
 
 // „In main mergen“ mit GitHub (#464): holen – mergen – pushen in einem Schritt. Der Start holt
 // main und zeigt „Holen läuft…“, „Merge abschließen“ macht den Merge-Commit und pusht sofort
@@ -138,7 +142,7 @@ test("hat main eigene, nicht gepushte Commits, läuft erst der Pull, und das Hin
 
   await branchMenu("variante", "In main mergen");
 
-  const band = await within(gitPanel()).findByRole("note", BEHIND_MERGE);
+  const band = await findMovedBand();
   expect(band).toHaveTextContent("wall-002 → wall-003");
   const merge = await backend.mergeState();
   expect(merge.status === "ok" && merge.data?.source).toBe("origin/main");

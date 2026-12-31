@@ -267,7 +267,7 @@ fn the_compare_mode_marks_a_changed_part_alone_and_draws_its_window_from_the_com
     wider_frame(&mut orchestrator);
 
     let plan = orchestrator
-        .compare_scene("storey-ground", &CompareBase::LastCommit, None)
+        .compare_scene("storey-ground", &CompareBase::LastCommit, None, None)
         .unwrap();
     let model = orchestrator
         .compare_model_scene(&CompareBase::LastCommit, None)

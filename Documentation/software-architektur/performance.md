@@ -648,7 +648,9 @@ flowchart TD
     der geladene Stand ein anderer ist (von Hand geändert), wird er geprüft und übernommen;
     ebenso, wenn Rückgängig eine von außen geänderte Datei meldet.
   - Nach einem Schreibfehler wird der Ordner neu geladen, weil niemand sicher weiß, was darauf
-    steht. Das ID-Schema wird für jeden übernommenen Stand neu bestimmt (`branch-codes.json`).
+    steht. Das ID-Schema wird für jeden übernommenen Stand neu bestimmt (`branch-codes.json`);
+    lässt sich der Branch dann nicht lesen, bleibt das der Änderung, denn sie ist geschrieben
+    ([#678](https://github.com/ghostcrawler24/Formwerk/issues/678)).
   - Weiter geladen wird, wo nicht der Kernel geschrieben hat: Branch-Wechsel, Merge, Pull,
     Migration der IDs, neues Kürzel (`branch-codes.json`).
   - Dass der Stand im Speicher der auf der Platte ist (Records mit Text und Reihenfolge,
@@ -721,6 +723,12 @@ flowchart TD
     Entwurf, der jeden Commit mit dem Ordner verglich, und liest 10 statt 210 Dateien. Dazu
     kommt ein weiteres Auflisten der Branches mit 34 ms (27–54); das ganze Öffnen dauert so
     0,61 s (0,54–0,87).
+  - **Fehlende Views suchen (#579)** liest je Branch nur vier Records und die Views und View
+    Overrides unter `views/` des letzten Commits; Stände lädt das Öffnen erst, wenn einem Branch
+    etwas fehlt. Alle drei Suchen (ID-System, Freiform, Views) lesen nur Branches, deren letzter
+    Commit nicht in `migrated-branches.json` steht (nutzerlokal, `migrated_branches.rs`): Ein
+    umgestelltes Projekt ohne neue Commits kostet nur das Auflisten der Branches, danach ein
+    Branch je neuem letztem Commit. Zeiten sind noch nicht gemessen.
   - Nach einem Wechsel des Branch und einem Pull prüft `reload_after_checkout` nur den Stand, den
     es ohnehin lädt; die anderen Branches liest es erst, wenn dieser von vorher ist.
   - **Richtwert** (Release, erzeugte Projekte, ohne OCCT, andere Läufe daneben; die Messung nach
@@ -754,8 +762,10 @@ flowchart TD
     Commit. Der übernommene Stand hat wie ein geladener kein ID-Schema und als `root` den Ordner
     unter `.cache/commits/`, der dafür nicht existieren muss.
   - Nach `.cache/commits/` schreibt weiter, wer die Dateien eines Commits oder einen beliebigen
-    anderen Commit aus einem Ordner braucht (`commit_state`): Merge, ID-Migration und die
-    Auflösung alter IDs.
+    anderen Commit aus einem Ordner braucht (`commit_state`): der Merge. Die Umstellungen beim
+    Öffnen und die Auflösung alter IDs lesen ihre Commits im Speicher
+    ([#579](https://github.com/ghostcrawler24/Formwerk/issues/579)); sonst erschienen sie in einem
+    Repository, dessen `.gitignore` `.cache/` nicht ausschließt, als Working Changes.
   - **Änderungen von Hand im Projektordner** erscheinen wie vorher. `RecordFiles`
     ([record_files.rs](../../crates/project-kernel/src/record_files.rs)) sagt ohne Laden, ob der
     Ordner noch die Records des offenen Stands enthält: Es geht den Ordner durch und merkt sich
@@ -1300,7 +1310,7 @@ flowchart LR
 ## 7. 2D-Ansichten: Darstellung und Berechnung
 
 Heute gibt es als 2D-Ansicht nur den Grundriss. Schnitt und Ansicht kommen mit **M25** (als
-Views aus M24), Layouts mit **M14**. Der Grundriss hat eigene Kosten, die mit dem 3D nichts zu
+weitere Views), Layouts mit **M14**. Der Grundriss hat eigene Kosten, die mit dem 3D nichts zu
 tun haben, und er wird **viel öfter** neu gebaut als das 3D: nicht nur bei jeder Änderung,
 sondern auch bei jeder Zoom-Stufe.
 
@@ -1806,6 +1816,24 @@ Die Strecke, an der die Zielzeiten aus den [Abnahmekriterien](#10-abnahmekriteri
 - **Ablauf:** Nach dem Anlegen der Wand nimmt das Skript sie zurück, zoomt auf die Wand und verschiebt sie zehnmal um 0,1 m quer zu ihrer Achse (Abstand und Winkel getippt, gemessen ab Enter). Nach jeder Verschiebung stellt *Rückgängig* sie samt ihren Anschlüssen zurück; das zählt nicht mit.
 - **Je Verschiebung** außerdem: Backend gesamt, JSON/IPC/Parsen, `setScene` des Grundrisses, die Folgeaufrufe mit Zahl und Zeit sowie die Bytes der Antworten von Zustand und `meshes()` (diese, sobald es den Command gibt).
 - **Angaben:** Mittel und Spanne über alle Verschiebungen aller Läufe.
+
+**Vor M27**, Release-Build:
+
+| | `Test-8` | 1000 | 2500 | 5000 |
+| --- | --- | --- | --- | --- |
+| **Senden bis gezeichnet** | **1,9 s** (1,5–2,3 s) | **1,2 s** (1,0–1,5 s) | **2,5 s** (2,2–3,9 s) | **4,0 s** (3,9–4,4 s) |
+| Zielzeit | < 100 ms | < 100 ms | – | < 200 ms |
+| Backend gesamt | 1,3 s (1,0–1,5 s) | 673 ms (572–861 ms) | 1,3 s (1,1–2,7 s) | 2,1 s (2,0–2,3 s) |
+| JSON, IPC und Parsen | 230 ms (194–287 ms) | 156 ms (141–202 ms) | 384 ms (343–451 ms) | 756 ms (693–893 ms) |
+| `setScene` Grundriss | 41 ms (31–59 ms) | 35 ms (27–54 ms) | 107 ms (92–153 ms) | 201 ms (183–268 ms) |
+| Folgeaufrufe im Backend danach | 33×, 555 ms (435–688 ms) | 33×, 258 ms (227–317 ms) | 33×, 396 ms (353–458 ms) | 33×, 524 ms (470–681 ms) |
+| Größe der Antwort (Zustand) | 12,6 MB | 9,4 MB | 23,6 MB | 47,5 MB |
+| Verschiebungen | 30 (`wall-008`) | 30 (`wall-005`) | 20 (`wall-005`) | 20 (`wall-005`) |
+
+- **Stand der App:** Commit `599dc01b`, das ist `main` nach M26 mit dieser Strecke. `meshes()` gab es noch nicht, die Körper steckten in der Antwort.
+- **Messung:** 30.12.2026, 23:02 bis 23:41, auf demselben Rechner wie die Tabellen unten; `Test-8` und 1000 je 3 Läufe, 2500 und 5000 je 2. Bei der Kontrolle vor und nach jedem Block und einmal je Minute lief kein anderer Bau- oder Testlauf.
+- **Abstand zum Ziel:** `Test-8` das 19-Fache, 1000 Elemente das 12-Fache, 5000 Elemente das 20-Fache.
+- **Der größte Posten** ist überall das Backend mit gut der Hälfte bis zwei Dritteln der Zeit. Bei `Test-8` rechnet darin auch OpenCascade Körper neu (beim Anlegen einer Wand 0,5 s).
 
 ### `setScene` des Grundrisses nach einer geänderten Wand
 

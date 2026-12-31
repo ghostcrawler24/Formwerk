@@ -23,14 +23,17 @@ impl Orchestrator {
     /// project: of the state of its last commit, drawn like the floor plans of the open project,
     /// without a checkout. On the current branch, too, without its Working Changes. An error
     /// for a branch that does not exist, one without a commit (`main` before the first Model
-    /// Commit) and a Storey its state does not have.
+    /// Commit) and a Storey its state does not have. With `saved_view`, drawn as that Saved View
+    /// of the open project is shown, e.g. by its Layer Combination (#599): what is laid over its
+    /// floor plan; an ID that is no Saved View is an error too.
     pub fn branch_scene(
         &mut self,
         branch: &str,
         storey_id: &str,
+        saved_view: Option<&str>,
     ) -> Result<StoreyScene, OrchestratorError> {
         let commit_id = self.branch_commit(branch)?;
-        self.commit_storey(&commit_id, storey_id)?
+        self.commit_storey(&commit_id, storey_id, saved_view)?
             .ok_or_else(|| OrchestratorError::StoreyMissing {
                 storey_id: storey_id.to_string(),
                 branch: Some(branch.to_string()),

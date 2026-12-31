@@ -12,7 +12,7 @@
 //! entries of a thread, a note) are never rewritten, and the Provenance files under
 //! `provenance/` keep what they recorded.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Component, Path, PathBuf};
 
 use serde_json::{Map, Value};
@@ -76,6 +76,13 @@ pub fn rename_ids(
         }
         changes.push(ChangedRecord::new(snapshot, new_path, Some(text)));
     }
+    // Where one entity takes the ID another gives up, its record takes the path too.
+    let written: BTreeSet<PathBuf> = changes
+        .iter()
+        .filter(|change| change.after().is_some())
+        .map(|change| change.path().to_path_buf())
+        .collect();
+    changes.retain(|change| change.after().is_some() || !written.contains(change.path()));
     changes
 }
 

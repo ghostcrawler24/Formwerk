@@ -3,6 +3,7 @@
 //! 0004), as display meshes, cut by the slabs it meets (#316), and as pieces of the floor
 //! plan, and the data of the wall the tools work with.
 
+use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use geometry::{DisplayMesh, GeometryEngine, PlanCut, PlanLineKind, SlabBody, WallBody};
@@ -43,6 +44,7 @@ pub(super) fn wall_sources(
             Box::new(WallSource {
                 index,
                 derived: Arc::clone(&derived),
+                closed: None,
             }) as Box<dyn ComponentSource>
         })
         .collect()
@@ -54,6 +56,15 @@ struct WallSource {
     index: usize,
     /// The derived model with the walls on a Storey of the project.
     derived: Arc<DerivedModel>,
+    /// The windows and doors whose holes it does not have, if any (#655).
+    closed: Option<ClosedOpenings>,
+}
+
+/// The windows and doors the Umbau-Filter of a view hides in a wall that it shows.
+struct ClosedOpenings {
+    ids: BTreeSet<String>,
+    /// The cache key of the wall without their holes.
+    cache_key: String,
 }
 
 impl WallSource {
@@ -61,9 +72,14 @@ impl WallSource {
         &self.derived.walls()[self.index]
     }
 
-    /// The wall, cut at its L corners with the walls of `derived`.
+    /// The wall, cut at its L corners with the walls of `derived`, whole where `closed` says so.
     fn body(&self) -> WallBody {
-        WallBody::joined(self.wall(), &self.derived)
+        let mut body = WallBody::joined(self.wall(), &self.derived);
+        if let Some(closed) = &self.closed {
+            body.openings
+                .retain(|opening| !closed.ids.contains(&opening.entity_id));
+        }
+        body
     }
 }
 
@@ -76,9 +92,34 @@ impl ComponentSource for WallSource {
         self.wall().base_storey()
     }
 
-    /// The kernel's cache key of the wall.
+    /// The kernel's cache key of the wall; without some of its holes that and which ones.
     fn cache_key(&self) -> &str {
-        self.wall().metadata().cache_key()
+        match &self.closed {
+            Some(closed) => &closed.cache_key,
+            None => self.wall().metadata().cache_key(),
+        }
+    }
+
+    /// The wall without the holes of `closed`, among them that of the second leg of a corner
+    /// window, which has the ID of the window.
+    fn with_closed_openings(&self, closed: &BTreeSet<String>) -> Option<Box<dyn ComponentSource>> {
+        let wall = self.wall();
+        let ids: BTreeSet<String> = wall
+            .openings()
+            .iter()
+            .map(|opening| opening.entity_id())
+            .filter(|id| closed.contains(*id))
+            .map(str::to_string)
+            .collect();
+        if ids.is_empty() {
+            return None;
+        }
+        let cache_key = format!("{}:closed{ids:?}", wall.metadata().cache_key());
+        Some(Box::new(Self {
+            index: self.index,
+            derived: Arc::clone(&self.derived),
+            closed: Some(ClosedOpenings { ids, cache_key }),
+        }))
     }
 
     /// One display mesh per layer, cut by the slabs the wall meets.
@@ -101,7 +142,9 @@ impl ComponentSource for WallSource {
 
     /// The lines of the wall, its cut areas and their outlines, or its view line below the
     /// cut plane; nothing above it. An area whose Building Material has no cut fill, or one
-    /// with a Hatch Pattern that does not exist, has only its outline.
+    /// with a Hatch Pattern that does not exist, has only its outline. The wall is whole where
+    /// the Umbau-Filter hides a window or door (#587), also where the second leg of a corner
+    /// window is.
     fn plan_pieces(&self, cut_z: f64, attributes: &PlanAttributes) -> PlanPieces {
         let wall = self.wall();
         let mut pieces = PlanPieces::default();
@@ -111,15 +154,17 @@ impl ComponentSource for WallSource {
             pen: wall.cut_contour_pen(),
             kind,
         };
-        let body = self.body();
+        let mut body = self.body();
+        body.openings
+            .retain(|opening| !attributes.closes_opening(&opening.entity_id));
         let contour_line_type = attributes.line_type(wall.cut_contour_line_type());
         pieces.lines.extend(
-            SceneLine::of_wall(wall, &body, cut_z)
+            SceneLine::of_wall(wall, &body, cut_z, attributes.core_only())
                 .into_iter()
                 .map(|line| line.with_contour_line_type(contour_line_type))
                 .map(|line| line.with_layer_line(wall, attributes)),
         );
-        match body.plan_cut(cut_z) {
+        match body.plan_cut_shown(cut_z, attributes.core_only()) {
             Ok(PlanCut::Cut(areas)) => {
                 for area in areas {
                     if let Some(fill) = area
@@ -226,9 +271,9 @@ impl SceneLine {
     /// The lines of the floor plan of `wall`, cut at its joints as `body`, with the cut
     /// plane at the height `cut_z`, each in the wall's contour pen; none for a wall with an
     /// inclined axis.
-    fn of_wall(wall: &WallParameters, body: &WallBody, cut_z: f64) -> Vec<Self> {
+    fn of_wall(wall: &WallParameters, body: &WallBody, cut_z: f64, core_only: bool) -> Vec<Self> {
         let layer = |index: usize| Some(u32::try_from(index).unwrap_or(u32::MAX));
-        body.plan_lines(cut_z)
+        body.plan_lines_shown(cut_z, core_only)
             .unwrap_or_default()
             .into_iter()
             .map(|line| {

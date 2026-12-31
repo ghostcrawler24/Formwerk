@@ -145,6 +145,8 @@ fn paths_outside_the_allowed_places_are_refused_with_the_places() {
             "AGENTS.md",
             "objects/",
             "cad/",
+            "views/",
+            "saved-views/",
             "schema/",
         ] {
             assert!(
@@ -157,6 +159,38 @@ fn paths_outside_the_allowed_places_are_refused_with_the_places() {
         &end.lines[0],
         AiChatLine::System { ok: false, .. }
     ));
+}
+
+/// The Views and the Saved Views (#595), beside their commands.
+#[test]
+fn the_ai_reads_the_file_of_a_view_and_of_a_saved_view() {
+    const SAVED_VIEW: &str = r#"{
+  "id": "saved-view-001",
+  "recordSchemaVersion": 1,
+  "type": "savedView",
+  "name": "Werkplan",
+  "viewRef": "view-001",
+  "scale": 50
+}
+"#;
+    let user_data = UserDataFolder::new();
+    let script = format!(
+        r#"[{}, {}, {{ "text": "Fertig." }}]"#,
+        read("views/view-001/view.json"),
+        read("saved-views/saved-view-001.json")
+    );
+    let (orchestrator, provider, project) = open_with(&user_data, &script, |project| {
+        project.write("saved-views/saved-view-001.json", SAVED_VIEW);
+    });
+
+    run(&orchestrator, AiMode::Ask);
+
+    let requests = provider.requests();
+    let view = std::fs::read_to_string(project.path().join("views/view-001/view.json")).unwrap();
+    for (request, text) in [(&requests[1], view.as_str()), (&requests[2], SAVED_VIEW)] {
+        let result = &tool_results(request)[0];
+        assert!(result.contains(text.trim_end()), "{result}");
+    }
 }
 
 #[test]

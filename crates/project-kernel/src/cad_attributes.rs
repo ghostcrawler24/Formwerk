@@ -18,11 +18,13 @@ use crate::component_kind::ComponentKind;
 use crate::general_material::{complete_general_material, general_entries};
 use crate::id_counters::IdAssignment;
 use crate::line_types::{complete_line_types, standard_line_types};
+use crate::model_view_options::{model_view_options, supplied_model_view_options_entries};
 use crate::pen_sets::{complete_pen_sets, supplied_pen_set_entries};
+use crate::renovation_filters::{renovation_filters, supplied_renovation_filter_entries};
 use crate::representation::string_field;
 use crate::validation::RECORD_SCHEMA_VERSION;
 use crate::writing::{format_project_record, format_project_record_one_line_from};
-use crate::{ChangedRecord, ProjectSnapshot};
+use crate::{CadAttribute, ChangedRecord, ProjectSnapshot};
 
 /// Name of the one Layer of the standard set, on which new 3D Objects of every kind go.
 const STANDARD_LAYER_NAME: &str = "Wand";
@@ -64,12 +66,21 @@ pub enum CadAttributeKind {
     WindowType,
     /// Türtyp (#344), in `cad/door-types.json`, like the Window Type for doors.
     DoorType,
+    /// Umbau-Filter (#586), in `cad/renovation-filters.json`; see `renovation_filters.rs`.
+    RenovationFilter,
+    /// Modellansichtsoptionen (#588), in `cad/model-view-options.json`; see
+    /// `model_view_options.rs`.
+    ModelViewOptions,
+    /// Override-Regel (#590), in `cad/override-rules.json`; see `override_rules.rs`. Not part of
+    /// the standard set, a project without the file has none.
+    OverrideRule,
 }
 
 impl CadAttributeKind {
     /// Every kind: those of the standard set in the order it gives out their IDs, then
-    /// Criteria Sets, Layer Combinations, Window Types and Door Types.
-    pub const ALL: [CadAttributeKind; 11] = [
+    /// Criteria Sets, Layer Combinations, Window Types, Door Types, Umbau-Filters,
+    /// Modellansichtsoptionen and Override-Regeln.
+    pub const ALL: [CadAttributeKind; 14] = [
         CadAttributeKind::Layer,
         CadAttributeKind::PenSet,
         CadAttributeKind::HatchPattern,
@@ -81,6 +92,9 @@ impl CadAttributeKind {
         CadAttributeKind::LayerCombination,
         CadAttributeKind::WindowType,
         CadAttributeKind::DoorType,
+        CadAttributeKind::RenovationFilter,
+        CadAttributeKind::ModelViewOptions,
+        CadAttributeKind::OverrideRule,
     ];
 
     /// The kinds of the standard set of a new project, in the order it gives out their
@@ -195,12 +209,43 @@ impl LayerKind {
     }
 }
 
+/// The entries of `kind` in `snapshot`, in the order of their file. A project without the file of
+/// the Umbau-Filters or the Modellansichtsoptionen has the supplied ones all the same (#586, #588).
+pub fn cad_attributes_of(snapshot: &ProjectSnapshot, kind: CadAttributeKind) -> Vec<CadAttribute> {
+    match kind {
+        CadAttributeKind::RenovationFilter => renovation_filters(snapshot),
+        CadAttributeKind::ModelViewOptions => model_view_options(snapshot),
+        _ => snapshot
+            .cad_attributes()
+            .iter()
+            .filter(|entry| entry.kind() == kind)
+            .cloned()
+            .collect(),
+    }
+}
+
+/// The entry of `kind` in `snapshot` that applies with `chosen` chosen: that one if the project
+/// has it, else the first; `None` without an entry.
+pub(crate) fn chosen_or_first(
+    snapshot: &ProjectSnapshot,
+    kind: CadAttributeKind,
+    chosen: Option<&str>,
+) -> Option<CadAttribute> {
+    let mut entries = cad_attributes_of(snapshot, kind);
+    let index = entries
+        .iter()
+        .position(|entry| Some(entry.id()) == chosen)
+        .unwrap_or(0);
+    (index < entries.len()).then(|| entries.swap_remove(index))
+}
+
 /// The files of the standard set with their texts, in the order of
 /// [`CadAttributeKind::STANDARD`]; the IDs come from `ids`.
 ///
-/// With `with_types` also the Window and Door Types (#346) and the glass of their glazing
-/// (#302), which only a new project gets, after
-/// the others so that no ID of them moves; „CAD-Attribute ergänzen“ gives an old project none.
+/// With `with_types` also the Window and Door Types (#346), the glass of their glazing (#302)
+/// the Umbau-Filters (#586) and the
+/// Modellansichtsoptionen (#588), which only a new project gets, after the others so that no ID
+/// of them moves; „CAD-Attribute ergänzen“ gives an old project none.
 pub(crate) fn standard_set(
     ids: &mut IdAssignment<'_>,
     with_types: bool,
@@ -212,6 +257,8 @@ pub(crate) fn standard_set(
     let materials = [(); 5].map(|()| ids.next_id("material"));
     let assemblies = [(); 2].map(|()| ids.next_id("assembly"));
     let line_types = standard_line_types(ids);
+    // The supplied Umbau-Filters name Line Types of these.
+    let line_type_entries = line_types.clone();
     let [
         solid_black,
         solid_light,
@@ -416,6 +463,14 @@ pub(crate) fn standard_set(
             let entries = standard_entries(types, &materials, ids);
             files.push((types.kind(), cad_file_text(types.kind(), &entries)));
         }
+        let kind = CadAttributeKind::RenovationFilter;
+        let filters = supplied_renovation_filter_entries(&line_type_entries, || {
+            ids.next_id(kind.id_prefix())
+        });
+        files.push((kind, cad_file_text(kind, &filters)));
+        let kind = CadAttributeKind::ModelViewOptions;
+        let options = supplied_model_view_options_entries(|| ids.next_id(kind.id_prefix()));
+        files.push((kind, cad_file_text(kind, &options)));
     }
     files
 }

@@ -12,7 +12,7 @@
 //! Its lines are those the kernel gives along its flight ([`FlightEdge`]), its break line lies on
 //! the step that reaches the cut plane.
 
-use project_kernel::{FlightEdge, StairFlight, StairLayout, StairParameters};
+use project_kernel::{FlightEdge, PlanDisplay, StairFlight, StairLayout, StairParameters};
 
 use super::slab::arrow_head;
 
@@ -157,11 +157,19 @@ pub(super) struct StairPlan {
 }
 
 impl StairPlan {
-    /// The lines of `stair` with the cut plane at the height `cut_z`.
-    pub(super) fn of(stair: &StairParameters, cut_z: f64) -> Self {
+    /// The lines of `stair` with the cut plane at the height `cut_z`, as detailed as `display`
+    /// says (#589): simplified without the axis of its handrail and without its numbers.
+    pub(super) fn of(stair: &StairParameters, cut_z: f64, display: PlanDisplay) -> Self {
         let layout = stair.layout();
+        let detailed = display == PlanDisplay::Detailed;
+        let handrails = if detailed {
+            stair.handrail_axes()
+        } else {
+            Vec::new()
+        };
+        let numbers = detailed && stair.plan_numbers();
         if let Some(flight) = layout.flight() {
-            return Self::of_flight(stair, flight, cut_z);
+            return Self::of_flight(stair, flight, cut_z, handrails, numbers);
         }
         let band = Band::of(layout);
         let (Some(first), Some(last)) = (band.pieces.first(), band.pieces.last()) else {
@@ -180,7 +188,7 @@ impl StairPlan {
         for &(piece, ends) in &band.risers {
             cut.split(&band, &[(piece, ends)], &mut plan.visible, &mut plan.hidden);
         }
-        for axis in stair.handrail_axes() {
+        for axis in handrails {
             let rail = band.along((right + axis) / (left + right));
             cut.split(&band, &rail, &mut plan.visible, &mut plan.hidden);
         }
@@ -199,17 +207,23 @@ impl StairPlan {
             plan.break_line = Some(line.iter().map(|&corner| piece.placed(corner)).collect());
         }
         plan.dot = dot_at(first.point(0.0, middle));
-        if stair.plan_numbers() {
+        if numbers {
             plan.numbers = band.numbers(layout, stair.width(), middle);
         }
         plan
     }
 
-    /// The lines of `stair` with the wound flight `flight`.
-    fn of_flight(stair: &StairParameters, flight: &StairFlight, cut_z: f64) -> Self {
+    /// The lines of `stair` with the wound flight `flight`, with the axes `axes` of its handrail
+    /// and `numbers` or without.
+    fn of_flight(
+        stair: &StairParameters,
+        flight: &StairFlight,
+        cut_z: f64,
+        axes: Vec<f64>,
+        numbers: bool,
+    ) -> Self {
         let layout = stair.layout();
         let [left, right] = layout.edge_distances();
-        let axes = stair.handrail_axes();
         let steps = flight.steps();
         // The step on which it reaches the cut plane, and how far along it.
         let cut = if layout.top() <= cut_z + SAME {
@@ -300,7 +314,7 @@ impl StairPlan {
             });
             plan.break_line = Some(corners.collect());
         }
-        if stair.plan_numbers() {
+        if numbers {
             let (across, room) = beside_walking_line(stair.width(), right / (left + right));
             let edge = flight.edge(across * (left + right) - right);
             let going = (0..steps.len())

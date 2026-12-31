@@ -486,6 +486,43 @@ const SYMBOLS: Readonly<Record<ActionIcon, ReactNode>> = {
   "release-from-block": (
     <path d="M10 5.5H2.5v10h10V8M4.8 13.2h4M7.5 10.5l8-8M11.8 2.5h3.7v3.7" strokeLinejoin="round" />
   ),
+  // A tree of sheets: one, and two below it at its line (Navigator, #580).
+  navigator: (
+    <path
+      d="M2.5 2.5h5v4h-5zM10 7.5h5.5v3H10zM10 12.5h5.5v3H10zM5 6.5V14h5M5 9h5"
+      strokeLinejoin="round"
+    />
+  ),
+  // The corners of a frame around a view, and a plus (Saved View anlegen, #580).
+  "new-saved-view": (
+    <path
+      d="M2.5 6V2.5H6M12 2.5h3.5V6M2.5 12v3.5H6M12 15.5h3.5V12M9 6v6M6 9h6"
+      strokeLinejoin="round"
+    />
+  ),
+  // A disk (Saved View speichern, #581).
+  save: (
+    <path
+      d="M3 3h9.5L15 5.5V15H3zM6 3v3.5h5V3M5.5 15v-5h7v5"
+      strokeLinejoin="round"
+    />
+  ),
+  // An arrow back to a line, the saved state (Saved View zurücksetzen, #581).
+  reset: (
+    <path d="M3 3.5v11M15 9H6M9.5 5.5 6 9l3.5 3.5" strokeLinecap="round" strokeLinejoin="round" />
+  ),
+  // Two crop marks around a part (Ausschnitt übernehmen, #584).
+  "take-region": (
+    <path d="M5.5 2v10.5H16M2 5.5h10.5V16" strokeLinecap="round" strokeLinejoin="round" />
+  ),
+  // Arrows from the middle into the corners (Ganzen Grundriss zeigen, #584).
+  "whole-plan": (
+    <path
+      d="M3 6.5V3h3.5M11.5 3H15v3.5M15 11.5V15h-3.5M6.5 15H3v-3.5M3 3l4 4M15 3l-4 4M15 15l-4-4M3 15l4-4"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+  ),
   // Steps up to the right (Treppe, #609).
   stair: <path d="M2 15h3.5v-3.5H9V8h3.5V4.5H16" strokeLinejoin="round" />,
   // A window with an arrow out of its corner (Detail fördern, #647).

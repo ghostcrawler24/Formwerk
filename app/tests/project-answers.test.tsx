@@ -60,7 +60,15 @@ test.each<[string, ChangeEntry["operation"], Subject[]]>([
   ["notes/note-001.json", "deleted", ["notes"]],
   // One without a rule here can change every answer but those of the repository.
   ["project.json", "updated", ["components", "identities", "attributes", "comments", "notes"]],
-  ["views/view-001.json", "updated", ["components", "identities", "attributes", "comments", "notes"]],
+  [
+    "schedules/schedule-001.json",
+    "updated",
+    ["components", "identities", "attributes", "comments", "notes"],
+  ],
+  // The Views with their View Overrides and the Saved Views only say what a floor plan shows.
+  ["views/view-001/view.json", "updated", ["components"]],
+  ["views/view-001/overrides/override-001.json", "created", ["components"]],
+  ["saved-views/saved-view-001.json", "deleted", ["components"]],
   ["", "updated", ["components", "identities", "attributes", "comments", "notes"]],
 ])("the record „%s“ %s changes the answers on %j", (recordPath, operation, subjects) => {
   expect(sorted(subjectsOf(entry(recordPath, operation)))).toEqual(sorted(subjects));
@@ -93,7 +101,7 @@ test.each([
   ["createBranchAt", PROJECT],
   ["migrateCurrentBranch", PROJECT],
   ["mergeFinish", PROJECT],
-  ["choosePlanPenSet", PROJECT],
+  ["changeSavedView", PROJECT],
   ["chooseRenovationFilter", PROJECT],
   ["pullRemote", { kind: "fastForwarded", project: PROJECT }],
   ["mergeIntoMainStart", { kind: "finished", project: PROJECT }],

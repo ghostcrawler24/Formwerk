@@ -1,0 +1,1252 @@
+{
+  "about": "Saved View umbenennen, duplizieren und löschen (#582): Saved View und Model Commit; eine View, ein leerer und der gleiche Name abgelehnt; umbenannt mit etwas Ungespeichertem, das bleibt; zwei Kopien mit eigener ID und eigenem Namen, wie gespeichert; gelöscht, Rückgängig bringt sie wie gespeichert zurück; die nächste Kopie bekommt eine neue Nummer.",
+  "folder": "saved-view-umbenennen-duplizieren-loeschen",
+  "start": {
+    "status": "ok",
+    "data": {
+      "name": "saved-view-umbenennen-duplizieren-loeschen",
+      "units": {
+        "length": "m",
+        "lengthDecimals": 2,
+        "area": "m2",
+        "areaDecimals": 2,
+        "volume": "m3",
+        "volumeDecimals": 2,
+        "angle": "deg",
+        "angleDecimals": 1
+      },
+      "storeys": [
+        {
+          "id": "storey-ground",
+          "name": "Erdgeschoss",
+          "elevation": 0.0,
+          "height": 3.0
+        }
+      ],
+      "views": [
+        {
+          "id": "view-001",
+          "viewType": "floorPlan",
+          "name": "Erdgeschoss",
+          "storeyId": "storey-ground"
+        }
+      ],
+      "diagnostics": [],
+      "geometryHints": [],
+      "undo": null,
+      "undoSteps": [],
+      "redo": null,
+      "scenes": [
+        {
+          "storeyId": "storey-ground",
+          "walls": [],
+          "outlines": []
+        }
+      ]
+    }
+  },
+  "steps": [
+    {
+      "call": "createSavedView",
+      "args": [
+        {
+          "viewId": "view-001",
+          "name": "Umbau",
+          "scale": 50.0
+        }
+      ],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "status": "accepted",
+          "report": [],
+          "message": null,
+          "entries": [
+            {
+              "entityId": "saved-view-001",
+              "operation": "created",
+              "recordPath": "saved-views/saved-view-001.json"
+            }
+          ],
+          "state": {
+            "name": "saved-view-umbenennen-duplizieren-loeschen",
+            "units": {
+              "length": "m",
+              "lengthDecimals": 2,
+              "area": "m2",
+              "areaDecimals": 2,
+              "volume": "m3",
+              "volumeDecimals": 2,
+              "angle": "deg",
+              "angleDecimals": 1
+            },
+            "storeys": [
+              {
+                "id": "storey-ground",
+                "name": "Erdgeschoss",
+                "elevation": 0.0,
+                "height": 3.0
+              }
+            ],
+            "views": [
+              {
+                "id": "view-001",
+                "viewType": "floorPlan",
+                "name": "Erdgeschoss",
+                "storeyId": "storey-ground"
+              }
+            ],
+            "diagnostics": [],
+            "geometryHints": [],
+            "undo": "Saved View anlegen",
+            "undoSteps": [
+              "Saved View anlegen"
+            ],
+            "redo": null,
+            "scenes": [
+              {
+                "storeyId": "storey-ground",
+                "walls": [],
+                "outlines": []
+              }
+            ],
+            "savedViews": [
+              {
+                "id": "saved-view-001",
+                "name": "Umbau",
+                "viewId": "view-001",
+                "saved": {
+                  "scale": 50.0,
+                  "combinations": []
+                },
+                "shown": {
+                  "scale": 50.0,
+                  "combinations": []
+                },
+                "unsaved": false
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "call": "modelCommit",
+      "args": [
+        "Start",
+        ""
+      ],
+      "answer": {
+        "status": "ok",
+        "data": null
+      }
+    },
+    {
+      "call": "renameSavedView",
+      "args": [
+        "view-001",
+        "Bad"
+      ],
+      "answer": {
+        "status": "error",
+        "error": {
+          "message": "invalid change: view-001 is no Saved View"
+        }
+      }
+    },
+    {
+      "call": "renameSavedView",
+      "args": [
+        "saved-view-001",
+        "  "
+      ],
+      "answer": {
+        "status": "error",
+        "error": {
+          "message": "invalid change: a Saved View needs a name"
+        }
+      }
+    },
+    {
+      "call": "renameSavedView",
+      "args": [
+        "saved-view-001",
+        "Umbau"
+      ],
+      "answer": {
+        "status": "error",
+        "error": {
+          "message": "invalid change: saved-view-001 has this name already"
+        }
+      }
+    },
+    {
+      "call": "duplicateSavedView",
+      "args": [
+        "view-001"
+      ],
+      "answer": {
+        "status": "error",
+        "error": {
+          "message": "invalid change: view-001 is no Saved View"
+        }
+      }
+    },
+    {
+      "call": "deleteSavedView",
+      "args": [
+        "view-001"
+      ],
+      "answer": {
+        "status": "error",
+        "error": {
+          "message": "invalid change: view-001 is no Saved View"
+        }
+      }
+    },
+    {
+      "call": "changeSavedView",
+      "args": [
+        "saved-view-001",
+        [
+          {
+            "setting": "scale",
+            "value": 20.0
+          }
+        ]
+      ],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "name": "saved-view-umbenennen-duplizieren-loeschen",
+          "units": {
+            "length": "m",
+            "lengthDecimals": 2,
+            "area": "m2",
+            "areaDecimals": 2,
+            "volume": "m3",
+            "volumeDecimals": 2,
+            "angle": "deg",
+            "angleDecimals": 1
+          },
+          "storeys": [
+            {
+              "id": "storey-ground",
+              "name": "Erdgeschoss",
+              "elevation": 0.0,
+              "height": 3.0
+            }
+          ],
+          "views": [
+            {
+              "id": "view-001",
+              "viewType": "floorPlan",
+              "name": "Erdgeschoss",
+              "storeyId": "storey-ground"
+            }
+          ],
+          "diagnostics": [],
+          "geometryHints": [],
+          "undo": "Saved View anlegen",
+          "undoSteps": [
+            "Saved View anlegen"
+          ],
+          "redo": null,
+          "scenes": [
+            {
+              "storeyId": "storey-ground",
+              "walls": [],
+              "outlines": []
+            }
+          ],
+          "savedViews": [
+            {
+              "id": "saved-view-001",
+              "name": "Umbau",
+              "viewId": "view-001",
+              "saved": {
+                "scale": 50.0,
+                "combinations": []
+              },
+              "shown": {
+                "scale": 20.0,
+                "combinations": []
+              },
+              "unsaved": true
+            }
+          ]
+        }
+      }
+    },
+    {
+      "call": "renameSavedView",
+      "args": [
+        "saved-view-001",
+        "Bad"
+      ],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "status": "accepted",
+          "report": [],
+          "message": null,
+          "entries": [
+            {
+              "entityId": "saved-view-001",
+              "operation": "updated",
+              "recordPath": "saved-views/saved-view-001.json"
+            }
+          ],
+          "state": {
+            "name": "saved-view-umbenennen-duplizieren-loeschen",
+            "units": {
+              "length": "m",
+              "lengthDecimals": 2,
+              "area": "m2",
+              "areaDecimals": 2,
+              "volume": "m3",
+              "volumeDecimals": 2,
+              "angle": "deg",
+              "angleDecimals": 1
+            },
+            "storeys": [
+              {
+                "id": "storey-ground",
+                "name": "Erdgeschoss",
+                "elevation": 0.0,
+                "height": 3.0
+              }
+            ],
+            "views": [
+              {
+                "id": "view-001",
+                "viewType": "floorPlan",
+                "name": "Erdgeschoss",
+                "storeyId": "storey-ground"
+              }
+            ],
+            "diagnostics": [],
+            "geometryHints": [],
+            "undo": "Saved View umbenennen",
+            "undoSteps": [
+              "Saved View umbenennen",
+              "Saved View anlegen"
+            ],
+            "redo": null,
+            "scenes": [
+              {
+                "storeyId": "storey-ground",
+                "walls": [],
+                "outlines": []
+              }
+            ],
+            "savedViews": [
+              {
+                "id": "saved-view-001",
+                "name": "Bad",
+                "viewId": "view-001",
+                "saved": {
+                  "scale": 50.0,
+                  "combinations": []
+                },
+                "shown": {
+                  "scale": 20.0,
+                  "combinations": []
+                },
+                "unsaved": true
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "call": "duplicateSavedView",
+      "args": [
+        "saved-view-001"
+      ],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "status": "accepted",
+          "report": [],
+          "message": null,
+          "entries": [
+            {
+              "entityId": "saved-view-002",
+              "operation": "created",
+              "recordPath": "saved-views/saved-view-002.json"
+            }
+          ],
+          "state": {
+            "name": "saved-view-umbenennen-duplizieren-loeschen",
+            "units": {
+              "length": "m",
+              "lengthDecimals": 2,
+              "area": "m2",
+              "areaDecimals": 2,
+              "volume": "m3",
+              "volumeDecimals": 2,
+              "angle": "deg",
+              "angleDecimals": 1
+            },
+            "storeys": [
+              {
+                "id": "storey-ground",
+                "name": "Erdgeschoss",
+                "elevation": 0.0,
+                "height": 3.0
+              }
+            ],
+            "views": [
+              {
+                "id": "view-001",
+                "viewType": "floorPlan",
+                "name": "Erdgeschoss",
+                "storeyId": "storey-ground"
+              }
+            ],
+            "diagnostics": [],
+            "geometryHints": [],
+            "undo": "Saved View duplizieren",
+            "undoSteps": [
+              "Saved View duplizieren",
+              "Saved View umbenennen",
+              "Saved View anlegen"
+            ],
+            "redo": null,
+            "scenes": [
+              {
+                "storeyId": "storey-ground",
+                "walls": [],
+                "outlines": []
+              }
+            ],
+            "savedViews": [
+              {
+                "id": "saved-view-001",
+                "name": "Bad",
+                "viewId": "view-001",
+                "saved": {
+                  "scale": 50.0,
+                  "combinations": []
+                },
+                "shown": {
+                  "scale": 20.0,
+                  "combinations": []
+                },
+                "unsaved": true
+              },
+              {
+                "id": "saved-view-002",
+                "name": "Bad Kopie",
+                "viewId": "view-001",
+                "saved": {
+                  "scale": 50.0,
+                  "combinations": []
+                },
+                "shown": {
+                  "scale": 50.0,
+                  "combinations": []
+                },
+                "unsaved": false
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "call": "duplicateSavedView",
+      "args": [
+        "saved-view-002"
+      ],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "status": "accepted",
+          "report": [],
+          "message": null,
+          "entries": [
+            {
+              "entityId": "saved-view-003",
+              "operation": "created",
+              "recordPath": "saved-views/saved-view-003.json"
+            }
+          ],
+          "state": {
+            "name": "saved-view-umbenennen-duplizieren-loeschen",
+            "units": {
+              "length": "m",
+              "lengthDecimals": 2,
+              "area": "m2",
+              "areaDecimals": 2,
+              "volume": "m3",
+              "volumeDecimals": 2,
+              "angle": "deg",
+              "angleDecimals": 1
+            },
+            "storeys": [
+              {
+                "id": "storey-ground",
+                "name": "Erdgeschoss",
+                "elevation": 0.0,
+                "height": 3.0
+              }
+            ],
+            "views": [
+              {
+                "id": "view-001",
+                "viewType": "floorPlan",
+                "name": "Erdgeschoss",
+                "storeyId": "storey-ground"
+              }
+            ],
+            "diagnostics": [],
+            "geometryHints": [],
+            "undo": "Saved View duplizieren",
+            "undoSteps": [
+              "Saved View duplizieren",
+              "Saved View duplizieren",
+              "Saved View umbenennen",
+              "Saved View anlegen"
+            ],
+            "redo": null,
+            "scenes": [
+              {
+                "storeyId": "storey-ground",
+                "walls": [],
+                "outlines": []
+              }
+            ],
+            "savedViews": [
+              {
+                "id": "saved-view-001",
+                "name": "Bad",
+                "viewId": "view-001",
+                "saved": {
+                  "scale": 50.0,
+                  "combinations": []
+                },
+                "shown": {
+                  "scale": 20.0,
+                  "combinations": []
+                },
+                "unsaved": true
+              },
+              {
+                "id": "saved-view-002",
+                "name": "Bad Kopie",
+                "viewId": "view-001",
+                "saved": {
+                  "scale": 50.0,
+                  "combinations": []
+                },
+                "shown": {
+                  "scale": 50.0,
+                  "combinations": []
+                },
+                "unsaved": false
+              },
+              {
+                "id": "saved-view-003",
+                "name": "Bad Kopie 2",
+                "viewId": "view-001",
+                "saved": {
+                  "scale": 50.0,
+                  "combinations": []
+                },
+                "shown": {
+                  "scale": 50.0,
+                  "combinations": []
+                },
+                "unsaved": false
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "call": "workingChanges",
+      "args": [],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "entries": [
+            {
+              "entityId": "saved-view-001",
+              "entityKind": "savedView",
+              "name": "Saved View Bad",
+              "operation": "updated",
+              "hostId": null,
+              "deletedSubblocks": [],
+              "parameters": [
+                {
+                  "path": "name",
+                  "before": {
+                    "state": "set",
+                    "value": "Umbau"
+                  },
+                  "after": {
+                    "state": "set",
+                    "value": "Bad"
+                  }
+                }
+              ],
+              "validation": "valid"
+            },
+            {
+              "entityId": "saved-view-002",
+              "entityKind": "savedView",
+              "name": "Saved View Bad Kopie",
+              "operation": "created",
+              "hostId": null,
+              "deletedSubblocks": [],
+              "parameters": [],
+              "validation": "valid"
+            },
+            {
+              "entityId": "saved-view-003",
+              "entityKind": "savedView",
+              "name": "Saved View Bad Kopie 2",
+              "operation": "created",
+              "hostId": null,
+              "deletedSubblocks": [],
+              "parameters": [],
+              "validation": "valid"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "call": "deleteSavedView",
+      "args": [
+        "saved-view-001"
+      ],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "status": "accepted",
+          "report": [],
+          "message": null,
+          "entries": [
+            {
+              "entityId": "saved-view-001",
+              "operation": "deleted",
+              "recordPath": "saved-views/saved-view-001.json"
+            }
+          ],
+          "state": {
+            "name": "saved-view-umbenennen-duplizieren-loeschen",
+            "units": {
+              "length": "m",
+              "lengthDecimals": 2,
+              "area": "m2",
+              "areaDecimals": 2,
+              "volume": "m3",
+              "volumeDecimals": 2,
+              "angle": "deg",
+              "angleDecimals": 1
+            },
+            "storeys": [
+              {
+                "id": "storey-ground",
+                "name": "Erdgeschoss",
+                "elevation": 0.0,
+                "height": 3.0
+              }
+            ],
+            "views": [
+              {
+                "id": "view-001",
+                "viewType": "floorPlan",
+                "name": "Erdgeschoss",
+                "storeyId": "storey-ground"
+              }
+            ],
+            "diagnostics": [],
+            "geometryHints": [],
+            "undo": "Saved View löschen",
+            "undoSteps": [
+              "Saved View löschen",
+              "Saved View duplizieren",
+              "Saved View duplizieren",
+              "Saved View umbenennen",
+              "Saved View anlegen"
+            ],
+            "redo": null,
+            "scenes": [
+              {
+                "storeyId": "storey-ground",
+                "walls": [],
+                "outlines": []
+              }
+            ],
+            "savedViews": [
+              {
+                "id": "saved-view-002",
+                "name": "Bad Kopie",
+                "viewId": "view-001",
+                "saved": {
+                  "scale": 50.0,
+                  "combinations": []
+                },
+                "shown": {
+                  "scale": 50.0,
+                  "combinations": []
+                },
+                "unsaved": false
+              },
+              {
+                "id": "saved-view-003",
+                "name": "Bad Kopie 2",
+                "viewId": "view-001",
+                "saved": {
+                  "scale": 50.0,
+                  "combinations": []
+                },
+                "shown": {
+                  "scale": 50.0,
+                  "combinations": []
+                },
+                "unsaved": false
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "call": "deleteSavedView",
+      "args": [
+        "saved-view-003"
+      ],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "status": "accepted",
+          "report": [],
+          "message": null,
+          "entries": [
+            {
+              "entityId": "saved-view-003",
+              "operation": "deleted",
+              "recordPath": "saved-views/saved-view-003.json"
+            }
+          ],
+          "state": {
+            "name": "saved-view-umbenennen-duplizieren-loeschen",
+            "units": {
+              "length": "m",
+              "lengthDecimals": 2,
+              "area": "m2",
+              "areaDecimals": 2,
+              "volume": "m3",
+              "volumeDecimals": 2,
+              "angle": "deg",
+              "angleDecimals": 1
+            },
+            "storeys": [
+              {
+                "id": "storey-ground",
+                "name": "Erdgeschoss",
+                "elevation": 0.0,
+                "height": 3.0
+              }
+            ],
+            "views": [
+              {
+                "id": "view-001",
+                "viewType": "floorPlan",
+                "name": "Erdgeschoss",
+                "storeyId": "storey-ground"
+              }
+            ],
+            "diagnostics": [],
+            "geometryHints": [],
+            "undo": "Saved View löschen",
+            "undoSteps": [
+              "Saved View löschen",
+              "Saved View löschen",
+              "Saved View duplizieren",
+              "Saved View duplizieren",
+              "Saved View umbenennen",
+              "Saved View anlegen"
+            ],
+            "redo": null,
+            "scenes": [
+              {
+                "storeyId": "storey-ground",
+                "walls": [],
+                "outlines": []
+              }
+            ],
+            "savedViews": [
+              {
+                "id": "saved-view-002",
+                "name": "Bad Kopie",
+                "viewId": "view-001",
+                "saved": {
+                  "scale": 50.0,
+                  "combinations": []
+                },
+                "shown": {
+                  "scale": 50.0,
+                  "combinations": []
+                },
+                "unsaved": false
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "call": "workingChanges",
+      "args": [],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "entries": [
+            {
+              "entityId": "saved-view-002",
+              "entityKind": "savedView",
+              "name": "Saved View Bad Kopie",
+              "operation": "created",
+              "hostId": null,
+              "deletedSubblocks": [],
+              "parameters": [],
+              "validation": "valid"
+            },
+            {
+              "entityId": "saved-view-001",
+              "entityKind": "savedView",
+              "name": "Saved View Umbau",
+              "operation": "deleted",
+              "hostId": null,
+              "deletedSubblocks": [],
+              "parameters": [],
+              "validation": "valid"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "call": "undo",
+      "args": [],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "status": "accepted",
+          "report": [],
+          "message": null,
+          "entries": [
+            {
+              "entityId": "saved-view-003",
+              "operation": "created",
+              "recordPath": "saved-views/saved-view-003.json"
+            }
+          ],
+          "state": {
+            "name": "saved-view-umbenennen-duplizieren-loeschen",
+            "units": {
+              "length": "m",
+              "lengthDecimals": 2,
+              "area": "m2",
+              "areaDecimals": 2,
+              "volume": "m3",
+              "volumeDecimals": 2,
+              "angle": "deg",
+              "angleDecimals": 1
+            },
+            "storeys": [
+              {
+                "id": "storey-ground",
+                "name": "Erdgeschoss",
+                "elevation": 0.0,
+                "height": 3.0
+              }
+            ],
+            "views": [
+              {
+                "id": "view-001",
+                "viewType": "floorPlan",
+                "name": "Erdgeschoss",
+                "storeyId": "storey-ground"
+              }
+            ],
+            "diagnostics": [],
+            "geometryHints": [],
+            "undo": "Saved View löschen",
+            "undoSteps": [
+              "Saved View löschen",
+              "Saved View duplizieren",
+              "Saved View duplizieren",
+              "Saved View umbenennen",
+              "Saved View anlegen"
+            ],
+            "redo": "Saved View löschen",
+            "scenes": [
+              {
+                "storeyId": "storey-ground",
+                "walls": [],
+                "outlines": []
+              }
+            ],
+            "savedViews": [
+              {
+                "id": "saved-view-002",
+                "name": "Bad Kopie",
+                "viewId": "view-001",
+                "saved": {
+                  "scale": 50.0,
+                  "combinations": []
+                },
+                "shown": {
+                  "scale": 50.0,
+                  "combinations": []
+                },
+                "unsaved": false
+              },
+              {
+                "id": "saved-view-003",
+                "name": "Bad Kopie 2",
+                "viewId": "view-001",
+                "saved": {
+                  "scale": 50.0,
+                  "combinations": []
+                },
+                "shown": {
+                  "scale": 50.0,
+                  "combinations": []
+                },
+                "unsaved": false
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "call": "undo",
+      "args": [],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "status": "accepted",
+          "report": [],
+          "message": null,
+          "entries": [
+            {
+              "entityId": "saved-view-001",
+              "operation": "created",
+              "recordPath": "saved-views/saved-view-001.json"
+            }
+          ],
+          "state": {
+            "name": "saved-view-umbenennen-duplizieren-loeschen",
+            "units": {
+              "length": "m",
+              "lengthDecimals": 2,
+              "area": "m2",
+              "areaDecimals": 2,
+              "volume": "m3",
+              "volumeDecimals": 2,
+              "angle": "deg",
+              "angleDecimals": 1
+            },
+            "storeys": [
+              {
+                "id": "storey-ground",
+                "name": "Erdgeschoss",
+                "elevation": 0.0,
+                "height": 3.0
+              }
+            ],
+            "views": [
+              {
+                "id": "view-001",
+                "viewType": "floorPlan",
+                "name": "Erdgeschoss",
+                "storeyId": "storey-ground"
+              }
+            ],
+            "diagnostics": [],
+            "geometryHints": [],
+            "undo": "Saved View duplizieren",
+            "undoSteps": [
+              "Saved View duplizieren",
+              "Saved View duplizieren",
+              "Saved View umbenennen",
+              "Saved View anlegen"
+            ],
+            "redo": "Saved View löschen",
+            "scenes": [
+              {
+                "storeyId": "storey-ground",
+                "walls": [],
+                "outlines": []
+              }
+            ],
+            "savedViews": [
+              {
+                "id": "saved-view-001",
+                "name": "Bad",
+                "viewId": "view-001",
+                "saved": {
+                  "scale": 50.0,
+                  "combinations": []
+                },
+                "shown": {
+                  "scale": 50.0,
+                  "combinations": []
+                },
+                "unsaved": false
+              },
+              {
+                "id": "saved-view-002",
+                "name": "Bad Kopie",
+                "viewId": "view-001",
+                "saved": {
+                  "scale": 50.0,
+                  "combinations": []
+                },
+                "shown": {
+                  "scale": 50.0,
+                  "combinations": []
+                },
+                "unsaved": false
+              },
+              {
+                "id": "saved-view-003",
+                "name": "Bad Kopie 2",
+                "viewId": "view-001",
+                "saved": {
+                  "scale": 50.0,
+                  "combinations": []
+                },
+                "shown": {
+                  "scale": 50.0,
+                  "combinations": []
+                },
+                "unsaved": false
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "call": "redo",
+      "args": [],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "status": "accepted",
+          "report": [],
+          "message": null,
+          "entries": [
+            {
+              "entityId": "saved-view-001",
+              "operation": "deleted",
+              "recordPath": "saved-views/saved-view-001.json"
+            }
+          ],
+          "state": {
+            "name": "saved-view-umbenennen-duplizieren-loeschen",
+            "units": {
+              "length": "m",
+              "lengthDecimals": 2,
+              "area": "m2",
+              "areaDecimals": 2,
+              "volume": "m3",
+              "volumeDecimals": 2,
+              "angle": "deg",
+              "angleDecimals": 1
+            },
+            "storeys": [
+              {
+                "id": "storey-ground",
+                "name": "Erdgeschoss",
+                "elevation": 0.0,
+                "height": 3.0
+              }
+            ],
+            "views": [
+              {
+                "id": "view-001",
+                "viewType": "floorPlan",
+                "name": "Erdgeschoss",
+                "storeyId": "storey-ground"
+              }
+            ],
+            "diagnostics": [],
+            "geometryHints": [],
+            "undo": "Saved View löschen",
+            "undoSteps": [
+              "Saved View löschen",
+              "Saved View duplizieren",
+              "Saved View duplizieren",
+              "Saved View umbenennen",
+              "Saved View anlegen"
+            ],
+            "redo": "Saved View löschen",
+            "scenes": [
+              {
+                "storeyId": "storey-ground",
+                "walls": [],
+                "outlines": []
+              }
+            ],
+            "savedViews": [
+              {
+                "id": "saved-view-002",
+                "name": "Bad Kopie",
+                "viewId": "view-001",
+                "saved": {
+                  "scale": 50.0,
+                  "combinations": []
+                },
+                "shown": {
+                  "scale": 50.0,
+                  "combinations": []
+                },
+                "unsaved": false
+              },
+              {
+                "id": "saved-view-003",
+                "name": "Bad Kopie 2",
+                "viewId": "view-001",
+                "saved": {
+                  "scale": 50.0,
+                  "combinations": []
+                },
+                "shown": {
+                  "scale": 50.0,
+                  "combinations": []
+                },
+                "unsaved": false
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "call": "duplicateSavedView",
+      "args": [
+        "saved-view-002"
+      ],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "status": "accepted",
+          "report": [],
+          "message": null,
+          "entries": [
+            {
+              "entityId": "saved-view-004",
+              "operation": "created",
+              "recordPath": "saved-views/saved-view-004.json"
+            }
+          ],
+          "state": {
+            "name": "saved-view-umbenennen-duplizieren-loeschen",
+            "units": {
+              "length": "m",
+              "lengthDecimals": 2,
+              "area": "m2",
+              "areaDecimals": 2,
+              "volume": "m3",
+              "volumeDecimals": 2,
+              "angle": "deg",
+              "angleDecimals": 1
+            },
+            "storeys": [
+              {
+                "id": "storey-ground",
+                "name": "Erdgeschoss",
+                "elevation": 0.0,
+                "height": 3.0
+              }
+            ],
+            "views": [
+              {
+                "id": "view-001",
+                "viewType": "floorPlan",
+                "name": "Erdgeschoss",
+                "storeyId": "storey-ground"
+              }
+            ],
+            "diagnostics": [],
+            "geometryHints": [],
+            "undo": "Saved View duplizieren",
+            "undoSteps": [
+              "Saved View duplizieren",
+              "Saved View löschen",
+              "Saved View duplizieren",
+              "Saved View duplizieren",
+              "Saved View umbenennen",
+              "Saved View anlegen"
+            ],
+            "redo": null,
+            "scenes": [
+              {
+                "storeyId": "storey-ground",
+                "walls": [],
+                "outlines": []
+              }
+            ],
+            "savedViews": [
+              {
+                "id": "saved-view-002",
+                "name": "Bad Kopie",
+                "viewId": "view-001",
+                "saved": {
+                  "scale": 50.0,
+                  "combinations": []
+                },
+                "shown": {
+                  "scale": 50.0,
+                  "combinations": []
+                },
+                "unsaved": false
+              },
+              {
+                "id": "saved-view-003",
+                "name": "Bad Kopie 2",
+                "viewId": "view-001",
+                "saved": {
+                  "scale": 50.0,
+                  "combinations": []
+                },
+                "shown": {
+                  "scale": 50.0,
+                  "combinations": []
+                },
+                "unsaved": false
+              },
+              {
+                "id": "saved-view-004",
+                "name": "Bad Kopie 3",
+                "viewId": "view-001",
+                "saved": {
+                  "scale": 50.0,
+                  "combinations": []
+                },
+                "shown": {
+                  "scale": 50.0,
+                  "combinations": []
+                },
+                "unsaved": false
+              }
+            ]
+          }
+        }
+      }
+    }
+  ]
+}

@@ -2,10 +2,10 @@
 //! has decided over each entry. Its valid open entries make a preview: the scenes of the
 //! project as they would be after them, with only the components they create, change or
 //! delete, each marked `proposed`; a deleted one comes from the scenes of the project as it
-//! is. *Annehmen* applies entries through „Änderung anwenden“ with the Herkunft KI, one Undo
-//! Step „KI: <Auftrag gekürzt>“ per decision; *Ablehnen* takes them out of the set, with the
-//! entries that depend on them. An entry is acceptable only once every entry it depends on
-//! is accepted.
+//! is, and so does, in a floor plan, one the entries hide there (#596). *Annehmen* applies
+//! entries through „Änderung anwenden“ with the Herkunft KI, one Undo Step „KI: <Auftrag
+//! gekürzt>“ per decision; *Ablehnen* takes them out of the set, with the entries that depend
+//! on them. An entry is acceptable only once every entry it depends on is accepted.
 //!
 //! Every change of the open project checks the open entries again on the project as it is now
 //! ([`Orchestrator::recheck_ai_set`]): an entry a change of the user makes invalid is
@@ -19,7 +19,7 @@
 //! `lock_question.rs`) and keeps the set open; in Full Access the set stays open for these
 //! questions alone.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use geometry::GeometryEngine;
@@ -30,20 +30,22 @@ use serde_json::Value;
 use super::AiMode;
 use super::change_set::{
     AiEntryChange, AiEntryStatus, AiSetEntry, ChangeSet, EntryCheck, SetEntry, host_references,
+    overridden_component,
 };
 use super::chat::SetOutcome;
 use super::lock_question::AiLockQuestion;
 use super::patch_fields::AiPatch;
 use super::provenance::{OrderRecord, lapsed_entries, log_failure, result_entries};
-use crate::plan_pen_sets::PlanPenSets;
 use crate::profile::Profiler;
 use crate::progress::Progress;
-use crate::renovation_filter::RenovationFilter;
-use crate::scene::{ComponentSources, MeshCache, MeshStore, ProjectScenes, SceneGeometry};
+use crate::saved_views::ViewSessions;
+use crate::scene::{
+    ComponentSources, MeshCache, MeshStore, ProjectScenes, RenovationDisplay, SceneGeometry,
+};
 use crate::state_scene::StatePainter;
 use crate::{
     AllStoreysScene, ChangeEntry, ChangeResult, ChangeStatus, OpenProject, Orchestrator,
-    OrchestratorError, StoreyScene,
+    OrchestratorError, StoreyScene, ViewScene,
 };
 
 /// The open AI Change Set of the project, as the chat and the views show it.
@@ -100,17 +102,27 @@ pub enum AiProposed {
     Created,
     Updated,
     Deleted,
+    /// Only in a floor plan (#596): it stays in the project, but the plan no longer shows it, e.g.
+    /// since a View Override hides it.
+    Hidden,
 }
 
 /// The preview of an open AI Change Set: the scenes of the project after its open entries,
 /// with only the components they create, change or delete, every wall and mesh of them
-/// with `proposed`. A deleted component is shown as it is now. The views draw it over the
-/// scenes of the project, highlighted; it is not selectable.
+/// with `proposed`. A deleted component is shown as it is now, and so is, in a floor plan, one
+/// the entries hide there (#596). The views draw it over the scenes of the project, highlighted;
+/// it is not selectable. Each view shows of it what it shows of the project, e.g. nothing its
+/// Umbau-Filter hides already (#593), and 3D no View Override.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct AiPreview {
     /// One scene per Storey of the project after the entries, in their order.
     pub scenes: Vec<StoreyScene>,
+    /// One scene per open Saved View (#593), in the order they were opened, each without the
+    /// Storey below; left out without one.
+    #[serde(skip_serializing_if = "Vec::is_empty", default)]
+    #[specta(optional)]
+    pub view_scenes: Vec<ViewScene>,
     /// The meshes of all Storeys together, for the 3D view.
     pub all_storeys_scene: AllStoreysScene,
 }
@@ -239,8 +251,9 @@ impl Orchestrator {
     ///
     /// A decision that cannot be made (no open set, an unknown or decided entry, a blocked
     /// one, one whose dependency is open) is a result with [`ChangeStatus::Blocked`] and
-    /// changes nothing. An error means there is no open project, or the kernel could not
-    /// read or write the project folder.
+    /// changes nothing. An error means there is no open project, the current branch
+    /// could not be read (#678; the set stays open), or the kernel could not read or write the
+    /// project folder.
     pub fn decide_ai_entries(
         &mut self,
         numbers: &[u32],
@@ -273,9 +286,16 @@ impl Orchestrator {
             }
             AiDecision::Accept => {
                 let project = self.current_project()?;
-                let snapshot = self.with_id_scheme(project.snapshot.clone());
+                let report = project.report.clone();
+                let snapshot = match self.with_id_scheme(project.snapshot.clone()) {
+                    Ok(snapshot) => snapshot,
+                    Err(error) => {
+                        self.ai.open_set = Some(open);
+                        return Err(error);
+                    }
+                };
                 open.set
-                    .recheck_on(snapshot, &project.report, &indices, &self.profiler);
+                    .recheck_on(snapshot, &report, &indices, &self.profiler);
                 let applied = self.apply_ai_entries(&mut open.set, &indices, &open.record);
                 let applied = match applied {
                     Ok(applied) => applied.applied,
@@ -419,7 +439,8 @@ impl Orchestrator {
             .filter(|&index| open.decisions[index].is_none())
             .collect();
         // With the ID-Schema of the branch that is current now, as applying the entries (#544).
-        let snapshot = self.with_id_scheme(project.snapshot.clone());
+        let scheme = self.id_scheme_or_kept(&project.snapshot);
+        let snapshot = project.snapshot.clone().with_optional_id_scheme(scheme);
         open.set
             .recheck_on(snapshot, &project.report, &undecided, &self.profiler);
         for &index in &undecided {
@@ -434,17 +455,30 @@ impl Orchestrator {
             self.ai_set_finished(finished);
             return;
         }
+        self.ai.open_set = Some(open);
+        self.redraw_ai_preview();
+    }
+
+    /// Builds the preview of the open AI Change Set as the views are shown now, its entries as
+    /// last checked: what a view shows of the project it shows of the preview (#593). Nothing
+    /// without an open set or an open project.
+    pub(crate) fn redraw_ai_preview(&mut self) {
+        let Some(project) = self.open_project.as_ref() else {
+            return;
+        };
+        let Some(open) = self.ai.open_set.as_mut() else {
+            return;
+        };
         open.build_preview(
             self.geometry_engine.as_ref(),
-            &self.plan_pen_sets,
-            self.renovation_filter,
+            &self.view_sessions,
+            self.renovation_filter.as_deref(),
+            &project.id_aliases,
             &self.component_sources,
             project,
-            &undecided,
             &self.mesh_store,
             &self.profiler,
         );
-        self.ai.open_set = Some(open);
     }
 
     /// No entry of an AI Change Set is open any more, or it lapsed: the Provenance Log of the
@@ -556,77 +590,96 @@ impl OpenSet {
         }
     }
 
-    /// Builds the preview of the valid ones of the entries `undecided`, checked on the
-    /// open project `project`, its components those of the walls and of the kinds
-    /// among `sources`.
+    /// Builds the preview of the valid ones of the undecided entries, checked on the open
+    /// project `project`, its components those of the walls and of the kinds among
+    /// `sources`: the floor plans as `sessions` show the views, 3D with the Umbau-Filter
+    /// `renovation_filter`, the Override-Regeln with the ID aliases of the project.
     // The Mesh-Store and the profiler come on top of everything the scenes are made of.
     #[allow(clippy::too_many_arguments)]
     fn build_preview(
         &mut self,
         engine: &dyn GeometryEngine,
-        pen_sets: &PlanPenSets,
-        renovation_filter: RenovationFilter,
+        sessions: &ViewSessions,
+        renovation_filter: Option<&str>,
+        id_aliases: &[project_kernel::IdAlias],
         sources: &ComponentSources,
         project: &OpenProject,
-        undecided: &[usize],
         mesh_store: &MeshStore,
         profiler: &Profiler,
     ) {
         let scenes = &project.scenes;
-        let mut proposed = proposed(self.set.entries(), undecided);
+        let undecided: Vec<usize> = (0..self.decisions.len())
+            .filter(|&index| self.decisions[index].is_none())
+            .collect();
+        let mut proposed = Proposed::by(self.set.entries(), &undecided);
         let after: ProjectSnapshot = self
             .set
             .checked_snapshot(profiler)
-            .expect("the set was just checked")
+            .expect("an open set is checked")
             .clone();
-        mark_hosts(&mut proposed, [&after, &project.snapshot]);
+        proposed.mark_hosts([&after, &project.snapshot]);
         let after = self.meshes.scenes(
             &StatePainter {
                 engine,
                 sources,
-                pen_sets,
-                renovation_filter,
+                views: sessions.plans(&after, id_aliases),
+                renovation: RenovationDisplay::of(&after, renovation_filter),
                 view: None,
                 mesh_store,
                 profiler,
             },
             &after,
-            &profiler.derived(&after, Some(project)),
+            &profiler.derived(&after, Some((&project.snapshot, &project.derived))),
             Progress::none(),
         );
-        mark_partners(&mut proposed, [&after, scenes]);
-        let shown = |id: &str| match proposed.get(id) {
-            Some(AiProposed::Deleted) | None => None,
-            Some(&kind) => Some(kind),
-        };
-        let deleted = |id: &str| {
-            (proposed.get(id) == Some(&AiProposed::Deleted)).then_some(AiProposed::Deleted)
+        proposed.mark_partners([&after, scenes]);
+        let deleted = |id: &str| proposed.deleted(id);
+        // The preview of a view from its scene after and before the entries.
+        let preview_of = |scene: &StoreyScene, before: Option<&StoreyScene>| {
+            let mut preview = only(scene, &|id| proposed.in_plan(id));
+            if let Some(before) = before {
+                let hidden = proposed.hidden(before, scene, &after);
+                let gone = only(before, &|id| {
+                    let hidden = hidden.contains(id).then_some(AiProposed::Hidden);
+                    deleted(id).or(hidden)
+                });
+                preview.meshes.extend(gone.meshes);
+                preview.walls.extend(gone.walls);
+                preview.cut_polygons.extend(gone.cut_polygons);
+                preview.outlines.extend(gone.outlines);
+                preview.lines.extend(gone.lines);
+                let gone_keys = gone.plan_keys.into_iter().flatten();
+                preview.plan_keys.get_or_insert_default().extend(gone_keys);
+            }
+            preview
         };
         self.preview = AiPreview {
             scenes: after
                 .per_storey
                 .iter()
                 .map(|scene| {
-                    let mut preview = only(scene, &shown);
-                    if let Some(before) = scenes
-                        .per_storey
-                        .iter()
-                        .find(|before| before.storey_id == scene.storey_id)
-                    {
-                        let gone = only(before, &deleted);
-                        preview.meshes.extend(gone.meshes);
-                        preview.walls.extend(gone.walls);
-                        preview.cut_polygons.extend(gone.cut_polygons);
-                        preview.outlines.extend(gone.outlines);
-                        preview.lines.extend(gone.lines);
-                        let gone_keys = gone.plan_keys.into_iter().flatten();
-                        preview.plan_keys.get_or_insert_default().extend(gone_keys);
+                    let mut before = scenes.per_storey.iter();
+                    preview_of(
+                        scene,
+                        before.find(|before| before.storey_id == scene.storey_id),
+                    )
+                })
+                .collect(),
+            view_scenes: after
+                .per_view
+                .iter()
+                .map(|view| {
+                    let mut before = scenes.per_view.iter();
+                    let before = before.find(|before| before.view_id == view.view_id);
+                    ViewScene {
+                        view_id: view.view_id.clone(),
+                        scene: preview_of(&view.scene, before.map(|before| &before.scene)),
+                        scene_below: None,
                     }
-                    preview
                 })
                 .collect(),
             all_storeys_scene: {
-                let mut meshes = marked(&after.all_storeys.meshes, &shown);
+                let mut meshes = marked(&after.all_storeys.meshes, &|id| proposed.in_model(id));
                 meshes.extend(marked(&scenes.all_storeys.meshes, &deleted));
                 let mut surfaces = after.all_storeys.surfaces.clone();
                 for surface in &scenes.all_storeys.surfaces {
@@ -634,74 +687,174 @@ impl OpenSet {
                         surfaces.push(surface.clone());
                     }
                 }
-                AllStoreysScene { meshes, surfaces }
+                AllStoreysScene {
+                    meshes,
+                    surfaces,
+                    ..AllStoreysScene::default()
+                }
             },
         };
+        // A view may show components 3D does not, with a Layer Combination or Umbau-Filter of
+        // its own.
+        let views = self.preview.view_scenes.iter().map(|view| &view.scene);
+        let of_plans = self.preview.scenes.iter().chain(views);
+        let in_model = &self.preview.all_storeys_scene.meshes;
         self.preview_geometry = Arc::new(SceneGeometry::from_scenes(
-            &self.preview.all_storeys_scene.meshes,
+            in_model
+                .iter()
+                .chain(of_plans.flat_map(|scene| &scene.meshes)),
             [&after.geometry, &scenes.geometry],
         ));
     }
 }
 
-/// What the valid ones of the entries `undecided` do to each component, by its ID: created
-/// by one of them stays created whatever comes after, unless deleted again; changed and then
-/// deleted is deleted.
-fn proposed(entries: &[SetEntry], undecided: &[usize]) -> BTreeMap<String, AiProposed> {
-    let mut proposed = BTreeMap::new();
-    for &index in undecided {
-        let EntryCheck::Valid { entries, .. } = &entries[index].check else {
-            continue;
-        };
-        for change in entries {
-            let id = change.entity_id().to_string();
-            match (proposed.get(&id), change.operation()) {
-                (Some(AiProposed::Created), KernelOperation::Deleted) => {
-                    proposed.remove(&id);
+/// What the valid ones of the undecided entries do to the components, by their IDs.
+struct Proposed {
+    /// To a component itself, and to the hosts of it.
+    changed: BTreeMap<String, AiProposed>,
+    /// Those a View Override draws anew (#596): only their floor plans change.
+    redrawn: BTreeSet<String>,
+}
+
+impl Proposed {
+    /// What the valid ones of the entries `undecided` do: a component created by one of them
+    /// stays created whatever comes after, unless deleted again; changed and then deleted is
+    /// deleted.
+    fn by(entries: &[SetEntry], undecided: &[usize]) -> Self {
+        let mut changed = BTreeMap::new();
+        let mut redrawn = BTreeSet::new();
+        for &index in undecided {
+            let EntryCheck::Valid { entries, .. } = &entries[index].check else {
+                continue;
+            };
+            for change in entries {
+                if let Some(component) = overridden_component(change) {
+                    redrawn.insert(component.to_string());
+                    continue;
                 }
-                (Some(AiProposed::Created), _) => {}
-                (_, KernelOperation::Created) => {
-                    proposed.insert(id, AiProposed::Created);
-                }
-                (_, KernelOperation::Updated) => {
-                    proposed.insert(id, AiProposed::Updated);
-                }
-                (_, KernelOperation::Deleted) => {
-                    proposed.insert(id, AiProposed::Deleted);
+                let id = change.entity_id().to_string();
+                match (changed.get(&id), change.operation()) {
+                    (Some(AiProposed::Created), KernelOperation::Deleted) => {
+                        changed.remove(&id);
+                    }
+                    (Some(AiProposed::Created), _) => {}
+                    (_, KernelOperation::Created) => {
+                        changed.insert(id, AiProposed::Created);
+                    }
+                    (_, KernelOperation::Updated) => {
+                        changed.insert(id, AiProposed::Updated);
+                    }
+                    (_, KernelOperation::Deleted) => {
+                        changed.insert(id, AiProposed::Deleted);
+                    }
                 }
             }
         }
+        Self { changed, redrawn }
     }
-    proposed
+
+    /// Marks the hosts of the proposed components in `snapshots` (after and before), up to the
+    /// topmost Block, changed, unless they are proposed themselves: what sits in a component
+    /// changes it, as a window the hole in its wall, so the preview shows them as they would be
+    /// (Story 32, #649). One only drawn anew changes no host.
+    fn mark_hosts(&mut self, snapshots: [&ProjectSnapshot; 2]) {
+        let hosts = snapshots.map(|snapshot| {
+            let ids = self.changed.keys().map(String::as_str);
+            host_references(snapshot, ids)
+        });
+        for host in hosts.into_iter().flatten() {
+            self.changed.entry(host).or_insert(AiProposed::Updated);
+        }
+    }
+
+    /// Marks the partner walls of the proposed corner windows among the openings of `scenes`
+    /// (after and before) changed, unless they are proposed themselves: the hole goes through
+    /// them too.
+    fn mark_partners(&mut self, scenes: [&ProjectScenes; 2]) {
+        let partners: Vec<String> = scenes
+            .iter()
+            .flat_map(|scenes| {
+                let in_plans = scenes
+                    .per_storey
+                    .iter()
+                    .chain(scenes.per_view.iter().map(|view| &view.scene))
+                    .flat_map(|scene| scene.openings.iter().flatten());
+                in_plans.chain(&scenes.all_storeys.plan_hidden_openings)
+            })
+            .filter(|opening| self.changed.contains_key(&opening.entity_id))
+            .filter_map(|opening| Some(opening.corner.as_ref()?.partner_id.clone()))
+            .collect();
+        for partner in partners {
+            self.changed.entry(partner).or_insert(AiProposed::Updated);
+        }
+    }
+
+    /// The mark in 3D of the component `id` as it is after the entries.
+    fn in_model(&self, id: &str) -> Option<AiProposed> {
+        self.changed
+            .get(id)
+            .copied()
+            .filter(|&mark| mark != AiProposed::Deleted)
+    }
+
+    /// The mark in a floor plan of the component `id` as it is after the entries: one drawn anew
+    /// is changed, if nothing else happens to it.
+    fn in_plan(&self, id: &str) -> Option<AiProposed> {
+        let redrawn = || self.redrawn.contains(id).then_some(AiProposed::Updated);
+        self.in_model(id).or_else(redrawn)
+    }
+
+    /// The mark of the component `id` as it is now, if the entries delete it.
+    fn deleted(&self, id: &str) -> Option<AiProposed> {
+        let mark = self.changed.get(id).copied();
+        mark.filter(|&mark| mark == AiProposed::Deleted)
+    }
+
+    /// The components the entries hide in a floor plan, which is `before` now and `after` them:
+    /// those they change or draw anew and the windows and doors in such a wall, unless they are
+    /// deleted or stand in the plan of another Storey of `all` after them.
+    fn hidden(
+        &self,
+        before: &StoreyScene,
+        after: &StoreyScene,
+        all: &ProjectScenes,
+    ) -> BTreeSet<String> {
+        let shown: BTreeSet<&str> = all
+            .per_storey
+            .iter()
+            .filter(|scene| scene.storey_id != before.storey_id)
+            .chain([after])
+            .flat_map(components_in)
+            .collect();
+        let host_of = |id: &str| {
+            let mut openings = before.openings.iter().flatten();
+            openings
+                .find(|opening| opening.entity_id == id)
+                .map(|opening| opening.host_id.as_str())
+        };
+        components_in(before)
+            .filter(|id| !shown.contains(id) && self.deleted(id).is_none())
+            .filter(|id| {
+                self.in_plan(id).is_some()
+                    || host_of(id).is_some_and(|host| self.in_plan(host).is_some())
+            })
+            .map(str::to_string)
+            .collect()
+    }
 }
 
-/// Marks the hosts of the proposed components in `snapshots` (after and before), up to the
-/// topmost Block, changed, unless they are proposed themselves: what sits in a component
-/// changes it, as a window the hole in its wall, so the preview shows them as they would be
-/// (Story 32, #649).
-fn mark_hosts(proposed: &mut BTreeMap<String, AiProposed>, snapshots: [&ProjectSnapshot; 2]) {
-    let hosts = snapshots.map(|snapshot| {
-        let ids = proposed.keys().map(String::as_str);
-        host_references(snapshot, ids)
-    });
-    for host in hosts.into_iter().flatten() {
-        proposed.entry(host).or_insert(AiProposed::Updated);
-    }
-}
-
-/// Marks the partner walls of the proposed corner windows among the openings of `scenes` (after
-/// and before) changed, unless they are proposed themselves: the hole goes through them too.
-fn mark_partners(proposed: &mut BTreeMap<String, AiProposed>, scenes: [&ProjectScenes; 2]) {
-    let partners: Vec<String> = scenes
-        .iter()
-        .flat_map(|scenes| &scenes.per_storey)
-        .flat_map(|scene| scene.openings.iter().flatten())
-        .filter(|opening| proposed.contains_key(&opening.entity_id))
-        .filter_map(|opening| Some(opening.corner.as_ref()?.partner_id.clone()))
-        .collect();
-    for partner in partners {
-        proposed.entry(partner).or_insert(AiProposed::Updated);
-    }
+/// The components the floor plan `scene` shows, some more than once.
+fn components_in(scene: &StoreyScene) -> impl Iterator<Item = &str> {
+    let meshes = scene.meshes.iter().map(|mesh| mesh.entity_id.as_str());
+    let walls = scene.walls.iter().map(|wall| wall.entity_id.as_str());
+    let slabs = scene.slabs.iter().flatten();
+    let openings = scene.openings.iter().flatten();
+    let stairs = scene.stairs.iter().flatten();
+    meshes
+        .chain(walls)
+        .chain(slabs.map(|slab| slab.entity_id.as_str()))
+        .chain(openings.map(|opening| opening.entity_id.as_str()))
+        .chain(stairs.map(|stair| stair.entity_id.as_str()))
 }
 
 /// `scene` with only the components `mark` gives a mark, its walls and meshes marked.

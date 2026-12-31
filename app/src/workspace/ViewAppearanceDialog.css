@@ -1,0 +1,9 @@
+/* „Darstellung in dieser View“ (#592), wide enough for the names of the pens beside their samples. */
+.dialog:has(.view-appearance-form) {
+  width: 460px;
+}
+
+/* „Zurücksetzen“ of „Darstellung in dieser View“ (#592) stands at the left, away from OK. */
+.view-appearance-reset {
+  margin-right: auto;
+}

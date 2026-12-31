@@ -355,6 +355,23 @@ fn play(
             .map(|_| Value::Null)
             .map_err(ErrorMessage::from);
     }
+    // Setting, resetting, opening and closing a Saved View (#581, #583) answers with the state of
+    // the project; a setting that says how a plan draws its components (#593) also with how each
+    // draws them.
+    if let "changeSavedView" | "resetSavedView" | "openSavedView" | "closeSavedView" = method {
+        let id = arg::<String>(args, 0);
+        return match method {
+            "changeSavedView" => orchestrator.change_saved_view(&id, &arg::<Vec<_>>(args, 1)),
+            "resetSavedView" => orchestrator.reset_saved_view(&id),
+            "openSavedView" => orchestrator.open_saved_view(&id),
+            _ => orchestrator.close_saved_view(&id),
+        }
+        .map(|state| match method {
+            "changeSavedView" if changes_looks(&args[1]) => looks_view(&state),
+            _ => state_view(&state),
+        })
+        .map_err(ErrorMessage::from);
+    }
     // The Working Changes (#357) answer as they are.
     if method == "workingChanges" {
         return orchestrator
@@ -401,6 +418,7 @@ fn play(
                 &arg::<String>(args, 0),
                 &arg(args, 1),
                 arg::<Option<String>>(args, 2).as_deref(),
+                arg::<Option<String>>(args, 3).as_deref(),
             )
             .map(|compared| compare_scene_view(&compared))
             .map_err(ErrorMessage::from);
@@ -445,7 +463,11 @@ fn play(
     // The floor plan of a view on a Model Branch (#385) answers as a project state holds it.
     if method == "branchScene" {
         return orchestrator
-            .branch_scene(&arg::<String>(args, 0), &arg::<String>(args, 1))
+            .branch_scene(
+                &arg::<String>(args, 0),
+                &arg::<String>(args, 1),
+                arg::<Option<String>>(args, 2).as_deref(),
+            )
             .map(|scene| scene_view(&serde_json::to_value(scene).expect("a scene is JSON")))
             .map_err(ErrorMessage::from);
     }
@@ -540,8 +562,14 @@ fn play(
         return merge;
     }
     let result = match method {
-        "createWall" => orchestrator.create_wall(&arg(args, 0)),
-        "createWalls" => orchestrator.create_walls(&arg::<Vec<_>>(args, 0), arg(args, 1)),
+        "createWall" => {
+            orchestrator.create_wall_in(&arg(args, 0), arg::<Option<String>>(args, 1).as_deref())
+        }
+        "createWalls" => orchestrator.create_walls_in(
+            &arg::<Vec<_>>(args, 0),
+            arg(args, 1),
+            arg::<Option<String>>(args, 2).as_deref(),
+        ),
         "createSlab" => orchestrator.create_slab(&arg(args, 0)),
         "createSlabCutout" => orchestrator.create_slab_cutout(&arg(args, 0)),
         "editSlabOutline" => orchestrator.edit_slab_outline(&arg(args, 0)),
@@ -609,6 +637,27 @@ fn play(
             &arg::<String>(args, 2),
         ),
         "deleteNote" => orchestrator.delete_note(&arg::<String>(args, 0)),
+        "createSavedView" => orchestrator.create_saved_view(&arg(args, 0)),
+        "saveSavedView" => orchestrator.save_saved_view(&arg::<String>(args, 0)),
+        "renameSavedView" => {
+            orchestrator.rename_saved_view(&arg::<String>(args, 0), &arg::<String>(args, 1))
+        }
+        "duplicateSavedView" => orchestrator.duplicate_saved_view(&arg::<String>(args, 0)),
+        "deleteSavedView" => orchestrator.delete_saved_view(&arg::<String>(args, 0)),
+        "useOwnSettings" => orchestrator.use_own_settings(&arg::<String>(args, 0), arg(args, 1)),
+        "saveAsCombination" => orchestrator.save_as_combination(
+            &arg::<String>(args, 0),
+            arg(args, 1),
+            &arg::<Vec<String>>(args, 2),
+        ),
+        "setViewOverride" => orchestrator.set_view_override(
+            &arg::<String>(args, 0),
+            &arg::<Vec<String>>(args, 1),
+            arg(args, 2),
+        ),
+        "resetViewOverrides" => {
+            orchestrator.reset_view_overrides(&arg::<String>(args, 0), &arg::<Vec<String>>(args, 1))
+        }
         "undo" => orchestrator.undo(),
         "redo" => orchestrator.redo(),
         other => panic!("the parity test cannot play {other}"),
@@ -901,6 +950,7 @@ fn state_view(state: &ProjectState) -> Value {
             "name",
             "units",
             "storeys",
+            "views",
             "diagnostics",
             "geometryHints",
             "undo",
@@ -915,7 +965,94 @@ fn state_view(state: &ProjectState) -> Value {
         .map(scene_view)
         .collect();
     view.insert("scenes".to_string(), Value::Array(scenes));
+    // The Saved Views only where there are some, so the files from before stay (#580).
+    if !state.saved_views.is_empty() {
+        view.insert("savedViews".to_string(), value["savedViews"].clone());
+    }
+    // The scenes of the open ones with their Pen Set, likewise (#583).
+    if !state.view_scenes.is_empty() {
+        let scenes = each(&value["viewScenes"], |view| {
+            let mut scene = scene_view(&view["scene"]);
+            scene["penSetId"] = view["scene"]["penSetId"].clone();
+            json!({ "viewId": view["viewId"], "scene": scene })
+        });
+        view.insert("viewScenes".to_string(), scenes);
+    }
+    // The View Overrides only where there are some (#591), so the other files stay.
+    if !state.view_overrides.is_empty() {
+        view.insert("viewOverrides".to_string(), value["viewOverrides"].clone());
+    }
     Value::Object(view)
+}
+
+/// Whether one of the `settings` of a view says how its plan draws the components (#593), beside
+/// the Pen Set and the Layers, whose files are older.
+fn changes_looks(settings: &Value) -> bool {
+    settings
+        .as_array()
+        .expect("the settings are an array")
+        .iter()
+        .any(|setting| match setting["setting"].as_str() {
+            Some("combination") => ["renovationFilter", "modelViewOptions"]
+                .iter()
+                .any(|kind| setting["kind"] == *kind),
+            Some("scale" | "region") => false,
+            _ => true,
+        })
+}
+
+/// [`state_view`], and of each floor plan, also of the open Saved Views, how it draws its
+/// components ([`add_looks`]).
+fn looks_view(state: &ProjectState) -> Value {
+    let value = serde_json::to_value(state).expect("a project state is JSON");
+    let mut view = state_view(state);
+    let scenes = view["scenes"].as_array_mut().into_iter().flatten();
+    for (scene, full) in scenes.zip(value["scenes"].as_array().into_iter().flatten()) {
+        add_looks(scene, full);
+    }
+    if let Some(shown) = view.get_mut("viewScenes") {
+        let shown = shown.as_array_mut().into_iter().flatten();
+        for (view, full) in shown.zip(value["viewScenes"].as_array().into_iter().flatten()) {
+            add_looks(&mut view["scene"], &full["scene"]);
+        }
+    }
+    view
+}
+
+/// Adds to the view `scene` how the scene `full` draws its components: its `appearances` and the
+/// IDs of its Line Types (#587), and with windows or doors their `openingLines` (#589), the kind
+/// and the points of each line, by opening; with stairs their `stairLines`, the kind, pen and Line
+/// Type of each line, by stair.
+fn add_looks(scene: &mut Value, full: &Value) {
+    scene["appearances"] = full.get("appearances").cloned().unwrap_or(json!([]));
+    scene["lineTypes"] = each(&full["lineTypes"], |line_type| line_type["id"].clone());
+    let lines = full["lines"].as_array().expect("the lines are an array");
+    let mut add_lines = |name: &str, components: &str, view: &dyn Fn(&Value) -> Value| {
+        let Some(components) = full[components].as_array().filter(|all| !all.is_empty()) else {
+            return;
+        };
+        scene[name] = components
+            .iter()
+            .map(|component| {
+                let drawn: Vec<Value> = lines
+                    .iter()
+                    .filter(|line| line["entityId"] == component["entityId"])
+                    .map(view)
+                    .collect();
+                json!({ "entityId": component["entityId"], "lines": drawn })
+            })
+            .collect();
+    };
+    add_lines(
+        "openingLines",
+        "openings",
+        &|line| json!({ "kind": line["kind"], "points": line["points"] }),
+    );
+    add_lines(
+        "stairLines",
+        "stairs",
+        &|line| json!({ "kind": line["kind"], "pen": line["pen"], "lineType": line["lineType"] }),
+    );
 }
 
 /// What the mock must answer of the floor plan of a Storey the same, in a project state or

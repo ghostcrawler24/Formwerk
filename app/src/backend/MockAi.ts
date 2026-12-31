@@ -734,6 +734,14 @@ export class MockAi {
       entries,
       preview: {
         scenes: set.preview.scenes.map(scene),
+        ...(set.preview.viewScenes === undefined
+          ? {}
+          : {
+              viewScenes: set.preview.viewScenes.map((view) => ({
+                ...view,
+                scene: scene(view.scene),
+              })),
+            }),
         allStoreysScene: {
           ...set.preview.allStoreysScene,
           meshes: keepMeshes(set.preview.allStoreysScene.meshes),

@@ -1,0 +1,7 @@
+{
+  "change": {
+    "type": "resetViewOverrides",
+    "viewId": "view-001",
+    "entityIds": ["wall-003"]
+  }
+}

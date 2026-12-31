@@ -380,6 +380,28 @@ test("the Working Changes load anew after a change, Rückgängig and Wiederholen
   await waitFor(async () => expect(await entryTitles()).toEqual(["Wand wall-002"]));
 });
 
+test("a Saved View stands in the Working Changes by its name", async () => {
+  const backend = musterhausBackend();
+  stateWith(backend, {
+    workingChanges: {
+      entries: [
+        {
+          entityId: "saved-view-001",
+          entityKind: "savedView",
+          name: "Saved View Umbau 1:50",
+          operation: "created",
+          hostId: null,
+          parameters: [],
+          validation: "valid",
+        },
+      ],
+    },
+  });
+  await openPlan(backend);
+
+  await waitFor(async () => expect(await entryTitles()).toEqual(["Saved View Umbau 1:50"]));
+});
+
 test("a CAD Attribute stands in the Working Changes by its name with its field, and a click selects nothing", async () => {
   const backend = musterhausBackend();
   stateWith(backend, {

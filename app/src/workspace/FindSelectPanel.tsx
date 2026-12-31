@@ -9,6 +9,7 @@ import type {
   ParameterSetting,
   ProjectState,
   ProjectUnits,
+  StoreyScene,
 } from "../backend/BackendClient";
 import { useBackend } from "../backend/BackendContext";
 import { LongSelect } from "../preview";
@@ -357,7 +358,11 @@ export const FindSelectPanel = memo(function FindSelectPanel({
     }
     running.current = true;
     try {
-      const found = await backend.selectByCriteria(criteria as Criterion[], target.storeyId);
+      const found = await backend.selectByCriteria(
+        criteria as Criterion[],
+        target.storeyId,
+        target.savedViewId,
+      );
       if (found.status === "error") {
         handleChange(found);
         return;
@@ -485,11 +490,24 @@ export const FindSelectPanel = memo(function FindSelectPanel({
   );
 });
 
+/** The IDs of what `of` takes of the floor plans of `project` and its open Saved Views, each once. */
+const drawnIn = (
+  project: ProjectState,
+  of: (scene: StoreyScene) => readonly { readonly entityId: string }[],
+): string[] => [
+  ...new Set(
+    [...project.scenes, ...(project.viewScenes ?? []).map(({ scene }) => scene)].flatMap((scene) =>
+      of(scene).map(({ entityId }) => entityId),
+    ),
+  ),
+];
+
 /** What the {@link Choices} take of the state of the project. */
 const drawnBlocksOf = (project: ProjectState) => ({
   storeys: project.storeys,
-  walls: project.scenes.flatMap((scene) => scene.walls.map((wall) => wall.entityId)),
-  slabs: project.scenes.flatMap((scene) => (scene.slabs ?? []).map((slab) => slab.entityId)),
+  // Also those only an open Saved View shows, on a Layer hidden in the project (#599).
+  walls: drawnIn(project, (scene) => scene.walls),
+  slabs: drawnIn(project, (scene) => scene.slabs ?? []),
 });
 
 /** The hosts and blocks no scene names as such, e.g. a Freiform, by ID. */

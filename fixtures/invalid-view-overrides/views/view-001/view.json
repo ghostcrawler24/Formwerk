@@ -1,0 +1,8 @@
+{
+  "id": "view-001",
+  "recordSchemaVersion": 1,
+  "type": "view",
+  "viewType": "floorPlan",
+  "name": "Ground Storey",
+  "storeyRef": "storey-ground"
+}

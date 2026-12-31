@@ -18,6 +18,7 @@ import type {
   ModelBranch,
   ParameterDefinition,
   ProjectState,
+  SavedViewSetting,
   PullOutcome,
   Result,
   SceneOpening,
@@ -34,7 +35,7 @@ import type { MockListedComponent } from "../src/backend/mock/Undrawn";
  * spielen Aufrufe von `BackendClient` in einem neuen Projekt und halten die Antworten als
  * Golden Files in `tests/parity/` fest. Dieser Test spielt dieselben Aufrufe gegen den Mock und
  * vergleicht, was beide gleich antworten müssen: Status, Meldung, Hinweis, Bericht, Change
- * Entries und vom Projektzustand Geschosse, Meldungen, Undo Steps und je Szene die Wände, die
+ * Entries und vom Projektzustand Geschosse, Views, Meldungen, Undo Steps und je Szene die Wände, die
  * Decken und Öffnungen (wo es welche gibt) und die Umrisse des Grundrisses. Meshes bleiben draußen (die Fake-Engine an Seam B baut keine echte
  * Geometrie), ebenso der Projektordner; Werte, die TypeScript als optional nimmt, fehlen, wenn
  * sie der Standard sind. Zahlen gelten auf acht Nachkommastellen als gleich (Kern und Mock
@@ -134,7 +135,9 @@ async function played(golden: GoldenFile, backend: MockBackendClient): Promise<G
               ? pullView(data as PullOutcome)
             : call === "history"
               ? historyView(data as HistoryCommit[])
-              : call === "switchBranch" || call === "mergeFinish"
+              : call === "changeSavedView" && changesLooks(args[1] as SavedViewSetting[])
+                ? looksView(data as ProjectState)
+              : call === "switchBranch" || call === "mergeFinish" || call === "changeSavedView" || call === "resetSavedView" || call === "openSavedView" || call === "closeSavedView"
                 ? stateView(data as ProjectState)
                 : call === "branchScene"
                   ? sceneView(data as StoreyScene)
@@ -383,6 +386,68 @@ function freeformsView(entries: ComponentEntry[]): unknown {
     .sort((a, b) => a.id.localeCompare(b.id));
 }
 
+/**
+ * Whether one of `settings` says how a plan draws its components (#593), beside the Pen Set and the
+ * Layers, whose Golden Files are older.
+ */
+function changesLooks(settings: readonly SavedViewSetting[]): boolean {
+  return settings.some((setting) =>
+    setting.setting === "combination"
+      ? setting.kind === "renovationFilter" || setting.kind === "modelViewOptions"
+      : setting.setting !== "scale" && setting.setting !== "region",
+  );
+}
+
+/** {@link stateView}, and of each floor plan, also of the open Saved Views, its {@link looksOf}. */
+function looksView(state: ProjectState): unknown {
+  const view = stateView(state) as { scenes: object[]; viewScenes?: { scene: object }[] };
+  const { viewScenes = [] } = state;
+  return {
+    ...view,
+    scenes: view.scenes.map((scene, index) => ({ ...scene, ...looksOf(state.scenes[index]) })),
+    ...(view.viewScenes === undefined
+      ? {}
+      : {
+          viewScenes: view.viewScenes.map((shown, index) => ({
+            ...shown,
+            scene: { ...shown.scene, ...looksOf(viewScenes[index].scene) },
+          })),
+        }),
+  };
+}
+
+/**
+ * How `scene` draws its components: its `appearances` and the IDs of its Line Types (#587), and
+ * with windows or doors their `openingLines` (#589), the kind and the points of each line, by
+ * opening; with stairs their `stairLines`, the kind, pen and Line Type of each line, by stair.
+ */
+function looksOf({ appearances, lineTypes, openings, stairs, lines }: StoreyScene): object {
+  return {
+    appearances: appearances ?? [],
+    lineTypes: lineTypes.map(({ id }) => id),
+    ...((openings ?? []).length === 0
+      ? {}
+      : {
+          openingLines: (openings ?? []).map(({ entityId }) => ({
+            entityId,
+            lines: lines
+              .filter((line) => line.entityId === entityId)
+              .map(({ kind, points }) => ({ kind, points })),
+          })),
+        }),
+    ...((stairs ?? []).length === 0
+      ? {}
+      : {
+          stairLines: (stairs ?? []).map(({ entityId }) => ({
+            entityId,
+            lines: lines
+              .filter((line) => line.entityId === entityId)
+              .map(({ kind, pen, lineType }) => ({ kind, pen, lineType: lineType ?? null })),
+          })),
+        }),
+  };
+}
+
 /** The answer as the Golden Files hold it, with the data in the view `view`. */
 function answerView<T>(result: Result<T, ErrorMessage>, view: (data: T) => unknown): unknown {
   return result.status === "ok"
@@ -594,17 +659,31 @@ function changeView({ status, report, message, notice, entries, state }: ChangeR
  * meshes, the floor plan beside its outlines and the Pen Sets.
  */
 function stateView(state: ProjectState): unknown {
-  const { name, units, storeys, diagnostics, geometryHints, undo, undoSteps, redo } = state;
+  const { name, units, storeys, views, diagnostics, geometryHints, undo, undoSteps, redo } = state;
   return {
     name,
     units,
     storeys,
+    views,
     diagnostics,
     geometryHints,
     undo,
     undoSteps,
     redo,
     scenes: state.scenes.map(sceneView),
+    // The Saved Views only where there are some, as in the Golden Files (#580).
+    ...((state.savedViews ?? []).length > 0 ? { savedViews: state.savedViews } : {}),
+    // The scenes of the open ones with their Pen Set, likewise (#583).
+    ...((state.viewScenes ?? []).length > 0
+      ? {
+          viewScenes: (state.viewScenes ?? []).map(({ viewId, scene }) => ({
+            viewId,
+            scene: { ...(sceneView(scene) as object), penSetId: scene.penSetId },
+          })),
+        }
+      : {}),
+    // The View Overrides only where there are some (#591).
+    ...((state.viewOverrides ?? []).length === 0 ? {} : { viewOverrides: state.viewOverrides }),
   };
 }
 

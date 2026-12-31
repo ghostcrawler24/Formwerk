@@ -28,6 +28,7 @@ import {
 import { shapeOf } from "./PreviewDrawers";
 import type {
   ViewportContent,
+  ViewportCutPolygon,
   ViewportHatchPattern,
   ViewportLineType,
   ViewportLineWeight,
@@ -50,6 +51,9 @@ const HIGHLIGHTED_ORDER = 1;
  * between the orders of two roles.
  */
 const PLACE_ORDER = 1e-9;
+
+/** The Hatch Pattern the scene brings along for a dot of a symbol, no hatch of a cut area. */
+const SOLID_FILL = "builtin:solid";
 
 /** The geometry of a stroke before it is first drawn. */
 const NO_LINES = new BufferGeometry();
@@ -99,6 +103,8 @@ interface Stroke {
 interface AreaParts {
   place: number;
   readonly background: Mesh | null;
+  /** What fills it in the place of its hatch and background (#590); `null` for its hatch. */
+  readonly fill: string | null;
   readonly foreground: Mesh;
   /** The lines of its hatch in {@link foreground}; `null` for a solid fill. */
   readonly hatch: Stroke | null;
@@ -129,7 +135,13 @@ interface PlanComponent {
   readonly outlines: readonly OutlineParts[];
   readonly lines: readonly LineParts[];
   /** What it was last drawn with; `null` before. */
-  drawn: (Omit<PlanStyle, "comparison"> & { readonly tint: string | null }) | null;
+  drawn:
+    | (Omit<PlanStyle, "comparison"> & {
+        readonly tint: string | null;
+        /** Whether in the Compare Mode, whose colours go before a fill. */
+        readonly compared: boolean;
+      })
+    | null;
   highlighted: boolean;
 }
 
@@ -168,6 +180,8 @@ export class PlanShapes {
   #tables: PlanTables = { pens: new Map(), patterns: new Map(), lineTypes: new Map() };
   /** Whether the outlines are drawn as lines, as the scene has no `lines`. */
   #outlinesAsLines = false;
+  /** The fill of each component that has one of its own (#590). */
+  #fills: ReadonlyMap<string, string> = new Map();
   #components = new Map<string, PlanComponent>();
   #highlighted: ReadonlySet<string> = new Set();
   #content: ViewportContent["plan"] = null;
@@ -218,6 +232,11 @@ export class PlanShapes {
       patterns: new Map((scene.hatchPatterns ?? []).map((pattern) => [pattern.id, pattern])),
       lineTypes: new Map((scene.lineTypes ?? []).map((lineType) => [lineType.id, lineType])),
     };
+    this.#fills = new Map(
+      (scene.appearances ?? []).flatMap(({ entityId, fill }) =>
+        typeof fill === "string" ? [[entityId, fill] as const] : [],
+      ),
+    );
     const planKeys = new Map(
       (scene.planKeys ?? []).map(({ entityId, planKey }) => [entityId, planKey]),
     );
@@ -315,14 +334,24 @@ export class PlanShapes {
       }
       return places;
     };
-    scene.cutPolygons?.forEach(({ entityId, hatchPatternId }, index) => {
-      if (this.#tables.patterns.has(hatchPatternId)) {
+    scene.cutPolygons?.forEach((polygon, index) => {
+      const { entityId, hatchPatternId } = polygon;
+      if (this.#tables.patterns.has(hatchPatternId) || this.#fillOf(polygon) !== null) {
         placesOf(entityId).areas.push(index);
       }
     });
     scene.outlines.forEach(({ entityId }, index) => placesOf(entityId).outlines.push(index));
     this.#linesOf(scene).forEach(({ entityId }, index) => placesOf(entityId).lines.push(index));
     return byId;
+  }
+
+  /**
+   * What fills the cut area `polygon` in the place of its hatch and background, from an
+   * Override-Regel (#590); `null` if nothing. The dot at the Antritt of a stair (#606) is no cut
+   * area: it keeps the colour of its pen.
+   */
+  #fillOf({ entityId, hatchPatternId }: ViewportCutPolygon): string | null {
+    return hatchPatternId === SOLID_FILL ? null : (this.#fills.get(entityId) ?? null);
   }
 
   /** What is drawn in a pen: the lines of `scene`, without any its outlines. */
@@ -348,11 +377,13 @@ export class PlanShapes {
       width: 0,
     });
     const areas = places.areas.map((index): AreaParts => {
-      const { points, hatchPatternId, backgroundPen } = scene.cutPolygons![index];
-      const solid = this.#tables.patterns.get(hatchPatternId)!.kind === "solid";
+      const polygon = scene.cutPolygons![index];
+      const { points, hatchPatternId, backgroundPen } = polygon;
+      const fill = this.#fillOf(polygon);
+      const solid = fill !== null || this.#tables.patterns.get(hatchPatternId)!.kind === "solid";
       const hatch = solid ? null : strokeIn();
       const background =
-        backgroundPen === null
+        backgroundPen === null || fill !== null
           ? null
           : planPart(new Mesh(shapeOf(points), unpainted), "fill", 0);
       const foreground = planPart(
@@ -361,7 +392,7 @@ export class PlanShapes {
         0.25,
       );
       object.add(...(background === null ? [] : [background]), foreground);
-      return { place: index, background, foreground, hatch, spacings: [], colour: "" };
+      return { place: index, background, fill, foreground, hatch, spacings: [], colour: "" };
     });
     const outlines = places.outlines.map((index): OutlineParts => {
       const { points } = scene.outlines[index];
@@ -398,6 +429,7 @@ export class PlanShapes {
     this.#content = null;
     const { pixelsPerMetre, paperScale, lineWeight } = style;
     const tintOf = tintsOf(scene, style.comparison);
+    const compared = style.comparison !== null;
     const changed: PlanComponent[] = [];
     for (const component of this.#components.values()) {
       const tint = tintOf(component.entityId);
@@ -405,12 +437,13 @@ export class PlanShapes {
       if (
         drawn === null ||
         drawn.tint !== tint ||
+        drawn.compared !== compared ||
         drawn.pixelsPerMetre !== pixelsPerMetre ||
         drawn.paperScale !== paperScale ||
         drawn.lineWeight !== lineWeight
       ) {
         this.#drawComponent(scene, component, style, tint);
-        component.drawn = { tint, pixelsPerMetre, paperScale, lineWeight };
+        component.drawn = { tint, compared, pixelsPerMetre, paperScale, lineWeight };
         changed.push(component);
       }
     }
@@ -425,7 +458,7 @@ export class PlanShapes {
   #drawComponent(
     scene: PlanScene,
     component: PlanComponent,
-    { pixelsPerMetre, paperScale, lineWeight }: PlanStyle,
+    { pixelsPerMetre, paperScale, lineWeight, comparison }: PlanStyle,
     tint: string | null,
   ): void {
     const { pens, patterns, lineTypes } = this.#tables;
@@ -441,6 +474,12 @@ export class PlanShapes {
 
     for (const area of component.areas) {
       const polygon = scene.cutPolygons![area.place];
+      if (area.fill !== null) {
+        // In the Compare Mode the colour of what was done to it goes before.
+        area.colour = comparison === null ? area.fill : (tint ?? area.fill);
+        area.foreground.userData.material = this.#materialOf(area.colour, 1);
+        continue;
+      }
       const pattern = patterns.get(polygon.hatchPatternId)!;
       if (area.background !== null) {
         area.background.userData.material = this.#materialOf(colourOf(polygon.backgroundPen!), 1);
@@ -523,7 +562,7 @@ export class PlanShapes {
     const lineOf = this.#linesOf(scene);
     for (const component of this.#components.values()) {
       const { entityId } = component;
-      for (const { place, hatch, spacings, colour } of component.areas) {
+      for (const { place, fill, hatch, spacings, colour } of component.areas) {
         const { hatchPatternId, backgroundPen } = scene.cutPolygons![place];
         const segments = hatch?.segments ?? [];
         areas.push([
@@ -532,11 +571,11 @@ export class PlanShapes {
             entityId,
             hatchPatternId,
             background:
-              backgroundPen === null
+              backgroundPen === null || fill !== null
                 ? null
                 : (this.#tables.pens.get(backgroundPen)?.color ?? this.#penFallbackColour),
             foreground: colour,
-            opacity: this.#tables.patterns.get(hatchPatternId)!.opacity / 100,
+            opacity: fill === null ? this.#tables.patterns.get(hatchPatternId)!.opacity / 100 : 1,
             spacings,
             segments: segments.length,
             width: hatch?.width ?? null,
@@ -613,15 +652,9 @@ function tintsOf(
           : colours.unchanged;
     };
   }
-  // With „Umbau“ (#327) it is that of its status, new without one.
-  const statuses = scene.renovationColors ?? [];
-  const colours = new Map(
-    statuses.flatMap(({ color, entityIds }) =>
-      entityIds.map((entityId) => [entityId, color] as const),
-    ),
-  );
-  const newColour = statuses.find(({ status }) => status === "new")?.color ?? null;
-  return (entityId) => colours.get(entityId) ?? newColour;
+  // One of its own, from „Umbau“ (#327), the Umbau-Filter (#587) or an Override-Regel (#590).
+  const colours = new Map((scene.appearances ?? []).map((of) => [of.entityId, of.color]));
+  return (entityId) => colours.get(entityId) ?? null;
 }
 
 /** Tells the parts of `component` their places in the scene. */

@@ -16,8 +16,8 @@ import type { ComponentListLoader } from "./ComponentListSource";
  * another Model Branch ({@link branchSource}). It asks only its source, never which it is.
  */
 export interface SettingsSource extends PartSource {
-  /** The scenes that show the components, none on an error. */
-  readonly scenes: () => Promise<readonly StoreyScene[]>;
+  /** The slabs, windows and doors of the scenes that show the components, none on an error. */
+  readonly scenes: () => Promise<readonly SettingsScene[]>;
 }
 
 /** What of a {@link SettingsSource} the settings of a promoted detail need (#648). */
@@ -45,6 +45,9 @@ export interface PartSource {
 
 /** The meshes that tell the promoted details of a scene (`SceneMesh.parts`). */
 export type MeshesOfParts = readonly Pick<SceneMesh, "entityId" | "parts">[];
+
+/** What the settings dialog reads of a scene. */
+export type SettingsScene = Pick<StoreyScene, "slabs" | "openings">;
 
 /** The Model Branch whose components the settings dialog shows only to look at (#472). */
 export interface SettingsBranch {
@@ -79,7 +82,14 @@ export function projectSource(
     attributes: () => backend.cadAttributes(),
     scenes: async () => {
       const state = await backend.projectState();
-      return state.status === "ok" ? state.data.scenes : [];
+      if (state.status === "error") {
+        return [];
+      }
+      // Those only 3D shows too, since an Override-Regel hides them in the plan (#590).
+      const { planHiddenSlabs: slabs, planHiddenOpenings: openings } = state.data.allStoreysScene;
+      // And those of the open Saved Views: one shows what lies on a Layer hidden elsewhere (#599).
+      const ofViews = (state.data.viewScenes ?? []).map(({ scene }) => scene);
+      return [...state.data.scenes, { slabs, openings }, ...ofViews];
     },
   };
 }

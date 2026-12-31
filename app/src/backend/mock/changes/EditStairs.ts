@@ -44,6 +44,7 @@ import {
   type MockStair,
 } from "../Stairs";
 import { undrawnIn } from "../Undrawn";
+import { overrideNumber, withoutOverrides } from "../ViewOverrides";
 
 /** The parameters whose side „Spiegeln“ swaps. */
 const MIRRORED_KEYS: readonly string[] = [
@@ -418,7 +419,10 @@ export function pasteStairs(
   };
 }
 
-/** „Löschen“ of the stairs `entityIds` with all that sits in them; like `id-counters.json`, no ID comes back. */
+/**
+ * „Löschen“ of the stairs `entityIds` with all that sits in them and the View Overrides of all
+ * that goes (#591); like `id-counters.json`, no ID comes back.
+ */
 export function deleteStairs(entityIds: string[]): MockChange {
   return (state, numbers) => {
     const stairs = listed(state, entityIds);
@@ -433,11 +437,20 @@ export function deleteStairs(entityIds: string[]): MockChange {
     const inside = new Set(
       stairs.flatMap(({ id }) => undrawnIn(state.components, id)).map(({ id }) => id),
     );
+    const project = withoutOverrides(
+      state.project,
+      ({ entityId }) =>
+        entityId !== null && (inside.has(entityId) || stairs.some(({ id }) => id === entityId)),
+    );
     return changedTo(
       withStairs(
         inside.size === 0
-          ? state
-          : { ...state, components: state.components?.filter(({ id }) => !inside.has(id)) },
+          ? { ...state, project }
+          : {
+              ...state,
+              project,
+              components: state.components?.filter(({ id }) => !inside.has(id)),
+            },
         all.filter((stair) => !stairs.includes(stair)),
       ),
       {
@@ -447,6 +460,7 @@ export function deleteStairs(entityIds: string[]): MockChange {
             "stair",
             numbers.stair ?? 0,
           ),
+          override: overrideNumber(state, numbers.override),
         },
       },
     );

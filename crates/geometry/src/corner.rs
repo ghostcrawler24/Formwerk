@@ -70,7 +70,7 @@ impl Curve {
     }
 
     /// Where the curve crosses `other`, the crossing nearest `near` if there are two.
-    fn meet(self, other: Self, near: [f64; 2]) -> Option<[f64; 2]> {
+    pub(crate) fn meet(self, other: Self, near: [f64; 2]) -> Option<[f64; 2]> {
         let nearest = |[a, b]: [[f64; 2]; 2]| {
             if distance(a, near) <= distance(b, near) {
                 a
@@ -205,7 +205,7 @@ impl Body {
     }
 
     /// The face `across` metres beside the axis towards its left, continued.
-    fn face(&self, across: f64) -> Curve {
+    pub(crate) fn face(&self, across: f64) -> Curve {
         match &self.arc {
             Some(arc) => Curve::Circle {
                 centre: arc.centre,

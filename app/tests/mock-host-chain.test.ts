@@ -159,6 +159,7 @@ test("what sits in a drawn window has the Storey and the Block of its wall (#640
   const inBlock = await backend.selectByCriteria(
     [{ field: "block", operator: "is", value: "wall-001" }],
     "storey-ground",
+    null,
   );
 
   expect(inBlock).toEqual({
@@ -199,7 +200,7 @@ test("deleting a wall deletes what sits in it at any depth, each with its Workin
     ["wall-001", "Wand", "deleted", null],
     ["window-001", "Fenster", "deleted", "wall-001"],
   ]);
-  const compared = await backend.compareScene("storey-ground", { kind: "lastCommit" }, null);
+  const compared = await backend.compareScene("storey-ground", { kind: "lastCommit" }, null, null);
   expect(
     compared.status === "ok" && compared.data.changes.map(({ entityId }) => entityId),
   ).toEqual(chain);

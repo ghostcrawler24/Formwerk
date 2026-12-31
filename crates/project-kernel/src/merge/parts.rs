@@ -7,12 +7,14 @@
 //!   contradiction at this pen. A new or deleted Pen Set is one entry with its pens.
 //! - **Storeys** per entry of `storeys.json` and per field.
 //! - The **Project Settings**, `project.json` per field, under the ID `project.json`.
-//! - Each **Project Record without host** (a Comment Thread under `comments/`, #395) per
-//!   field, an entry without host under its ID: objects go key by key, so the replies two
-//!   branches added to a thread (`entries` by key) come together without a contradiction.
+//! - Each **Project Record without host** (a Comment Thread under `comments/`, #395, a View,
+//!   #577, a View Override, #591) per field, an entry without host under its ID: objects go key
+//!   by key, so the replies two branches added to a thread (`entries` by key) come together without a contradiction.
+//! - A **View Override** goes with its component: if the result lacks the component one of the
+//!   three states has, it lacks the override too, whatever the steps said ([`Parts::result`]).
 //! - **Every other file** as a whole, by its path, whether it is a Project Record the merge has
-//!   no rules for (a View, an Asset, a JSON file the kernel does not know) or a file that is no
-//!   Project Record at all ([`MergeSession::with_other_files`](super::MergeSession)): the side
+//!   no rules for (an Annotation Object, an Asset, a JSON file the kernel does not know) or a
+//!   file that is no Project Record at all ([`MergeSession::with_other_files`](super::MergeSession)): the side
 //!   that changed it wins, two different changes are a contradiction „wie Ziel / wie
 //!   hereinkommend“ of the whole file (with the empty path).
 //! - The files under **`provenance/`** are united without an entry: a file only the incoming
@@ -43,9 +45,12 @@ use super::{
 use crate::branch_codes::{BRANCH_CODES_RECORD, merged_branch_codes};
 use crate::cad_attributes::{CadAttributeKind, cad_record_text};
 use crate::record_diff::parameter_changes;
-use crate::record_folder::{RECORD_FOLDERS, RecordFolder};
-use crate::representation::{EntityKind, STOREYS_RECORD, string_field};
+use crate::record_folder::RECORD_FOLDERS;
+use crate::representation::{
+    EntityKind, STOREYS_RECORD, is_view_override_record_path, is_view_record_path, string_field,
+};
 use crate::validation::RECORD_SCHEMA_VERSION;
+use crate::view_override::target_of;
 use crate::writing::format_project_record;
 use crate::{ChangedRecord, ProjectKernelError, ProjectSnapshot};
 
@@ -66,6 +71,11 @@ pub enum MergePart {
     /// A Project Record without host by its ID, e.g. a Comment Thread (#395), with the kind
     /// of its entity.
     RecordWithoutHost { kind: EntityKind },
+    /// A Saved View (#578), a Project Record without host with its name.
+    SavedView { name: String },
+    /// A View Override (#591), a Project Record without host with the ID of its component;
+    /// empty if it names none.
+    ViewOverride { entity_id: String },
     /// A file merged as a whole, by its path.
     File,
 }
@@ -187,10 +197,20 @@ impl Parts {
     /// What the part `id` is, from the target, else the incoming branch, else the common
     /// state.
     pub(super) fn part(&self, id: &str) -> Option<MergePart> {
+        let states = [&self.target, &self.incoming, &self.base];
         if let Some(kind) = self.records_without_host.get(id) {
-            return Some(MergePart::RecordWithoutHost { kind: *kind });
+            let record = states.into_iter().find_map(|parts| parts.get(id));
+            return Some(match (kind, record) {
+                (EntityKind::SavedView, Some(record)) => MergePart::SavedView {
+                    name: string_field(&record.json, "name").unwrap_or("").to_string(),
+                },
+                (EntityKind::ViewOverride, Some(record)) => MergePart::ViewOverride {
+                    entity_id: target_of(&record.json).unwrap_or("").to_string(),
+                },
+                _ => MergePart::RecordWithoutHost { kind: *kind },
+            });
         }
-        [&self.target, &self.incoming, &self.base]
+        states
             .into_iter()
             .find_map(|parts| Some(part_of(id, parts.get(id)?, parts)))
     }
@@ -220,19 +240,32 @@ impl Parts {
 
     /// The parts of the result against the common state, and what to write against the
     /// target: each file whose parts changed, the Provenance files only the incoming branch
-    /// added.
+    /// added. `result` has the parts by the steps; the View Overrides of a component that
+    /// `is_gone` from the result go with it (#591).
     pub(super) fn result(
         &self,
         target_snapshot: &ProjectSnapshot,
         result: &Records,
         state: &MergeState,
+        is_gone: impl Fn(&str) -> bool,
     ) -> PartsResult {
+        let overrides_gone: BTreeSet<&String> = result
+            .iter()
+            .filter(|(id, _)| self.records_without_host.get(*id) == Some(&EntityKind::ViewOverride))
+            .filter(|(_, record)| target_of(&record.json).is_some_and(&is_gone))
+            .map(|(id, _)| id)
+            .collect();
+        let mut result = result.clone();
+        result.retain(|id, _| !overrides_gone.contains(id));
+        let result = &result;
+
         let mut operations = BTreeMap::new();
         for id in state
             .step1
             .iter()
             .chain(&state.step2)
             .flat_map(|item| &item.members)
+            .chain(overrides_gone.iter().copied())
             .filter(|id| self.has(id))
         {
             let operation = match (self.base.get(id), result.get(id)) {
@@ -412,7 +445,7 @@ fn tidy(mut rows: Vec<RawItem>, sides: [&Records; 2]) -> Vec<RawItem> {
             _ if id == PROJECT_SETTINGS => 0,
             Some(path) if path == Path::new(STOREYS_RECORD) => 1,
             Some(path) if cad_kind(path).is_some() => 2,
-            Some(path) if record_folder(path).is_some() => 3,
+            Some(path) if is_record_without_host(path) => 3,
             _ => 4,
         }
     };
@@ -481,26 +514,27 @@ fn parts_of(
     // A record without host the kernel does not index by its ID (no valid JSON, a
     // duplicate) stays a file.
     let mut without_host = BTreeSet::new();
-    for folder in RECORD_FOLDERS {
-        for (record, json) in folder.records(snapshot.records()) {
-            let path = record.relative_path();
-            let Some(entry) = string_field(json, "id")
-                .and_then(|id| snapshot.index().entity(id))
-                .filter(|entry| entry.record_path() == path)
-            else {
-                continue;
-            };
-            records_without_host.insert(entry.id().to_string(), entry.kind());
-            without_host.insert(path);
-            parts.insert(
-                entry.id().to_string(),
-                Record {
-                    path: path.to_path_buf(),
-                    json: json.clone(),
-                    text: Some(record.text().to_string()),
-                },
-            );
-        }
+    for record in snapshot.records() {
+        let path = record.relative_path();
+        let Some(json) = record.json().filter(|_| is_record_without_host(path)) else {
+            continue;
+        };
+        let Some(entry) = string_field(json, "id")
+            .and_then(|id| snapshot.index().entity(id))
+            .filter(|entry| entry.record_path() == path)
+        else {
+            continue;
+        };
+        records_without_host.insert(entry.id().to_string(), entry.kind());
+        without_host.insert(path);
+        parts.insert(
+            entry.id().to_string(),
+            Record {
+                path: path.to_path_buf(),
+                json: json.clone(),
+                text: Some(record.text().to_string()),
+            },
+        );
     }
     for record in snapshot.records() {
         let path = record.relative_path();
@@ -558,9 +592,12 @@ fn cad_kind(path: &Path) -> Option<CadAttributeKind> {
         .find(|kind| path == Path::new(kind.record_path()))
 }
 
-/// The kind of Project Record without host at `path`.
-fn record_folder(path: &Path) -> Option<RecordFolder> {
-    RECORD_FOLDERS.into_iter().find(|folder| folder.holds(path))
+/// Whether at `path` lies a Project Record without host: a Comment Thread, a Note, a Saved
+/// View, a View or a View Override.
+fn is_record_without_host(path: &Path) -> bool {
+    RECORD_FOLDERS.iter().any(|folder| folder.holds(path))
+        || is_view_record_path(path)
+        || is_view_override_record_path(path)
 }
 
 /// The field with the entries of the file at `path`, if it holds parts by ID.
@@ -699,7 +736,7 @@ fn rebuilt(before: Option<&Value>, path: &Path, field: &str, result: &Records) -
 /// Attribute file (no pen), or a Project Record without host.
 pub(super) fn has_entity_id(record: &Record) -> bool {
     record.host().is_none()
-        && (entries_field(&record.path).is_some() || record_folder(&record.path).is_some())
+        && (entries_field(&record.path).is_some() || is_record_without_host(&record.path))
 }
 
 /// Writes `files` below the project folder `root`, each with its bytes after (`reverse`:
