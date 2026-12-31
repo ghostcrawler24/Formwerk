@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 
 import type { ModelBranch, StoreyScene } from "../backend/BackendClient";
 import { useBackend } from "../backend/BackendContext";
@@ -25,7 +25,7 @@ export function overlayBranches(branches: readonly ModelBranch[], own: string | 
  * state of the last commit of the branch (`branchScene`, no checkout), anew whenever that
  * may be another one; over the plan of a Saved View (`savedViewId`) as that is shown (#599). A
  * branch the core gives no plan for, e.g. one without that Storey, draws nothing, and the next
- * state asks again.
+ * state asks again for it alone.
  */
 export function useOverlays({
   storeyId,
@@ -45,11 +45,14 @@ export function useOverlays({
   const shown = useProject(
     (project) => project.savedViews?.find(({ id }) => id === savedViewId)?.shown,
   );
+  /** The branches the core gave no plan for. */
+  const missing = useRef<readonly string[]>([]);
   useAnswerEffect(
     ["repository"],
-    (failed) => {
+    (failed, again) => {
       let current = true;
-      const branches = wanted === "" ? [] : wanted.split("\n");
+      const all = wanted === "" ? [] : wanted.split("\n");
+      const branches = again ? missing.current : all;
       void Promise.all(
         branches.map(async (branch) => {
           const result = await backend.branchScene(branch, storeyId, savedViewId);
@@ -57,14 +60,14 @@ export function useOverlays({
         }),
       ).then((answers) => {
         if (current) {
-          setScenes(
-            new Map(
-              answers.flatMap(([branch, scene]) =>
-                scene === null ? [] : [[branch, scene] as const],
-              ),
-            ),
+          const found = answers.flatMap(([branch, scene]) =>
+            scene === null ? [] : [[branch, scene] as const],
           );
-          if (answers.some(([, scene]) => scene === null)) {
+          if (!again || found.length > 0) {
+            setScenes((before) => new Map([...(again ? before : []), ...found]));
+          }
+          missing.current = answers.flatMap(([branch, scene]) => (scene === null ? [branch] : []));
+          if (missing.current.length > 0) {
             failed();
           }
         }
