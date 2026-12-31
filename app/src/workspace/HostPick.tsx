@@ -73,11 +73,14 @@ export function HostPickProvider({
   // The choice whose change the backend works on, so that a double click sends it once.
   const sending = useRef<Waiting | null>(null);
 
+  // While it is off the value stays the same after each signal, which so renders no panel (#628).
   const value = useMemo((): HostPick => {
+    const start = (entityIds: readonly string[]) =>
+      setBegun({ entityIds, signal: inputCancelling.signal() });
     if (waiting === null) {
       return {
         ...NO_HOST_PICK,
-        start: (entityIds) => setBegun({ entityIds, signal: cancelInputSignal }),
+        start,
       };
     }
     const count = waiting.entityIds.length;
@@ -86,7 +89,7 @@ export function HostPickProvider({
       hint:
         `Host für ${count === 1 ? "1 Bauteil" : `${count} Bauteile`} anklicken: im Grundriss, ` +
         "in 3D oder in der Liste „Bauteile“. Escape bricht ab.",
-      start: (entityIds) => setBegun({ entityIds, signal: cancelInputSignal }),
+      start,
       pick: (hostId) => {
         if (hostId === null || sending.current === waiting) {
           return;
@@ -111,7 +114,7 @@ export function HostPickProvider({
         return true;
       },
     };
-  }, [backend, handleChange, waiting, cancelInputSignal]);
+  }, [backend, handleChange, waiting, inputCancelling]);
 
   // Before the keys of the view, which go on with the next Escape.
   useShortcuts(value.on ? { Escape: value.cancel } : {}, { overriding: true });

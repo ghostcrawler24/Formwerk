@@ -5,7 +5,6 @@ import type {
   CadAttributeEntry,
   CadAttributeKind,
   CadAttributeList,
-  ComponentEntry,
   Criterion,
   ParameterSetting,
   ProjectState,
@@ -13,10 +12,11 @@ import type {
 } from "../backend/BackendClient";
 import { useBackend } from "../backend/BackendContext";
 import { LongSelect } from "../preview";
-import { useProject } from "../project/ProjectContext";
+import { useAnswerEffect, useProject, useProjectStore } from "../project/ProjectContext";
+import { useKeptState } from "../project/useKeptState";
 import { useCadAttributeLists } from "./AttributePreviews";
 import { createdIds, type ChangeHandler } from "./Changes";
-import { useComponentList } from "./ComponentListPanel";
+import { useComponentListLoader } from "./ComponentListSource";
 import { valueOf } from "./ParameterForm";
 import type { SelectionUpdate } from "./Selection";
 import { useCurrentSelectionTarget, type SelectionTargets } from "./SelectionTarget";
@@ -265,11 +265,11 @@ export const FindSelectPanel = memo(function FindSelectPanel({
   const units = useUnits();
   const target = useCurrentSelectionTarget(targets);
   const attributes = useCadAttributes();
-  const components = useComponentList();
+  const undrawn = useUndrawnBlocks();
   const ofProject = useProject(drawnBlocksOf);
   const choices = useMemo(
-    (): Choices => ({ attributes, ...choicesOf(ofProject, components) }),
-    [attributes, ofProject, components],
+    (): Choices => ({ attributes, ...choicesOf(ofProject, undrawn) }),
+    [attributes, ofProject, undrawn],
   );
   const nextKey = useRef(0);
   const newKey = () => nextKey.current++;
@@ -492,24 +492,61 @@ const drawnBlocksOf = (project: ProjectState) => ({
   slabs: project.scenes.flatMap((scene) => (scene.slabs ?? []).map((slab) => slab.entityId)),
 });
 
+/** The hosts and blocks no scene names as such, e.g. a Freiform, by ID. */
+interface UndrawnBlocks {
+  readonly hosts: readonly string[];
+  readonly blocks: readonly string[];
+}
+
+/** Without a component a scene does not draw. */
+const NONE_UNDRAWN: UndrawnBlocks = { hosts: [], blocks: [] };
+
 /**
- * The {@link Choices} of the drawn blocks and of the Bauteil-Liste `components`, which alone has
- * what no scene draws, e.g. a Freiform.
+ * The {@link UndrawnBlocks} of the open project, which only its Bauteil-Liste names; the same ones
+ * until they change, so that the list of a wall changed renders the panel no second time (#628).
  */
+function useUndrawnBlocks(): UndrawnBlocks {
+  const store = useProjectStore();
+  const loadComponents = useComponentListLoader();
+  const [undrawn, setUndrawn] = useKeptState(NONE_UNDRAWN);
+  useAnswerEffect(
+    ["components"],
+    () => {
+      let current = true;
+      void loadComponents().then((loaded) => {
+        if (!current) {
+          return;
+        }
+        const components = loaded.status === "ok" ? loaded.data : [];
+        const { walls, slabs } = drawnBlocksOf(store.project);
+        const drawn = new Set([...walls, ...slabs]);
+        const hosts = new Set(components.flatMap(({ hostId }) => hostId ?? []));
+        setUndrawn({
+          // A slab too, which is a host only with something in it.
+          hosts: [...hosts].filter((id) => !walls.includes(id)),
+          blocks: components
+            .filter(({ id, hostId }) => hostId == null && !drawn.has(id))
+            .map(({ id }) => id),
+        });
+      });
+      return () => {
+        current = false;
+      };
+    },
+    [store, loadComponents, setUndrawn],
+  );
+  return undrawn;
+}
+
+/** The {@link Choices} of the drawn blocks and of those no scene draws. */
 function choicesOf(
   { storeys, walls, slabs }: ReturnType<typeof drawnBlocksOf>,
-  components: readonly ComponentEntry[],
+  undrawn: UndrawnBlocks,
 ): Omit<Choices, "attributes"> {
   return {
     storeys,
-    hosts: [...new Set([...walls, ...components.flatMap(({ hostId }) => hostId ?? [])])],
-    blocks: [
-      ...new Set([
-        ...walls,
-        ...slabs,
-        ...components.filter(({ hostId }) => hostId == null).map(({ id }) => id),
-      ]),
-    ],
+    hosts: [...walls, ...undrawn.hosts],
+    blocks: [...walls, ...slabs, ...undrawn.blocks],
   };
 }
 

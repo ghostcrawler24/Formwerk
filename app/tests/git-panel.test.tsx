@@ -763,7 +763,7 @@ test("each level deleted with a wall is a row of its own, indented under its hos
     // Its wall is still there.
     deletion("window-002", "Fenster", "wall-002"),
   ];
-  vi.spyOn(backend, "workingChanges").mockResolvedValue({ status: "ok", data: { entries } });
+  stateWith(backend, { workingChanges: { entries } });
   await openPlan(backend);
   const list = await workingChangesList();
 
