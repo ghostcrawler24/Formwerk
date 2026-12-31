@@ -90,11 +90,12 @@ export function useProjectEffect(effect: EffectCallback, deps: DependencyList): 
  * An effect whose question failed calls `failed`: then the next state runs it anew, whatever it
  * changed, so that nothing stays empty after one error, and an error that stays is asked for once
  * per state. The hook gives the same function, for what fails after the answer (the meshes of a
- * scene); it is the same one on every render.
+ * scene); it is the same one on every render. `again` tells an effect with several questions that it
+ * runs only for that, so that it can ask those that failed and keep the other answers.
  */
 export function useAnswerEffect(
   of: readonly Subject[] | (() => readonly Subject[]),
-  effect: (failed: () => void) => ReturnType<EffectCallback>,
+  effect: (failed: () => void, again: boolean) => ReturnType<EffectCallback>,
   deps: DependencyList,
 ): () => void {
   const latest = useRef(of);
@@ -102,22 +103,26 @@ export function useAnswerEffect(
     latest.current = of;
   });
   const hasFailed = useRef(false);
+  const onlyFailed = useRef(false);
   const failed = useCallback(() => {
     hasFailed.current = true;
   }, []);
   const run = () => {
+    const again = onlyFailed.current;
+    onlyFailed.current = false;
     hasFailed.current = false;
-    return effect(failed);
+    return effect(failed, again);
   };
   useStoreEffect(run, deps, {
     listen: (store) => store.onAnswers,
     read: ({ project, revisions }) => ({ project, revisions }),
     due: (before, now) => {
       const subjects = typeof latest.current === "function" ? latest.current() : latest.current;
-      return (
-        (hasFailed.current && before.project !== now.project) ||
-        subjects.some((subject) => before.revisions[subject] !== now.revisions[subject])
-      );
+      if (subjects.some((subject) => before.revisions[subject] !== now.revisions[subject])) {
+        return true;
+      }
+      onlyFailed.current = hasFailed.current && before.project !== now.project;
+      return onlyFailed.current;
     },
   });
   return failed;

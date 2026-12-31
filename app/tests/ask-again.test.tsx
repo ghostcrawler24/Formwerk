@@ -7,7 +7,10 @@ import type { MockBackendClient } from "../src/backend/MockBackendClient";
 import { modelViewportContent, viewportContent } from "../src/viewport";
 import {
   branchMenu,
+  createBranch,
+  expectCurrentBranch,
   gitPanel,
+  switchToBranch,
   twoWallsBackend,
   varianteHigherWithoutWall002,
 } from "./branchSupport";
@@ -229,8 +232,6 @@ test.each(QUESTIONS)(
 test("the infobox of a wall whose values the core could not give shows them after the next state", async () => {
   const backend = twoWallsBackend();
   const plan = await open(backend);
-  // The first state after the opening counts as one that can have changed everything.
-  await note(backend);
   vi.spyOn(backend, "objectParameters").mockResolvedValueOnce(NO);
   vi.spyOn(backend, "cadAttributes").mockResolvedValueOnce(NO);
   fireEvent.click(
@@ -260,5 +261,41 @@ test("a branch laid over a floor plan the core refused once is drawn after the n
 
   await note(backend);
 
+  expect(viewportContent(plan)?.overlays).toHaveLength(1);
+});
+
+test("only the overlaid branch without a plan is asked for again, the plans of the others stay", async () => {
+  const backend = twoWallsBackend();
+  const plan = await varianteHigherWithoutWall002(backend);
+  await createBranch("skizze");
+  await expectCurrentBranch("skizze");
+  await switchToBranch("main");
+  await expectCurrentBranch("main");
+  const answer = backend.branchScene.bind(backend);
+  // „skizze“ lacks the Storey: the core refuses it every time.
+  const scene = vi
+    .spyOn(backend, "branchScene")
+    .mockImplementation(async (branch, ...rest) =>
+      branch === "skizze" ? NO : answer(branch, ...rest),
+    );
+  const overlays = await screen.findByRole("group", { name: "Überlagern" });
+  fireEvent.click(within(overlays).getByRole("checkbox", { name: "variante" }));
+  fireEvent.click(within(overlays).getByRole("checkbox", { name: "skizze" }));
+  await waitFor(() => expect(viewportContent(plan)?.overlays).toHaveLength(1));
+  await settle();
+  const shown = viewportContent(plan)?.overlays;
+  scene.mockClear();
+
+  await note(backend);
+  await note(backend);
+
+  expect(scene.mock.calls.map(([branch]) => branch)).toEqual(["skizze", "skizze"]);
+  expect(viewportContent(plan)?.overlays).toEqual(shown);
+
+  // Another choice asks for all of it again.
+  scene.mockClear();
+  fireEvent.click(within(overlays).getByRole("checkbox", { name: "skizze" }));
+  await settle();
+  expect(scene.mock.calls.map(([branch]) => branch)).toEqual(["variante"]);
   expect(viewportContent(plan)?.overlays).toHaveLength(1);
 });
