@@ -58,9 +58,9 @@ export function ComponentListProvider({ children }: { children: ReactNode }) {
   // change, so it counts as every one.
   useAnswerEffect(
     ["components"],
-    () => {
+    (failed) => {
       let current = true;
-      void undrawnOf(backend, store.project, load).then((found) => {
+      void undrawnOf(backend, store.project, load, () => current && failed()).then((found) => {
         if (current && found !== null) {
           setUndrawn((last) => (sameInViews(last, found) ? last : found));
         }
@@ -120,15 +120,18 @@ export function useComponentListLoader(): ComponentListLoader {
  * component, the core says which it would select (`selectByCriteria` without a criterion); most
  * projects have none, and nothing more is asked. That is asked for 3D and for each floor plan that
  * may show others: with something chosen for it (#599, #593), or once 3D has another Umbau-Filter
- * than the standard. `null` if the core does not answer.
+ * than the standard. `null` if the core does not answer;
+ * `onError` is called then, and also if only a floor plan has no answer.
  */
 async function undrawnOf(
   backend: BackendClient,
   project: ProjectState,
   load: ComponentListLoader,
+  onError: () => void,
 ): Promise<UndrawnOfViews | null> {
   const listed = await load();
   if (listed.status === "error") {
+    onError();
     return null;
   }
   const viewScenes = project.viewScenes ?? [];
@@ -158,6 +161,7 @@ async function undrawnOf(
   ): Promise<UndrawnComponents | null> => {
     const selectable = await backend.selectByCriteria([], storeyId, savedViewId);
     if (selectable.status === "error") {
+      onError();
       return null;
     }
     const allowed = new Set(selectable.data);

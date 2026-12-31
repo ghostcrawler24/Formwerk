@@ -24,7 +24,8 @@ export function overlayBranches(branches: readonly ModelBranch[], own: string | 
  * viewport, each in the colour of its branch (see {@link branchColour} with `seen`): from the
  * state of the last commit of the branch (`branchScene`, no checkout), anew whenever that
  * may be another one; over the plan of a Saved View (`savedViewId`) as that is shown (#599). A
- * branch the core gives no plan for, e.g. one without that Storey, draws nothing.
+ * branch the core gives no plan for, e.g. one without that Storey, draws nothing, and the next
+ * state asks again.
  */
 export function useOverlays({
   storeyId,
@@ -46,7 +47,7 @@ export function useOverlays({
   );
   useAnswerEffect(
     ["repository"],
-    () => {
+    (failed) => {
       let current = true;
       const branches = wanted === "" ? [] : wanted.split("\n");
       void Promise.all(
@@ -63,6 +64,9 @@ export function useOverlays({
               ),
             ),
           );
+          if (answers.some(([, scene]) => scene === null)) {
+            failed();
+          }
         }
       });
       return () => {

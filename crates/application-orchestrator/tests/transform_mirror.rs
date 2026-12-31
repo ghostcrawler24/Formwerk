@@ -2,13 +2,10 @@
 //! transformation on to the Project Kernel, keeps it as the Undo Step „Spiegeln“ and reloads
 //! the scenes (#145).
 
-use application_orchestrator::{
-    ChangeOperation, ChangeStatus, ObjectTransform, Orchestrator, ProjectState, SceneMesh,
-    Transformation,
-};
+use application_orchestrator::{ChangeOperation, ChangeStatus, ObjectTransform, Transformation};
 
 mod support;
-use support::{FakeEngine, UserDataFolder, geometry_of, orchestrator_with};
+use support::{FakeEngine, UserDataFolder, orchestrator_with, positions_of};
 
 /// „Spiegeln“ of `entity_ids` at the axis through `from` and `to`, without copies.
 fn mirroring(entity_ids: &[&str], from: [f64; 2], to: [f64; 2]) -> ObjectTransform {
@@ -80,20 +77,4 @@ fn a_blocked_mirroring_names_the_kernels_errors_and_is_no_undo_step() {
         "{message}"
     );
     assert_eq!(blocked.state, opened);
-}
-
-/// The display mesh of `entity_id` in the scenes of `state`.
-fn mesh_of<'a>(state: &'a ProjectState, entity_id: &str) -> &'a SceneMesh {
-    state
-        .scenes
-        .iter()
-        .flat_map(|scene| &scene.meshes)
-        .find(|mesh| mesh.entity_id == entity_id)
-        .unwrap_or_else(|| panic!("no mesh of {entity_id}"))
-}
-
-/// The vertex positions of the mesh of `entity_id` in `state`, which `orchestrator` answered.
-fn positions_of(orchestrator: &Orchestrator, state: &ProjectState, entity_id: &str) -> Vec<f32> {
-    let geometry = geometry_of(&orchestrator.mesh_store(), mesh_of(state, entity_id));
-    geometry.positions.clone()
 }

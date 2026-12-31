@@ -84,20 +84,21 @@ export class MeshStore {
     this.#limit = limit;
   }
 
-  /** The geometry of the mesh `meshKey`, always there for a state that {@link holds}. */
-  geometry(meshKey: string): MeshGeometry | undefined {
-    return this.#meshes.get(meshKey)?.mesh;
-  }
+  /**
+   * The geometry of the mesh `meshKey`, always there for a state that {@link holds}. Bound to the
+   * store, to hand it on as it is.
+   */
+  readonly geometry = (meshKey: string): MeshGeometry | undefined =>
+    this.#meshes.get(meshKey)?.mesh;
 
   /**
    * The triangles of the floor plan of the component whose `ScenePlanKey` has `geometryKey`, always
    * there for a state that {@link holds}: its n-th fill is that of the n-th of the component's
    * `cutPolygons` in the scene, its n-th outline that of the n-th of its `outlines`
-   * (`trianglesOfPolygon` in `MeshBytes.ts`).
+   * (`trianglesOfPolygon` in `MeshBytes.ts`). Bound like {@link geometry}.
    */
-  planGeometry(geometryKey: string): PlanGeometry | undefined {
-    return this.#meshes.get(geometryKey)?.plan;
-  }
+  readonly planGeometry = (geometryKey: string): PlanGeometry | undefined =>
+    this.#meshes.get(geometryKey)?.plan;
 
   /** Whether every mesh of `state` is there, so that a view can show it. */
   holds(state: ProjectState): boolean {

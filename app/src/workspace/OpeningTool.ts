@@ -210,7 +210,7 @@ export function useOpeningTool(
       centre,
       scene,
       elevation,
-      (meshKey) => meshStore.geometry(meshKey),
+      meshStore.geometry,
     );
     return above === null
       ? null

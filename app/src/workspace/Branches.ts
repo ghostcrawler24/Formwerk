@@ -40,7 +40,7 @@ export function useBranches() {
     setTaken(known);
     setLoaded({ kind: "loaded", branches: known });
   }
-  useAnswerEffect(["repository"], () => {
+  useAnswerEffect(["repository"], (failed) => {
     // Only the answer for the newest state counts.
     let current = true;
     void load(BRANCHES).then((result) => {
@@ -50,6 +50,9 @@ export function useBranches() {
             ? { kind: "loaded", branches: result.data }
             : { kind: "failed", message: result.error.message };
         setLoaded((before) => keepEqual(before, answer));
+        if (result.status === "error") {
+          failed();
+        }
       }
     });
     return () => {

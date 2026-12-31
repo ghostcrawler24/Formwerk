@@ -123,6 +123,31 @@ test.each([
   expect(sorted(guard.takeChanged())).toEqual([subject]);
 });
 
+test("the first change after the opening asks only for what it can have changed", async () => {
+  const backend = new MockBackendClient();
+  vi.spyOn(backend, "openProject").mockResolvedValue({ status: "ok", data: PROJECT });
+  vi.spyOn(backend, "undo").mockResolvedValue({
+    status: "ok",
+    data: {
+      status: "accepted",
+      report: [],
+      message: null,
+      state: PROJECT,
+      entries: [entry("objects/wall-001/object.json")],
+    },
+  });
+  const guard = new BackendGuard(backend);
+  await guard.client.openProject("x");
+  const store = new ProjectStore(PROJECT, { holds: () => true }, guard);
+  const before = store.revisions;
+
+  await guard.client.undo();
+  store.take({ ...PROJECT });
+
+  const asked = SUBJECTS.filter((subject) => store.revisions[subject] !== before[subject]);
+  expect(asked).toEqual(["components"]);
+});
+
 /** A store whose changes the test names, and whose states it may have come without their meshes. */
 function storeWith() {
   let changed = new Set<Subject>();
@@ -182,6 +207,54 @@ test("a question runs anew only once its answer can be another one, also one a d
   act(() => store.outdate(["comments"]));
   expect(asked).toHaveBeenCalledTimes(4);
   expect(renders).toBe(0);
+});
+
+test("a question that failed runs anew after the next state, whatever that changed, and once per state", async () => {
+  const { store, take } = storeWith();
+  let fails = true;
+  const asked = vi.fn();
+  const { result } = renderHook(
+    () =>
+      useAnswerEffect(
+        ["notes"],
+        (failed) => {
+          asked();
+          if (fails) {
+            failed();
+          }
+        },
+        [],
+      ),
+    {
+      wrapper: ({ children }: { children: ReactNode }) => (
+        <ProjectProvider store={store}>{children}</ProjectProvider>
+      ),
+    },
+  );
+  await settle();
+  expect(asked).toHaveBeenCalledTimes(1);
+
+  // No new state, and none of its subjects.
+  act(() => store.outdate(["comments"]));
+  expect(asked).toHaveBeenCalledTimes(1);
+
+  take(["components"]);
+  await settle();
+  expect(asked).toHaveBeenCalledTimes(2);
+
+  fails = false;
+  take([]);
+  await settle();
+  expect(asked).toHaveBeenCalledTimes(3);
+  take(["components"]);
+  await settle();
+  expect(asked).toHaveBeenCalledTimes(3);
+
+  // What fails only later is told with the function the hook gives.
+  result.current();
+  take([]);
+  await settle();
+  expect(asked).toHaveBeenCalledTimes(4);
 });
 
 test("a shared question is asked once until its answer can be another one, and an error is not kept", async () => {

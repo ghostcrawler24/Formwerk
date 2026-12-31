@@ -32,7 +32,12 @@ use crate::profile::Profiler;
 
 /// Length of a Plan Key and of a Plan-Geometrie-Schlüssel: 128 bits as hex digits, like a Mesh
 /// Key.
-pub(super) const KEY_LENGTH: usize = 32;
+const KEY_LENGTH: usize = 32;
+
+/// `hash` as the text of one of these keys.
+pub(super) fn key_text(hash: &blake3::Hash) -> String {
+    hash.to_hex()[..KEY_LENGTH].to_string()
+}
 
 /// The pieces of the components of one state.
 #[derive(Default)]
@@ -193,8 +198,7 @@ impl KeptPlan {
         color: Option<&str>,
         fill: Option<&str>,
     ) -> String {
-        let hash = hash_of(&(self.content.as_bytes(), tables, color, fill));
-        hash.to_hex()[..KEY_LENGTH].to_string()
+        key_text(&hash_of(&(self.content.as_bytes(), tables, color, fill)))
     }
 }
 

@@ -14,6 +14,7 @@
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
+use super::plan_cache::key_text;
 use super::plan_geometry::PlanGeometry;
 use super::types::{SceneFaceGroup, SceneMesh, ScenePlanKey};
 use crate::AiAccess;
@@ -23,9 +24,6 @@ use crate::state_scene::StateKey;
 /// longest ago go first. Twice as many as stay in memory to be drawn again (`KEPT_STATES`): when
 /// many views draw their states one after the other, each still finds the meshes of its own.
 const HELD_STATES: usize = 16;
-
-/// Length of a Mesh Key: 128 bits as hex digits.
-const KEY_LENGTH: usize = 32;
 
 /// The geometry of a display mesh, in project coordinates (metres) with Z up: what a Mesh Key
 /// names. Every face has its own vertices; triangles run counter-clockwise seen from outside.
@@ -44,6 +42,28 @@ pub struct MeshGeometry {
     /// The model edges as line segments: x, y, z of both ends, six numbers per segment
     /// (`geometry::DisplayMesh::edges`).
     pub edges: Vec<f32>,
+}
+
+impl MeshGeometry {
+    /// That of `mesh`, each group of faces with the Surface `surface_of` gives its name.
+    pub(super) fn of(
+        mesh: geometry::DisplayMesh,
+        surface_of: impl Fn(&str) -> Option<String>,
+    ) -> Self {
+        let groups = mesh.groups.into_iter().map(|group| SceneFaceGroup {
+            surface_id: surface_of(&group.name),
+            name: group.name,
+            start: group.start,
+            count: group.count,
+        });
+        Self {
+            groups: groups.collect(),
+            positions: mesh.positions,
+            normals: mesh.normals,
+            indices: mesh.indices,
+            edges: mesh.edges,
+        }
+    }
 }
 
 /// The display mesh of one layer of a component as its [`ComponentSource`](super::ComponentSource)
@@ -126,7 +146,7 @@ fn mesh_key(cache_key: &str, layer_index: u32, geometry_version: u32) -> String 
     hasher.update(cache_key.as_bytes());
     hasher.update(&layer_index.to_le_bytes());
     hasher.update(&geometry_version.to_le_bytes());
-    hasher.finalize().to_hex()[..KEY_LENGTH].to_string()
+    key_text(&hasher.finalize())
 }
 
 /// The geometry of the meshes of a scene, by Mesh Key, and the triangles of its floor plans, by

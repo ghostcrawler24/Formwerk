@@ -146,7 +146,9 @@ fn hosted_by<'s>(
 }
 
 /// The IDs of the components [`hosted_inputs`] finds, in their order: those the wall `wall_id`
-/// hosts, an empty one, and the corner windows whose second leg lies in it.
+/// hosts, an empty one between the two searches
+/// ([`ComponentModule::searched_components`](crate::component::ComponentModule::searched_components)),
+/// and the corner windows whose second leg lies in it.
 pub(in crate::component) fn hosted_ids(snapshot: &ProjectSnapshot, wall_id: &str) -> Vec<String> {
     let hosted = hosted_by(snapshot, wall_id).map(|(object, _)| object.id().to_string());
     let legs = legs_in(snapshot, wall_id);

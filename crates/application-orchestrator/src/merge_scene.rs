@@ -12,8 +12,10 @@ use serde::{Deserialize, Serialize};
 
 use crate::plan_views::PlanViews;
 use crate::profile::Profiler;
-use crate::scene::{ComponentSources, MeshStore, RenovationDisplay};
-use crate::state_scene::{KeptStates, SceneMark, StateKey, StateModel, StatePainter, StatePlan};
+use crate::scene::RenovationDisplay;
+use crate::state_scene::{
+    KeptStates, SceneMark, SceneTools, StateKey, StateModel, StatePainter, StatePlan,
+};
 use crate::{
     AllStoreysScene, Orchestrator, OrchestratorError, SceneMesh, SceneOutline, ScenePlanKey,
     StoreyScene,
@@ -111,12 +113,7 @@ impl Orchestrator {
         {
             return Err(error(&format!("Einen Storey „{storey_id}“ gibt es nicht.")));
         }
-        let painter = merge_painter(
-            self.geometry_engine.as_ref(),
-            &self.component_sources,
-            &self.mesh_store,
-            &self.profiler,
-        );
+        let painter = merge_painter(&self.scene_tools, &self.profiler);
         let states = &mut self.kept_states;
         let storey = |states: &mut KeptStates, key, snapshot: &ProjectSnapshot| {
             painter
@@ -153,12 +150,7 @@ impl Orchestrator {
         let Some((snapshot, marks)) = preview(session, side) else {
             return Ok(None);
         };
-        let painter = merge_painter(
-            self.geometry_engine.as_ref(),
-            &self.component_sources,
-            &self.mesh_store,
-            &self.profiler,
-        );
+        let painter = merge_painter(&self.scene_tools, &self.profiler);
         let states = &mut self.kept_states;
         let common = painter.all_storeys(states, StateKey::MergeCommon, &session.common_state());
         let scene = painter.all_storeys(states, StateKey::Merge(side), &snapshot);
@@ -201,21 +193,8 @@ fn preview(session: &MergeSession, side: MergeSide) -> Option<(ProjectSnapshot, 
 /// The painter of the scenes of a merge, which shows everything: each floor plan with the first
 /// Pen Set and without Umbau-Filter, Modellansichtsoptionen, Override-Regeln and View Overrides,
 /// whatever the views of the project are shown with (#593).
-fn merge_painter<'a>(
-    engine: &'a dyn geometry::GeometryEngine,
-    sources: &'a ComponentSources,
-    mesh_store: &'a MeshStore,
-    profiler: &'a Profiler,
-) -> StatePainter<'a> {
-    StatePainter {
-        engine,
-        sources,
-        views: PlanViews::default(),
-        renovation: RenovationDisplay::default(),
-        view: None,
-        mesh_store,
-        profiler,
-    }
+fn merge_painter<'a>(tools: &'a SceneTools, profiler: &'a Profiler) -> StatePainter<'a> {
+    tools.painter(profiler, PlanViews::default(), RenovationDisplay::default())
 }
 
 impl SceneMark for MergeMark {

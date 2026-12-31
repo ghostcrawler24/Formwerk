@@ -564,11 +564,14 @@ export function useComponentList(): readonly ComponentEntry[] {
   const [entries, setEntries] = useKeptState<readonly ComponentEntry[]>([]);
   useAnswerEffect(
     ["components"],
-    () => {
+    (failed) => {
       let current = true;
       void loadComponents().then((loaded) => {
         if (current) {
           setEntries(loaded.status === "ok" ? loaded.data : []);
+          if (loaded.status === "error") {
+            failed();
+          }
         }
       });
       return () => {

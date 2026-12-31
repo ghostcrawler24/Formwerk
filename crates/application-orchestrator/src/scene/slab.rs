@@ -14,8 +14,8 @@ use super::mesh_store::{ComponentMesh, MeshGeometry};
 use super::plan::PlanAttributes;
 use super::source::{ComponentSource, PlanPieces};
 use super::types::{
-    GeometryHint, LineKind, OutlineKind, SceneCutPolygon, SceneFaceGroup, SceneHatchOrientation,
-    SceneLine, SceneOutline, SceneSlab, SceneSlope, SceneSlopeDivider,
+    GeometryHint, LineKind, OutlineKind, SceneCutPolygon, SceneHatchOrientation, SceneLine,
+    SceneOutline, SceneSlab, SceneSlope, SceneSlopeDivider,
 };
 use crate::AiAccess;
 
@@ -84,28 +84,14 @@ impl ComponentSource for SlabSource {
                             .get(index)
                             .and_then(|layer| layer.surface())
                             .map(str::to_string);
-                        let groups = mesh
-                            .groups
-                            .iter()
-                            .map(|group| SceneFaceGroup {
-                                name: group.name.clone(),
-                                start: group.start,
-                                count: group.count,
-                                surface_id: slab
-                                    .side_surface(&group.name)
-                                    .or(surface_id.as_deref())
-                                    .map(str::to_string),
-                            })
-                            .collect();
+                        let surface_of = |name: &str| {
+                            slab.side_surface(name)
+                                .or(surface_id.as_deref())
+                                .map(str::to_string)
+                        };
                         ComponentMesh {
+                            geometry: MeshGeometry::of(mesh, surface_of),
                             surface_id,
-                            geometry: MeshGeometry {
-                                positions: mesh.positions,
-                                normals: mesh.normals,
-                                indices: mesh.indices,
-                                groups,
-                                edges: mesh.edges,
-                            },
                         }
                     })
                     .collect()

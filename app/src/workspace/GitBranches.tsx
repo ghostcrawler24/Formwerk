@@ -20,6 +20,7 @@ import { useBackend, useBackendActivity, useLockReason } from "../backend/Backen
 import { useDialog, useDialogFor, useLayoutContract } from "../layout/contract";
 import { Icon } from "../layout/icons";
 import { useDismiss } from "../layout/useDismiss";
+import { useProjectStore } from "../project/ProjectContext";
 import { useBranches } from "./Branches";
 import { ContextMenu } from "./ContextMenu";
 import { LockableButton } from "./LockableButton";
@@ -135,6 +136,7 @@ export function GitBranches({
   const locked = useLockReason();
   const contract = useLayoutContract();
   const { loaded, set } = useBranches();
+  const { outdate } = useProjectStore();
   // A new branch changes no file; the state of the project anew lets everything that shows
   // the current branch, like the status bar, load it again.
   const created = (branches: readonly ModelBranch[]) => {
@@ -261,6 +263,8 @@ export function GitBranches({
     if (result.status === "ok") {
       set(result.data);
       deletionListeners.forEach((listener) => listener(name));
+      // No state comes with it, and others show the branches too.
+      outdate(["repository"]);
     } else {
       setRefusal(result.error.message);
     }
@@ -1093,8 +1097,8 @@ function ChangeBranchCodeDialog({
 /**
  * The current branch in the status bar (#360): a button with its name that shows the panel
  * „Git“ (`panel`) with the list of its branch button folded out (#376), the same list. It
- * loads anew with every new state; without a current branch (a repository on no branch) or
- * before the answer it shows nothing.
+ * loads anew whenever the branches may have changed; without a current branch (a repository on no
+ * branch) or before the answer it shows nothing.
  */
 export function CurrentBranchButton({ panel }: { panel: string }) {
   const contract = useLayoutContract();

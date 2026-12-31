@@ -64,7 +64,7 @@ use crate::profile::Profiler;
 use crate::progress::{Progress, ProgressListener};
 use crate::saved_views::ViewSessions;
 use crate::scene::{ComponentSources, MeshCache, ProjectScenes, RenovationDisplay};
-use crate::state_scene::StatePainter;
+use crate::state_scene::SceneTools;
 
 mod agent_guide;
 pub mod ai;
@@ -245,18 +245,14 @@ pub use working_changes::{
 ///
 /// It is `Send`, so the app can keep it behind a mutex.
 pub struct Orchestrator {
-    geometry_engine: Box<dyn GeometryEngine + Send>,
+    /// The geometry engine, the Component Kinds and the Mesh-Store (`state_scene.rs`).
+    scene_tools: SceneTools,
     /// Shared, so that Push and Fetch use it outside the lock (#405, `remote.rs`).
     version_control: Arc<dyn VersionControl + Send + Sync>,
     user_data_folder: PathBuf,
     open_project: Option<OpenProject>,
     /// Display meshes of the open project's components under their cache key.
     mesh_cache: MeshCache,
-    /// The geometry of every scene that went out, by Mesh Key, whichever mesh cache built it
-    /// (#618, `scene/mesh_store.rs`).
-    mesh_store: MeshStore,
-    /// The Component Kinds beside the wall that the scene builds (#266).
-    component_sources: ComponentSources,
     /// Undo Steps of the open project. Kept here, not in [`OpenProject`], which every
     /// change replaces.
     history: History,
@@ -375,13 +371,15 @@ impl Orchestrator {
         user_data_folder: impl Into<PathBuf>,
     ) -> Self {
         Self {
-            geometry_engine,
+            scene_tools: SceneTools {
+                engine: geometry_engine,
+                sources: ComponentSources::default(),
+                mesh_store: MeshStore::default(),
+            },
             version_control: Arc::from(version_control),
             user_data_folder: user_data_folder.into(),
             open_project: None,
             mesh_cache: MeshCache::default(),
-            mesh_store: MeshStore::default(),
-            component_sources: ComponentSources::default(),
             history: History::default(),
             renovation_filter: None,
             view_sessions: ViewSessions::default(),
@@ -413,14 +411,14 @@ impl Orchestrator {
         &mut self,
         sources: impl Fn(&ProjectSnapshot) -> Vec<Box<dyn ComponentSource>> + Send + 'static,
     ) {
-        self.component_sources.add(sources);
+        self.scene_tools.sources.add(sources);
     }
 
     /// The Mesh-Store (#618): the geometry of the meshes of the scenes that went out, by their
     /// Mesh Key. The same store for as long as the orchestrator lives, to be read also while it
     /// is locked.
     pub fn mesh_store(&self) -> MeshStore {
-        self.mesh_store.clone()
+        self.scene_tools.mesh_store.clone()
     }
 
     /// The open project, or [`OrchestratorError::NoOpenProject`] for an operation that
@@ -480,15 +478,7 @@ impl Orchestrator {
             report,
             rechecked: RefCell::default(),
             scenes: self.mesh_cache.scenes(
-                &StatePainter {
-                    engine: self.geometry_engine.as_ref(),
-                    sources: &self.component_sources,
-                    views,
-                    renovation,
-                    view: None,
-                    mesh_store: &self.mesh_store,
-                    profiler: &self.profiler,
-                },
+                &self.scene_tools.painter(&self.profiler, views, renovation),
                 &snapshot,
                 &derived,
                 Progress::of(self.progress_listener.as_ref(), action),

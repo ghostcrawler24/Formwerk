@@ -5,7 +5,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use super::plan_cache::{KEY_LENGTH, hash_of};
+use super::plan_cache::{hash_of, key_text};
 use super::source::PlanPieces;
 use crate::profile::Profiler;
 
@@ -132,5 +132,5 @@ pub(super) fn geometry_key(entity_id: &str, pieces: &PlanPieces) -> String {
             .collect::<Vec<_>>(),
         areas,
     ));
-    hash.to_hex()[..KEY_LENGTH].to_string()
+    key_text(&hash)
 }

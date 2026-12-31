@@ -27,9 +27,9 @@ import { lengthSymbol, lengthText, parseLength, useUnits } from "./Units";
  * component selected and that one a wall of `walls`, the fields of {@link wallFields} for it, in
  * the units of the project; otherwise nothing, and nothing while `hidden` (the tool „Wand“ is on
  * and shows the next wall, see {@link useNextWallFields}). Its values come from the parameter
- * list of the wall and from `objectParameters`, loaded anew with every new state, so the infobox
- * follows Rückgängig, Wiederholen and every other change; so do the CAD Attributes of the project
- * (`cadAttributes`), for the previews of „Aufbau“ (#186). „Aufbau“, „Dicke“ and „Höhe“ go to the
+ * list of the wall and from `objectParameters`, loaded anew whenever they may have changed, so the
+ * infobox follows Rückgängig, Wiederholen and every other change; so do the CAD Attributes of the
+ * project (`cadAttributes`), for the previews of „Aufbau“ (#186). „Aufbau“, „Dicke“ and „Höhe“ go to the
  * core as `changeObjectParameters` (the Undo Step „Einstellungen ändern“); before it the
  * infobox calls `onChange`, so an input begun on the selection stops, and the answer of the
  * backend goes to `handleChange`. „Bezugsseite“ runs `switchReferenceSide`, the run of the
@@ -77,7 +77,7 @@ export function useWallInfobox({
  * changes nothing in the project and is no Undo Step. While the next wall takes the active Layer
  * `activeLayer` (#177), last the field „Layer“ with it, read only (see {@link activeLayerField}).
  * The CAD Attributes of the project, for the previews and the total thickness of an Assembly of
- * the presets, are loaded anew with every new state of the project.
+ * the presets, are loaded anew whenever they may have changed.
  */
 export function useNextWallFields({
   on,
@@ -141,15 +141,15 @@ interface WallParameters {
 }
 
 /**
- * The parameter list of the wall and the values of the wall `wallId`, loaded anew with
- * every new state of the project; `null` without a wall and until loaded. While
+ * The parameter list of the wall and the values of the wall `wallId`, loaded anew
+ * whenever they may have changed; `null` without a wall and until loaded. While
  * the same wall is loaded anew, the values loaded before stay, so the fields do not vanish.
  */
 function useWallParameters(wallId: string | null): WallParameters | null {
   const backend = useBackend();
   const load = useLoad();
   const [loaded, setLoaded] = useState<(WallParameters & { wallId: string }) | null>(null);
-  useAnswerEffect(["components"], () => {
+  useAnswerEffect(["components"], (failed) => {
     if (wallId === null) {
       return;
     }
@@ -164,6 +164,9 @@ function useWallParameters(wallId: string | null): WallParameters | null {
             ? { wallId, parameters: parameters.data, values: values.data }
             : null,
         );
+        if (parameters.status === "error" || values.status === "error") {
+          failed();
+        }
       },
     );
     return () => {
