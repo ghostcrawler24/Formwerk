@@ -16,6 +16,7 @@ import {
   branchMenu,
   twoWallsBackend,
   varianteHigherWithoutWall002,
+  varianteMovedWithoutWall002,
   withVariante,
 } from "./branchSupport";
 import { baseChoice, compareSwitch, openThreeD } from "./compareSupport";
@@ -240,17 +241,10 @@ function filled(view: HTMLElement, layer: "marks" | "comparison"): [string, numb
   });
 }
 
-/** `variante` with wall-001 moved 1 m down and without wall-002; `main` is open afterwards. */
-const movedWithoutWall002 = (backend: MockBackendClient) =>
-  withVariante(backend, "Verschoben", async () => {
-    expect((await backend.moveObjects(["wall-001"], [0, -1])).status).toBe("ok");
-    expect((await backend.deleteObjects(["wall-002"])).status).toBe("ok");
-  });
-
 test("the floor plans of a merge fill what they mark with the triangles of the backend, and fetch no mesh for it (#664)", async () => {
   const backend = twoWallsBackend();
   const meshes = shiftedTriangles(backend);
-  await movedWithoutWall002(backend);
+  await varianteMovedWithoutWall002(backend);
   const branch = await backend.branchScene("variante", "storey-ground", null);
   if (branch.status !== "ok") {
     throw new Error(branch.error.message);

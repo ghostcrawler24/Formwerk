@@ -10,8 +10,9 @@ import {
   gitPanel,
   twoWallsBackend,
   varianteHigherWithoutWall002,
+  varianteMovedWithoutWall002,
 } from "./branchSupport";
-import { openThreeD } from "./compareSupport";
+import { baseChoice, compareSwitch, openThreeD } from "./compareSupport";
 import { clientPoint } from "./planSupport";
 import { findToolButton } from "./shellButtons";
 
@@ -106,11 +107,56 @@ test("a view on a branch the core refused once is there after the next state", a
   expect(plan).not.toHaveBeenCalled();
 });
 
+test("the floor plan on a branch tells that its triangles cannot be fetched, and is drawn after the next state", async () => {
+  const backend = twoWallsBackend();
+  await varianteMovedWithoutWall002(backend);
+  const meshes = vi
+    .spyOn(backend, "meshes")
+    .mockRejectedValueOnce(new Error("Die Mesh-Daten sind unvollständig."));
+
+  await branchMenu("variante", "View auf Branch öffnen");
+
+  const plan = await screen.findByRole("img", { name: "Grundriss Erdgeschoss · variante" });
+  expect(await screen.findByRole("alert")).toHaveTextContent("Die Mesh-Daten sind unvollständig.");
+  await settle();
+  expect(meshes).toHaveBeenCalledTimes(1);
+  expect(viewportContent(plan)?.objectIds).toEqual([]);
+
+  await note(backend);
+  expect(viewportContent(plan)?.objectIds).toEqual(["wall-001"]);
+  expect(meshes).toHaveBeenCalledTimes(2);
+
+  await note(backend);
+  expect(meshes).toHaveBeenCalledTimes(2);
+});
+
+test("a comparison of a floor plan whose triangles could not be fetched is drawn after the next state", async () => {
+  const backend = twoWallsBackend();
+  const plan = await varianteMovedWithoutWall002(backend);
+  fireEvent.click(compareSwitch(plan));
+  await waitFor(() => expect(viewportContent(plan)?.comparison).not.toBeNull());
+  const meshes = vi
+    .spyOn(backend, "meshes")
+    .mockRejectedValueOnce(new Error("Die Mesh-Daten sind unvollständig."));
+
+  fireEvent.change(await baseChoice(plan), { target: { value: "branch:variante" } });
+
+  expect(await screen.findByRole("alert")).toHaveTextContent("Die Mesh-Daten sind unvollständig.");
+  await settle();
+  expect(meshes).toHaveBeenCalledTimes(1);
+  expect(viewportContent(plan)?.comparison?.fromBase).toEqual([]);
+
+  await note(backend);
+
+  expect(viewportContent(plan)?.comparison?.fromBase).toEqual(["wall-001"]);
+  expect(meshes).toHaveBeenCalledTimes(2);
+});
+
 const INCOMING = "variante (hereinkommend)";
 
-test("the views of a merge whose meshes could not be fetched are drawn after the next state", async () => {
+test("the floor plans of a merge whose triangles could not be fetched are drawn after the next state", async () => {
   const backend = twoWallsBackend();
-  await varianteHigherWithoutWall002(backend);
+  await varianteMovedWithoutWall002(backend);
   const meshes = vi
     .spyOn(backend, "meshes")
     .mockRejectedValueOnce(new Error("Die Mesh-Daten sind unvollständig."));
@@ -131,6 +177,36 @@ test("the views of a merge whose meshes could not be fetched are drawn after the
   expect(meshes).toHaveBeenCalledTimes(2);
   // The scene too: the core only has the meshes of what it drew last.
   expect(scene).toHaveBeenCalledTimes(2);
+});
+
+test("the 3D view of a merge whose meshes could not be fetched is drawn after the next state", async () => {
+  const backend = twoWallsBackend();
+  await varianteHigherWithoutWall002(backend);
+  const meshes = vi
+    .spyOn(backend, "meshes")
+    .mockRejectedValueOnce(new Error("Die Mesh-Daten sind unvollständig."));
+  const model = vi.spyOn(backend, "mergeModelScene");
+  await branchMenu("variante", "In main mergen");
+  // Only higher, wall-001 has the floor plan of the project: nothing to fetch yet.
+  await screen.findByRole("img", { name: `Grundriss ${INCOMING}` });
+  expect(meshes).not.toHaveBeenCalled();
+
+  const view = screen.getByRole("group", { name: INCOMING });
+  fireEvent.change(within(view).getByRole("combobox", { name: "Ansicht" }), {
+    target: { value: "3d" },
+  });
+
+  expect(await screen.findByRole("alert")).toHaveTextContent("Die Mesh-Daten sind unvollständig.");
+  await settle();
+  expect(meshes).toHaveBeenCalledTimes(1);
+  expect(within(view).queryByRole("img", { name: `3D ${INCOMING}` })).toBeNull();
+
+  await refresh();
+
+  const drawn = within(view).getByRole("img", { name: `3D ${INCOMING}` });
+  expect(modelViewportContent(drawn)?.deletedIds).toEqual(["wall-002"]);
+  expect(meshes).toHaveBeenCalledTimes(2);
+  expect(model).toHaveBeenCalledTimes(2);
 });
 
 test("a merge tells why the core gives no floor plan or 3D view, and asks once more with each new state", async () => {
