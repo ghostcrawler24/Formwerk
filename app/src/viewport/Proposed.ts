@@ -109,8 +109,8 @@ export class ProposedOutlines {
 /**
  * The preview of an open AI Change Set in the 3D view (#223), apart from its scene: the meshes of
  * created and changed components with their model edges in the colour of the highlight, the edges
- * of those about to be hidden dashed in it (#596), of deleted ones dashed and pale, from the {@link MeshTable} of the view (#622); nothing of it
- * can be clicked.
+ * of those about to be hidden dashed in it (#596), of deleted ones dashed and pale, from the
+ * {@link MeshTable} of the view (#622); nothing of it can be clicked.
  */
 export class ProposedShapes {
   /** Add it to the scene of the view. */

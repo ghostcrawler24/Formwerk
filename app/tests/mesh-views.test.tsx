@@ -251,7 +251,7 @@ test("the floor plans of a merge fill what they mark with the triangles of the b
   const backend = twoWallsBackend();
   const meshes = shiftedTriangles(backend);
   await movedWithoutWall002(backend);
-  const branch = await backend.branchScene("variante", "storey-ground");
+  const branch = await backend.branchScene("variante", "storey-ground", null);
   if (branch.status !== "ok") {
     throw new Error(branch.error.message);
   }
@@ -273,7 +273,7 @@ test("the Compare Mode of a floor plan fills what was deleted with the triangles
   const plan = await withVariante(backend, "Verschoben", async () => {
     expect((await backend.moveObjects(["wall-001"], [0, -1])).status).toBe("ok");
   });
-  const branch = await backend.branchScene("variante", "storey-ground");
+  const branch = await backend.branchScene("variante", "storey-ground", null);
   if (branch.status !== "ok") {
     throw new Error(branch.error.message);
   }

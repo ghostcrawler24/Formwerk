@@ -1,9 +1,7 @@
 import { fireEvent } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
-import { mockWallMesh } from "../src/backend/MockBackendClient";
-import { Viewport, type ViewportCamera } from "../src/viewport";
-import { showingMocks } from "./meshSupport";
+import { Viewport, type ViewportCamera, type ViewportScene } from "../src/viewport";
 
 // Der Ausschnitt der Saved View am Viewport (#584): Mittelpunkt und Breite in Metern, ganz zu
 // sehen in jeder Fenstergröße, bis jemand zoomt oder verschiebt.
@@ -47,6 +45,19 @@ function resize(width: number, height: number): void {
   resized.forEach((callback) => callback());
 }
 
+/** The outline of a wall of 4 m, 24 cm thick, whose axis runs along x at the height `y`. */
+const wallAt = (entityId: string, y: number): ViewportScene["outlines"][number] => ({
+  entityId,
+  points: [
+    [0, y - 0.12],
+    [4, y - 0.12],
+    [4, y + 0.12],
+    [0, y + 0.12],
+  ],
+  pen: 1,
+  kind: "cut",
+});
+
 /** A viewport with a wall of 4 m that shows {@link REGION}. */
 function openRegion(onView?: (view: ViewportCamera) => void): {
   viewport: Viewport;
@@ -54,13 +65,9 @@ function openRegion(onView?: (view: ViewportCamera) => void): {
 } {
   const host = document.createElement("div");
   document.body.append(host);
-  const viewport = showingMocks(
-    (geometryOf) => new Viewport(host, { renderer: "none", onView, geometryOf }),
-  );
+  const viewport = new Viewport(host, { renderer: "none", onView });
   opened.push({ viewport, host });
-  viewport.setScene({
-    meshes: [mockWallMesh("wall-001", { x: 0, y: 0 }, { x: 4, y: 0 })],
-  });
+  viewport.setScene({ outlines: [wallAt("wall-001", 0)] });
   viewport.showRegion(REGION);
   return { viewport, host };
 }
@@ -103,9 +110,7 @@ test("another size of the window keeps the region, until the view is zoomed; the
 test("a region waits for an element without a size, also after a new scene", () => {
   size = { width: 0, height: 0 };
   const { viewport } = openRegion();
-  viewport.setScene({
-    meshes: [mockWallMesh("wall-002", { x: 0, y: 3 }, { x: 4, y: 3 })],
-  });
+  viewport.setScene({ outlines: [wallAt("wall-002", 3)] });
 
   resize(1000, 500);
 
@@ -130,7 +135,7 @@ test("the view reports what it shows for a region, e.g. to the bubbles of the co
 test("a view without a size shows no region", () => {
   size = { width: 0, height: 0 };
   const host = document.createElement("div");
-  const viewport = new Viewport(host, { renderer: "none", geometryOf: () => undefined });
+  const viewport = new Viewport(host, { renderer: "none" });
   opened.push({ viewport, host });
 
   expect(viewport.region()).toBeNull();
