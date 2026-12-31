@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import type { ProjectState, SwitchChoice } from "../backend/BackendClient";
 import { useBackend } from "../backend/BackendContext";
@@ -27,8 +27,9 @@ interface PendingMigration {
  * branch switched to again.
  * If the migration failed (#678, `failure`), e.g. without an author in the Git configuration,
  * {@link MigrationFailedDialog} says why instead: committing or discarding would not help.
- * The state after the migration goes to `onChanged`. It asks once for each opening, and again if
- * trying again leaves another question.
+ * The state after the migration goes to `onChanged`, once the dialog has closed: the state may
+ * bring another question under the same id, which the dialog would close with itself. It asks once
+ * for each opening, and again if that state leaves another question.
  */
 export function useIdMigrationQuestion(
   pending: string | null | undefined,
@@ -37,25 +38,35 @@ export function useIdMigrationQuestion(
 ): void {
   const backend = useBackend();
   const openModelCommit = useOpenModelCommit();
+  /** The state after the migration, until {@link handOver} gives it away. */
+  const migrated = useRef<ProjectState | null>(null);
 
   /** The migration with `choice` for the Working Changes; the core's message if it failed. */
   async function migrate(choice: SwitchChoice | null): Promise<string | null> {
     const result = await backend.migrateCurrentBranch(choice);
     if (result.status === "ok") {
-      onChanged(result.data);
+      migrated.current = result.data;
       return null;
     }
     return result.error.message;
   }
 
+  function handOver() {
+    if (migrated.current !== null) {
+      onChanged(migrated.current);
+      migrated.current = null;
+    }
+  }
+
   /** The migration once more; the core's reason if it failed again. */
   async function retry(): Promise<string | null> {
-    const result = await backend.migrateCurrentBranch(null);
-    if (result.status !== "ok") {
-      return result.error.message;
+    const message = await migrate(null);
+    const failure = migrated.current?.idMigrationFailure ?? null;
+    if (failure !== null) {
+      // The dialog stays open, with this reason.
+      handOver();
     }
-    onChanged(result.data);
-    return result.data.idMigrationFailure ?? null;
+    return message ?? failure;
   }
 
   const ask = useDialogFor<PendingMigration | undefined>({
@@ -70,7 +81,12 @@ export function useIdMigrationQuestion(
       }
       const { branch } = target;
       return target.failure !== null ? (
-        <MigrationFailedDialog branch={branch} failure={target.failure} onRetry={retry} />
+        <MigrationFailedDialog
+          branch={branch}
+          failure={target.failure}
+          onRetry={retry}
+          onMigrated={handOver}
+        />
       ) : (
         <SwitchChangesDialog
           dialog={ID_MIGRATION_DIALOG}
@@ -80,8 +96,9 @@ export function useIdMigrationQuestion(
             warning: `Alle Änderungen seit dem letzten Commit gehen verloren, auch neue Dateien. Wirklich verwerfen und „${branch}“ umstellen?`,
             discard: "Verwerfen und umstellen",
           }}
-          onCommit={() => openModelCommit(() => void migrate(null))}
+          onCommit={() => openModelCommit(() => void migrate(null).then(handOver))}
           onDiscard={() => migrate({ kind: "discard" })}
+          onDiscarded={handOver}
         />
       );
     },
@@ -96,14 +113,20 @@ export function useIdMigrationQuestion(
 
 /**
  * Says that `branch` could not be migrated and why (`failure`, the core's message), with
- * „Erneut versuchen“ (`onRetry`; its message, if it failed again, takes the place of `failure`) and
- * „Abbrechen“, which leaves the branch in the old format.
+ * „Erneut versuchen“ (`onRetry`; its message, if it failed again, takes the place of `failure`,
+ * else `onMigrated` is called once the dialog has closed) and „Abbrechen“, which leaves the branch
+ * in the old format.
  */
 function MigrationFailedDialog({
   branch,
   failure,
   onRetry,
-}: PendingMigration & { failure: string; onRetry: () => Promise<string | null> }) {
+  onMigrated,
+}: PendingMigration & {
+  failure: string;
+  onRetry: () => Promise<string | null>;
+  onMigrated: () => void;
+}) {
   const contract = useLayoutContract();
   const [reason, setReason] = useState(failure);
   const [busy, setBusy] = useState(false);
@@ -114,6 +137,7 @@ function MigrationFailedDialog({
       const message = await onRetry();
       if (message === null) {
         contract.closeDialog(ID_MIGRATION_DIALOG);
+        onMigrated();
       } else {
         setReason(message);
       }

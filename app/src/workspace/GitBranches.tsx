@@ -658,13 +658,15 @@ export interface ChangesQuestion {
  * switches after the commit), „Verwerfen und wechseln“, which asks once more what is lost, and
  * „Abbrechen“. The second question has „Verwerfen“ (`onDiscard` switches and drops the
  * changes; it answers with the core's message if that did not work, which stays in the
- * dialog) and „Zurück“. Registered under another id `dialog`, it asks the same before „Branch
- * hier anlegen“ (#354), with other `texts` before a Pull (#406).
+ * dialog) and „Zurück“; `onDiscarded` is called once the dialog has closed after it. Registered
+ * under another id `dialog`, it asks the same before „Branch hier anlegen“ (#354), with other
+ * `texts` before a Pull (#406).
  */
 export function SwitchChangesDialog({
   branch,
   onCommit,
   onDiscard,
+  onDiscarded,
   dialog = SWITCH_CHANGES_DIALOG,
   texts = {
     question: `Zu „${branch}“ wechseln? Die Änderungen im Projekt lassen sich committen oder verwerfen.`,
@@ -675,6 +677,7 @@ export function SwitchChangesDialog({
   branch: string;
   onCommit: () => void;
   onDiscard: () => Promise<string | null>;
+  onDiscarded?: () => void;
   dialog?: string;
   texts?: ChangesQuestion;
 }) {
@@ -690,6 +693,7 @@ export function SwitchChangesDialog({
       const message = await onDiscard();
       if (message === null) {
         contract.closeDialog(dialog);
+        onDiscarded?.();
       } else {
         setRefusal(message);
       }
