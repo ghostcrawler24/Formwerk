@@ -103,12 +103,27 @@ export function mockAllStoreysScene(
  * and its content, so that like in the core the same component and geometry have the same key in
  * every scene, whatever its marks say, and another geometry has another one. {@link derivedState}
  * gives every mesh of an answer its key; the changes of the mock need not keep it.
+ *
+ * The body of a wall without the holes of `closed`, windows and doors the Umbau-Filter of the scene
+ * hides, has a key of its own like in the core (#655), although a wall of the mock has no holes in
+ * either; without any the key is that of the mesh alone.
  */
-export function withMeshKey<Mesh extends Omit<MockMesh, "meshKey">>(mesh: Mesh): Mesh & { meshKey: string } {
+export function withMeshKey<Mesh extends Omit<MockMesh, "meshKey">>(
+  mesh: Mesh,
+  closed: readonly string[] = [],
+): Mesh & { meshKey: string } {
   const { entityId, layerIndex, positions, normals, indices, groups } = mesh;
   return {
     ...mesh,
-    meshKey: keyOf([entityId, layerIndex, positions, normals, indices, groups]),
+    meshKey: keyOf([
+      entityId,
+      layerIndex,
+      positions,
+      normals,
+      indices,
+      groups,
+      ...(closed.length === 0 ? [] : [[...closed].sort()]),
+    ]),
   };
 }
 
@@ -775,7 +790,7 @@ function withLock<Part extends { entityId: string; locked?: boolean }>(
  * of all Storeys made from its Storeys' scenes. Walls on a hidden Layer are left out of every
  * scene, like in the core, and so are slabs, windows and doors; the mock keeps them in the
  * state, so that they come back when the Layer is shown again (the hole of a window stays in
- * the plan of its wall). The meshes of walls on a Layer shown as wireframe are wireframe. The
+ * its wall; the Umbau-Filter closes it, #587, #655). The meshes of walls on a Layer shown as wireframe are wireframe. The
  * diagnostics are those of the project, the warnings of the slopes (see `slopeWarnings`) and
  * those of the openings that no longer touch their walls (see `detachedErrors`, ADR 0018).
  * 3D shows what the Umbau-Filter `renovation` keeps, without one everything, and the state names
@@ -797,20 +812,36 @@ export function derivedState(
   const copy = structuredClone(state.project);
   // Walls on a locked Layer stay, marked, like in the core (#171).
   const locked = componentsOnLayers(state, (layer) => layer.values.locked === true);
-  const scenesOf = (layers: MockLayerStates | null, shown: (entityId: string) => boolean) => {
+  /**
+   * The scenes with the components `shown` holds for, their walls without the holes of the windows
+   * and doors `closes` holds for.
+   */
+  const scenesOf = (
+    layers: MockLayerStates | null,
+    shown: (entityId: string) => boolean,
+    closes: (entityId: string) => boolean,
+  ) => {
     const wireframe = componentsOnLayers(
       withLayerStates(state, layers),
       (layer) => layer.values.wireframe === true,
     );
     return copy.scenes.map((scene) => {
       const parts = stairParts(state, scene.storeyId);
+      // The second leg of a corner window is a hole of its partner wall (#441).
+      const closed = withLegs(openingsOf(withOpenings(scene)), scene.walls).filter(
+        ({ entityId }) => closes(entityId),
+      );
+      const closedIn = (wallId: string) =>
+        closed.filter(({ hostId }) => hostId === wallId).map(({ entityId }) => entityId);
       return withSurfaces(state, {
         ...scene,
         meshes: [...scene.meshes, ...windowMeshes(state, withOpenings(scene)), ...parts.meshes]
           .filter((mesh) => shown(mesh.entityId))
           .flatMap((mesh) => slabMeshes(state, scene.slabs ?? [], mesh))
           .map((mesh) => withLock({ ...mesh, wireframe: wireframe.has(mesh.entityId) }, locked))
-          .map((mesh) => withMeshKey(withAiAccess(mesh, state.lockedForAi))),
+          .map((mesh) =>
+            withMeshKey(withAiAccess(mesh, state.lockedForAi), closedIn(mesh.entityId)),
+          ),
         walls: scene.walls
           .filter((wall) => shown(wall.entityId))
           .map((wall) => withAiAccess(withLock(wall, locked), state.lockedForAi)),
@@ -834,7 +865,8 @@ export function derivedState(
     });
   };
   // Hidden in 3D by a Layer or by its Umbau-Filter (#326).
-  const modelScenes = scenesOf(null, shownComponents(state, renovation, NO_LOOKS).inModel);
+  const inModel = shownComponents(state, renovation, NO_LOOKS);
+  const modelScenes = scenesOf(null, inModel.inModel, inModel.closesHoleInModel);
   const planned = (display: MockPlanDisplay) => {
     const { layers, options, style } = display;
     const looks = overrideLooks(state, display.rules);
@@ -844,7 +876,7 @@ export function derivedState(
       display.renovation,
       looks,
     );
-    const scenes = scenesOf(layers, inPlan)
+    const scenes = scenesOf(layers, inPlan, closesHole)
       .map((scene, index) =>
         withMockPlan(
           scene,

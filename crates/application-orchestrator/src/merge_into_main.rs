@@ -186,7 +186,7 @@ impl Orchestrator {
             vc.fast_forward(folder, &upstream_commit)
                 .map_err(version_control_error)?;
             self.leave_ai_state(Lapse::BranchSwitched);
-            self.reload_after_checkout(action)?;
+            self.reload_after_checkout(Some(MAIN), action)?;
         }
         let source_commit = local_branch(vc.as_ref(), folder, source)?
             .ok_or_else(|| {
@@ -397,7 +397,7 @@ pub fn merge_into_main_finish(
         let back = vc
             .reset_branch(&folder, &before)
             .map_err(version_control_error)
-            .and_then(|()| locked.reload_after_checkout(None));
+            .and_then(|()| locked.reload_after_checkout(Some(MAIN), None));
         if let Err(error) = back {
             locked.forget_into_main();
             return Err(error);

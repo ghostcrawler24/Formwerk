@@ -1543,6 +1543,7 @@ const actionsOf = ({
   redo,
   storeys,
   idMigrationPending,
+  idMigrationFailure,
   savedViews,
 }: ProjectState) => ({
   undo,
@@ -1550,6 +1551,7 @@ const actionsOf = ({
   redo,
   storeys,
   idMigrationPending,
+  idMigrationFailure,
   savedViews,
 });
 

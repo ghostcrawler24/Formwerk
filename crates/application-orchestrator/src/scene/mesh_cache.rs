@@ -3,11 +3,13 @@
 //! scene of each Storey and of all Storeys together. A floor
 //! plan with a Layer Combination shows another state of the project ([`LayeredState`], #599):
 //! what that has built otherwise, e.g. a wall that joins others, is in memory beside the bodies
-//! of the project. What else a floor plan is drawn with only picks and draws those (#593).
+//! of the project. What else a floor plan is drawn with only picks and draws those (#593), except
+//! for a wall with a window or door that the Umbau-Filter of a view hides: without that hole it is
+//! one more body, beside the one with all its holes (#655).
 
 use std::cell::RefCell;
 use std::collections::hash_map::Entry;
-use std::collections::{BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::sync::Arc;
 
 use geometry::CUT_PLANE_HEIGHT;
@@ -122,6 +124,50 @@ struct ShownInPlan<'s> {
     shown: ShownComponents<'s>,
     /// See [`ShownComponents::closed_in_plan`].
     closed: BTreeSet<String>,
+    closed_walls: ClosedWalls,
+}
+
+/// The components a view shows with other bodies than their own, since its Umbau-Filter hides
+/// windows and doors in them ([`ComponentSource::with_closed_openings`], #655), by the cache key
+/// of the component itself.
+#[derive(Default)]
+struct ClosedWalls(BTreeMap<String, Box<dyn ComponentSource>>);
+
+impl ClosedWalls {
+    /// Those of `components` in a view that hides the windows and doors `closed` by its filter and
+    /// shows the components `shown` holds for.
+    fn of(
+        components: &[Box<dyn ComponentSource>],
+        closed: &BTreeSet<String>,
+        shown: impl Fn(&str) -> bool,
+    ) -> Self {
+        if closed.is_empty() {
+            return Self::default();
+        }
+        Self(
+            components
+                .iter()
+                .filter(|component| shown(component.entity_id()))
+                .filter_map(|component| {
+                    let whole = component.with_closed_openings(closed)?;
+                    Some((component.cache_key().to_string(), whole))
+                })
+                .collect(),
+        )
+    }
+
+    /// What the view shows of `component`: one of these or `component` itself.
+    fn shown<'c>(&'c self, component: &'c dyn ComponentSource) -> &'c dyn ComponentSource {
+        self.0
+            .get(component.cache_key())
+            .map_or(component, |closed| closed.as_ref())
+    }
+
+    fn iter(&self) -> impl Iterator<Item = &dyn ComponentSource> {
+        self.0
+            .values()
+            .map(|component| component.as_ref() as &dyn ComponentSource)
+    }
 }
 
 /// A state as the scenes draw it: that of the project, or one of its [`LayeredState`]s.
@@ -133,6 +179,7 @@ struct DrawnState<'s> {
     hidden: Vec<Box<dyn ComponentSource>>,
     /// What 3D shows; `None` for a state it does not draw.
     in_model: Option<ShownComponents<'s>>,
+    closed_in_model: ClosedWalls,
     in_plans: Vec<ShownInPlan<'s>>,
     /// The components on a Layer shown as wireframe (#172).
     wireframe: BTreeSet<String>,
@@ -174,6 +221,7 @@ impl<'s> DrawnState<'s> {
                     overrides,
                     closed: shown.closed_in_plan(),
                     shown,
+                    closed_walls: ClosedWalls::default(),
                 });
             }
         }
@@ -187,11 +235,23 @@ impl<'s> DrawnState<'s> {
                 in_model.as_ref().is_some_and(|shown| shown.in_model(id))
                     || in_plans.iter().any(|plan| plan.shown.in_plan(id))
             });
+        for plan in &mut in_plans {
+            plan.closed_walls =
+                ClosedWalls::of(&components, &plan.closed, |id| plan.shown.in_plan(id));
+        }
+        let closed_in_model = in_model
+            .as_ref()
+            .map_or_else(ClosedWalls::default, |shown| {
+                ClosedWalls::of(&components, shown.closed_in_model(), |id| {
+                    shown.in_model(id)
+                })
+            });
         Self {
             snapshot,
             components,
             hidden,
             in_model,
+            closed_in_model,
             in_plans,
             wireframe: objects_on_wireframe_layers(snapshot),
         }
@@ -208,6 +268,15 @@ impl<'s> DrawnState<'s> {
         let hidden = self.hidden.iter();
         self.components()
             .chain(hidden.map(|component| component.as_ref() as &dyn ComponentSource))
+    }
+
+    /// The components whose bodies its views need: each itself, also where every view closes a
+    /// hole of it, so that its geometry hint does not hang on a filter, then those with other
+    /// bodies in some view.
+    fn to_build(&self) -> impl Iterator<Item = &dyn ComponentSource> {
+        let in_plans = self.in_plans.iter().map(|plan| &plan.closed_walls);
+        let closed = std::iter::once(&self.closed_in_model).chain(in_plans);
+        self.components().chain(closed.flat_map(ClosedWalls::iter))
     }
 
     /// Whether 3D shows the component `id`.
@@ -230,6 +299,17 @@ impl<'s> DrawnState<'s> {
         self.plan_with(display)
             .map(|plan| plan.closed.clone())
             .unwrap_or_default()
+    }
+
+    /// `component` with the bodies it has in the floor plan with `display`, one of those the
+    /// state was made for.
+    fn body_in_plan<'c>(
+        &'c self,
+        display: &PlanDisplay,
+        component: &'c dyn ComponentSource,
+    ) -> &'c dyn ComponentSource {
+        self.plan_with(display)
+            .map_or(component, |plan| plan.closed_walls.shown(component))
     }
 
     fn plan_with(&self, display: &PlanDisplay) -> Option<&ShownInPlan<'s>> {
@@ -262,20 +342,20 @@ impl<'s> DrawnStates<'s> {
     }
 
     /// The components whose bodies the scenes need, each cache key once beside those of the
-    /// state itself: a component the Layers of a view do not change is the same body.
+    /// state itself: a component the Layers of a view do not change is the same body, and so is
+    /// a wall in two views that close the same holes.
     fn to_build(&self) -> Vec<&dyn ComponentSource> {
         let mut components: Vec<&dyn ComponentSource> = self.own.components().collect();
         let mut keys: HashSet<&str> = components
             .iter()
             .map(|component| component.cache_key())
             .collect();
-        for (_, state) in &self.layered {
-            components.extend(
-                state
-                    .components()
-                    .filter(|component| keys.insert(component.cache_key())),
-            );
-        }
+        let own = self.own.to_build().skip(components.len());
+        let layered = self.layered.iter().flat_map(|(_, state)| state.to_build());
+        components.extend(
+            own.chain(layered)
+                .filter(|component| keys.insert(component.cache_key())),
+        );
         components
     }
 }
@@ -288,13 +368,14 @@ impl MeshCache {
     /// rejection is kept like a mesh until the component changes. Components that no longer exist
     /// or have changed leave the memory. The floor plan of each Storey, and of each open Saved
     /// View (#583), is drawn as the `views` of the painter say, e.g. with its Pen Set (#185) and
-    /// its Umbau-Filter (#593), 3D with the Umbau-Filter `renovation`; all with the same bodies.
-    /// One with a Layer Combination (#599) shows the state with the Layers as that says, with
-    /// bodies of its own only where a component joins others there. With `view`, the Layers of
-    /// that state count for what is hidden instead of those of `snapshot`, e.g. for the commit a
-    /// view compares with (#386). `profiler` measures what is built by the engine and put
-    /// together. All these come with the painter. The components done are reported to
-    /// `progress`: from 0 to all that are shown.
+    /// its Umbau-Filter (#593), 3D with the Umbau-Filter `renovation`; all with the same bodies,
+    /// but for the walls in which such a filter hides a window or door (#655). One with a Layer
+    /// Combination (#599) shows the state with the Layers as that says, with bodies of its own
+    /// only where a component joins others there. With `view`, the Layers of that state count for
+    /// what is hidden instead of those of `snapshot`, e.g. for the commit a view compares with
+    /// (#386). `profiler` measures what is built by the engine and put together. All these come
+    /// with the painter. The components done are reported to `progress`: from 0 to all that are
+    /// shown.
     pub(crate) fn scenes(
         &mut self,
         painter: &StatePainter<'_>,
@@ -444,7 +525,7 @@ impl MeshCache {
             .iter()
             .map(|(layers, state)| {
                 let keys = state
-                    .components()
+                    .to_build()
                     .map(|component| component.cache_key().to_string());
                 ((*layers).clone(), keys.collect())
             })
@@ -568,7 +649,11 @@ fn put_together(
         .components()
         .filter(|component| own.in_model(component.entity_id()))
         .collect();
-    let all_meshes = meshes_of(own, &in_model);
+    let model_bodies: Vec<&dyn ComponentSource> = in_model
+        .iter()
+        .map(|component| own.closed_in_model.shown(*component))
+        .collect();
+    let all_meshes = meshes_of(own, &model_bodies);
     let slab_of = |component: &dyn ComponentSource| {
         let slab = component.scene_slab()?;
         Some(slab.with_lock(&locked).with_ai_access(&locked_for_ai))
@@ -596,8 +681,10 @@ fn put_together(
             .filter(|component| component.base_storey() == storey.id())
             .filter(|component| state.in_plan(display, component.entity_id()))
             .collect();
-        let meshes = meshes_of(state, &of_storey);
-        let used_surfaces = surfaces_of(&kept_of(&of_storey), &surfaces);
+        let body_of = |component| state.body_in_plan(display, component);
+        let bodies: Vec<&dyn ComponentSource> = of_storey.iter().copied().map(body_of).collect();
+        let meshes = meshes_of(state, &bodies);
+        let used_surfaces = surfaces_of(&kept_of(&bodies), &surfaces);
         let walls = of_storey
             .iter()
             .filter_map(|component| component.scene_wall())
@@ -608,7 +695,7 @@ fn put_together(
         let stairs = of_storey.iter().copied().filter_map(stair_of).collect();
         let drawn: Vec<&dyn ComponentSource> = of_storey
             .into_iter()
-            .filter(|component| built(*component).is_ok())
+            .filter(|component| built(body_of(*component)).is_ok())
             .collect();
         let pen_set = display.pen_set(snapshot);
         let appearances = component_appearances(
@@ -667,7 +754,7 @@ fn put_together(
     };
     let hint_of = |component: &dyn ComponentSource| built(component).as_ref().err().cloned();
     let mut geometry_hints: Vec<GeometryHint> = own.components().filter_map(hint_of).collect();
-    // Then those that only a view with a Layer Combination has.
+    // Then those that only a view with a Layer Combination or a closed hole has.
     for hint in components.iter().copied().filter_map(hint_of) {
         if !geometry_hints
             .iter()
@@ -698,7 +785,7 @@ fn put_together(
             })
             .collect(),
         all_storeys: AllStoreysScene {
-            surfaces: surfaces_of(&kept_of(&in_model), &surfaces),
+            surfaces: surfaces_of(&kept_of(&model_bodies), &surfaces),
             plan_hidden_slabs: only_in_model().filter_map(slab_of).collect(),
             plan_hidden_openings: only_in_model().filter_map(opening_of).collect(),
             meshes: all_meshes,

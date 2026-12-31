@@ -20,6 +20,7 @@ project-kernel = { path = "../project-kernel" }
 geometry = { path = "../geometry" }
 ai-provider = { path = "../ai-provider" }
 ai-claude = { path = "../ai-claude" }
+version-control = { path = "../version-control" }
 version-control-git = { path = "../version-control-git" }
 git2 = { version = "0.20", default-features = false, features = ["vendored-libgit2"] }
 serde = { version = "1", features = ["derive"] }

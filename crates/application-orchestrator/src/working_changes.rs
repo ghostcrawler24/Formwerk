@@ -222,6 +222,7 @@ impl Orchestrator {
         let snapshot = self
             .load_changed(&open.snapshot)
             .map_err(|error| kernel_error(open.snapshot.root(), error))?;
+        let snapshot = snapshot.with_optional_id_scheme(self.kept_id_scheme(&open.snapshot));
         Ok(Some(Arc::new(self.checked(snapshot))))
     }
 

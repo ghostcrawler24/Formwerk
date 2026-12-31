@@ -135,6 +135,11 @@ export type MockFolder =
        * is at the same commit. Left out, the project opens on `main`.
        */
       idMigrationPending?: string;
+      /**
+       * Why the migration of `idMigrationPending` failed (#678): the state says so until it is
+       * tried again, which works in the mock.
+       */
+      idMigrationFailure?: string;
     }
   | { files: string[] };
 
@@ -435,6 +440,7 @@ export class MockProject {
    * to the question about its Working Changes; `null` without one.
    */
   #idMigrationPending: string | null = null;
+  #idMigrationFailure: string | null = null;
   /** The commits of the history (#362), the newest first, without the names of branches. */
   #history: HistoryCommit[] = [];
   /** Every Model Commit by ID, for the common state of two branches (#363). */
@@ -498,6 +504,7 @@ export class MockProject {
     this.#committed = contents.workingChanges === true ? null : this.#state;
     if (contents.idMigrationPending !== undefined) {
       this.#idMigrationPending = contents.idMigrationPending;
+      this.#idMigrationFailure = contents.idMigrationFailure ?? null;
       this.#currentBranch = contents.idMigrationPending;
       // The state opened is the last commit; the Working Changes come on top (below).
       this.#committed = this.#state;
@@ -1173,15 +1180,17 @@ export class MockProject {
    * Changes are committed or discarded: a commit „ID-System umgestellt“ `commitId` that gives
    * it its Branch Code (the suggestion for its name). The mock renames no IDs: what its
    * branches from before drew is not told apart from `main`. The core's message while Working
-   * Changes block it.
+   * Changes block it, but after a failure (#678) the state that asks about them.
    */
   migrateCurrentBranch(commitId: string): ProjectState | string {
     const name = this.#idMigrationPending;
     if (name === null) {
       return this.answer();
     }
+    const failed = this.#idMigrationFailure !== null;
+    this.#idMigrationFailure = null;
     if (this.hasWorkingChanges()) {
-      return switchBlocked(name);
+      return failed ? this.answer() : switchBlocked(name);
     }
     const code = this.suggestBranchCode(name).code;
     this.#commitBranchCode(commitId, name, code, "ID-System umgestellt");
@@ -1275,6 +1284,7 @@ export class MockProject {
   #checkOut(commit: MockCommit): void {
     // As in the core, a checkout drops the question of the migration (#465).
     this.#idMigrationPending = null;
+    this.#idMigrationFailure = null;
     this.#branches.set(this.#currentBranch, commit);
     this.#committed = commit.state;
     if (commit.numbers !== undefined) {
@@ -2005,6 +2015,9 @@ export class MockProject {
     }
     if (this.#idMigrationPending !== null) {
       state.idMigrationPending = this.#idMigrationPending;
+      if (this.#idMigrationFailure !== null) {
+        state.idMigrationFailure = this.#idMigrationFailure;
+      }
     }
     const idAliases = this.idAliases();
     if (idAliases.length > 0) {
