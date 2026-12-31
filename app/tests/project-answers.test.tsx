@@ -123,6 +123,31 @@ test.each([
   expect(sorted(guard.takeChanged())).toEqual([subject]);
 });
 
+test("the first change after the opening asks only for what it can have changed", async () => {
+  const backend = new MockBackendClient();
+  vi.spyOn(backend, "openProject").mockResolvedValue({ status: "ok", data: PROJECT });
+  vi.spyOn(backend, "undo").mockResolvedValue({
+    status: "ok",
+    data: {
+      status: "accepted",
+      report: [],
+      message: null,
+      state: PROJECT,
+      entries: [entry("objects/wall-001/object.json")],
+    },
+  });
+  const guard = new BackendGuard(backend);
+  await guard.client.openProject("x");
+  const store = new ProjectStore(PROJECT, { holds: () => true }, guard);
+  const before = store.revisions;
+
+  await guard.client.undo();
+  store.take({ ...PROJECT });
+
+  const asked = SUBJECTS.filter((subject) => store.revisions[subject] !== before[subject]);
+  expect(asked).toEqual(["components"]);
+});
+
 /** A store whose changes the test names, and whose states it may have come without their meshes. */
 function storeWith() {
   let changed = new Set<Subject>();
