@@ -149,7 +149,7 @@ function useWallParameters(wallId: string | null): WallParameters | null {
   const backend = useBackend();
   const load = useLoad();
   const [loaded, setLoaded] = useState<(WallParameters & { wallId: string }) | null>(null);
-  useAnswerEffect(["components"], () => {
+  useAnswerEffect(["components"], (failed) => {
     if (wallId === null) {
       return;
     }
@@ -164,6 +164,9 @@ function useWallParameters(wallId: string | null): WallParameters | null {
             ? { wallId, parameters: parameters.data, values: values.data }
             : null,
         );
+        if (parameters.status === "error" || values.status === "error") {
+          failed();
+        }
       },
     );
     return () => {

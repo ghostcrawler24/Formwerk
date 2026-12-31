@@ -10,6 +10,7 @@ import type {
 } from "../backend/BackendClient";
 import { useBackend, useMeshStore } from "../backend/BackendContext";
 import { useAction, useInfobox, useLayoutContract } from "../layout/contract";
+import { useAnswerEffect } from "../project/ProjectContext";
 import { useShortcuts } from "../shortcuts/useShortcuts";
 import {
   ViewportView,
@@ -129,7 +130,8 @@ export function BranchFloorPlan({
   const [loaded, setLoaded] = useState<StoreyScene | null>(null);
   // Why the core gives no floor plan, e.g. a branch deleted meanwhile.
   const [refusal, setRefusal] = useState<string | null>(null);
-  useEffect(() => {
+  // After a refusal the next state asks again.
+  useAnswerEffect([], (failed) => {
     let current = true;
     void backend.branchScene(branch, storey.id, null).then((result) => {
       if (!current) {
@@ -140,6 +142,7 @@ export function BranchFloorPlan({
         setRefusal(null);
       } else {
         setRefusal(result.error.message);
+        failed();
       }
     });
     return () => {
@@ -458,7 +461,7 @@ function useBranchInfobox({
     readonly parameters: readonly ParameterDefinition[];
     readonly values: readonly ObjectParameter[];
   } | null>(null);
-  useEffect(() => {
+  useAnswerEffect([], (failed) => {
     if (entityId === null || kind === null) {
       return;
     }
@@ -473,6 +476,9 @@ function useBranchInfobox({
             ? { entityId, parameters: parameters.data, values: values.data }
             : null,
         );
+        if (parameters.status === "error" || values.status === "error") {
+          failed();
+        }
       }
     });
     return () => {

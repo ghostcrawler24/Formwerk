@@ -50,13 +50,16 @@ export function useMeshStore(): MeshStore {
  * `value`, what a view shows beside the state of the project (a comparison, another branch, a
  * merge), once the mesh store has the meshes `meshKeysOf` names of it, which it holds as long as
  * the view shows them (#622). Until then the value before, at first `empty`, so that a view never
- * draws a part; also if they cannot be had, which the user reads (see {@link MeshStore.load}).
+ * draws a part; also if they cannot be had, which the user reads (see {@link MeshStore.load}) and
+ * `onFailure` is called with it for: the core may not have them any more, so whoever asked it for `value`
+ * asks again with the next state of the project, and the new answer brings its meshes.
  * `value` must stay the same object as long as nothing changes, and `meshKeysOf` the same function.
  */
 export function useWithMeshes<Value>(
   value: Value,
   meshKeysOf: (value: Value) => Iterable<string>,
   empty: Value,
+  onFailure?: (value: Value) => void,
 ): Value {
   const meshStore = useMeshStore();
   const [shown, setShown] = useState<{ readonly value: Value }>({ value: empty });
@@ -66,7 +69,9 @@ export function useWithMeshes<Value>(
     void meshStore.load(meshKeysOf(value), () => current).then((hold) => {
       if (!current) {
         hold?.release();
-      } else if (hold !== null) {
+      } else if (hold === null) {
+        onFailure?.(value);
+      } else {
         held.current?.release();
         held.current = hold;
         setShown({ value });

@@ -207,7 +207,7 @@ export function useReferenceIndex(): ReferenceIndex {
   const [loaded, setLoaded] = useKeptState(NOTHING_LOADED);
   useAnswerEffect(
     ["components"],
-    () => {
+    (failed) => {
       let current = true;
       void (async () => {
         const result = await load(COMPONENT_LIST);
@@ -223,6 +223,9 @@ export function useReferenceIndex(): ReferenceIndex {
         }
         if (current) {
           setLoaded({ components, parameters });
+          if (result.status === "error") {
+            failed();
+          }
         }
       })();
       return () => {

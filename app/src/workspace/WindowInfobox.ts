@@ -192,7 +192,7 @@ export function useWindowInfobox({
     parameters: ParameterDefinition[];
     values: ObjectParameter[];
   } | null>(null);
-  useAnswerEffect(["components"], () => {
+  useAnswerEffect(["components"], (failed) => {
     if (windowId === null) {
       return;
     }
@@ -205,6 +205,9 @@ export function useWindowInfobox({
               ? { windowId, parameters: parameters.data, values: values.data }
               : null,
           );
+          if (parameters.status === "error" || values.status === "error") {
+            failed();
+          }
         }
       },
     );

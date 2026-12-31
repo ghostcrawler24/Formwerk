@@ -184,6 +184,54 @@ test("a question runs anew only once its answer can be another one, also one a d
   expect(renders).toBe(0);
 });
 
+test("a question that failed runs anew after the next state, whatever that changed, and once per state", async () => {
+  const { store, take } = storeWith();
+  let fails = true;
+  const asked = vi.fn();
+  const { result } = renderHook(
+    () =>
+      useAnswerEffect(
+        ["notes"],
+        (failed) => {
+          asked();
+          if (fails) {
+            failed();
+          }
+        },
+        [],
+      ),
+    {
+      wrapper: ({ children }: { children: ReactNode }) => (
+        <ProjectProvider store={store}>{children}</ProjectProvider>
+      ),
+    },
+  );
+  await settle();
+  expect(asked).toHaveBeenCalledTimes(1);
+
+  // No new state, and none of its subjects.
+  act(() => store.outdate(["comments"]));
+  expect(asked).toHaveBeenCalledTimes(1);
+
+  take(["components"]);
+  await settle();
+  expect(asked).toHaveBeenCalledTimes(2);
+
+  fails = false;
+  take([]);
+  await settle();
+  expect(asked).toHaveBeenCalledTimes(3);
+  take(["components"]);
+  await settle();
+  expect(asked).toHaveBeenCalledTimes(3);
+
+  // What fails only later is told with the function the hook gives.
+  result.current();
+  take([]);
+  await settle();
+  expect(asked).toHaveBeenCalledTimes(4);
+});
+
 test("a shared question is asked once until its answer can be another one, and an error is not kept", async () => {
   const { store, take } = storeWith();
   const backend = new MockBackendClient({});
