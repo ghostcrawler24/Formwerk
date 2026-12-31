@@ -98,7 +98,7 @@ pub struct ScenePlanKey {
     pub entity_id: String,
     /// The same key means the same floor plan of the component, in every scene: its cut
     /// polygons, outlines and lines, the Hatch Patterns, pens and Line Types they name, and
-    /// its colour by the Renovation Status. It changes with any of them and with nothing else;
+    /// the colour and the fill the scene gives it. It changes with any of them and with nothing else;
     /// no two components share one.
     pub plan_key: String,
     /// The Plan-Geometrie-Schlüssel (#662, ADR 0024): the same key means the same form, whatever
