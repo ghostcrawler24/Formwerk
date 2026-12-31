@@ -274,7 +274,8 @@ pub enum ProposedChange {
     /// into the folder of the topmost Block or into their own. A window or door goes into
     /// another wall with rehostOpening. Blocked when no ID is given, an ID is no freeform or
     /// genericObject, the host is unknown, is the component itself or sits in it, a component
-    /// to take out sits in none, or the host is locked, though its file does not change.
+    /// to take out sits in none, or a host they go into or leave is locked, though its file does
+    /// not change.
     MoveIntoBlock(MoveIntoBlock),
     /// „Treppe anlegen“: a new stair from `baseStorey` up to the higher Storey `topStorey` along
     /// `walkingLine`, its points [x, y] from the Antritt at the bottom to the Austritt at the top;

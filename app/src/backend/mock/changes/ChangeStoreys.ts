@@ -14,9 +14,13 @@ import {
   noChange,
   numberedId,
   type MockChange,
+  type MockProjectState,
 } from "../MockProject";
+import { openingsOf } from "../Openings";
 import { MOCK_EMPTY_PLAN } from "../Scene";
+import { slabsOf } from "../Slabs";
 import { stairErrors } from "../Stairs";
+import { objectRecordPath, undrawnAmong } from "../Undrawn";
 
 /**
  * „Geschosse ändern“ like the kernel: the Storeys become `storeys`, new ones with new IDs in
@@ -52,15 +56,14 @@ export function changeStoreys(storeys: StoreyEntry[]): MockChange {
       })
       .sort((lower, upper) => lower.elevation - upper.elevation);
 
-    const errors = storeyErrors(project, changedStoreys).map(
-      (message): ProjectDiagnostic => ({
-        severity: "error",
-        entityId: null,
-        recordPath: "storeys.json",
-        message,
-      }),
-    );
-    errors.push(...stairErrors({ ...state, project: { ...project, storeys: changedStoreys } }));
+    const errors = [
+      ...storeyErrors(changedStoreys),
+      // Like the kernel in the order of the files, each named by its Block.
+      ...[
+        ...missingStoreyErrors(state, changedStoreys),
+        ...stairErrors({ ...state, project: { ...project, storeys: changedStoreys } }),
+      ].sort((left, right) => (left.entityId ?? "").localeCompare(right.entityId ?? "")),
+    ];
     if (errors.length > 0) {
       return blockedBy(errors);
     }
@@ -117,25 +120,57 @@ export function changeStoreys(storeys: StoreyEntry[]): MockChange {
 }
 
 /**
- * The Validation Errors the kernel gives `project` with the Storeys `storeys` (ascending),
- * in its order and wording: the rules for Storeys, then every wall on a Storey that is gone.
+ * The Validation Errors the kernel gives the Blocks of `state` that stand on a Storey not among
+ * `storeys`, each naming its Block, but for the stairs, which say more (see {@link stairErrors});
+ * what sits in a Block has no Storey of its own.
  */
-function storeyErrors(project: ProjectState, storeys: readonly ProjectStorey[]): string[] {
-  const errors: string[] = [];
+function missingStoreyErrors(
+  state: MockProjectState,
+  storeys: readonly ProjectStorey[],
+): ProjectDiagnostic[] {
+  const onStoreys = [
+    ...state.project.scenes.flatMap((scene) => {
+      const hosted = openingsOf(scene).map(({ entityId }) => entityId);
+      const drawn = [...scene.meshes, ...scene.walls, ...slabsOf(scene)];
+      return [...new Set(drawn.map(({ entityId }) => entityId))]
+        .filter((id) => !hosted.includes(id))
+        .map((id) => ({ id, storeyId: scene.storeyId }));
+    }),
+    ...undrawnAmong(state.components).filter(({ hostId }) => hostId == null),
+  ];
+  return onStoreys
+    .filter(({ storeyId }) => storeyId != null && !storeys.some(({ id }) => id === storeyId))
+    .map(({ id, storeyId }) => ({
+      severity: "error",
+      entityId: id,
+      recordPath: objectRecordPath(state, id),
+      message: `baseStorey references missing Storey ${storeyId}`,
+    }));
+}
+
+/**
+ * The Validation Errors the kernel gives the Storeys `storeys` (ascending) by the rules for
+ * Storeys, in its order and wording, each naming its Storey.
+ */
+function storeyErrors(storeys: readonly ProjectStorey[]): ProjectDiagnostic[] {
+  const errors: ProjectDiagnostic[] = [];
+  const report = (entityId: string | null, message: string) =>
+    errors.push({ severity: "error", entityId, recordPath: "storeys.json", message });
   if (storeys.length === 0) {
-    errors.push("storeys.json must contain at least one Storey");
+    report(null, "storeys.json must contain at least one Storey");
   }
   let preceding: ProjectStorey | undefined;
   for (const storey of storeys) {
     if (storey.name.trim() === "") {
-      errors.push(`Storey ${storey.id} must have a name that is not blank`);
+      report(storey.id, `Storey ${storey.id} must have a name that is not blank`);
     }
     if (!Number.isFinite(storey.elevation)) {
-      errors.push(`Storey ${storey.id} elevation must be a finite number`);
+      report(storey.id, `Storey ${storey.id} elevation must be a finite number`);
       continue;
     }
     if (preceding !== undefined && storey.elevation <= preceding.elevation) {
-      errors.push(
+      report(
+        storey.id,
         `Storey ${storey.id} elevation ${storey.elevation} must be greater than elevation ${preceding.elevation} of the preceding Storey ${preceding.id}`,
       );
     }
@@ -143,7 +178,7 @@ function storeyErrors(project: ProjectState, storeys: readonly ProjectStorey[]):
   }
   storeys.forEach((storey, index) => {
     if (!Number.isFinite(storey.height) || storey.height <= 0) {
-      errors.push(`Storey ${storey.id} height must be a finite number greater than 0`);
+      report(storey.id, `Storey ${storey.id} height must be a finite number greater than 0`);
       return;
     }
     const next = storeys[index + 1];
@@ -153,17 +188,11 @@ function storeyErrors(project: ProjectState, storeys: readonly ProjectStorey[]):
       distance > 0 &&
       Math.abs(storey.height - distance) > PLANE_TOLERANCE
     ) {
-      errors.push(
+      report(
+        storey.id,
         `Storey ${storey.id} height ${storey.height} must equal the distance ${roundCoordinate(distance)} to the next Storey ${next.id}`,
       );
     }
   });
-  for (const scene of project.scenes) {
-    if (!storeys.some((storey) => storey.id === scene.storeyId)) {
-      errors.push(
-        ...scene.meshes.map(() => `baseStorey references missing Storey ${scene.storeyId}`),
-      );
-    }
-  }
   return errors;
 }

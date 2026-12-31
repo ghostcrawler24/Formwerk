@@ -16,6 +16,10 @@
 //! `references.connections`: the AI may delete a wall connected to a locked one. Reading a
 //! locked 3D Object, and a warning at it, stay possible.
 //!
+//! The AI neither puts a component into a locked 3D Object nor takes one out of it („In Block
+//! aufnehmen“, „Aus Block lösen“, #642), though the record of that one stays: what sits in it is
+//! part of it. The user takes out of a host on a locked Layer.
+//!
 //! A promoted detail (`part`, ADR 0022) is part of its window or door: the locks of its host
 //! hold for it, and it is the host that is named, asked for and allowed once.
 
@@ -35,7 +39,9 @@ use crate::layer_lock::{
 use crate::representation::{EntityKind, object_json, string_field};
 use crate::validation::ValidationDiagnostic;
 use crate::writing::format_project_record;
-use crate::{ChangeEntry, ChangedRecord, ProjectKernelError, ProjectRecord, ProjectSnapshot};
+use crate::{
+    ChangeEntry, ChangedRecord, Object3d, ProjectKernelError, ProjectRecord, ProjectSnapshot,
+};
 
 /// The field of AI Access in the record of a 3D Object.
 const FIELD: &str = "aiAccess";
@@ -156,9 +162,9 @@ pub(crate) fn change_ai_access(
 /// For a change of the AI: every 3D Object among the Change Entries `entries` of the change
 /// with the description `change` from `before` to `after` that is locked for the AI and not
 /// among `allowed_once`, with the error that names it, in the order of the entries, and last
-/// the host the change puts components into (#642), if that one is locked; for a promoted
-/// detail its host, each 3D Object once. Empty for a change the locks leave alone (see the
-/// module).
+/// the host the change puts components into and those it takes them out of (#642), if they are
+/// locked; for a promoted detail its host, each 3D Object once. Empty for a change the locks
+/// leave alone (see the module).
 pub(crate) fn locked_for_ai(
     change: &ChangeDescription,
     before: &ProjectSnapshot,
@@ -223,9 +229,13 @@ pub(crate) fn locked_for_ai(
             );
         }
     }
-    if let Some(host) = receiving_host(change, before, entries)
-        && let Some(json) = object_json(before, host.id())
-    {
+    let hosts = receiving_host(change, before, entries)
+        .into_iter()
+        .chain(hosts_left(change, before, after));
+    for host in hosts {
+        let Some(json) = object_json(before, host.id()) else {
+            continue;
+        };
         let layer = locked_layer_message_of(before, host.id(), json);
         check(
             host.id(),
@@ -235,6 +245,24 @@ pub(crate) fn locked_for_ai(
         );
     }
     locked
+}
+
+/// The 3D Objects of `before` that `change` takes components out of, so that they sit in
+/// another host in `after` or in none: what sits in a host is part of it (ADR 0022).
+fn hosts_left<'s>(
+    change: &ChangeDescription,
+    before: &'s ProjectSnapshot,
+    after: &ProjectSnapshot,
+) -> Vec<&'s Object3d> {
+    change
+        .moved()
+        .iter()
+        .filter_map(|id| {
+            let host = before.first_object(id)?.host_reference()?;
+            let now = after.first_object(id)?.host_reference();
+            before.first_object(host).filter(|_| now != Some(host))
+        })
+        .collect()
 }
 
 /// A 3D Object in the project before and after a change, each with its record there.

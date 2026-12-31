@@ -379,6 +379,19 @@ fn play(
             })
             .map_err(ErrorMessage::from);
     }
+    // „Nach Kriterien auswählen“ (#650) answers with the IDs in one order; the panel shows none.
+    if method == "selectByCriteria" {
+        return orchestrator
+            .select_by_criteria(
+                &arg::<Vec<_>>(args, 0),
+                arg::<Option<String>>(args, 1).as_deref(),
+            )
+            .map(|mut hits| {
+                hits.sort();
+                Value::from(hits)
+            })
+            .map_err(ErrorMessage::from);
+    }
     // The Comment Threads (#383) answer without the keys and times of their entries, which
     // differ from run to run.
     if method == "notes" {

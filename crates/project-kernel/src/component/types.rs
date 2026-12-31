@@ -550,8 +550,9 @@ pub(crate) fn reset(types: &ComponentTypes, field: &SchemaField, json: &mut Valu
 /// Makes the component `json`, under edit, resolve to `value` in the field `key` (`None`: to
 /// none), e.g. a value mirrored from the one it resolved to: a value of its own, but none where
 /// its type has the same value (see [`reset`]), so that taking a change back gives back the
-/// file. Where it resolves to `value` already, nothing changes. A new value stands where the
-/// field table has its field among those the object holds.
+/// file; to none over a value of its type with `null` (#345). Where it resolves to `value`
+/// already, nothing changes. A new value stands where the field table has its field among those
+/// the object holds.
 pub(crate) fn set_resolved(
     snapshot: &ProjectSnapshot,
     json: &mut Value,
@@ -567,16 +568,20 @@ pub(crate) fn set_resolved(
     if value_at(&with_type(snapshot, json), &field.path) == value.as_ref() {
         return;
     }
-    let entry = type_of(snapshot, json).map(CadAttribute::json);
+    let entry = type_of(snapshot, json)
+        .map(CadAttribute::json)
+        .filter(|_| types.holds(&field.definition));
+    let of_type = entry.and_then(|entry| value_at(&as_record(entry), &field.path).cloned());
     match (value, entry) {
-        (Some(value), Some(entry))
-            if value_at(&as_record(entry), &field.path) == Some(&value)
-                && types.holds(&field.definition) =>
-        {
+        (Some(value), Some(entry)) if of_type.as_ref() == Some(&value) => {
             reset(types, field, json, entry);
         }
         (Some(value), _) => put_at(types.schema(), json, &field.path, value),
-        (None, _) => remove_at(json, &field.path),
+        (None, _) if of_type.as_ref().is_some_and(|value| !value.is_null()) => {
+            put_at(types.schema(), json, &field.path, Value::Null);
+        }
+        (None, Some(entry)) => reset(types, field, json, entry),
+        (None, None) => remove_at(json, &field.path),
     }
 }
 

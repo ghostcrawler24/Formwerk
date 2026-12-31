@@ -4,8 +4,9 @@
 //! mirror image shows `geometry/tests/mirrored_openings.rs`.
 
 use project_kernel::{
-    ChangeOutcome, ChangeStatus, ObjectTransform, OpeningFlip, OpeningFlipKind, ProjectChange,
-    Transformation, apply_change, validate_project_path,
+    ChangeOutcome, ChangeStatus, ObjectTransform, OpeningFlip, OpeningFlipKind, ParameterValue,
+    ProjectChange, Transformation, apply_change, load_project, object_parameters,
+    validate_project_path,
 };
 use serde_json::{Value, json};
 
@@ -330,6 +331,56 @@ fn a_window_with_some_values_of_its_own_and_some_of_its_type_comes_back_when_mir
             assert_eq!(fixture.files(), before, "{own}");
         }
     }
+}
+
+/// The left side has 9 cm in the type, the right one none, so that it has the 6 cm of the
+/// coupled width: the mirrored window has to be without a width on the left, over its type.
+#[test]
+fn a_side_the_type_has_no_width_for_mirrors_to_one_without_a_width_of_its_own() {
+    for change in both_ways() {
+        let fixture = project_with_type(json!({}));
+        write(
+            &fixture,
+            "cad/window-types.json",
+            &json!({ "recordSchemaVersion": 1, "entries": [{
+                "id": "window-type-001", "code": "F01", "name": "Holz",
+                "values": { "frame": { "width": 0.06, "widths": { "left": 0.09 } } }
+            }] }),
+        );
+        assert!(validate_project_path(fixture.path()).unwrap().is_success());
+        let before = fixture.files();
+        assert_eq!(side_widths(&fixture), [0.09, 0.06]);
+
+        accept(&fixture, &change);
+
+        assert_eq!(side_widths(&fixture), [0.06, 0.09]);
+        assert_eq!(
+            parameters(&fixture, WINDOW)["frame"],
+            json!({ "widths": { "left": null, "right": 0.09 } })
+        );
+        // The `null` is valid, and reading the project leaves the file as it is.
+        let mirrored = fixture.files();
+        let report = validate_project_path(fixture.path()).unwrap();
+        assert!(report.is_success(), "{:?}", report.diagnostics());
+        assert_eq!(fixture.files(), mirrored);
+
+        accept(&fixture, &change);
+        assert_eq!(side_widths(&fixture), [0.09, 0.06]);
+        assert_eq!(fixture.files(), before);
+    }
+}
+
+/// The frame widths of the left and the right side of `window-001`, as its settings show them.
+fn side_widths(fixture: &ProjectFixture) -> [f64; 2] {
+    let snapshot = load_project(fixture.path()).unwrap();
+    let shown = object_parameters(&snapshot, "window-001").unwrap();
+    ["frame.widths.left", "frame.widths.right"].map(|key| {
+        let field = shown.iter().find(|parameter| parameter.key == key);
+        match field.and_then(|parameter| parameter.value.clone()) {
+            Some(ParameterValue::Number(width)) => width,
+            other => panic!("{key}: {other:?}"),
+        }
+    })
 }
 
 /// An L corner at (6, 0) with the corner window `window-001` at the end of `wall-001`, a

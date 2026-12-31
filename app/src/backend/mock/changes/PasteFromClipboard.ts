@@ -1,14 +1,14 @@
 import type { MockCopySource } from "../HostedCopies";
 import { invalid, objectIdsOf, type MockChange } from "../MockProject";
 import { stairsOf, together, type MockStair } from "../Stairs";
-import { listedComponents } from "../Undrawn";
+import { listedComponents, undrawnAmong } from "../Undrawn";
 import { pasteStairs } from "./EditStairs";
 import { copiesOnStoreys } from "./MoveToStoreys";
 
 /**
- * The Zwischenablage of the mock (#325): the walls and slabs `entityIds` of `source`, the
- * state of the project when they were copied, so they paste as they were then with what sits in
- * them, and the stairs among them (#604).
+ * The Zwischenablage of the mock (#325): the Blocks `entityIds` of `source`, also those no scene
+ * draws, the state of the project when they were copied, so they paste as they were then with
+ * what sits in them, and the stairs among them (#604).
  */
 export interface MockClipboard {
   readonly source: MockCopySource;
@@ -31,7 +31,10 @@ export function copyToClipboard(
   if (typeof entityIds === "string") {
     return entityIds;
   }
-  const known = new Set(objectIdsOf(state));
+  const known = new Set([
+    ...objectIdsOf(state),
+    ...undrawnAmong(state.components).map(({ id }) => id),
+  ]);
   const unknown = entityIds.find((id) => !known.has(id));
   if (unknown !== undefined) {
     return `invalid change: ${unknown} is no 3D Object of the project`;

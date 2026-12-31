@@ -1175,7 +1175,9 @@ pub(in crate::component) fn frame_size(json: &Value) -> Option<[f64; 2]> {
 pub(in crate::component) fn mirrored_values(json: &Value) -> Vec<(&'static str, Option<Value>)> {
     let mut values = Vec::new();
     if let Some(widths) = frame_widths(json) {
-        let [left, right] = ["left", "right"].map(|side| widths.get(side).cloned());
+        // `null` is no width: it switches one of the type off (see `types::set_resolved`).
+        let [left, right] = ["left", "right"]
+            .map(|side| widths.get(side).filter(|width| !width.is_null()).cloned());
         values.push(("frame.widths.left", right));
         values.push(("frame.widths.right", left));
     }

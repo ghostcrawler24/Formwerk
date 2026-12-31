@@ -108,6 +108,8 @@ async function played(golden: GoldenFile, backend: MockBackendClient): Promise<G
         ? null
         : call === "componentList"
           ? freeformsView(data as ComponentEntry[])
+        : call === "selectByCriteria"
+          ? [...(data as string[])].sort()
         : call === "notes"
           ? notesView(data as Note[])
           : call === "commentThreads" || call === "branchCommentThreads"
