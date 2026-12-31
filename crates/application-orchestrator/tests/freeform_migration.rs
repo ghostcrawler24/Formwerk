@@ -171,14 +171,16 @@ fn a_second_opening_and_a_project_without_an_old_freeform_make_no_commit() {
             "Projekt angelegt",
             "{name}"
         );
+        // The last commit counts because opening adds the supplied CAD Attributes that the fixture
+        // lacks: they are its Working Changes, which every state carries (#629).
         assert_eq!(
             orchestrator
                 .last_profile()
                 .unwrap()
                 .stage(Stage::Load)
                 .count,
-            1,
-            "{name}: no state of a branch is loaded for it"
+            2,
+            "{name}: the project and its last commit, but no state of a branch for the migration"
         );
     }
 }
