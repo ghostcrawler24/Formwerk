@@ -225,7 +225,7 @@ impl<'s> DrawnState<'s> {
                 });
             }
         }
-        let (components, hidden) = painter
+        let (components, hidden): (Vec<_>, Vec<_>) = painter
             .sources
             .of(snapshot, derived)
             .into_iter()
