@@ -305,6 +305,22 @@ fn a_freeform_goes_into_a_stair_and_from_then_on_along_with_it() {
         ["freeform-002", "freeform-003", "stair-001"]
     );
 
+    // A stair locked for the AI gives nothing away either.
+    let locked = accept(
+        &fixture,
+        &ProjectChange::ChangeAiAccess {
+            entity_ids: vec!["stair-001".to_string()],
+            access: AiAccess::Locked,
+        },
+    );
+    let ai = ChangeSource::Ai {
+        allowed_once: Default::default(),
+    };
+    let blocked = apply_change_from(fixture.path(), &out(&["freeform-002"]), &ai).unwrap();
+    assert_eq!(blocked.status(), ChangeStatus::Blocked);
+    assert_eq!(blocked.locked_for_ai()[0].entity_id(), "stair-001");
+    accept(&fixture, locked.undo().unwrap());
+
     // Out onto the Storey of the stair, and in again.
     accept(&fixture, &out(&["freeform-002"]));
     assert_eq!(

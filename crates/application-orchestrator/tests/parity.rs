@@ -6321,6 +6321,45 @@ fn a_freeform_that_stands_alone_is_copied() {
 }
 
 #[test]
+fn a_stair_takes_a_freeform_in_and_along() {
+    let list = || call("componentList", json!([]));
+    let paste = || call("pasteFromClipboard", json!(["storey-ground"]));
+    let delete = |ids: &[&str]| call("deleteObjects", json!([ids]));
+    check_parity_with_freeforms(
+        "treppe-als-host",
+        "Eine Treppe als Host (#603, Review M7): Eine Freiform kommt hinein und wieder heraus, \
+         geht beim Kopieren und Einfügen mit und nur mit der Treppe; die Nummern dessen, was mit \
+         der Treppe gelöscht wird, kommen nicht wieder, auch zusammen mit einer Wand.",
+        &two_freeforms(),
+        &[
+            three_storeys(),
+            stair("storey-001", &STRAIGHT_STAIR, json!([])),
+            into("freeform-002", "stair-001"),
+            call(
+                "moveIntoBlock",
+                json!([{ "entityIds": ["freeform-002"], "hostRef": null }]),
+            ),
+            list(),
+            into("freeform-002", "stair-001"),
+            call("copyToClipboard", json!([["freeform-002"]])),
+            call("copyToClipboard", json!([["stair-001", "freeform-002"]])),
+            paste(),
+            list(),
+            delete(&["stair-002"]),
+            paste(),
+            list(),
+            call("createWall", json!([wall([0.0, 9.0], [4.0, 9.0])])),
+            into("freeform-004", "wall-001"),
+            delete(&["stair-003", "wall-001"]),
+            paste(),
+            list(),
+            call("undo", json!([])),
+            list(),
+        ],
+    );
+}
+
+#[test]
 fn a_storey_with_components_on_it_stays() {
     let ground = json!({
         "id": "storey-ground", "name": "Erdgeschoss", "elevation": 0.0, "height": 3.0
@@ -6344,6 +6383,7 @@ fn a_storey_with_components_on_it_stays() {
                 json!([slab(&[[0.0, 0.0], [6.0, 0.0], [6.0, 5.0], [0.0, 5.0]])]),
             ),
             into("freeform-002", "wall-001"),
+            stair("storey-001", &STRAIGHT_STAIR, json!([])),
             call("changeStoreys", json!([[upper(json!("storey-001"))]])),
             call(
                 "changeStoreys",
