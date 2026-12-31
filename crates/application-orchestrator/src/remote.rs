@@ -356,7 +356,9 @@ impl Orchestrator {
                 .map_err(version_control_error)?;
             self.leave_ai_state(Lapse::BranchSwitched);
             return Ok(PullOutcome::FastForwarded {
-                project: Box::new(self.reload_after_checkout(Some(ProgressAction::Pull))?),
+                project: Box::new(
+                    self.reload_after_checkout(Some(branch), Some(ProgressAction::Pull))?,
+                ),
             });
         }
         let head = vc.head_commit(folder).map_err(version_control_error)?;

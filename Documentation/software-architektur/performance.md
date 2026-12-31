@@ -648,7 +648,9 @@ flowchart TD
     der geladene Stand ein anderer ist (von Hand geändert), wird er geprüft und übernommen;
     ebenso, wenn Rückgängig eine von außen geänderte Datei meldet.
   - Nach einem Schreibfehler wird der Ordner neu geladen, weil niemand sicher weiß, was darauf
-    steht. Das ID-Schema wird für jeden übernommenen Stand neu bestimmt (`branch-codes.json`).
+    steht. Das ID-Schema wird für jeden übernommenen Stand neu bestimmt (`branch-codes.json`);
+    lässt sich der Branch dann nicht lesen, bleibt das der Änderung, denn sie ist geschrieben
+    ([#678](https://github.com/ghostcrawler24/Formwerk/issues/678)).
   - Weiter geladen wird, wo nicht der Kernel geschrieben hat: Branch-Wechsel, Merge, Pull,
     Migration der IDs, neues Kürzel (`branch-codes.json`).
   - Dass der Stand im Speicher der auf der Platte ist (Records mit Text und Reihenfolge,

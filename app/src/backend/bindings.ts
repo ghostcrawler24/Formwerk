@@ -5484,12 +5484,19 @@ overrideRules?: ProjectCadAttribute[];
 layerCombinations?: ProjectCadAttribute[]; 
 /**
  * The current branch, from before the ID system of ADR 0019, that opening did not migrate
- * because it has Working Changes (#465): the UI asks as before a switch (*Erst
- * committen…*, *Verwerfen*, *Abbrechen*) and answers with
+ * because it has Working Changes (#465) or it failed (`idMigrationFailure`): the UI asks as
+ * before a switch (*Erst committen…*, *Verwerfen*, *Abbrechen*) and answers with
  * [`crate::Orchestrator::migrate_current_branch`]. Left out otherwise; after *Abbrechen*
  * it stays until the project is opened again or another branch is checked out.
  */
 idMigrationPending?: string | null; 
+/**
+ * Why the migration of `idMigrationPending` failed (#678), e.g. because the Git
+ * configuration names no author: the UI says so instead of asking about Working Changes, and
+ * tries again with [`crate::Orchestrator::migrate_current_branch`] without a choice. Left out
+ * while it waits for the Working Changes alone.
+ */
+idMigrationFailure?: string | null; 
 /**
  * The objects that arrived in `main` when the project was opened (#544, ADR 0019), each
  * from its Branch ID to the Main ID it got: `main` had no commit yet, e.g. in a copy of

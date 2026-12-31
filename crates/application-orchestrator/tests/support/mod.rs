@@ -25,6 +25,7 @@ use project_kernel::{
     ValidationSeverity, branch_code_of, has_old_freeforms, load_project, migrate_views_in_folder,
     summarize_project_change, validate_project, with_migrated_freeforms,
 };
+use version_control::VersionControl;
 use version_control_git::GitVersionControl;
 
 #[path = "../../../../tests/support/project_fixture.rs"]
@@ -32,6 +33,7 @@ mod project_fixture;
 pub use project_fixture::ProjectFixture;
 
 pub mod parity;
+pub mod unreadable_branch;
 
 /// An orchestrator over real Git and [`FakeEngine`] that keeps its user-local data in
 /// `user_data`.
@@ -49,9 +51,18 @@ pub fn orchestrator_with(
     engine: impl GeometryEngine + Send + 'static,
     user_data: &UserDataFolder,
 ) -> Orchestrator {
+    orchestrator_over(engine, GitVersionControl, user_data)
+}
+
+/// [`orchestrator_with`], over `version_control` instead of real Git.
+pub fn orchestrator_over(
+    engine: impl GeometryEngine + Send + 'static,
+    version_control: impl VersionControl + Send + Sync + 'static,
+    user_data: &UserDataFolder,
+) -> Orchestrator {
     let mut orchestrator = Orchestrator::new(
         Box::new(engine),
-        Box::new(GitVersionControl),
+        Box::new(version_control),
         user_data.path(),
     );
     orchestrator.set_id_random(IdRandom::seeded(1));
@@ -160,10 +171,14 @@ fn load_with_id_scheme(folder: &Path) -> ProjectSnapshot {
 }
 
 /// The ID-Schema of the project `loaded`: *Main* on `main`, *Branch mit Code* in a branch with
-/// a code in its `branch-codes.json`, else none.
+/// a code in its `branch-codes.json`, else none. A repository that cannot be read ends the test
+/// with the reason (#678).
+#[track_caller]
 fn id_scheme_on_disk(loaded: &ProjectSnapshot) -> Option<IdScheme> {
-    let repository = Repository::open(loaded.root()).ok()?;
-    let head = repository.find_reference("HEAD").ok()?;
+    let repository = Repository::open(loaded.root()).expect("the repository should open");
+    let head = repository
+        .find_reference("HEAD")
+        .expect("HEAD should be readable");
     let branch = head.symbolic_target()?.strip_prefix("refs/heads/")?;
     if branch == "main" {
         return Some(IdScheme::Main);

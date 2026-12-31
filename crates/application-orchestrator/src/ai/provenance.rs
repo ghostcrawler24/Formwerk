@@ -30,7 +30,6 @@ use super::change_set::{AiEntryStatus, EntryCheck, EntryProposal, SetEntry};
 use super::chat::ChatPlace;
 use super::{AiMode, AiOrder};
 use crate::calendar::rfc3339_utc;
-use crate::projects::kernel_error;
 use crate::{ChangeOperation, Orchestrator, OrchestratorError};
 
 /// How many times a file name is drawn anew when a file of that name exists.
@@ -203,9 +202,7 @@ impl Orchestrator {
                 output: record.tokens.output,
             },
         };
-        let mut disk = self
-            .load_for_change(&folder)
-            .map_err(|error| kernel_error(&folder, error))?;
+        let mut disk = self.load_for_log(&folder)?;
         let mut attempt = 0;
         loop {
             let stem = file_stem(&time, attempt);

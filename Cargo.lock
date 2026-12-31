@@ -73,6 +73,7 @@ dependencies = [
  "project-kernel",
  "serde",
  "serde_json",
+ "version-control",
  "version-control-git",
 ]
 
