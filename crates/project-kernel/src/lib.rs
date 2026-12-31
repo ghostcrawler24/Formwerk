@@ -221,7 +221,7 @@ pub use opening_multiply::MultiplyOpening;
 pub use opening_rehost::OpeningRehost;
 pub use opening_type_values::{OpeningTypeSave, OpeningTypeValue};
 pub use parameter_schema::{EmptyObjects, InitialValue, ParameterSchema, SchemaField};
-pub use part_promotion::PartPromotion;
+pub use part_promotion::{PartPromotion, details_of_opening};
 pub use pen_sets::colors_by_renovation_status;
 pub use plan_area::PlanPart;
 pub use plan_attributes::{

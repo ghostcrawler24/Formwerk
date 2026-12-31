@@ -54,6 +54,8 @@ import "./ParameterList.css";
  * its field stands in a group named „<Feld>: überschrieben“, with the buttons „In Typ
  * übernehmen“ and „Auf Typ zurücksetzen“ beside it where `typeValues` is given.
  *
+ * With `markInherited` a value it has from the type (`origin` `type`) says „aus dem Typ“ (#648).
+ *
  * With `branch` it shows components on that Model Branch only to look at (#472): the previews are
  * drawn from the CAD Attributes of the branch, and every field is locked, whatever its kind. It
  * shows its value, a preview folds out nothing, a table keeps its rows; only the row of a table
@@ -65,6 +67,7 @@ export function ParameterList({
   form,
   onEdit,
   typeValues,
+  markInherited = false,
   branch,
 }: {
   parameters: readonly ParameterDefinition[];
@@ -72,6 +75,7 @@ export function ParameterList({
   form: ParameterForm;
   onEdit: (key: string, text: string) => void;
   typeValues?: TypeValueActions;
+  markInherited?: boolean;
   branch?: string;
 }) {
   const units = useUnits();
@@ -140,6 +144,11 @@ export function ParameterList({
                 >
                   {field}
                 </OverriddenField>
+              ) : markInherited && origin === "type" ? (
+                <div key={parameter.key} className="parameter-inherited">
+                  {field}
+                  <span className="parameter-origin">aus dem Typ</span>
+                </div>
               ) : (
                 field
               );

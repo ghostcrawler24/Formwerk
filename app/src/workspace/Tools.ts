@@ -24,7 +24,7 @@ import { refused, type ChangeHandler } from "./Changes";
 import type { ContextMenuItem } from "./ContextMenu";
 import { useClipboardActions } from "./Clipboard";
 import { useCommentDialog } from "./CommentDialog";
-import { useNestableComponents, useUndrawnIds } from "./ComponentListSource";
+import { useDetailComponents, useNestableComponents, useUndrawnIds } from "./ComponentListSource";
 import { useOpenIssueDialog } from "./IssueDialog";
 import { useContextPick } from "./ContextPick";
 import { drawingAid, snapRadiusAt, snapsToPoints } from "./DrawingAid";
@@ -34,6 +34,7 @@ import { useHostPick } from "./HostPick";
 import type { InputAids } from "./InputAids";
 import { useLayerEntries } from "./LayerEntries";
 import { markedOf, touchedBy, useMarquee, useMarqueeSubjects } from "./Marquee";
+import { usePartInfobox } from "./PartInfobox";
 import type { PetPaletteEntry } from "./PetPalette";
 import { useObjectSettingsDialog, useToolPresetsDialog } from "./ObjectSettingsDialog";
 import { REFERENCE_SIDE_ACTION } from "./ReferenceSide";
@@ -285,6 +286,7 @@ export function useTools({
   // What the project has on the Storey without a drawing, e.g. a Freiform (#554).
   const undrawn = useUndrawnIds(storeyId);
   const nestable = useNestableComponents();
+  const details = useDetailComponents();
   // While on, the clicks name the host of „In Block aufnehmen“ (#642) and reach no tool.
   const hostPick = useHostPick();
   const selection = useSelection(scene, selectionMethod, undrawn);
@@ -334,6 +336,7 @@ export function useTools({
     openings: scene.openings ?? undefined,
     nestable,
     stairs: scene.stairs ?? undefined,
+    details,
     aids: tracked,
     handleChange: finished,
     handleCommand: handleChange,
@@ -385,7 +388,7 @@ export function useTools({
     return keptPoints.length > 0;
   };
   /** Opens the settings dialog for the components `entityIds`, e.g. walls, slabs, windows. */
-  const openSettings = useObjectSettingsDialog(onChanged);
+  const openSettings = useObjectSettingsDialog(onChanged, selection.select);
   // The dialog „Werkzeug-Voreinstellungen“, which each tool opens for its own.
   useToolPresetsDialog();
   /** Opens the dialog „Kommentar“ for the components `entityIds` (#383). */
@@ -684,6 +687,14 @@ export function useTools({
     selection,
     stairs: scene.stairs,
     hidden: hidden.includes("stair"),
+    onChange: cancelEdit,
+    handleChange,
+  });
+
+  // The fields of the infobox for the selected detail promoted out of a window or door (#648).
+  usePartInfobox({
+    selection,
+    hidden: hidden.includes("window"),
     onChange: cancelEdit,
     handleChange,
   });

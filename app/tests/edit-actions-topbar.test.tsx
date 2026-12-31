@@ -35,5 +35,7 @@ test("the actions of the Edit Actions stand in the topbar in their old order", a
     "Bezugsseite",
     "In Block aufnehmen",
     "Aus Block lösen",
+    "Detail fördern",
+    "Detail zurücknehmen",
   ]);
 });

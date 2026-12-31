@@ -188,6 +188,8 @@ const CHANGES: Record<AnswersWith<ChangeResult>, true> = {
   changeAiAccess: true,
   createIssueFromComment: true,
   moveIntoBlock: true,
+  promotePart: true,
+  demotePart: true,
   decideAiEntries: true,
   answerAiLock: true,
   createStair: true,

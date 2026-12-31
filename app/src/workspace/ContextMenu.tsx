@@ -11,6 +11,8 @@ export interface ContextMenuItem {
   readonly label: string;
   /** Whether it cannot be done right now: shown greyed out, skipped by the arrow keys. */
   readonly disabled?: boolean;
+  /** Why it is greyed out, as its tooltip. */
+  readonly reason?: string | null;
   /**
    * Whether the backend refuses it while a long action runs (as `Action.changesProject`): it is
    * greyed out meanwhile, with the reason as its tooltip (#503).
@@ -111,7 +113,7 @@ export function ContextMenu({
             role="menuitem"
             data-id={item.id}
             aria-disabled={isDisabled(item) ? "true" : undefined}
-            title={reasonOf(item) ?? undefined}
+            title={reasonOf(item) ?? (item.disabled === true ? (item.reason ?? undefined) : undefined)}
             onClick={() => choose(item)}
           >
             {item.label}

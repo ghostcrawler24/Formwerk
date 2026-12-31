@@ -319,7 +319,7 @@ test("Layer, Aufbau, Baustoff and Geschoss take their value from the entries of 
     within(within(row).getByRole("combobox", { name: "Feld" }))
       .getAllByRole("option")
       .map((option) => option.textContent),
-  ).toEqual(["Typ", "Layer", "Aufbau", "Baustoff", "Geschoss", "Höhe", "Dicke", "Name", "Umbau-Status", "Funktion", "Fenstertyp", "Türtyp", "Fenster-/Türtyp", "Host", "Block", "ID"]);
+  ).toEqual(["Typ", "Layer", "Aufbau", "Baustoff", "Geschoss", "Höhe", "Dicke", "Name", "Umbau-Status", "Funktion", "Fenstertyp", "Türtyp", "Fenster-/Türtyp", "Host", "Block", "ID", "Detail"]);
 
   chooseField(row, "layer");
   await waitFor(() => expect(valueOptions(row)).toEqual(["Wand", "keiner"]));
@@ -609,6 +609,84 @@ test("the mock finds a component at any depth by Storey, Host and Block, like th
     ["freeform-002", "storey-ground"],
     ["freeform-003", "storey-upper"],
   ]);
+});
+
+/** Musterhaus with a window and a door whose details are promoted, two of them frames. */
+function promotedBackend(): MockBackendClient {
+  const part = (id: string, hostId: string, detail: string) => ({
+    id,
+    objectType: "part",
+    hostId,
+    detail,
+  });
+  return new MockBackendClient({
+    recentProjects: [{ folder: FOLDER, name: "Musterhaus", lastOpened: "2026-12-30T09:30:00Z" }],
+    folders: {
+      [FOLDER]: {
+        project: musterhaus(),
+        components: [
+          { id: "wall-001", objectType: "wall", storeyId: "storey-ground" },
+          { id: "window-001", objectType: "window", hostId: "wall-001" },
+          { id: "window-002", objectType: "window", hostId: "wall-001" },
+          { id: "door-001", objectType: "door", hostId: "wall-001" },
+          part("part-001", "window-001", "frame"),
+          part("part-002", "window-001", "glazing"),
+          part("part-003", "window-002", "frame"),
+          part("part-004", "door-001", "leaf"),
+        ],
+      },
+    },
+  });
+}
+
+test("„Detail ist Rahmen“ finds every promoted frame (#650)", async () => {
+  const backend = promotedBackend();
+  const selectByCriteria = vi.spyOn(backend, "selectByCriteria");
+  await openPlan(backend);
+  const [row] = within(panel()).getAllByRole("listitem");
+
+  chooseField(row, "part");
+  expect(valueOptions(row)).toEqual([
+    "Rahmen",
+    "Verglasung",
+    "Fensterbank innen",
+    "Fensterbank außen",
+    "Zarge",
+    "Türblatt",
+  ]);
+  expect(
+    within(within(row).getByRole("combobox", { name: "Vergleich" }))
+      .getAllByRole("option")
+      .map((option) => option.textContent),
+  ).toEqual(["ist", "ist nicht"]);
+  fireEvent.click(within(panel()).getByRole("button", { name: "Auswählen" }));
+
+  expect(selectByCriteria).toHaveBeenLastCalledWith(
+    [{ field: "part", operator: "is", value: "frame" }],
+    "storey-ground",
+  );
+  expect(await within(panel()).findByRole("status")).toHaveTextContent("2 Treffer");
+});
+
+test("the mock names the details of a criterion on „part“ that names none, like the core (#650)", async () => {
+  const backend = promotedBackend();
+  await backend.openProject(FOLDER);
+  const hits = async (operator: string, value: string | null) => {
+    const found = await backend.selectByCriteria(
+      [
+        { field: "type", operator: "is", value: "part" },
+        { field: "part", operator, value },
+      ],
+      null,
+    );
+    return found.status === "ok" ? found.data : found.error.message;
+  };
+
+  expect(await hits("is", "leaf")).toEqual(["part-004"]);
+  expect(await hits("isNot", "frame")).toEqual(["part-002", "part-004"]);
+  expect(await hits("is", "Rahmen")).toBe(
+    'invalid criteria: criterion 2: the value of "part" needs to be frame, glazing, sill-interior, sill-exterior, door-frame or leaf, not "Rahmen"',
+  );
 });
 
 test("of 5000 walls only the visible ones are in the list of „Host“, which the keyboard and typing go through (#626)", async () => {

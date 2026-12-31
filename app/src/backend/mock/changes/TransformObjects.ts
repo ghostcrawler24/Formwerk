@@ -267,7 +267,7 @@ function withCopies(
     renamed,
   }));
   const parameters = new Map(state.parameters);
-  const components = rounds.flatMap(({ renamed }) => undrawnCopies(state, renamed));
+  const components = rounds.flatMap(({ renamed }) => undrawnCopies(state, renamed, parameters));
   const changed: ProjectState = {
     ...project,
     scenes: project.scenes.map((scene) => {

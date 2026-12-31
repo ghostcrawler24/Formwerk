@@ -98,10 +98,12 @@ mod opening_fit;
 mod opening_flip;
 mod opening_move;
 mod opening_multiply;
+mod opening_parts;
 mod opening_rehost;
 mod opening_type_values;
 mod parameter_names;
 mod parameters;
+mod part_promotion;
 mod plan_pen_sets;
 mod profile;
 mod progress;
@@ -177,6 +179,7 @@ pub use notes::Note;
 pub use opening_flip::{OpeningFlip, OpeningFlipKind};
 pub use opening_move::OpeningMove;
 pub use opening_multiply::MultiplyOpening;
+pub use opening_parts::OpeningDetailEntry;
 pub use opening_rehost::OpeningRehost;
 pub use opening_type_values::{OpeningTypeSave, OpeningTypeValue};
 pub use parameters::ValueOrigin;
@@ -184,6 +187,7 @@ pub use parameters::{
     CadAttributeKind, ObjectParameter, ParameterBound, ParameterCondition, ParameterDefinition,
     ParameterGroup, ParameterKind, ParameterOption, ParameterSetting, ParameterValue, TableGrid,
 };
+pub use part_promotion::PartPromotion;
 pub use profile::{ActionProfile, PROFILE_PREFIX, Stage, StageRuns};
 pub use progress::{BackendProgress, ProgressAction};
 pub use project_settings::{

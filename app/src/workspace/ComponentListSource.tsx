@@ -42,6 +42,23 @@ export type NestableComponents = ReadonlyMap<
 /** No such component, the same map on every render. */
 const NONE_NESTABLE: NestableComponents = new Map();
 
+/**
+ * The windows and doors of the open project and the details promoted out of them (`part`, #647),
+ * each of these with its opening and the components that sit in it.
+ */
+export interface DetailComponents {
+  readonly openings: ReadonlySet<string>;
+  readonly parts: ReadonlyMap<
+    string,
+    { readonly hostId: string; readonly subblocks: readonly string[] }
+  >;
+}
+
+/** No such component, the same object on every render. */
+const NO_DETAILS: DetailComponents = { openings: new Set(), parts: new Map() };
+
+const DetailComponentsContext = createContext<DetailComponents>(NO_DETAILS);
+
 const NestableComponentsContext = createContext<NestableComponents>(NONE_NESTABLE);
 
 const UndrawnComponentsContext = createContext<UndrawnComponents>(NONE_UNDRAWN);
@@ -74,6 +91,7 @@ export function ComponentListProvider({ children }: { children: ReactNode }) {
     [backend, store, load],
   );
   const [nestable, setNestable] = useState(NONE_NESTABLE);
+  const [details, setDetails] = useState(NO_DETAILS);
   useAnswerEffect(
     ["components"],
     () => {
@@ -82,6 +100,8 @@ export function ComponentListProvider({ children }: { children: ReactNode }) {
         if (current && listed.status === "ok") {
           const found = nestableAmong(listed.data);
           setNestable((last) => (sameNestable(last, found) ? last : found));
+          const listedDetails = detailsAmong(listed.data);
+          setDetails((last) => (sameDetails(last, listedDetails) ? last : listedDetails));
         }
       });
       return () => {
@@ -93,7 +113,9 @@ export function ComponentListProvider({ children }: { children: ReactNode }) {
   return (
     <UndrawnComponentsContext.Provider value={undrawn}>
       <NestableComponentsContext.Provider value={nestable}>
-        {children}
+        <DetailComponentsContext.Provider value={details}>
+          {children}
+        </DetailComponentsContext.Provider>
       </NestableComponentsContext.Provider>
     </UndrawnComponentsContext.Provider>
   );
@@ -107,6 +129,47 @@ export function useUndrawnComponents(): UndrawnComponents {
 /** The {@link NestableComponents} of the open project; none outside a {@link ComponentListProvider}. */
 export function useNestableComponents(): NestableComponents {
   return useContext(NestableComponentsContext);
+}
+
+/** The {@link DetailComponents} of the open project; none outside a {@link ComponentListProvider}. */
+export function useDetailComponents(): DetailComponents {
+  return useContext(DetailComponentsContext);
+}
+
+/** Whether `left` and `right` have the same openings and the same details with the same in them. */
+function sameDetails(left: DetailComponents, right: DetailComponents): boolean {
+  return (
+    left.openings.size === right.openings.size &&
+    [...left.openings].every((id) => right.openings.has(id)) &&
+    left.parts.size === right.parts.size &&
+    [...left.parts].every(([id, { hostId, subblocks }]) => {
+      const other = right.parts.get(id);
+      return other?.hostId === hostId && other.subblocks.join() === subblocks.join();
+    })
+  );
+}
+
+/** The {@link DetailComponents} among `listed`. */
+function detailsAmong(listed: readonly ComponentEntry[]): DetailComponents {
+  const openings = listed.filter(({ objectType }) => ["window", "door"].includes(objectType));
+  return {
+    openings: new Set(openings.map(({ id }) => id)),
+    parts: new Map(
+      listed.flatMap(({ id, objectType, hostId }) =>
+        objectType === "part" && hostId != null
+          ? [
+              [
+                id,
+                {
+                  hostId,
+                  subblocks: listed.filter((other) => other.hostId === id).map((other) => other.id),
+                },
+              ] as const,
+            ]
+          : [],
+      ),
+    ),
+  };
 }
 
 /** The {@link NestableComponents} among `listed`. */

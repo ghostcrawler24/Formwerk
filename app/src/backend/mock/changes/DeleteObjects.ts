@@ -1,20 +1,25 @@
-import type { ProjectState } from "../../BackendClient";
 import { withoutConnections } from "../Connections";
+import { undrawnNumbers } from "../HostedCopies";
+import type { MockContent } from "../Meshes";
 import {
+  blockedBy,
   changedTo,
   entityIdsOf,
   highestNumber,
   invalid,
   type MockChange,
 } from "../MockProject";
+import { findPart, type MockPart } from "../PartDetails";
 import { undrawnAmong } from "../Undrawn";
+import { partLockErrors } from "./PartPromotion";
 
 /**
  * Deletes the walls, slabs, windows and doors `entityIds`, the components the mock knows (from
  * the scenes and the geometry hints), and those no scene draws (from the Bauteil-Liste), with
  * the kernel's texts for no ID and an unknown one. What sits in a deleted component goes with it
- * (#332), at any depth (#641); a deleted window leaves its wall as it is. Every deletion is
- * accepted.
+ * (#332), at any depth (#641); a deleted window leaves its wall as it is. A promoted detail whose
+ * opening stays is taken back instead (#647), which the notice says. Every deletion is accepted
+ * but that of a detail whose opening is on a locked Layer.
  */
 export function deleteObjects(entityIds: string[]): MockChange {
   return (state, numbers) => {
@@ -45,7 +50,7 @@ export function deleteObjects(entityIds: string[]): MockChange {
         }
       }
     }
-    const changed: ProjectState = {
+    const changed: MockContent = {
       ...project,
       geometryHints: project.geometryHints.filter((hint) => !deleted.has(hint.entityId)),
       scenes: project.scenes.map((scene) => ({
@@ -59,16 +64,42 @@ export function deleteObjects(entityIds: string[]): MockChange {
           .map((wall) => withoutConnections(wall, (partner) => deleted.has(partner.wallId))),
       })),
     };
-    // Like id-counters.json: the number of a deleted wall or window is not given out again.
-    const wall = highestNumber(entityIdsOf(project), "wall", numbers.wall);
-    const slab = highestNumber(entityIdsOf(project), "slab", numbers.slab);
-    const window = highestNumber(entityIdsOf(project), "window", numbers.window ?? 0);
+    // Like id-counters.json: the number of a deleted component is not given out again.
+    const drawn = entityIdsOf(project);
+    const counted = {
+      wall: highestNumber(drawn, "wall", numbers.wall),
+      slab: highestNumber(drawn, "slab", numbers.slab),
+      window: highestNumber(drawn, "window", numbers.window ?? 0),
+      door: highestNumber(drawn, "door", numbers.door ?? 0),
+      ...undrawnNumbers(state, numbers),
+    };
     const components = state.components?.filter(({ id }) => !deleted.has(id));
     const next = {
       ...state,
       project: changed,
       ...(components === undefined ? {} : { components }),
     };
-    return changedTo(next, { numbers: { wall, slab, window } });
+    // What a deleted detail had is still there at its opening (#647).
+    const takenBack = [...new Set(entityIds)].flatMap((id) => {
+      const part = findPart(state, id);
+      return part === null || deleted.has(part.hostId) ? [] : [part];
+    });
+    // The kernel names the first of what changes on a locked Layer.
+    const errors = takenBack.flatMap(({ id, hostId }) => partLockErrors(next, state, id, hostId));
+    if (errors.length > 0) {
+      return blockedBy(errors.slice(0, 1), next);
+    }
+    return changedTo(next, { numbers: counted, notice: takenBackNotice(takenBack) });
   };
+}
+
+/** The core's notice that the deleted `parts` went back into their openings; `null` without any. */
+function takenBackNotice(parts: readonly MockPart[]): string | null {
+  if (parts.length === 0) {
+    return null;
+  }
+  const named = parts.map(({ detail, hostId }) => `${detail.label} von ${hostId}`).join(", ");
+  return parts.length === 1
+    ? `Detail zurückgenommen statt gelöscht: ${named}. Seine Werte stehen wieder dort.`
+    : `Details zurückgenommen statt gelöscht: ${named}. Ihre Werte stehen wieder dort.`;
 }

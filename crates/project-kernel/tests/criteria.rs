@@ -278,7 +278,7 @@ fn invalid_criteria_are_an_error_with_the_reason() {
     assert_eq!(
         reason(&[criterion("colour", "is", json!("red"))]),
         "criterion 1: unknown field \"colour\"; the fields are type, layer, assembly, \
-         buildingMaterial, storey, height, thickness, name, renovationStatus, function, windowType, doorType, typeRef, host, block, id, connectedTo, insideArea, touchesArea"
+         buildingMaterial, storey, height, thickness, name, renovationStatus, function, windowType, doorType, typeRef, host, block, id, part, connectedTo, insideArea, touchesArea"
     );
     assert_eq!(
         reason(&[
@@ -339,15 +339,15 @@ fn each_field_of_a_criterion_belongs_to_every_component_or_to_a_kind() {
     ];
     assert_eq!(criterion_fields([]), common);
     // A Freiform may sit in a host (#637), a promoted detail always does, a wall never.
-    for kind in [
-        ComponentKind::Freeform,
-        ComponentKind::GenericObject,
-        ComponentKind::Part,
-    ] {
-        let mut fields = common.to_vec();
-        fields.insert(5, "host");
-        assert_eq!(criterion_fields([&kind]), fields);
+    let mut hosted = common.to_vec();
+    hosted.insert(5, "host");
+    for kind in [ComponentKind::Freeform, ComponentKind::GenericObject] {
+        assert_eq!(criterion_fields([&kind]), hosted);
     }
+    // Only a promoted detail is one of a window or door (#650).
+    let after_id = hosted.iter().position(|field| *field == "id").unwrap() + 1;
+    hosted.insert(after_id, "part");
+    assert_eq!(criterion_fields([&ComponentKind::Part]), hosted);
     assert_eq!(
         criterion_fields([&ComponentKind::Wall]),
         [

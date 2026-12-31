@@ -441,7 +441,7 @@ fn a_criteria_set_does_not_take_the_new_fields() {
         [
             "Criteria Set criteria-001 criterion 1: unknown field \"connectedTo\"; the fields are \
           type, layer, assembly, buildingMaterial, storey, height, thickness, name, \
-          renovationStatus, function, windowType, doorType, typeRef, host, block, id"
+          renovationStatus, function, windowType, doorType, typeRef, host, block, id, part"
         ]
     );
 }

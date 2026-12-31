@@ -170,6 +170,8 @@ fn commands_stand_with_their_kind_or_in_the_place_for_none() {
     assert_eq!(kinds_of("createStair"), ["stair"]);
     assert_eq!(kinds_of("editWalkingLine"), ["stair"]);
     assert_eq!(kinds_of("moveOpenings"), ["window", "door"]);
+    assert_eq!(kinds_of("promotePart"), ["window", "door"]);
+    assert_eq!(kinds_of("demotePart"), ["part"]);
     for general in ["changeStoreys", "deleteObjects", "changeObjectParameters"] {
         assert!(kinds_of(general).is_empty(), "{general}");
     }

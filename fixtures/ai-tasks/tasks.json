@@ -1526,6 +1526,57 @@
           "text": "Die Treppe führt vom Erdgeschoss ins Obergeschoss und ist 1,20 m breit."
         }
       ]
+    },
+    {
+      "id": "rahmen-foerdern",
+      "milestone": "M7",
+      "category": "bearbeiten",
+      "text": "Gib dem Rahmen von #window-001 eine eigene ID. Nenne danach die neue ID und die Kette der Bauteile, in denen er sitzt, bis zur Wand.",
+      "mode": "approval",
+      "records": {
+        "objects/wall-001/window-001.json": {
+          "id": "window-001",
+          "recordSchemaVersion": 1,
+          "type": "window",
+          "role": "subblock",
+          "name": "Fenster Süd",
+          "layerRef": "layer-001",
+          "references": { "hostRef": "wall-001" },
+          "placement": { "coordinateFrame": "host" },
+          "parameters": {
+            "opening": { "centerDistanceAlongHost": 2.0, "width": 1.2, "height": 1.2 },
+            "sillHeight": 0.9,
+            "frame": { "width": 0.08 }
+          }
+        }
+      },
+      "expect": [
+        {
+          "criteria": [
+            { "field": "part", "operator": "is", "value": "frame" },
+            { "field": "host", "operator": "is", "value": "window-001" }
+          ],
+          "count": 1
+        },
+        { "criteria": [{ "field": "type", "operator": "is", "value": "part" }], "count": 1 },
+        { "answerContains": ["part-001"] },
+        { "answerContains": ["window-001"] },
+        { "answerContains": ["wall-001"] }
+      ],
+      "solution": [
+        {
+          "toolCalls": [
+            {
+              "name": "propose_change",
+              "arguments": {
+                "change": { "type": "promotePart", "entityId": "window-001", "part": "frame" }
+              }
+            }
+          ]
+        },
+        { "toolCalls": [{ "name": "read_component", "arguments": { "id": "part-001" } }] },
+        { "text": "Der Rahmen heisst jetzt #part-001: #wall-001 › #window-001 › #part-001." }
+      ]
     }
   ]
 }

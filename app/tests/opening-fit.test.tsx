@@ -236,6 +236,8 @@ test("the Pet Palette of a window offers „In Wand einpassen“ after the actio
     "In Wand einpassen",
     // #345
     "Als Typ speichern",
+    // #647
+    "Detail fördern",
   ]);
 });
 

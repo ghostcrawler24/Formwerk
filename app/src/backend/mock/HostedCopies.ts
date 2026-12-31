@@ -9,12 +9,14 @@ import {
   highestNumber,
   numberedId,
   objectIdsOf,
+  UNDRAWN_PREFIXES,
   type MockIdNumbers,
   type MockProjectState,
 } from "./MockProject";
 import { openingsOf } from "./Openings";
 import { slabsOf } from "./Slabs";
 import { undrawnAmong, type MockListedComponent } from "./Undrawn";
+import type { MockWallParameters } from "./WallParameters";
 
 /** What of a state of the mock is copied: that of the open project, or that of the Zwischenablage. */
 export type MockCopySource = Pick<MockProjectState, "project" | "parameters" | "components" | "stairs">;
@@ -40,6 +42,7 @@ export function idsOfCopies(
       window: numbers.window ?? 0,
       door: numbers.door ?? 0,
       stair: numbers.stair ?? 0,
+      ...undrawnNumbers(state, numbers),
     }),
   );
   const nextId = (id: string, kind: string): string => {
@@ -72,19 +75,39 @@ export function idsOfCopies(
       window: counted.get("window"),
       door: counted.get("door"),
       stair: counted.get("stair"),
+      ...Object.fromEntries(UNDRAWN_PREFIXES.map((prefix) => [prefix, counted.get(prefix)])),
     },
   };
 }
 
-/** The copies of the components of `source` no scene draws, with the IDs `renamed`. */
+/** The highest numbers given out to the components no scene draws of `state`, by prefix (#647). */
+export function undrawnNumbers(
+  state: Pick<MockCopySource, "components">,
+  numbers: MockIdNumbers,
+): Record<(typeof UNDRAWN_PREFIXES)[number], number> {
+  const ids = (state.components ?? []).map(({ id }) => id);
+  return Object.fromEntries(
+    UNDRAWN_PREFIXES.map((prefix) => [prefix, highestNumber(ids, prefix, numbers[prefix] ?? 0)]),
+  ) as Record<(typeof UNDRAWN_PREFIXES)[number], number>;
+}
+
+/**
+ * The copies of the components of `source` no scene draws, with the IDs `renamed`; their own
+ * parameters, e.g. the description of a promoted detail, go to `parameters`.
+ */
 export function undrawnCopies(
   source: MockCopySource,
   renamed: ReadonlyMap<string, string>,
+  parameters: Map<string, MockWallParameters>,
 ): MockListedComponent[] {
   return undrawnAmong(source.components).flatMap((entry) => {
     const id = renamed.get(entry.id);
     if (id === undefined) {
       return [];
+    }
+    const own = source.parameters.get(entry.id);
+    if (own !== undefined) {
+      parameters.set(id, own);
     }
     const hostId = renamed.get(entry.hostId ?? "");
     return [{ ...entry, id, ...(hostId === undefined ? {} : { hostId }) }];

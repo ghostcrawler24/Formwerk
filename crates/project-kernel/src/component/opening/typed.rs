@@ -288,7 +288,11 @@ fn parameters_in_wall(
         floor: wall_axis(host_json)?[0][2],
         exterior_side,
         installation_gap: gap,
-        frame_size: [width, height].map(|rough| round_coordinate(rough - 2.0 * gap)),
+        // The frame of a leg of a corner window runs up to the corner, without a gap there.
+        frame_size: [
+            round_coordinate(width - if corner.is_some() { gap } else { 2.0 * gap }),
+            round_coordinate(height - 2.0 * gap),
+        ],
         wall_faces,
         inset_faces,
         window,
@@ -456,7 +460,8 @@ impl OpeningParameters {
     }
 
     /// The frame size (Rahmenmaß), width and height: the rough opening less the installation
-    /// gap on every side, rounded to 1e-9 m (#333). Computed, never stored.
+    /// gap on every side, of a leg of a corner window none at the corner, rounded to 1e-9 m
+    /// (#333). Computed, never stored.
     pub fn frame_size(&self) -> [f64; 2] {
         self.0.frame_size
     }

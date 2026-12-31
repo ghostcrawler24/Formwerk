@@ -103,6 +103,7 @@ export function windowFields(
             value: typeof current === "string" ? current : "",
             options: [...none, ...previewOptions(definition, attributes)],
             onChoose: (next) => parameter(key, next === "" ? null : next),
+            ...overridden(key),
           },
         ];
       }

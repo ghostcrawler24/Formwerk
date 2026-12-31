@@ -8,6 +8,9 @@ use serde_json::Value;
 
 use crate::cad_attributes::CadAttributeKind;
 use crate::component::component_module;
+use crate::component::opening::details::{
+    OpeningDetail, detail_named, detail_of_part, opening_details,
+};
 use crate::component::renovation::{self, RENOVATION_STATUS, STATUSES};
 use crate::component::types::{ComponentTypes, TYPE_REF, types_of_kind};
 use crate::component_kind::ComponentKind;
@@ -30,13 +33,15 @@ use crate::representation::{Object3d, ProjectKernelError, ProjectSnapshot, strin
 ///   e.g. the wall of a window; none for a Block) and `block` (the topmost Block over all its
 ///   hosts, #640; for a Block its own ID, so that `block is wall-001` hits the wall and all
 ///   that sits in it). The `storey` of a Subblock is the Base Storey of its topmost Block. `id` is the ID of the object, in either form (#461): its Main ID and, if
-///   it has one, the Branch ID it had before in `branchId`.
+///   it has one, the Branch ID it had before in `branchId`. `part` is the detail a promoted
+///   detail is (#650, ADR 0022), e.g. `frame`; none for any other object.
 /// - `operator`: `is` and `isNot` for every field; `lessThan` and `greaterThan` for
 ///   `height` and `thickness`; `contains` for `name` and `id`.
 /// - `value`: a text for `type`, `storey`, `name`, `id` and `function`; one of `existing`,
 ///   `demolish` and `new` for `renovationStatus`; an ID for `layer`, `assembly`,
 ///   `buildingMaterial`, `windowType`, `doorType`, `typeRef`, `host` and `block`, or `null` for none
-///   (e.g. `assembly is null`: direct thickness); a number for `height` and `thickness`.
+///   (e.g. `assembly is null`: direct thickness); a number for `height` and `thickness`; the
+///   name of a detail ([`crate::opening_details`]) for `part`.
 ///
 /// A reference to an entry that does not exist is valid and hits nothing.
 ///
@@ -58,7 +63,7 @@ pub struct Criterion {
 }
 
 /// The fields of a criterion of a Criteria Set, in the order the reasons name them.
-pub(crate) const FIELDS: [&str; 16] = [
+pub(crate) const FIELDS: [&str; 17] = [
     "type",
     "layer",
     "assembly",
@@ -75,6 +80,7 @@ pub(crate) const FIELDS: [&str; 16] = [
     "host",
     "block",
     "id",
+    "part",
 ];
 
 /// The fields for where a component is (#520), after [`FIELDS`]: only for selecting, not for a
@@ -232,6 +238,8 @@ struct Properties<'a> {
     host: Option<&'a str>,
     /// Its topmost Block, a Block itself.
     block: Option<&'a str>,
+    /// The detail a promoted detail is.
+    part: Option<&'static str>,
 }
 
 impl<'a> Properties<'a> {
@@ -268,6 +276,10 @@ impl<'a> Properties<'a> {
             type_ref: type_kind.and_then(|_| string_field(json?.get("references")?, TYPE_REF)),
             host: object.host_reference(),
             block: chain.top().map(Object3d::id),
+            part: json
+                .filter(|_| object.kind() == &ComponentKind::Part)
+                .and_then(detail_of_part)
+                .map(OpeningDetail::name),
         }
     }
 
@@ -330,6 +342,7 @@ enum TextField {
     Name,
     RenovationStatus,
     Function,
+    Part,
 }
 
 #[derive(Clone, Copy)]
@@ -471,13 +484,14 @@ impl Condition {
                 Some(status) if STATUSES.iter().any(|(known, _)| *known == status) => {
                     text(TextField::RenovationStatus)
                 }
-                _ => {
-                    let names = STATUSES.map(|(status, _)| status);
-                    Err(wrong_value(&format!(
-                        "{} or {}",
-                        names[..names.len() - 1].join(", "),
-                        names[names.len() - 1]
-                    )))
+                _ => Err(wrong_value(&one_of(&STATUSES.map(|(status, _)| status)))),
+            },
+            "part" => match value.as_str().and_then(detail_named) {
+                Some(_) => text(TextField::Part),
+                None => {
+                    let names: Vec<&str> =
+                        opening_details().iter().map(OpeningDetail::name).collect();
+                    Err(wrong_value(&one_of(&names)))
                 }
             },
             "function" => text(TextField::Function),
@@ -537,6 +551,7 @@ impl Condition {
                     TextField::Name => [properties.name, None],
                     TextField::RenovationStatus => [properties.renovation_status, None],
                     TextField::Function => [properties.function, None],
+                    TextField::Part => [properties.part, None],
                 };
                 match operator {
                     TextOperator::Is => actual.contains(&Some(value.as_str())),
@@ -617,6 +632,12 @@ fn unknown_field(field: &str, fields: impl IntoIterator<Item = &'static str>) ->
         quoted(field),
         fields.join(", ")
     )
+}
+
+/// `names`, at least two, as a choice: „a, b or c“.
+fn one_of(names: &[&str]) -> String {
+    let (last, others) = names.split_last().expect("a choice has values");
+    format!("{} or {last}", others.join(", "))
 }
 
 /// `text` in double quotes, as JSON writes it.

@@ -112,11 +112,12 @@ function withCopies(
   const added = rounds.flatMap((copies, round) =>
     copies.map((stair): MockStair => ({ ...stair, id: renamed[round].get(stair.id)! })),
   );
-  const inside = renamed.flatMap((names) => undrawnCopies(source, names));
+  const parameters = new Map(state.parameters);
+  const inside = renamed.flatMap((names) => undrawnCopies(source, names, parameters));
   const after = withStairs(
     inside.length === 0
       ? state
-      : { ...state, components: [...(state.components ?? []), ...inside] },
+      : { ...state, parameters, components: [...(state.components ?? []), ...inside] },
     [...stairsOf(state), ...added],
   );
   const errors = [

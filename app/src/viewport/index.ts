@@ -36,6 +36,7 @@ export {
   modelViewportContent,
   type ModelCamera,
   type ModelDisplayMode,
+  type ModelHit,
   type ModelEmission,
   type ModelMaterialContent,
   type ModelMesh,

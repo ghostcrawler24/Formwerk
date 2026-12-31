@@ -556,6 +556,8 @@ test("the settings of a corner window have the group Eckfenster: its end, the se
   expect(within(corner).getByRole("checkbox", { name: "Eckpfosten" })).toBeChecked();
   expect(within(corner).getByRole("textbox", { name: "Breite Eckpfosten (m)" })).toHaveValue("0.10");
   expect(within(corner).getByRole("checkbox", { name: "Teilung zweiter Schenkel" })).not.toBeChecked();
+  // The frame of the leg, 1 m wide, has its gap of 1 cm at the wall only, none at the corner (#648).
+  expect(within(dialog).getByRole("textbox", { name: "Rahmenmaß Breite (m)" })).toHaveValue("0.99");
 
   fireEvent.change(within(corner).getByRole("textbox", { name: "Breite Schenkel Partnerwand (m)" }), {
     target: { value: "0.8" },

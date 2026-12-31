@@ -1,0 +1,6 @@
+/* The details of the dialog „Detail fördern“ (#647), one below the other. */
+.detail-choice {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}

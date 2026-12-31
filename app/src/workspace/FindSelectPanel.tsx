@@ -46,7 +46,8 @@ type CriterionField =
   | "typeRef"
   | "host"
   | "block"
-  | "id";
+  | "id"
+  | "part";
 
 /** The operators of a criterion. */
 type CriterionOperator = "is" | "isNot" | "lessThan" | "greaterThan" | "contains";
@@ -65,7 +66,8 @@ type ValueKind =
   | { readonly kind: "status" }
   | { readonly kind: "function" }
   | { readonly kind: "length" }
-  | { readonly kind: "text" };
+  | { readonly kind: "text" }
+  | { readonly kind: "part" };
 
 /** The fields in the order the panel offers them, with their names, operators and values. */
 const FIELDS: readonly {
@@ -142,6 +144,8 @@ const FIELDS: readonly {
   { field: "block", label: "Block", operators: ["is", "isNot"], value: { kind: "block" } },
   // Either form of the ID finds the component: its Main ID and the Branch ID it had before (#461).
   { field: "id", label: "ID", operators: ["is", "isNot", "contains"], value: { kind: "text" } },
+  // Which detail of its window or door a promoted detail is (#650).
+  { field: "part", label: "Detail", operators: ["is", "isNot"], value: { kind: "part" } },
 ];
 
 /** The functions of a slab (#305) a criterion on `function` can name, as the kernel lists them. */
@@ -176,6 +180,16 @@ const STATUSES: readonly { readonly value: string; readonly label: string }[] = 
   { value: "existing", label: "Bestand" },
   { value: "demolish", label: "Abbruch" },
   { value: "new", label: "Neu" },
+];
+
+/** The details (#650) a criterion on `part` can name, as the kernel lists them. */
+const DETAILS: readonly { readonly value: string; readonly label: string }[] = [
+  { value: "frame", label: "Rahmen" },
+  { value: "glazing", label: "Verglasung" },
+  { value: "sill-interior", label: "Fensterbank innen" },
+  { value: "sill-exterior", label: "Fensterbank außen" },
+  { value: "door-frame", label: "Zarge" },
+  { value: "leaf", label: "Türblatt" },
 ];
 
 /** The option for none of a kind of CAD Attribute, value `null` (e.g. direct thickness). */
@@ -637,6 +651,8 @@ function optionsOf(
       return choices.hosts.map((id) => ({ value: id, label: id }));
     case "block":
       return choices.blocks.map((id) => ({ value: id, label: id }));
+    case "part":
+      return DETAILS;
     default:
       return [];
   }

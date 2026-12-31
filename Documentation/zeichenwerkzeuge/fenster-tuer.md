@@ -51,6 +51,17 @@ Auswählen (Klick, sonst Tab zum Durchschalten). Breite, Höhe und Brüstung ste
   - **Blockzarge:** Ansichtsbreite und Tiefe frei.
   - **Umfassungszarge:** umgreift die Wand, ihre Tiefe ist automatisch die Wanddicke.
 
+## Förderbare Details
+
+Seit M7 lässt sich ein Detail zu einem eigenen Bauteil der Art `part` machen ([Gefördertes Detail](detail.md), [ADR 0022](../../docs/adr/0022-verschachtelung-und-promotion.md)): *Detail fördern*, zurück mit *Detail zurücknehmen*. Danach kann es selbst Host sein.
+
+| Bauteil | Detail (`parameters.part`) | Feld |
+| --- | --- | --- |
+| Fenster | `frame` (Rahmen), `glazing` (Verglasung), `sill-interior`, `sill-exterior` (Fensterbank innen, außen) | `frame`, `glazing`, `sillInterior`, `sillExterior` |
+| Tür | `door-frame` (Zarge), `leaf` (Türblatt) | `doorFrame`, `leaf` |
+
+Der Griff bleibt bei der Tür. Ein leeres Fenster hat weder Rahmen noch Verglasung, eine Fensterbank gibt es nur, wenn sie an ist.
+
 ## Prüfung und Wandänderungen
 
 - **Nodes:** Die Parameter bilden den Haupt-Node. Dazu gehören die Pflicht-Teile als werkzeugspezifische Nodes: Rahmen, Verglasung und Flügel beim Fenster, Türblatt, Zarge und Aufschlag-Symbol bei der Tür. Optionale Teile wie Laibungsbekleidung oder Oberlicht hängen als Ergänzungs-Nodes außen (M11.2) (siehe [Nodes der Werkzeuge](../node-flow/werkzeug-nodes.md#fenster)).
@@ -137,7 +148,7 @@ Berechnet, nie gespeichert: Rohbau- und Rahmenmaß, Rohbaufläche, **Glasfläche
 | Schlüssel | Bedeutung |
 | --- | --- |
 | `roughWidth`, `roughHeight`, `roughArea` | Rohbaumaß, das Loch in der Wand, und seine Fläche |
-| `frameWidth`, `frameHeight` | Rahmenmaß: Rohbaumaß abzüglich der Einbaufuge ringsum (hängt nur daran) |
+| `frameWidth`, `frameHeight` | Rahmenmaß: Rohbaumaß abzüglich der Einbaufuge ringsum; beim Eckfenster beider Schenkel, die Breite als Summe, je ohne Fuge an der Ecke ([#648](https://github.com/ghostcrawler24/Formwerk/issues/648)) |
 | `glassArea` | Fenster: Summe der Felder der Teilung, ohne Flügelrahmen (ungeteilt ein festes Feld mit der lichten Rahmenöffnung, leeres Fenster 0). Tür: Glasausschnitt mal Anzahl der Blätter, bei Ganzglas die Blattbreiten mal (lichte Höhe − Bodenluft), glattes Blatt 0 |
 | `frameShare` | Rest der Rohbaufläche ohne Glas, `1 − glassArea / roughArea`; leeres Fenster 0 |
 | `clearWidth`, `clearHeight` | lichtes Maß, nur Tür (zweiflügelig: Gangflügel) |
@@ -227,7 +238,7 @@ M5 speichert alles als Parameter des Haupt-Nodes und seiner werkzeugspezifischen
 
 - **Feldnamen** (in `parameters`, Gruppe in Klammern):
   - **Einbau** (gemeinsam mit der Tür, `opening/fields.rs`): `installationGap` (Einbaufuge ab 0, *Maße*, Standard 1 cm), `insetReference` (`exterior`, `interior`, `center`, `core` = Außenseite der ersten Kernschicht von außen; *Lage*, Standard `center`), `insetOffset` (Abstand von dort in die Wand hinein, bei `center` nach innen; *Lage*, Standard 0).
-  - **Rahmenmaß** `frameWidth`, `frameHeight` (*Maße*): Rohbaumaß minus zweimal Einbaufuge, **berechnet, nie gespeichert**; die Parameterliste führt sie als nur lesbar (`ParameterDefinition.readOnly`), Setzen ist eine ungültige Änderung, in den Werkzeug-Voreinstellungen fehlen sie.
+  - **Rahmenmaß** `frameWidth`, `frameHeight` (*Maße*): Rohbaumaß minus zweimal Einbaufuge (Breite beim Eckfenster: die des eigenen Schenkels minus einmal, weil sein Rahmen an der Ecke ohne Fuge endet, [#648](https://github.com/ghostcrawler24/Formwerk/issues/648)), **berechnet, nie gespeichert**; die Parameterliste führt sie als nur lesbar (`ParameterDefinition.readOnly`), Setzen ist eine ungültige Änderung, in den Werkzeug-Voreinstellungen fehlen sie.
   - **Art** `windowKind` (`standard`, `empty` = leeres Fenster ohne Rahmen und Glas; *Rahmen*, Standard `standard`).
   - **Rahmen** (*Rahmen*, nur bei `standard`): `frame.sides` (`coupled`/`perSide`, kein Feld der Datei: `perSide`, solange `frame.widths` steht), `frame.width` (gekoppelt, > 0, Standard 7 cm) oder `frame.widths.{top, bottom, left, right}` (je Seite, links/rechts **von außen gesehen**; eine fehlende Seite liest die gekoppelte Breite), `frame.depth` (> 0, Standard 7 cm), `frame.materialRef` (Baustoff, optional). Je Seite → gekoppelt nimmt die Breite oben.
   - **Verglasung** (*Verglasung*, nur bei `standard`): `glazing.thickness` (> 0, Standard 2,4 cm), `glazing.materialRef` (optional), `glazing.panes` (1–3, Standard 2, nur Info).

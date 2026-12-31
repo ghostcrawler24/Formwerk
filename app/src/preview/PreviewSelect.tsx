@@ -40,6 +40,7 @@ export function PreviewSelect({
   options,
   invalid = false,
   disabled = false,
+  describedBy,
   className,
   onChoose,
 }: {
@@ -48,6 +49,8 @@ export function PreviewSelect({
   options: readonly PreviewOption[];
   invalid?: boolean;
   disabled?: boolean;
+  /** The id of the element that describes the list to choose from, e.g. where its value is from. */
+  describedBy?: string;
   /** The class of the list to choose from, e.g. `field-input`. */
   className?: string;
   onChoose: (value: string) => void;
@@ -124,6 +127,7 @@ export function PreviewSelect({
         className={className}
         aria-label={label}
         aria-invalid={invalid}
+        aria-describedby={describedBy}
         disabled={disabled}
         value={value}
         onChange={(event) => onChoose(event.target.value)}

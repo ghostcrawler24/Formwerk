@@ -45,6 +45,7 @@ import type {
   NewWindow,
   MultiplyOpening,
   NewDoor,
+  OpeningDetailEntry,
   OpeningMove,
   OpeningFlip,
   OpeningRehost,
@@ -53,6 +54,7 @@ import type {
   ObjectParameter,
   ObjectTransform,
   ParameterDefinition,
+  PartPromotion,
   ParameterSetting,
   ParameterValue,
   ProgressAction,
@@ -148,10 +150,11 @@ import {
   type MockAnswers,
 } from "./mock/IntoMain";
 import { AliasedIds, MockGithub, type MockGithubIssue, type MockGithubState } from "./mock/Github";
+import { findPart } from "./mock/PartDetails";
 import { MOCK_PROJECT_SETTINGS_PARAMETERS, projectSettingValues } from "./mock/ProjectSettings";
 import { MOCK_RENOVATION_STATUS, renovationStatusError } from "./mock/RenovationStatus";
 import { newProject } from "./mock/Scene";
-import { HIDES_NEW, hiddenByRenovationFilter } from "./mock/RenovationFilter";
+import { hiddenByRenovationFilter, hidesStatus } from "./mock/RenovationFilter";
 import {
   MOCK_DESCRIPTION,
   MOCK_WALL_PARAMETERS,
@@ -177,6 +180,7 @@ import { adjustWalls } from "./mock/changes/AdjustWalls";
 import { changeAiAccess } from "./mock/changes/ChangeAiAccess";
 import { changeCadAttributes } from "./mock/changes/ChangeCadAttributes";
 import { changeParameters, sprayToolPresets } from "./mock/changes/ChangeParameters";
+import { changeParts, openingOrPartParameters, partValuesOf } from "./mock/changes/ChangeParts";
 import { changeProjectSettings } from "./mock/changes/ChangeProjectSettings";
 import { changeStoreys } from "./mock/changes/ChangeStoreys";
 import { changeWithBaseStorey } from "./mock/changes/ChangeBaseStorey";
@@ -212,6 +216,7 @@ import { flipOpenings } from "./mock/changes/FlipOpenings";
 import { moveOpenings } from "./mock/changes/MoveOpenings";
 import { multiplyOpening } from "./mock/changes/MultiplyOpening";
 import { moveIntoBlock } from "./mock/changes/MoveIntoBlock";
+import { demotePart, openingDetails, promotePart } from "./mock/changes/PartPromotion";
 import { rehostOpening } from "./mock/changes/RehostOpening";
 import { resetToType, saveAsType, takeIntoType, valueOrigins } from "./mock/changes/OpeningTypeValues";
 import {
@@ -227,6 +232,7 @@ import {
   openingParameters,
   openingsOnLayers,
   sprayOpening,
+  withInherited,
 } from "./mock/OpeningSettings";
 import { createSlabCutout } from "./mock/changes/CreateSlabCutout";
 import { createSlabFromWalls } from "./mock/changes/CreateSlabFromWalls";
@@ -436,6 +442,9 @@ export class MockBackendClient implements BackendClient {
     windows: new Map(),
     doors: new Map(),
     stairs: new Map(),
+    freeforms: new Map(),
+    parts: new Map(),
+    generics: new Map(),
     storeys: new Map(),
     comments: new Map(),
     notes: new Map(),
@@ -651,7 +660,13 @@ export class MockBackendClient implements BackendClient {
       entityIds.length > 0 &&
       this.#project !== null &&
       entityIds.every((id) => is(this.#project!.state, id));
-    const change = all(isOpening) ? changeOpenings : all(isSlab) ? changeSlabs : changeParameters;
+    const change = all(isOpening)
+      ? changeOpenings
+      : all(isOpeningOrPart)
+        ? changeParts
+        : all(isSlab)
+          ? changeSlabs
+          : changeParameters;
     return this.#apply(
       alsoStairs(
         entityIds,
@@ -1951,9 +1966,14 @@ export class MockBackendClient implements BackendClient {
             ),
         )
         .concat(
-          HIDES_NEW.includes(project.renovationFilter)
-            ? []
-            : undrawnHits(criteria, project.state, storey, aliases, unselectableLayers),
+          undrawnHits(
+            criteria,
+            withInherited(state),
+            storey,
+            aliases,
+            unselectableLayers,
+            (status) => hidesStatus(project.renovationFilter, status),
+          ),
         )
         // The stairs (#604), which the state keeps beside its scenes.
         .concat(
@@ -2108,6 +2128,25 @@ export class MockBackendClient implements BackendClient {
           "In Block aufnehmen",
           "Die Bauteile wurden nicht aufgenommen",
         );
+  }
+
+  /** The details of a window or door for „Detail fördern“ (#647), see {@link openingDetails}. */
+  openingDetails(entityId: string): Promise<Result<OpeningDetailEntry[], ErrorMessage>> {
+    return this.#query((project) => orFailure(openingDetails(project.state, entityId)));
+  }
+
+  /** „Detail fördern“ (#647), see {@link promotePart}. */
+  promotePart(promotion: PartPromotion): Promise<Result<ChangeResult, ErrorMessage>> {
+    return this.#apply(promotePart(promotion), "Detail fördern", "Das Detail wurde nicht gefördert");
+  }
+
+  /** „Detail zurücknehmen“ (#647), see {@link demotePart}. */
+  demotePart(entityId: string): Promise<Result<ChangeResult, ErrorMessage>> {
+    return this.#apply(
+      demotePart(entityId),
+      "Detail zurücknehmen",
+      "Das Detail wurde nicht zurückgenommen",
+    );
   }
 
   /** „Links/rechts spiegeln“ and „Aufschlag wechseln“ (#342), see {@link flipOpenings}. */
@@ -2705,46 +2744,47 @@ function objectParameters(
   state: MockProjectState,
   entityIds: string[],
 ): ObjectParameter[] | Failure {
-  const walls: MockWallParameters[] = [];
   const all = (is: (of: MockProjectState, id: string) => boolean) =>
     entityIds.length > 0 && entityIds.every((id) => is(state, id));
   const slab = all(isSlab);
-  const opening = all(isOpening);
+  const opening = all(isOpeningOrPart);
   const stair = all(isStair);
+  const shown: { list: readonly ParameterDefinition[]; values: MockWallParameters }[] = [];
   for (const id of entityIds) {
-    const values = opening
-      ? openingParameters(state, id)
-      : stair
-      ? stairParameters(state, id)
-      : slab
-      ? (slabParameters(state, id) as MockSlabParameters | null)
-      : wallParameters(state, id);
+    const part = findPart(state, id);
+    const values = opening && part !== null
+      ? partValuesOf(state, part)
+      : opening
+        ? openingParameters(state, id)
+        : stair
+          ? stairParameters(state, id)
+          : slab
+            ? (slabParameters(state, id) as MockSlabParameters | null)
+            : wallParameters(state, id);
     if (values === null) {
       return failure(`invalid change: ${id} is no 3D Object of the project`);
     }
-    walls.push(values);
+    const list = opening
+      ? openingOrPartParameters(state, id)
+      : stair
+        ? MOCK_STAIR_PARAMETERS
+        : slab
+          ? MOCK_SLAB_PARAMETERS
+          : MOCK_WALL_PARAMETERS;
+    shown.push({ list, values });
   }
-  if (walls.length === 0) {
-    return [];
-  }
-  const doors = opening && entityIds.every((id) => isDoor(state, id));
-  const list = doors
-    ? MOCK_DOOR_PARAMETERS
-    : opening
-    ? MOCK_WINDOW_PARAMETERS
-    : stair
-    ? MOCK_STAIR_PARAMETERS
-    : slab
-      ? MOCK_SLAB_PARAMETERS
-      : MOCK_WALL_PARAMETERS;
   // Whether the values come from the type of a window or door (#345), like the core.
   const origins = opening ? entityIds.map((id) => valueOrigins(state, id)) : [];
-  return list.map(({ key }): ObjectParameter => {
-    const values = walls.map((wall) => wall[key] ?? null);
-    // By content, like the core: a table of each window is its own array (#302).
-    const varied = values.some(
-      (value) => JSON.stringify(value) !== JSON.stringify(values[0]),
-    );
+  const has = ({ list }: (typeof shown)[number], key: string) =>
+    list.some((parameter) => parameter.key === key);
+  const keys = [...new Set(shown.flatMap(({ list }) => list.map(({ key }) => key)))];
+  return keys.map((key): ObjectParameter => {
+    const values = shown.filter((one) => has(one, key)).map((one) => one.values[key] ?? null);
+    // By content, like the core: a table of each window is its own array (#302). A parameter
+    // that only a later component has differs, too.
+    const varied =
+      !has(shown[0]!, key) ||
+      values.some((value) => JSON.stringify(value) !== JSON.stringify(values[0]));
     const of = origins.map((origin) => origin.get(key));
     const origin = of.includes("override")
       ? "override"
@@ -2768,6 +2808,11 @@ function transformAlsoStairs(transform: ObjectTransform): MockChange {
     (ids) => transformObjects({ ...transform, entityIds: ids }),
     (ids) => transformStairs(ids, transformation, copies),
   );
+}
+
+/** Whether `id` is a window, a door or a promoted detail of one (#647). */
+function isOpeningOrPart(state: MockProjectState, id: string): boolean {
+  return isOpening(state, id) || findPart(state, id) !== null;
 }
 
 /** The Component Kind of `entityId` in the Bauteil-Liste of `project`, `undefined` if it is none. */

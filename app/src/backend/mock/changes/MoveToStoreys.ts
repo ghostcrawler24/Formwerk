@@ -122,25 +122,25 @@ export function moveToStoreys(selected: string[], storeys: string[], copy: boole
           ...(scene.slabs === undefined || scene.slabs === null
             ? {}
             : {
-                slabs: [
-                  ...scene.slabs.filter((slab) => !isMoving(slab.entityId)),
-                  ...(scene.storeyId === target ? movedSlabs : []),
-                ],
+                slabs: withMoved(
+                  scene.slabs.filter((slab) => !isMoving(slab.entityId)),
+                  scene.storeyId === target ? movedSlabs : [],
+                ),
               }),
-          walls: [
-            ...scene.walls
+          walls: withMoved(
+            scene.walls
               .filter((wall) => !isMoving(wall.entityId))
               .map((wall) =>
                 goesAlong(wall.entityId)
                   ? wall
                   : withoutConnections(wall, (partner) => isMoving(partner.wallId)),
               ),
-            ...(scene.storeyId === target ? movedWalls : []),
-          ],
-          meshes: [
-            ...scene.meshes.filter((mesh) => !isMoving(mesh.entityId)),
-            ...(scene.storeyId === target ? movedMeshes : []),
-          ],
+            scene.storeyId === target ? movedWalls : [],
+          ),
+          meshes: withMoved(
+            scene.meshes.filter((mesh) => !isMoving(mesh.entityId)),
+            scene.storeyId === target ? movedMeshes : [],
+          ),
         })),
       };
       const components = state.components?.map((entry) =>
@@ -155,6 +155,16 @@ export function moveToStoreys(selected: string[], storeys: string[], copy: boole
 
     return copiesOnStoreys(state, entityIds, storeys)(state, numbers);
   };
+}
+
+/** `there` with `moved` among them in the order of the kernel, by ID; as it is without any. */
+function withMoved<Item extends { readonly entityId: string }>(
+  there: readonly Item[],
+  moved: readonly Item[],
+): Item[] {
+  return moved.length === 0
+    ? [...there]
+    : [...there, ...moved].sort((a, b) => a.entityId.localeCompare(b.entityId));
 }
 
 /**
@@ -280,7 +290,7 @@ export function copiesOnStoreys(
         }),
       );
       // Those no scene draws, by themselves or in a copied component.
-      const components = undrawnCopies(source, renamed).map((entry) => ({
+      const components = undrawnCopies(source, renamed, parameters).map((entry) => ({
         ...entry,
         storeyId: target,
       }));

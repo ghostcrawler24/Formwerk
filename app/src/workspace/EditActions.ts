@@ -33,15 +33,17 @@ import {
   componentOf,
   isOpeningKind,
   isUndrawnKind,
+  type DetailKind,
   type DrawnKind,
   type UndrawnKind,
 } from "./ComponentKinds";
-import type { NestableComponents } from "./ComponentListSource";
+import type { DetailComponents, NestableComponents } from "./ComponentListSource";
 import type { ContextMenuItem } from "./ContextMenu";
 import { CORNER_ACTION } from "./CornerAction";
 import { INTERSECTION_ACTION } from "./CornerJoin";
 import { CURVE_ACTION } from "./CurveAction";
 import { DELETE_ACTION } from "./Deletion";
+import { DEMOTE_DETAIL_ACTION, PROMOTE_DETAIL_ACTION } from "./DetailActions";
 import { EDGE_ANGLE_ACTION } from "./EdgeAngleAction";
 import { EDGE_CURVE_ACTION, EDGE_OFFSET_ACTION, EDGE_OFFSET_ALL_ACTION } from "./EdgeActions";
 import { useHostPick } from "./HostPick";
@@ -156,6 +158,9 @@ export const EDIT_ACTIONS: readonly EditActionDescription[] = [
   STAIR_POINT_DELETE_ACTION,
   STAIR_POINT_INSERT_ACTION,
   STAIR_WIDTH_ACTION,
+  // #647: of a window or door, and of its promoted detail.
+  PROMOTE_DETAIL_ACTION,
+  DEMOTE_DETAIL_ACTION,
 ];
 
 /**
@@ -187,7 +192,7 @@ export interface EditActionDescription {
    * draws (#642) is offered at the body and in the context menu of every selection with such a
    * component, and works on those of it, whatever else is selected.
    */
-  readonly kinds: readonly (DrawnKind | UndrawnKind)[];
+  readonly kinds: readonly (DrawnKind | UndrawnKind | DetailKind)[];
   /**
    * Whether it also works on a component no tool draws, e.g. a Freiform (`freeform`): the
    * kernel makes its change to every kind, without an axis or an outline in plan. On such
@@ -232,6 +237,8 @@ export interface RefusalPlace {
   readonly nestable?: NestableComponents;
   /** The stairs of the view (#609), which decide it as well. */
   readonly stairs?: readonly SceneStair[];
+  /** The openings of the project and their promoted details (#647), likewise. */
+  readonly details?: DetailComponents;
 }
 
 /** A click on a hotspot of the selection, from which an Edit Action starts. */
@@ -273,6 +280,8 @@ export interface EditActionContext {
   readonly nestable?: NestableComponents;
   /** The stairs of the Storey of the view (#609). */
   readonly stairs?: readonly SceneStair[];
+  /** The openings of the project and their promoted details (#647). */
+  readonly details?: DetailComponents;
   /** The input aids (Eingabehilfen) with the track of the view, for the drawing aid. */
   readonly aids: InputAids;
   /** Takes the answer of the backend to its change, the end of a tool, which clears the track. */
@@ -368,9 +377,11 @@ function isForOpenings(action: EditActionDescription): boolean {
   return action.kinds.every(isOpeningKind);
 }
 
-/** Whether `action` is only for kinds no tool draws (#642). */
+/** Whether `action` is only for kinds no tool draws (#642), promoted details among them (#647). */
 function isForUndrawn(action: EditActionDescription): boolean {
-  return action.kinds.length > 0 && action.kinds.every(isUndrawnKind);
+  return (
+    action.kinds.length > 0 && action.kinds.every((kind) => kind === "part" || isUndrawnKind(kind))
+  );
 }
 
 /**
@@ -383,7 +394,11 @@ function forUndrawn(
   walls: readonly SceneWall[],
   place: RefusalPlace | undefined,
 ): readonly OfferedEditAction[] {
-  const kinds = [...selection].flatMap((id) => place?.nestable?.get(id)?.kind ?? []);
+  const kinds = [...selection].flatMap((id): (UndrawnKind | DetailKind)[] => {
+    const kind =
+      place?.details?.parts.has(id) === true ? "part" : place?.nestable?.get(id)?.kind;
+    return kind === undefined ? [] : [kind];
+  });
   return offered(
     actions.filter(
       (action) => isForUndrawn(action) && kinds.some((kind) => action.kinds.includes(kind)),
@@ -564,6 +579,7 @@ export function useEditActions({
   openings = NO_OPENINGS,
   nestable,
   stairs = NO_STAIRS,
+  details,
   aids,
   handleChange,
   handleCommand,
@@ -599,6 +615,7 @@ export function useEditActions({
     openings,
     nestable,
     stairs,
+    details,
     aids,
     handleChange,
     handleCommand,
@@ -654,6 +671,7 @@ export function useEditActions({
     openings,
     nestable,
     stairs,
+    details,
   };
   const transformable = withoutTool(selection.ids, walls, body) === "none";
   const keys: Shortcuts = Object.fromEntries(
@@ -693,6 +711,7 @@ export function useEditActions({
           openings,
           nestable,
           stairs,
+          details,
         }).map(
           ({ action, reason }, index): PetPaletteEntry => ({
             name: action.name,
@@ -747,6 +766,7 @@ export function useEditActions({
         openings,
         nestable,
         stairs,
+        details,
       });
       const started =
         first !== undefined &&
@@ -765,6 +785,7 @@ export function useEditActions({
       id: action.id,
       label: action.name,
       disabled: reason !== null,
+      reason,
       run: () => {
         if (!refusedNow()) {
           startAlone(action);

@@ -45,6 +45,7 @@ use application_orchestrator::{
     MergeScenes, MergeState, ModelBranch, ProjectRemote, SwitchChoice,
 };
 use application_orchestrator::{CompareBase, CompareModelScene, CompareScene};
+use application_orchestrator::{OpeningDetailEntry, PartPromotion};
 use application_orchestrator::{OpeningTypeSave, OpeningTypeValue};
 use tauri::async_runtime::block_on;
 use tauri::ipc::{Invoke, Response};
@@ -1316,6 +1317,29 @@ backend_commands! {
     /// written.
     fn edit_walking_line(edit: WalkingLineEdit) -> Result<ChangeResult, ErrorMessage>
         => edit_walking_line(&edit);
+
+    /// The details the window or door `entityId` has, e.g. no sill that is off, each with the ID
+    /// of its `part` if it is promoted; those without one `promote_part` takes. An error with the
+    /// kernel's text for any other ID.
+    fn opening_details(entity_id: String) -> Result<Vec<OpeningDetailEntry>, ErrorMessage>
+        => opening_details(&entity_id);
+
+    /// „Detail fördern“: the detail `promotion.part` of the window or door `promotion.entityId`
+    /// gets an ID and a file of its own, as a `part` that sits in it. Accepted, it is one Undo
+    /// Step, and the Change Entries name the new `part`. With the opening on a locked Layer it is
+    /// `blocked`, nothing is written, and `message` reads „Das Detail wurde nicht gefördert: …“.
+    /// Another ID, a detail the opening does not have and one promoted already are an error with
+    /// the kernel's text.
+    fn promote_part(promotion: PartPromotion) -> Result<ChangeResult, ErrorMessage>
+        => promote_part(&promotion);
+
+    /// „Detail zurücknehmen“ of the `part` `entityId`: its values go back into its window or door,
+    /// and its file goes. Accepted, it is one Undo Step. With the opening on a locked Layer it is
+    /// `blocked`, nothing is written, and `message` reads „Das Detail wurde nicht zurückgenommen:
+    /// …“. An ID that is no `part` and one other components sit in are an error with the kernel's
+    /// text.
+    fn demote_part(entity_id: String) -> Result<ChangeResult, ErrorMessage>
+        => demote_part(&entity_id);
 
     use app_version;
 

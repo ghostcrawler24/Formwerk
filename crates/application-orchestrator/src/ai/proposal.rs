@@ -17,9 +17,9 @@ use super::schema::json_schema;
 use crate::{
     CadAttributeEdit, CornerMove, MoveIntoBlock, MultiplyOpening, NewDoor, NewSlab, NewSlabCutout,
     NewStair, NewWall, NewWindow, ObjectTransform, OpeningFlip, OpeningMove, OpeningRehost,
-    OpeningTypeSave, OpeningTypeValue, ParameterSetting, SlabFromWalls, SlabOutlineEdit,
-    SlabSlopeEdit, StoreyEntry, WalkingLineEdit, WallAdjust, WallChain, WallCurve, WallSplit,
-    WallTrim,
+    OpeningTypeSave, OpeningTypeValue, ParameterSetting, PartPromotion, SlabFromWalls,
+    SlabOutlineEdit, SlabSlopeEdit, StoreyEntry, WalkingLineEdit, WallAdjust, WallChain, WallCurve,
+    WallSplit, WallTrim,
 };
 
 /// The name of the tool „Änderung vorschlagen“.
@@ -299,6 +299,18 @@ pub enum ProposedChange {
     /// landings follow. Blocked when it is no stair, the line lacks the point or piece or would
     /// lose one of its last two points, or it then has no room for the landings and treads.
     EditWalkingLine(WalkingLineEdit),
+    /// „Detail fördern“ (Promotion): the detail `part` of the window or door `entityId` becomes
+    /// a Subblock of the kind part with an ID and a file of its own; the answer names the ID,
+    /// e.g. part-001, for the entries after it. It looks the same. Only to name the detail or
+    /// to put something into it: its values change with changeObjectParameters anyway. Blocked
+    /// when the ID is no window or door, it has no such detail (e.g. a sill that is off), the
+    /// detail is promoted already or the window or door is locked.
+    PromotePart(PartPromotion),
+    /// „Detail zurücknehmen“: the part `entityId` (its ID, e.g. part-001) goes back into its
+    /// window or door with its values; its ID never comes back. Blocked when the ID is no part,
+    /// a component still sits in it or its window or door is locked.
+    #[serde(rename_all = "camelCase")]
+    DemotePart { entity_id: String },
 }
 
 /// The input of the tool „Änderung vorschlagen“.
@@ -456,6 +468,8 @@ impl ProposedChange {
             Self::MoveIntoBlock(change) => ProjectChange::MoveIntoBlock(change.into()),
             Self::CreateStair(stair) => ProjectChange::CreateStair(stair.for_kernel(snapshot).0),
             Self::EditWalkingLine(edit) => ProjectChange::EditWalkingLine(edit.for_kernel()),
+            Self::PromotePart(promotion) => ProjectChange::PromotePart(promotion.into()),
+            Self::DemotePart { entity_id } => ProjectChange::DemotePart(entity_id.clone()),
         }
     }
 }

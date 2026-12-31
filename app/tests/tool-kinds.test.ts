@@ -48,6 +48,8 @@ test("every Edit Action names the kinds it is for", () => {
   expect(kindsOf("flip-swing")).toEqual(["door"]);
   expect(kindsOf("take-into-block")).toEqual(["freeform", "genericObject"]);
   expect(kindsOf("release-from-block")).toEqual(["freeform", "genericObject"]);
+  expect(kindsOf("promote-detail")).toEqual(["window", "door"]);
+  expect(kindsOf("demote-detail")).toEqual(["part"]);
   expect(kindsOf("delete")).toEqual(["wall", "slab", "window", "door", "stair"]);
 });
 

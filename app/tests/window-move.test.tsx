@@ -127,6 +127,8 @@ test("on a selected window the Pet Palette offers only the actions of openings, 
     "In Wand einpassen",
     // #345
     "Als Typ speichern",
+    // #647
+    "Detail fördern",
   ]);
   expect(screen.getByRole("contentinfo")).toHaveTextContent("Zielpunkt klicken, Escape bricht ab.");
   click(plan, { x: 1.5, y: 0.4 });

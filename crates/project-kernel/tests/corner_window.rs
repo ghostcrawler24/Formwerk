@@ -506,6 +506,39 @@ fn the_quantities_of_a_corner_window_count_both_legs() {
 }
 
 #[test]
+fn the_frame_of_each_leg_of_a_corner_window_has_its_gap_at_the_far_end_only() {
+    let fixture = corner_window();
+    let snapshot = snapshot(&fixture);
+
+    // The own leg, 1.0 m wide and 1.25 m high, with a gap of 1 cm: the frame ends at the
+    // crossing of the axes, without a gap there.
+    let shown = project_kernel::object_parameters(&snapshot, "window-001").unwrap();
+    let value = |key: &str| {
+        shown
+            .iter()
+            .find(|parameter| parameter.key == key)
+            .and_then(|parameter| parameter.value.clone())
+    };
+    assert_eq!(value("frameWidth"), Some(ParameterValue::Number(0.99)));
+    assert_eq!(value("frameHeight"), Some(ParameterValue::Number(1.23)));
+    let window = window(&fixture);
+    assert_eq!(window.frame_size(), [0.99, 1.23]);
+    let leg = window.corner().and_then(|corner| corner.leg()).unwrap();
+    assert_eq!(leg.frame_size(), [0.79, 1.23]);
+
+    // As a quantity along both legs, like the rough opening.
+    let outputs = derive_project_outputs(&snapshot);
+    let quantities = outputs
+        .quantity_summaries()
+        .iter()
+        .find(|summary| summary.entity_id() == "window-001")
+        .unwrap()
+        .quantities();
+    assert_near(quantities["frameWidth"], 0.99 + 0.79, "frameWidth");
+    assert_near(quantities["frameHeight"], 1.23, "frameHeight");
+}
+
+#[test]
 fn the_corner_stays_with_the_window_and_is_no_value_of_its_type() {
     let type_keys: Vec<String> =
         project_kernel::cad_attribute_parameter_list(project_kernel::CadAttributeKind::WindowType)

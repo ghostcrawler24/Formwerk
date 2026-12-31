@@ -18,10 +18,10 @@ const HIDDEN: Record<RenovationFilter, readonly string[]> = {
   demolitionAndExisting: ["new"],
 };
 
-/** The filters that hide a component without the field, e.g. one no scene of the mock draws. */
-export const HIDES_NEW = (Object.keys(HIDDEN) as RenovationFilter[]).filter((filter) =>
-  HIDDEN[filter].includes("new"),
-);
+/** Whether `filter` hides a component with the Renovation Status `status`. */
+export function hidesStatus(filter: RenovationFilter, status: string): boolean {
+  return HIDDEN[filter].includes(status);
+}
 
 /** The IDs of the walls, slabs and stairs of the open project in `state` that `filter` hides. */
 export function hiddenByRenovationFilter(

@@ -5627,6 +5627,55 @@ fn edit_walking_line(id: &str, operation: serde_json::Value) -> (String, serde_j
     )
 }
 
+/// „Detail fördern“ of the detail `part` of `window`.
+fn promote(window: &str, part: &str) -> (String, serde_json::Value) {
+    call("promotePart", json!([{ "entityId": window, "part": part }]))
+}
+
+/// „Einstellungen ändern“ of `ids` by one value.
+fn set(
+    ids: &[&str],
+    key: &str,
+    value: impl Into<serde_json::Value>,
+) -> (String, serde_json::Value) {
+    call(
+        "changeObjectParameters",
+        json!([ids, [{ "key": key, "value": value.into() }]]),
+    )
+}
+
+/// `wall-001` 8 m long and in it `window-001` with an inner sill.
+fn wall_with_sill() -> [(String, serde_json::Value); 2] {
+    let mut with_sill = window("wall-001", 2.0, "center", "left");
+    with_sill["parameters"]
+        .as_array_mut()
+        .expect("the parameters are a list")
+        .push(json!({ "key": "sillInterior", "value": true }));
+    [
+        call("createWall", json!([wall([0.0, 0.0], [8.0, 0.0])])),
+        call("createWindow", json!([with_sill])),
+    ]
+}
+
+/// Two Freiformen on the ground floor.
+fn two_freeforms() -> [serde_json::Value; 2] {
+    ["freeform-001", "freeform-002"].map(|id| {
+        json!({
+            "id": id,
+            "objectType": "freeform",
+            "layerRef": "layer-001",
+            "storeyId": "storey-ground",
+        })
+    })
+}
+
+fn into(id: &str, host: &str) -> (String, serde_json::Value) {
+    call(
+        "moveIntoBlock",
+        json!([{ "entityIds": [id], "hostRef": host }]),
+    )
+}
+
 #[test]
 fn treppe_lauflinie() {
     let insert = |segment: u32, point: [f64; 2]| {
@@ -5913,6 +5962,64 @@ fn treppe_bearbeiten() {
 }
 
 #[test]
+fn a_detail_is_promoted_and_taken_back() {
+    let list = || call("componentList", json!([]));
+    let mut calls = wall_with_sill().to_vec();
+    calls.extend([
+        call("modelCommit", json!(["Fenster", ""])),
+        call("openingDetails", json!(["window-001"])),
+        call("openingDetails", json!(["wall-001"])),
+        promote("window-001", "frame"),
+        list(),
+        call("openingDetails", json!(["window-001"])),
+        call("workingChanges", json!([])),
+        call("modelCommit", json!(["Rahmen gefördert", ""])),
+        // The same value at the detail and at its window.
+        set(&["part-001"], "frame.depth", 0.09),
+        call("workingChanges", json!([])),
+        set(&["window-001", "part-001"], "frame.depth", 0.08),
+        set(&["part-001"], "description", "Eiche"),
+        set(&["part-001"], "glazing.panes", 3),
+        set(&["part-001"], "part", "glazing"),
+        promote("window-001", "frame"),
+        promote("window-001", "sill-exterior"),
+        promote("window-001", "leaf"),
+        promote("wall-001", "frame"),
+        promote("window-001", "sill-interior"),
+        set(&["window-001"], "sillInterior", false),
+        call("demotePart", json!(["window-001"])),
+        call("demotePart", json!(["part-001"])),
+        list(),
+        call("undo", json!([])),
+        call("undo", json!([])),
+        // The number of the undone detail is given out.
+        promote("window-001", "glazing"),
+        call(
+            "changeCadAttributes",
+            json!([
+                [{
+                    "action": "change",
+                    "id": "layer-001",
+                    "settings": [{ "key": "locked", "value": true }],
+                }],
+                "Layer sperren",
+            ]),
+        ),
+        promote("window-001", "sill-interior"),
+        call("demotePart", json!(["part-001"])),
+    ]);
+    check_parity(
+        "detail-foerdern",
+        "„Detail fördern“ und „Detail zurücknehmen“ (#647): Der Rahmen von window-001 wird part-001, \
+         ein Wert am Detail und am Fenster ist derselbe, und zurückgenommen gehört er wieder dem \
+         Fenster. Ein Detail, das das Fenster nicht hat oder schon gefördert ist, ein anderes \
+         Bauteil und das Ausschalten einer geförderten Fensterbank sind Fehler; ein gesperrter \
+         Layer blockiert.",
+        &calls,
+    );
+}
+
+#[test]
 fn treppe_gewendelt_und_spindel() {
     let form = |value: &str| change_stair(json!([{ "key": "form", "value": value }]));
     check_parity(
@@ -5972,5 +6079,266 @@ fn treppe_gewendelt_und_spindel() {
             ),
             stair_values(2),
         ],
+    );
+}
+
+#[test]
+fn a_deleted_detail_is_taken_back_and_no_id_comes_back() {
+    let list = || call("componentList", json!([]));
+    let multiply = || {
+        call(
+            "multiplyOpening",
+            json!([{ "entityId": "window-001", "count": 1, "distance": 1.5 }]),
+        )
+    };
+    let delete = |ids: &[&str]| call("deleteObjects", json!([ids]));
+    let mut calls = wall_with_sill().to_vec();
+    calls.extend([
+        promote("window-001", "frame"),
+        into("freeform-001", "part-001"),
+        into("freeform-002", "freeform-001"),
+        call("modelCommit", json!(["Kette", ""])),
+        call("demotePart", json!(["part-001"])),
+        multiply(),
+        list(),
+        call("workingChanges", json!([])),
+        delete(&["window-002"]),
+        multiply(),
+        list(),
+        call("workingChanges", json!([])),
+        delete(&["part-001"]),
+        list(),
+        call("workingChanges", json!([])),
+        promote("window-001", "frame"),
+        promote("window-001", "glazing"),
+        delete(&["part-005", "part-004"]),
+        promote("window-001", "frame"),
+        delete(&["window-001"]),
+        call("undo", json!([])),
+        list(),
+        // The Layer of the detail is that of its window.
+        call(
+            "changeCadAttributes",
+            json!([[{
+                "action": "create",
+                "kind": "layer",
+                "settings": [
+                    { "key": "name", "value": "Fenster" },
+                    { "key": "visible", "value": true },
+                ],
+            }]]),
+        ),
+        set(&["window-001"], "layerRef", "layer-002"),
+        call(
+            "changeCadAttributes",
+            json!([
+                [{
+                    "action": "change",
+                    "id": "layer-002",
+                    "settings": [{ "key": "locked", "value": true }],
+                }],
+                "Layer sperren",
+            ]),
+        ),
+        call("createWall", json!([wall([0.0, 4.0], [8.0, 4.0])])),
+        into("freeform-005", "part-006"),
+        delete(&["part-006"]),
+    ]);
+    check_parity_with_freeforms(
+        "detail-loeschen",
+        "Ein gefördertes Detail mit zwei Freiformen ineinander (#647): Zurücknehmen geht nicht, \
+         solange etwas darin sitzt; „Öffnung multiplizieren“ nimmt die ganze Kette mit, und nach \
+         dem Löschen der Kopie vergibt es keine ID noch einmal. „Löschen“ des Details nimmt es \
+         zurück, der Hinweis sagt es; mit seinem Fenster ist es weg.",
+        &two_freeforms(),
+        &calls,
+    );
+}
+
+#[test]
+fn a_detail_follows_the_type_of_its_window() {
+    let of_part = |key: &str| json!([{ "entityId": "part-001", "key": key }]);
+    let mut calls = wall_with_sill().to_vec();
+    calls.extend([
+        call(
+            "createWindow",
+            json!([window("wall-001", 6.0, "center", "left")]),
+        ),
+        call(
+            "saveAsType",
+            json!([{ "entityId": "window-001", "name": "Mit Bank" }]),
+        ),
+        call(
+            "saveAsType",
+            json!([{ "entityId": "window-002", "name": "Ohne Bank" }]),
+        ),
+        promote("window-001", "sill-interior"),
+        set(&["part-001"], "sillInterior.thickness", 0.04),
+        call("resetToType", of_part("sillInterior.thickness")),
+        set(&["part-001"], "sillInterior.thickness", 0.05),
+        call("takeIntoType", of_part("sillInterior.thickness")),
+        call("takeIntoType", of_part("frame.depth")),
+        call("resetToType", of_part("width")),
+        set(&["part-001"], "typeRef", serde_json::Value::Null),
+        call(
+            "saveAsType",
+            json!([{ "entityId": "part-001", "name": "Bank" }]),
+        ),
+        set(&["window-001"], "typeRef", "window-type-005"),
+        call("demotePart", json!(["part-001"])),
+        set(&["window-001"], "typeRef", "window-type-005"),
+    ]);
+    check_parity(
+        "detail-typ",
+        "Ein gefördertes Detail und der Typ seines Fensters (#647): „Auf Typ zurücksetzen“ und \
+         „In Typ übernehmen“ gelten für die Werte des Details; ein Typ für das Detail allein und \
+         „Als Typ speichern“ verweisen auf das Fenster, ein Typ ohne die geförderte Fensterbank \
+         erst nach „Detail zurücknehmen“.",
+        &calls,
+    );
+}
+
+#[test]
+fn a_detail_goes_along_with_its_wall() {
+    let list = || call("componentList", json!([]));
+    let values = |id: &str| call("objectParameters", json!([[id]]));
+    let on_storey =
+        |ids: &[&str], copy: bool| call("moveToStoreys", json!([ids, ["storey-001"], copy]));
+    let mut calls = vec![call(
+        "changeStoreys",
+        json!([[
+            { "id": "storey-ground", "name": "Erdgeschoss", "elevation": 0.0, "height": 3.0 },
+            { "id": null, "name": "Obergeschoss", "elevation": 3.0, "height": 3.0 }
+        ]]),
+    )];
+    calls.extend(wall_with_sill());
+    calls.extend([
+        call(
+            "changeObjectParameters",
+            json!([
+                ["window-001"],
+                [
+                    { "key": "frame.sides", "value": "perSide" },
+                    { "key": "frame.widths.left", "value": 0.12 },
+                ]
+            ]),
+        ),
+        promote("window-001", "frame"),
+        set(&["part-001"], "description", "Eiche"),
+        into("freeform-001", "part-001"),
+        call("modelCommit", json!(["Rahmen gefördert", ""])),
+        mirror(&["wall-001"], 9.0, 0),
+        values("part-001"),
+        call("workingChanges", json!([])),
+        mirror(&["wall-001"], 9.0, 0),
+        call("workingChanges", json!([])),
+        mirror(&["wall-001"], 9.0, 1),
+        values("part-002"),
+        on_storey(&["wall-001", "part-001"], true),
+        list(),
+        call("copyToClipboard", json!([["wall-001"]])),
+        call("pasteFromClipboard", json!(["storey-001"])),
+        on_storey(&["wall-001"], false),
+        values("part-004"),
+        list(),
+        call("workingChanges", json!([])),
+    ]);
+    check_parity_with_freeforms(
+        "detail-kopieren",
+        "Ein gefördertes Detail mit einer Freiform darin geht mit seiner Wand (#647): „Spiegeln“ \
+         tauscht die Rahmenbreiten am Detail, zweimal gibt den Anfang; die gespiegelte Kopie, \
+         „Auf Geschoss kopieren“ und „Einfügen“ geben jedem Bauteil der Kette eine neue ID, und \
+         „Auf Geschoss verschieben“ nimmt die Kette mit.",
+        &two_freeforms(),
+        &calls,
+    );
+}
+
+/// The Branch ID of the first detail promoted on the branch `variante`.
+const PART_ON_VARIANTE: &str = "part~VA-m23ynw";
+
+#[test]
+fn a_promoted_detail_in_the_merge() {
+    let mut calls = wall_with_sill().to_vec();
+    let commit = |name: &str| call("modelCommit", json!([name, ""]));
+    let list = || call("componentList", json!([]));
+    calls.extend([
+        commit("Fenster"),
+        call("createBranch", json!(["variante"])),
+        promote("window-001", "frame"),
+        into("freeform-001", PART_ON_VARIANTE),
+        set(&[PART_ON_VARIANTE], "frame.depth", 0.09),
+        commit("Rahmen gefördert"),
+        // Here only a value of the same frame: a contradiction at the detail.
+        call("switchBranch", json!(["main"])),
+        set(&["window-001"], "frame.depth", 0.11),
+        commit("Rahmen tiefer"),
+        call("mergeStart", json!(["variante"])),
+        call("mergeKeepAll", json!([])),
+        call("mergeTakeAllWithoutConflict", json!([])),
+        call(
+            "mergeAnswer",
+            json!([
+                format!("new:{PART_ON_VARIANTE}|parameters.frame.depth"),
+                "incoming"
+            ]),
+        ),
+        call("mergeFinish", json!([])),
+        list(),
+        call("objectParameters", json!([["part-001"]])),
+        // Taken back there, changed here: one question.
+        call("createBranch", json!(["zurueck"])),
+        into("freeform-001", "wall-001"),
+        call("demotePart", json!(["part-001"])),
+        commit("Zurückgenommen"),
+        call("switchBranch", json!(["main"])),
+        set(&["window-001"], "frame.depth", 0.1),
+        commit("Rahmen flacher"),
+        call("mergeStart", json!(["zurueck"])),
+        call("mergeKeepAll", json!([])),
+        call("mergeTakeAllWithoutConflict", json!([])),
+        call("mergeAnswer", json!(["del:part-001", "take"])),
+        call("mergeFinish", json!([])),
+        list(),
+    ]);
+    check_parity_with_freeforms(
+        "detail-merge",
+        "Geförderte Details im Merge (#647): variante fördert den Rahmen und ändert seine Tiefe, \
+         main ändert sie am Fenster, das ist ein Widerspruch am Detail; danach nimmt zurueck das \
+         Detail zurück, während main es ändert, das ist eine Frage.",
+        &two_freeforms(),
+        &calls,
+    );
+}
+
+#[test]
+fn a_detail_both_branches_promoted_is_one() {
+    let mut calls = wall_with_sill().to_vec();
+    let commit = |name: &str| call("modelCommit", json!([name, ""]));
+    calls.extend([
+        commit("Fenster"),
+        call("createBranch", json!(["variante"])),
+        promote("window-001", "frame"),
+        into("freeform-001", PART_ON_VARIANTE),
+        commit("Rahmen gefördert"),
+        call("switchBranch", json!(["main"])),
+        promote("window-001", "glazing"),
+        promote("window-001", "frame"),
+        into("freeform-002", "part-002"),
+        commit("Verglasung und Rahmen gefördert"),
+        call("mergeStart", json!(["variante"])),
+        call("mergeKeepAll", json!([])),
+        call("mergeTakeAllWithoutConflict", json!([])),
+        call("mergeFinish", json!([])),
+        call("componentList", json!([])),
+        promote("window-001", "sill-interior"),
+    ]);
+    check_parity_with_freeforms(
+        "detail-merge-beide",
+        "Beide Seiten haben den Rahmen gefördert, je mit einer Freiform darin (#647): Nach dem \
+         Merge ist es ein Detail mit einer ID, in dem beide Freiformen sitzen, und die eigene \
+         Verglasung von main rückt auf die nächste freie Nummer.",
+        &two_freeforms(),
+        &calls,
     );
 }

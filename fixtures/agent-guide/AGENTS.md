@@ -247,6 +247,7 @@ weder `id` noch `branchId` noch einen Verweis.
 - Ein Eckfenster (parameters.corner, Gruppe Eckfenster, eigene Werte des Fensters und nicht des Typs) läuft über die L-Ecke am Ende corner.end (start oder end) seiner Wandachse in die Partnerwand, die nicht gespeichert, sondern aus der Verknüpfung berechnet wird. Beide Schenkel messen entlang ihrer Achse ab dem Schnittpunkt der Achsen: der eigene (opening.width) endet dort, der zweite (corner.legWidth) beginnt dort. Höhe, Brüstung, Rahmen, Verglasung, Fensterbänke, Laibung, Außenseite und Typ gelten für beide; corner.post ist ein Eckpfosten mit width oder null für die Ganzglasecke, corner.division die Teilung des zweiten Schenkels. Fehler: cornerWithoutConnection (keine L-Verknüpfung mit genau einer geraden Wand an diesem Ende, oder ein T), cornerWindowNotAtCorner (der eigene Schenkel endet nicht am Schnittpunkt), openingsOverlap auch mit den Öffnungen der Partnerwand; nur ein Fenster standard in Rechteckform. Ein Schenkel darf herausragen, das Fenster als Ganzes muss berühren.
 - Die Übersicht nennt beim Fenster shape, wenn es kein Rechteck ist (wie sie mit dem Typ gilt), und beim Eckfenster cornerPartner, die ID der Partnerwand (fehlt ohne L-Ecke), und cornerLegWidth, die Breite des zweiten Schenkels.
 - Das Fenster liegt auf einem Layer des Projekts (layerRef), und seine Verweise auf Baustoffe (Rahmen, Glas, Fensterbänke) nennen bestehende Einträge der CAD-Attribute, ebenso die seines Typs.
+- Mit „Detail fördern“ (promotePart) bekommt ein Detail des Fensters eine eigene ID als part: frame (Rahmen), glazing (Verglasung), sill-interior und sill-exterior (Fensterbank innen, außen). Seine Werte stehen dann dort und ändern sich weiter auch über das Fenster.
 
 ## Bauteilart `door` (Tür)
 
@@ -321,6 +322,7 @@ weder `id` noch `branchId` noch einen Verweis.
 - Türblatt (leaf.thickness) und Zarge (doorFrame.width, bei der Blockzarge doorFrame.kind block auch doorFrame.depth) sind größer als 0; die Einbauposition (insetReference, insetOffset) legt die Blockzarge in die Tiefe der Wand, die Umfassungszarge (wraparound) reicht von Wandfläche zu Wandfläche.
 - Das Aufschlag-Symbol im Grundriss (swingSymbol) zeigt jedes Blatt um angle (größer als 0, höchstens 180 Grad) geöffnet, den Bogen voll (solid), gestrichelt (dashed) oder nicht (none), im Stift pen, ohne ihn im Konturstift der Wand.
 - Die Tür liegt auf einem Layer des Projekts (layerRef), und ihre Verweise auf Baustoffe (Türblatt, Verglasung des Ausschnitts, Zarge) nennen bestehende Einträge der CAD-Attribute, ebenso die ihres Typs.
+- Mit „Detail fördern“ (promotePart) bekommt ein Detail der Tür eine eigene ID als part: door-frame (Zarge) oder leaf (Türblatt). Seine Werte stehen dann dort und ändern sich weiter auch über die Tür.
 - Die Übersicht nennt bei der Tür thresholdHeight, doorKind, swingSide, bei der Drehflügeltür hingeSide und die Drehrichtung nach DIN (handing), bei der Schiebetür statt dessen slidingKind (surface oder pocket) und slideTo, die Blattart leafKind (plain, glazedCutout, allGlass oder panelled) exteriorDirection und bei der Drehflügeltür swingDirection, beide Einheitsvektoren im Grundriss von der Wand weg, bei der Bogenwand an der Mitte der Tür. exteriorDirection ist wie beim Fenster die Außenseite der Wand: die Seite, die vom Bereich weg zeigt, den die Achsen der Wände des Geschosses umschließen; sie fehlt, wo beide Seiten oder keine in einem solchen Bereich liegen (Innenwand zwischen zwei Räumen, freistehende Wand). swingDirection zeigt zur Aufschlagseite (swingSide), in die das Blatt aufgeht; bei der Schiebetür fehlt sie, bei der Schiebetür in die Wand (pocket) auch swingSide. swingSide ist left oder right gesehen vom Anfang der Wandachse zum Ende, nicht von der Tür aus: Geht die Tür nach außen auf, ist swingDirection gleich exteriorDirection, geht sie nach innen auf, entgegengesetzt; in einem geschlossenen Wandzug gegen den Uhrzeigersinn geht sie mit swingSide right nach außen und mit left nach innen auf.
 
 ## Bauteilart `freeform` (Freiform)
@@ -405,7 +407,7 @@ Die übrigen Felder (Lage, Maße …) stehen nur im Record; read_component liest
 - Es sitzt als Subblock (role subblock) in genau dem Fenster oder der Tür, aus dem es gefördert wurde (references.hostRef); die Datei liegt im Ordner des obersten Blocks. Nur ein Detail, das der Host hat, und jedes nur einmal (sonst duplicatePart).
 - Die eigenen Werte des Details stehen nur noch im part, unter demselben Pfad wie vorher im Host (parameters.frame.width), auch ohne Werte als leeres Objekt; der Host hat das Feld nicht mehr (sonst detailInHost). Es gilt der Wert im part vor dem Wert im Typ des Hosts vor dem Standardwert. Einstellungen am Host und am part ändern dieselben Werte.
 - Layer, Geschoss, Typ, Umbau-Status und AI Access des Hosts gelten auch für das Detail; layerRef, renovationStatus, baseStorey, topStorey und typeRef stehen nie im part.
-- Ein gefördertes Detail lässt sich nicht wegnehmen (Fensterbank aus, leeres Fenster, Typ ohne das Detail). „Detail zurücknehmen“ gibt seine Werte dem Host zurück und geht nur ohne eigene Subblocks; Löschen des part tut dasselbe und löscht seine Subblocks mit.
+- Ein gefördertes Detail lässt sich nicht wegnehmen (Fensterbank aus, leeres Fenster, Typ ohne das Detail). „Detail zurücknehmen“ (demotePart) gibt seine Werte dem Host zurück und geht nur ohne eigene Subblocks; Löschen des part tut dasselbe und löscht seine Subblocks mit.
 
 ## Bauteilart `stair` (Treppe)
 
@@ -638,7 +640,7 @@ Die Einträge stehen in `cad/criteria.json`, unter `entries`, mit IDs wie `crite
 
 - `name` (Name): Text
 - `criteria` (Kriterien): Tabelle, eine Zeile je Zeile mit diesen Spalten
-  - `field` (Feld): eins von `type` (Typ), `layer` (Layer), `assembly` (Aufbau), `buildingMaterial` (Baustoff), `storey` (Geschoss), `height` (Höhe), `thickness` (Dicke), `name` (Name), `renovationStatus` (Umbau-Status), `function` (Funktion), `windowType` (Fenstertyp), `doorType` (Türtyp), `typeRef` (Fenster-/Türtyp), `host` (Host), `block` (Block), `id` (ID)
+  - `field` (Feld): eins von `type` (Typ), `layer` (Layer), `assembly` (Aufbau), `buildingMaterial` (Baustoff), `storey` (Geschoss), `height` (Höhe), `thickness` (Dicke), `name` (Name), `renovationStatus` (Umbau-Status), `function` (Funktion), `windowType` (Fenstertyp), `doorType` (Türtyp), `typeRef` (Fenster-/Türtyp), `host` (Host), `block` (Block), `id` (ID), `part` (Detail)
   - `operator` (Vergleich): eins von `is` (ist), `isNot` (ist nicht), `lessThan` (kleiner als), `greaterThan` (größer als), `contains` (enthält)
   - `value` (Wert): Wert eines Kriteriums, Zahl oder Text je nach Feld; darf leer sein
 
@@ -4346,6 +4348,148 @@ Dateien nachher (neue und geänderte, vollständig):
 }
 ```
 
+### `promotePart`
+
+#### Beispiel
+
+Eingabe von `propose_change`, so schickt sie die KI:
+
+```json
+{
+  "change": {
+    "type": "promotePart",
+    "entityId": "window-001",
+    "part": "frame"
+  }
+}
+```
+
+Dateien vorher (geänderte und gelöschte, vollständig):
+
+`id-counters.json`
+
+```json
+{
+  "recordSchemaVersion": 1,
+  "type": "idCounters",
+  "counters": {
+    "door": 1,
+    "door-type": 1,
+    "line-type": 4,
+    "window": 2,
+    "window-type": 1
+  }
+}
+```
+
+`objects/wall-001/window-001.json`
+
+```json
+{
+  "id": "window-001",
+  "recordSchemaVersion": 1,
+  "type": "window",
+  "role": "subblock",
+  "name": "Fenster",
+  "layerRef": "layer-001",
+  "references": {
+    "hostRef": "wall-001",
+    "typeRef": "window-type-001"
+  },
+  "placement": {
+    "coordinateFrame": "host"
+  },
+  "parameters": {
+    "opening": {
+      "centerDistanceAlongHost": 2.0,
+      "width": 1.25,
+      "height": 1.25
+    },
+    "installationGap": 0.01,
+    "sillHeight": 0.9,
+    "exteriorSide": "right",
+    "insetReference": "center",
+    "insetOffset": 0.0,
+    "frame": {
+      "depth": 0.07
+    }
+  }
+}
+```
+
+Dateien nachher (neue und geänderte, vollständig):
+
+`id-counters.json`
+
+```json
+{
+  "recordSchemaVersion": 1,
+  "type": "idCounters",
+  "counters": {
+    "door": 1,
+    "door-type": 1,
+    "line-type": 4,
+    "part": 1,
+    "window": 2,
+    "window-type": 1
+  }
+}
+```
+
+`objects/wall-001/part-001.json`
+
+```json
+{
+  "id": "part-001",
+  "recordSchemaVersion": 1,
+  "type": "part",
+  "role": "subblock",
+  "name": "Rahmen",
+  "references": {
+    "hostRef": "window-001"
+  },
+  "parameters": {
+    "part": "frame",
+    "hostPosition": 6,
+    "frame": {
+      "depth": 0.07
+    }
+  }
+}
+```
+
+`objects/wall-001/window-001.json`
+
+```json
+{
+  "id": "window-001",
+  "recordSchemaVersion": 1,
+  "type": "window",
+  "role": "subblock",
+  "name": "Fenster",
+  "layerRef": "layer-001",
+  "references": {
+    "hostRef": "wall-001",
+    "typeRef": "window-type-001"
+  },
+  "placement": {
+    "coordinateFrame": "host"
+  },
+  "parameters": {
+    "opening": {
+      "centerDistanceAlongHost": 2.0,
+      "width": 1.25,
+      "height": 1.25
+    },
+    "installationGap": 0.01,
+    "sillHeight": 0.9,
+    "exteriorSide": "right",
+    "insetReference": "center",
+    "insetOffset": 0.0
+  }
+}
+```
+
 ### `moveIntoBlock`
 
 #### Beispiel
@@ -4683,6 +4827,135 @@ Dateien nachher (neue und geänderte, vollständig):
 }
 ```
 
+### `demotePart`
+
+#### Beispiel
+
+Eingabe von `propose_change`, so schickt sie die KI:
+
+```json
+{
+  "change": {
+    "type": "demotePart",
+    "entityId": "part-001"
+  }
+}
+```
+
+Dateien vorher (geänderte und gelöschte, vollständig):
+
+`id-counters.json`
+
+```json
+{
+  "recordSchemaVersion": 1,
+  "type": "idCounters",
+  "counters": {
+    "line-type": 4
+  }
+}
+```
+
+`objects/wall-001/window-001.json`
+
+```json
+{
+  "id": "window-001",
+  "recordSchemaVersion": 1,
+  "type": "window",
+  "role": "subblock",
+  "name": "Hosted Window",
+  "layerRef": "layer-001",
+  "references": {
+    "hostRef": "wall-001"
+  },
+  "placement": {
+    "coordinateFrame": "host"
+  },
+  "parameters": {
+    "opening": {
+      "centerDistanceAlongHost": 2.0,
+      "width": 1.0,
+      "height": 1.2
+    },
+    "sillHeight": 0.9
+  }
+}
+```
+
+`objects/wall-001/part-001.json`
+
+```json
+{
+  "id": "part-001",
+  "recordSchemaVersion": 1,
+  "type": "part",
+  "role": "subblock",
+  "name": "Rahmen",
+  "references": {
+    "hostRef": "window-001"
+  },
+  "parameters": {
+    "part": "frame",
+    "hostPosition": 2,
+    "frame": {
+      "width": 0.09,
+      "depth": 0.1
+    }
+  }
+}
+```
+
+Dateien nachher (neue und geänderte, vollständig):
+
+`id-counters.json`
+
+```json
+{
+  "recordSchemaVersion": 1,
+  "type": "idCounters",
+  "counters": {
+    "line-type": 4,
+    "part": 1
+  }
+}
+```
+
+`objects/wall-001/window-001.json`
+
+```json
+{
+  "id": "window-001",
+  "recordSchemaVersion": 1,
+  "type": "window",
+  "role": "subblock",
+  "name": "Hosted Window",
+  "layerRef": "layer-001",
+  "references": {
+    "hostRef": "wall-001"
+  },
+  "placement": {
+    "coordinateFrame": "host"
+  },
+  "parameters": {
+    "opening": {
+      "centerDistanceAlongHost": 2.0,
+      "width": 1.0,
+      "height": 1.2
+    },
+    "sillHeight": 0.9,
+    "frame": {
+      "width": 0.09,
+      "depth": 0.1
+    }
+  }
+}
+```
+
+Gelöschte Dateien:
+
+- `objects/wall-001/part-001.json`
+
 ### `changeObjectParameters`
 
 #### Beispiel
@@ -4955,7 +5228,7 @@ Art, wie der Project Kernel im aktuellen Stand neue IDs vergibt: *Main* (Main ID
 Zuordnung Branch ID → Main ID aller Bauteile, die in `main` angekommen sind. Sie ist keine eigene Datei, sondern steht zusammen in den Dateien unter `provenance/merge/`; alte Branch IDs in Texten werden darüber aufgelöst. Sie nennt auch die neue ID jeder Freiform, die beim Öffnen vom Object zur eigenen Art umgestellt wurde (`generic-001` → `freeform-001`).
 
 **Promotion**:
-Ein Non-Addressable Detail (z. B. eine Wandschicht) zu einer eigenen Project Entity machen.
+Ein Non-Addressable Detail (z. B. eine Wandschicht) zu einer eigenen Project Entity machen. Gebaut für die Details von Fenster und Tür (Promoted Detail): *Detail fördern* (KI: `promotePart`), zurück mit *Detail zurücknehmen* (`demotePart`).
 _Avoid_: Extraction, Conversion
 
 **Group (Gruppe)**:

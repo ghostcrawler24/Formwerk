@@ -379,7 +379,8 @@ export const MOCK_WINDOW_PRESETS: MockWindowParameters = {
 /**
  * The values of a window as the core reads them (#333): those of `values`, the widths of the
  * sides from the coupled one while they are coupled, and the computed frame
- * size (rough opening less the installation gap on every side); an empty window has no choice
+ * size (rough opening less the installation gap on every side, of a corner window none at the
+ * corner); an empty window has no choice
  * of its frame widths.
  */
 export function windowValues(values: MockWindowParameters): MockWindowParameters {
@@ -397,7 +398,7 @@ export function windowValues(values: MockWindowParameters): MockWindowParameters
     read[`frame.widths.${side}`] = own ?? values["frame.width"] ?? 0.07;
   }
   const gap = Number(values.installationGap ?? 0.01);
-  read.frameWidth = roundCoordinate(Number(values.width) - 2 * gap);
+  read.frameWidth = roundCoordinate(Number(values.width) - (values[CORNER] === true ? 1 : 2) * gap);
   read.frameHeight = roundCoordinate(Number(values.height) - 2 * gap);
   if (values[WINDOW_KIND] === "empty") {
     read[FRAME_SIDES] = null;

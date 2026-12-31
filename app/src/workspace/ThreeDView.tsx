@@ -1,4 +1,4 @@
-import { useEffect, useMemo, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 
 import type {
   AllStoreysScene,
@@ -13,6 +13,7 @@ import { useShortcuts } from "../shortcuts/useShortcuts";
 import {
   ModelViewportView,
   type ModelDisplayMode,
+  type ModelHit,
   type ViewportCompareColours,
   type ViewportPointerStyle,
 } from "../viewport";
@@ -22,10 +23,13 @@ import { useClipboardActions } from "./Clipboard";
 import { markedOf, touchedBy, useMarqueeSubjects, type Marquee } from "./Marquee";
 import { CompareHead } from "./CompareHead";
 import { useBlockMoveActions } from "./BlockMoveActions";
-import { useNestableComponents, useUndrawnIds } from "./ComponentListSource";
+import { useDetailComponents, useNestableComponents, useUndrawnIds } from "./ComponentListSource";
+import { ContextMenu, type ContextMenuItem } from "./ContextMenu";
+import { useDetailActions, useDetailMenu } from "./DetailActions";
 import { useHostPick } from "./HostPick";
 import { useViewportComparison, type Compared, type ViewCompare } from "./CompareMode";
 import { useObjectSettingsDialog } from "./ObjectSettingsDialog";
+import { usePartInfobox } from "./PartInfobox";
 import { useSelection } from "./Selection";
 import { useReveal, useSelectionTarget, type SelectionTargets } from "./SelectionTarget";
 import { sceneOf } from "./StoreyScenes";
@@ -80,8 +84,17 @@ const DISPLAY_MODES: readonly { mode: ModelDisplayMode; label: string }[] = [
  * the model is drawn in `compareColors` by its comparison of the Working Changes with the base
  * the head chose among `branches` and the commits, as the floor plans are.
  *
- * Of the Edit Actions only „In Block aufnehmen“ and „Aus Block lösen“ (#642) are here, among the
- * commands of the topbar; while a host is being chosen, a click names it (see {@link useHostPick}).
+ * Of the Edit Actions only „In Block aufnehmen“ and „Aus Block lösen“ (#642) and „Detail fördern“
+ * and „Detail zurücknehmen“ (#647) are here, among the commands of the topbar; while a host is
+ * being chosen, a click names it (see {@link useHostPick}).
+ *
+ * A right click on a component selects it, unless it is selected, and opens a context menu (#647):
+ * on a window or door with its details to promote, the one under the pointer first, on a promoted
+ * detail with „Detail zurücknehmen“, on every one with „Eigenschaften“. On a component on a locked
+ * Layer it opens nothing.
+ *
+ * The infobox shows the values of the one promoted detail selected (#648, see
+ * {@link usePartInfobox}), and of no other component.
  *
  * Over the view it draws the pointer of the floor plan (#276), `pointerStyle`, the one the
  * working environment chose.
@@ -170,7 +183,7 @@ export function ThreeDView({
   // What „Kopieren“ and „Ausschneiden“ take of the selection.
   const limited = useMarqueeSubjects(selection, within, marked);
   /** Opens the settings dialog for the components `entityIds`. */
-  const openSettings = useObjectSettingsDialog(onChanged);
+  const openSettings = useObjectSettingsDialog(onChanged, selection.select);
   // No tool to stop here before „Ausschneiden“ or „Einfügen“.
   useClipboardActions({
     storeyId: pasteStoreyId,
@@ -206,6 +219,35 @@ export function ThreeDView({
   const nestable = useNestableComponents();
   const hostPick = useHostPick();
   useBlockMoveActions({ ids: selection.ids, nestable, before: hostPick.cancel, handleChange });
+  usePartInfobox({ selection, onChange: hostPick.cancel, handleChange });
+  const details = useDetailComponents();
+  useDetailActions({
+    ids: selection.ids,
+    details,
+    before: hostPick.cancel,
+    handleChange,
+    selectNew: selection.selectNew,
+  });
+  const detailMenuOf = useDetailMenu(details, handleChange, selection.selectNew);
+  const [menu, setMenu] = useState<OpenMenu | null>(null);
+  const openMenu = async (hit: ModelHit | null, at: { readonly x: number; readonly y: number }) => {
+    if (hit === null || hostPick.on || selection.selectable([hit.entityId]).length === 0) {
+      return;
+    }
+    const selected = selection.ids.has(hit.entityId);
+    if (!selected) {
+      selection.click(hit.entityId, false);
+    }
+    const ids = selected ? selection.ids : new Set([hit.entityId]);
+    const items = await detailMenuOf(ids, hit.meshGroup);
+    setMenu({
+      ...at,
+      items: [
+        ...(items ?? []),
+        { id: "properties", label: "Eigenschaften", run: () => openSettings([...ids]) },
+      ],
+    });
+  };
   const viewportComparison = useViewportComparison(compare, compareColors);
   const hint = hostPick.hint ?? limited.hint ?? selection.hint;
   useEffect(() => {
@@ -232,6 +274,7 @@ export function ThreeDView({
           onPick={(entityId, { shift }) =>
             hostPick.on ? hostPick.pick(entityId) : selection.click(entityId, shift)
           }
+          onContextPick={(hit, at) => void openMenu(hit, at)}
           onOpen={(entityId) => {
             if (hostPick.on) {
               return;
@@ -245,6 +288,7 @@ export function ThreeDView({
             }
           }}
         />
+        {menu !== null && <ContextMenu {...menu} onClose={() => setMenu(null)} />}
         <div className="three-d-modes" role="radiogroup" aria-label="Darstellungsart">
           {DISPLAY_MODES.map(({ mode, label }) => (
             <button
@@ -269,6 +313,13 @@ export function ThreeDView({
       </div>
     </div>
   );
+}
+
+/** The context menu of a right click, at the pointer. */
+interface OpenMenu {
+  readonly x: number;
+  readonly y: number;
+  readonly items: readonly ContextMenuItem[];
 }
 
 /**

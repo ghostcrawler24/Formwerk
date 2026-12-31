@@ -20,6 +20,7 @@ use ai_provider::{AiToolCall, AiToolResult};
 use project_kernel::{
     ChangeOutcome, ChangeSource, EntityKind, HostChain, IdRandom, LockedForAi, ProjectChange,
     ProjectSnapshot, ValidationReport, ValidationSeverity, check_change_with_report,
+    promoted_details,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -165,7 +166,8 @@ pub(crate) struct SetEntry {
     omitted: Option<String>,
     /// The earlier entries it depends on, by index: entries that create a component it
     /// changes or puts something into (host before Subblock), or change the host of one whose
-    /// host it changes again.
+    /// host it changes again, promote or take back the detail it takes back or promotes again,
+    /// or take something out of the `part` it takes back.
     pub(crate) depends_on: Vec<usize>,
     /// The random parts of the Branch IDs it created when checked, in their order; every
     /// later check and applying it take them again.
@@ -185,9 +187,8 @@ pub(crate) enum EntryCheck {
         warnings: Vec<String>,
         /// The IDs of the hosts of its components after it, up to the topmost Block.
         hosts: BTreeSet<String>,
-        /// The IDs of its components that sit in another host after it than before, or in one
-        /// only before or after.
-        moved: BTreeSet<String>,
+        /// What changes its host; in a box, which keeps the check result small.
+        moves: Box<Moves>,
     },
     /// Invalid or blocked, with the kernel's message: the AI may repair it once.
     Invalid { message: String },
@@ -198,6 +199,17 @@ pub(crate) enum EntryCheck {
         locked: Vec<LockedForAi>,
         message: String,
     },
+}
+
+/// What an entry moves between hosts.
+#[derive(Clone, Default)]
+pub(crate) struct Moves {
+    /// The IDs of its components that sit in another host after it than before, or in one
+    /// only before or after; and the places of the details it promotes or takes back, e.g.
+    /// `window-001/frame`.
+    moved: BTreeSet<String>,
+    /// The IDs of the components something sat directly in before it and no longer does.
+    left: BTreeSet<String>,
 }
 
 /// A project state in the set with its validation.
@@ -680,7 +692,8 @@ impl ChangeSet {
 
     /// Sets [`SetEntry::depends_on`] of every entry: an earlier valid entry it depends on
     /// created one of the components among its Change Entries, or a host of one of them at any
-    /// level, or changed the host of one whose host it changes again.
+    /// level, or changed the host of one whose host it changes again, or promoted or took back
+    /// the same detail, or emptied the `part` it takes back, which needs that.
     fn find_dependencies(&mut self) {
         let all: Vec<usize> = (0..self.entries.len()).collect();
         self.find_dependencies_of(&all);
@@ -701,12 +714,12 @@ impl ChangeSet {
                 EntryCheck::Invalid { .. } | EntryCheck::Locked { .. } => BTreeSet::new(),
             })
             .collect();
-        let moved: Vec<BTreeSet<String>> = self
+        let moves: Vec<Moves> = self
             .entries
             .iter()
             .map(|entry| match &entry.check {
-                EntryCheck::Valid { moved, .. } => moved.clone(),
-                EntryCheck::Invalid { .. } | EntryCheck::Locked { .. } => BTreeSet::new(),
+                EntryCheck::Valid { moves, .. } => Moves::clone(moves),
+                EntryCheck::Invalid { .. } | EntryCheck::Locked { .. } => Moves::default(),
             })
             .collect();
         for &index in which {
@@ -714,7 +727,7 @@ impl ChangeSet {
             let EntryCheck::Valid {
                 entries,
                 hosts,
-                moved: moved_again,
+                moves: moves_again,
                 ..
             } = &entry.check
             else {
@@ -726,12 +739,17 @@ impl ChangeSet {
                 .map(|change| change.entity_id())
                 .chain(hosts.iter().map(String::as_str))
                 .collect();
+            let taken_back = match &entry.change {
+                ProjectChange::DemotePart(id) => Some(id),
+                _ => None,
+            };
             entry.depends_on = (0..index)
                 .filter(|&earlier| {
                     created[earlier]
                         .iter()
                         .any(|id| named.contains(id.as_str()) && !own(entries, id))
-                        || !moved[earlier].is_disjoint(moved_again)
+                        || !moves[earlier].moved.is_disjoint(&moves_again.moved)
+                        || taken_back.is_some_and(|part| moves[earlier].left.contains(part))
                 })
                 .collect();
         }
@@ -826,7 +844,8 @@ pub(super) fn host_references<'i>(
         .collect()
 }
 
-/// The IDs of the 3D Objects among `entries` that `before` and `after` have with another host.
+/// The IDs of the 3D Objects among `entries` that `before` and `after` have with another host,
+/// and the places (`<opening>/<detail>`) of the details only one of them has promoted.
 fn moved_between_hosts(
     before: &ProjectSnapshot,
     after: &ProjectSnapshot,
@@ -842,6 +861,44 @@ fn moved_between_hosts(
                 .is_some_and(|(old, new)| old.host_reference() != new.host_reference())
         })
         .map(str::to_string)
+        .chain(
+            promoted_places(before)
+                .symmetric_difference(&promoted_places(after))
+                .cloned(),
+        )
+        .collect()
+}
+
+/// The place `<opening>/<detail>` of every promoted detail of `snapshot`, e.g.
+/// `window-001/frame`.
+fn promoted_places(snapshot: &ProjectSnapshot) -> BTreeSet<String> {
+    promoted_details(snapshot)
+        .into_iter()
+        .flat_map(|(opening, details)| {
+            details
+                .into_iter()
+                .map(move |(detail, _)| format!("{opening}/{}", detail.name()))
+        })
+        .collect()
+}
+
+/// The IDs of the direct hosts in `before` of the 3D Objects among `entries` that `after` has in
+/// another host, in none or not at all.
+fn left_hosts(
+    before: &ProjectSnapshot,
+    after: &ProjectSnapshot,
+    entries: &[project_kernel::ChangeEntry],
+) -> BTreeSet<String> {
+    let host_in = |snapshot: &ProjectSnapshot, id: &str| {
+        let object = snapshot.first_object(id)?;
+        object.host_reference().map(str::to_string)
+    };
+    entries
+        .iter()
+        .map(|entry| entry.entity_id())
+        .filter_map(|id| {
+            host_in(before, id).filter(|host| host_in(after, id).as_ref() != Some(host))
+        })
         .collect()
 }
 
@@ -932,7 +989,10 @@ fn check(
             changes,
             warnings,
             hosts,
-            moved: moved_between_hosts(snapshot, &after, outcome.entries()),
+            moves: Box::new(Moves {
+                moved: moved_between_hosts(snapshot, &after, outcome.entries()),
+                left: left_hosts(snapshot, &after, outcome.entries()),
+            }),
         },
         notice,
         after: Some(CheckedState {

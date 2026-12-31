@@ -150,6 +150,24 @@ test("a click on the promoted frame hits the part, one on the glass the window; 
   expect(onOpen.mock.calls).toEqual([["part-001"]]);
 });
 
+test("a right click names the component with the group of the mesh it hits, and beside every one none", () => {
+  const onContextPick = vi.fn();
+  const onPick = vi.fn();
+  const { host } = openModel(undefined, { onContextPick, onPick });
+
+  // The menu of the view takes the place of the browser's.
+  expect(fireEvent.contextMenu(host, { button: 2, ...ON_FRAME })).toBe(false);
+  fireEvent.contextMenu(host, { button: 2, ...ON_GLASS });
+  fireEvent.contextMenu(host, { button: 2, clientX: 2, clientY: 2 });
+
+  expect(onContextPick.mock.calls).toEqual([
+    [{ entityId: "part-001", meshGroup: "frame" }, { x: 364, y: 300 }],
+    [{ entityId: "window-001", meshGroup: "glass" }, { x: 436, y: 300 }],
+    [null, { x: 2, y: 2 }],
+  ]);
+  expect(onPick).not.toHaveBeenCalled();
+});
+
 test("a part is highlighted for itself, the window with its parts", () => {
   const { viewport, host } = openModel();
   expect(modelViewportContent(host)?.objectIds).toEqual(["window-001", "part-001", "wall-001"]);

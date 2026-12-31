@@ -9,6 +9,8 @@
  * is a state of the mock: each component as the side its record comes from has it, a wall
  * changed by both sides with the values of both. A deletion against a change (#366) is one
  * question at the topmost deleted component; the mock has no joins to bring back.
+ * A detail one side has as a `part` and the other in its opening is one entry at one place
+ * (#647, `MergeDetails.ts`).
  * The repairs of the result (#369: fit, move, omit) apply to that state after each new
  * derivation, like `outcome.rs`.
  *
@@ -38,6 +40,7 @@ import type {
   MergeState,
   ParameterConflict,
   ParameterState,
+  SceneOpening,
   SceneWall,
   AllStoreysScene,
   StoreyScene,
@@ -46,18 +49,22 @@ import { roundCoordinate } from "../../plan/WallPlan";
 import { fittedOpening } from "./changes/FitOpenings";
 import { commentThreadOf } from "./Comments";
 import { idForm } from "./Ids";
+import { jsonOf, MergeDetails, onePartEach, openingKind, slotOf } from "./MergeDetails";
 import { shownIn, withTheirOpenings } from "./MeshParts";
 import { noteOf } from "./Notes";
 import type { MockProjectState } from "./MockProject";
-import { findOpening } from "./OpeningSettings";
-import { openingEnds } from "./Openings";
+import { inRecordOrder, openingEnds, openingsOf } from "./Openings";
+import { comparedValues, findOpening } from "./OpeningSettings";
+import { MOCK_OPENING_DETAILS, partsOf, recordedDetail, withRecordedDetail } from "./PartDetails";
 import { derivedState, rebuiltMesh } from "./Scene";
 import { stairsOf, withStairs } from "./Stairs";
 import { undrawnAmong } from "./Undrawn";
+import type { MockWallParameters } from "./WallParameters";
 import {
   listedAs,
   mockRecords,
   namedParameter,
+  openingRecordPath,
   parameterChanges,
   sameJson,
   type MockRecord,
@@ -70,15 +77,15 @@ export interface MockMergeSides {
   readonly incoming: MockProjectState;
 }
 
-type Origin = keyof MockMergeSides;
+export type Origin = keyof MockMergeSides;
 
 /** A 3D Object or a Project Record without host of a side, with the side whose state has it. */
-interface SideRecord {
+export interface SideRecord {
   readonly record: MockRecord;
   readonly origin: Origin;
 }
 
-type Records = Map<string, SideRecord>;
+export type Records = Map<string, SideRecord>;
 
 /** The state a view of a merge shows, with the marks of its components (#368, #379). */
 interface MarkedState {
@@ -175,6 +182,8 @@ const REFERENCE_KEYS: ReadonlySet<string> = new Set(["entityId", "entityIds", "h
 export class MockMerge {
   readonly #sides: MockMergeSides;
   readonly #records: Record<Origin, Records>;
+  /** The details of openings a side has promoted (#647). */
+  readonly #details: MergeDetails;
   /** The answers, `t:<key>` for step 1, `i:<key>` for step 2. */
   readonly #answers = new Map<string, MergeAnswer>();
   /** The repairs of the result by component, in the order given (#369). */
@@ -193,6 +202,8 @@ export class MockMerge {
     readonly targetCommit: string,
     sides: MockMergeSides,
     readonly moved: readonly (readonly [string, string])[] = [],
+    /** The Branch IDs of promoted details that went into another ID on the start (#647). */
+    readonly onePartIds: readonly [string, string][] = [],
   ) {
     this.#sides = sides;
     this.#records = {
@@ -200,6 +211,7 @@ export class MockMerge {
       target: objects(sides.target, "target"),
       incoming: objects(sides.incoming, "incoming"),
     };
+    this.#details = new MergeDetails(sides, this.#records);
   }
 
   /** Both steps and, once they are done, the result, like `MergeSession::state`. */
@@ -364,11 +376,12 @@ export class MockMerge {
       records: Records,
       items: readonly MergeEntry[],
     ): MarkedState => {
-      const confirmed = new Set(
-        items
+      const confirmed = new Set([
+        ...items
           .filter(({ status }) => status.status === "decided" && ["keep", "take"].includes(status.answer))
           .flatMap((entry) => entry.shown),
-      );
+        ...this.#details.confirmedHosts(items),
+      ]);
       const marks = [...new Set([...base.keys(), ...records.keys()])]
         .sort(order)
         .flatMap((id): MergeMark[] => {
@@ -381,12 +394,13 @@ export class MockMerge {
       return { state: shownState, marks };
     };
     if (side === "target") {
-      const afterStep1 = targetAfterStep1(base, target, state.step1);
+      const { afterStep1 } = this.#step1();
       return marked(resultState(this.#sides, target, afterStep1), afterStep1, state.step1);
     }
     if (side === "incoming") {
       const step2 = state.step1Done ? state.step2 : [];
-      const notTaken = notTakenAsIn(base, incoming, step2);
+      const apart = this.#details.step2(base, this.#step1().afterStep1, incoming);
+      const notTaken = apart.incomingJoined(notTakenAsIn(apart.base, apart.incoming, step2));
       return marked(
         resultState({ ...this.#sides, target: this.#sides.incoming }, incoming, notTaken),
         notTaken,
@@ -440,15 +454,27 @@ export class MockMerge {
     }
   }
 
+  /** The entries of step 1 and the target after it, each detail in one place (#647). */
+  #step1(): { step1: MergeEntry[]; afterStep1: Records } {
+    const { base, target } = this.#records;
+    const apart = this.#details.step1(base, target);
+    const entries = sideEntries(apart.base, apart.target);
+    apart.describe(entries);
+    const step1 = withStatus(namedEntries(entries, base, target), this.#answers, "t:", removesInStep1);
+    return { step1, afterStep1: apart.joined(targetAfterStep1(apart.base, apart.target, step1)) };
+  }
+
   #derive(): {
     state: MergeState;
     result: MockProjectState | null;
     unfixed: Unfixed | null;
   } {
     const { base, target, incoming } = this.#records;
-    const step1 = withStatus(sideEntries(base, target), this.#answers, "t:", removesInStep1);
-    const afterStep1 = targetAfterStep1(base, target, step1);
-    const entries = incomingEntries(base, afterStep1, incoming);
+    const { step1, afterStep1 } = this.#step1();
+    const apart = this.#details.step2(base, afterStep1, incoming);
+    const entries = incomingEntries(apart.base, apart.target, apart.incoming);
+    apart.describe(entries);
+    namedEntries(entries, base, afterStep1, incoming);
     const step2 = withStatus(entries, this.#answers, "i:", removesInStep2);
     const step1Done = step1.every(decided);
     const step2Done = step1Done && step2.every(decided);
@@ -456,7 +482,10 @@ export class MockMerge {
     let view: MergeState["result"] = null;
     let unfixed: Unfixed | null = null;
     if (step2Done) {
-      const records = resultRecords(base, afterStep1, incoming, step2);
+      const records = apart.joined(
+        resultRecords(apart.base, apart.target, apart.incoming, step2),
+        step2,
+      );
       const unfixedState = resultState(this.#sides, target, records);
       unfixed = {
         state: unfixedState,
@@ -479,6 +508,7 @@ export class MockMerge {
       const resultRecordsOf: Map<string, ResultRecord> =
         fixes.length === 0 ? records : objects(fixedState, "target");
       const shown = new Set([...step1, ...step2].flatMap((entry) => entry.shown));
+      this.#details.changedHosts(shown, base, resultRecordsOf).forEach((id) => shown.add(id));
       // Checked like the kernel checks the project after a change.
       const report = derivedState(fixedState, new Map(), "all", NO_HISTORY).diagnostics;
       const errors = errorsOf(fixedState);
@@ -617,6 +647,8 @@ function withFix(state: MockProjectState, entityId: string, fix: MergeFix): Mock
       project: { ...state.project, scenes, geometryHints },
       parameters,
       ...(stairs === undefined ? {} : { stairs }),
+      // The values of a promoted detail stay at its opening (#647).
+      components: state.components?.filter(({ id }) => !gone.has(id)),
     };
   }
   const found = findOpening(state, entityId);
@@ -659,7 +691,8 @@ function objects(state: MockProjectState, origin: Origin): Records {
   return records;
 }
 
-function same(left: SideRecord | undefined, right: SideRecord | undefined): boolean {
+/** Whether two sides have the same record. */
+export function same(left: SideRecord | undefined, right: SideRecord | undefined): boolean {
   if (left === undefined || right === undefined) {
     return left === right;
   }
@@ -678,6 +711,26 @@ const entryOrder = (left: RawEntry, right: RawEntry) =>
 
 function decided(entry: MergeEntry): boolean {
   return entry.status.status === "decided" || entry.status.status === "dropped";
+}
+
+/**
+ * `entries` with the parameters and contradictions of the promoted details named (#647), which
+ * have none of the names of `sideEntries` yet where the detail stands elsewhere on a side.
+ */
+function namedEntries(entries: RawEntry[], ...sides: Records[]): RawEntry[] {
+  for (const raw of entries) {
+    const { entry } = raw;
+    if (entry.name !== "Detail") {
+      continue;
+    }
+    const named = { ...sides.flatMap((side) => side.get(entry.entityId) ?? [])[0]!.record };
+    raw.entry = {
+      ...entry,
+      parameters: entry.parameters.map((parameter) => namedParameter(named, parameter)),
+      conflicts: entry.conflicts.map((conflict) => namedParameter(named, conflict)),
+    };
+  }
+  return entries;
 }
 
 /** The changes of `side` since `base`, one entry per component, hosts first, then by ID. */
@@ -953,7 +1006,7 @@ function restoreEntry(root: string, base: Records, target: Records, incoming: Re
 }
 
 /** A record merged with a value of its own, beside the side it is built on. */
-interface ResultRecord extends SideRecord {
+export interface ResultRecord extends SideRecord {
   /** The record-like value of a wall both sides changed; left out, as `origin` has it. */
   readonly merged?: JsonValue;
   /** Whether a contradiction at a path of the record was answered „wie hereinkommend“. */
@@ -1019,7 +1072,7 @@ function resultRecords(
           // An opening has no host in its values: it stands as the incoming branch has it.
           records.set(
             inside,
-            isObject(place) && isObject(values) && place.references !== undefined
+            isObject(place) && isObject(values) && place.role !== undefined
               ? { ...from, merged: { ...values, ...placeOf(place) } }
               : from,
           );
@@ -1110,7 +1163,10 @@ function resultState(
     const from = sides[now.origin];
     // A stair compares as a whole, so it comes from one side.
     stairs = [...stairs, ...stairsOf(from).filter((stair) => stair.id === id)];
-    const values = from.parameters.get(id);
+    const values =
+      now.merged !== undefined && openingKind(now) !== null
+        ? mergedValues(sides, id, now)
+        : from.parameters.get(id);
     if (values !== undefined) {
       parameters.set(id, values);
     }
@@ -1122,7 +1178,10 @@ function resultState(
       }
       const walls = source.walls.filter((wall) => wall.entityId === id);
       const meshes = source.meshes.filter((mesh) => mesh.entityId === id);
-      if (now.merged !== undefined) {
+      if (now.merged !== undefined && openingKind(now) === null) {
+        if (scene.storeyId !== baseStoreyOf(now.merged)) {
+          continue;
+        }
         // Both sides changed the wall: its scene data merged like its record.
         const wallOf = (side: MockProjectState) =>
           side.project.scenes
@@ -1136,7 +1195,14 @@ function resultState(
         );
         if (wall !== undefined) {
           scene.walls.push(wall);
-          scene.meshes.push(...meshes.map((mesh) => rebuiltMesh(mesh, wall, wall.height)));
+          // Its mesh of a side that has it on this Storey, so at this elevation.
+          const mesh = [from, sides.target, sides.incoming]
+            .flatMap((side) => side.project.scenes.filter(({ storeyId }) => storeyId === scene.storeyId))
+            .flatMap((there) => there.meshes)
+            .find(({ entityId }) => entityId === id);
+          if (mesh !== undefined) {
+            scene.meshes.push(rebuiltMesh(mesh, wall, wall.height));
+          }
         }
       } else {
         scene.walls.push(...structuredClone(walls));
@@ -1146,8 +1212,27 @@ function resultState(
       if ((source.openings ?? []).some((opening) => opening.entityId === id)) {
         scene.openings = [
           ...(scene.openings ?? []),
-          ...structuredClone((source.openings ?? []).filter((opening) => opening.entityId === id)),
+          ...structuredClone(
+            (source.openings ?? []).filter((opening) => opening.entityId === id),
+          ).map((opening) =>
+            now.merged === undefined
+              ? opening
+              : mergedOpening(sides, opening, now.merged as unknown as MergedOpening, project),
+          ),
         ];
+      }
+    }
+  }
+  withDetailValues(sides, target, records, parameters);
+  // The windows and doors are on the Storey of their wall.
+  const sceneOfWall = (id: string) =>
+    project.scenes.find(({ walls }) => walls.some((wall) => wall.entityId === id));
+  for (const scene of project.scenes) {
+    for (const opening of scene.openings ?? []) {
+      const host = sceneOfWall(opening.hostId);
+      if (host !== undefined && host !== scene) {
+        scene.openings = scene.openings?.filter((other) => other !== opening);
+        host.openings = inRecordOrder([...openingsOf(host), opening]);
       }
     }
   }
@@ -1175,6 +1260,116 @@ function resultState(
   };
 }
 
+/** The Base Storey in `record`, that of a wall; `null` without one. */
+function baseStoreyOf(record: JsonValue): string | null {
+  const { references } = record as { references?: { baseStorey?: string } };
+  return references?.baseStorey ?? null;
+}
+
+/** What the record of an opening both sides changed says of its scene data. */
+interface MergedOpening {
+  readonly parameters: {
+    readonly opening: { centerDistanceAlongHost: number; width: number; height: number };
+    readonly sillHeight: number;
+    readonly heightReference?: string;
+  };
+}
+
+/** The scene data of `opening` of a side with the place and size of its merged record. */
+function mergedOpening(
+  sides: MockMergeSides,
+  opening: SceneOpening,
+  { parameters: { opening: measures, sillHeight, heightReference = "wallBase" } }: MergedOpening,
+  project: MockProjectState["project"],
+): SceneOpening {
+  const of = (side: MockProjectState) =>
+    findOpening(side, opening.entityId)?.opening as unknown as JsonValue | undefined;
+  const both = merged3(of(sides.base), of(sides.target), of(sides.incoming), [], [], () => false);
+  const scene = isObject(both) ? (both as unknown as SceneOpening) : opening;
+  // Measured from something else, the record does not say the height above the floor of the wall.
+  const bottom = heightReference === "wallBase" ? sillHeight : scene.bottom;
+  const next: SceneOpening = {
+    ...scene,
+    centerDistance: measures.centerDistanceAlongHost,
+    width: measures.width,
+    bottom,
+    top: roundCoordinate(bottom + measures.height),
+  };
+  const wall = project.scenes
+    .flatMap(({ walls }) => walls)
+    .find(({ entityId }) => entityId === next.hostId);
+  return wall === undefined
+    ? next
+    : { ...next, ends: openingEnds(wall, next.centerDistance, next.width) };
+}
+
+/** The own values of the opening `id` both sides changed, key by key as `now` was answered. */
+function mergedValues(sides: MockMergeSides, id: string, now: ResultRecord): MockWallParameters {
+  const of = (side: MockProjectState) =>
+    findOpening(side, id) === null
+      ? undefined
+      : (comparedValues(side, id) as unknown as JsonValue);
+  const values = merged3(
+    of(sides.base),
+    of(sides.target),
+    of(sides.incoming),
+    [],
+    [],
+    (key) => now.takesIncoming?.(openingRecordPath(key)) ?? false,
+  );
+  return { ...sides[now.origin].parameters.get(id), ...(values as unknown as MockWallParameters) };
+}
+
+/**
+ * Writes into `parameters`, those of the result `records`, the values of each detail of an opening
+ * as its record or that of its `part` has them (#647), and the description of each `part`.
+ */
+function withDetailValues(
+  sides: MockMergeSides,
+  target: Records,
+  records: Map<string, ResultRecord>,
+  parameters: Map<string, MockWallParameters>,
+): void {
+  const parts = [...records.values()].flatMap((record) => {
+    const slot = slotOf(records, record);
+    return slot === null ? [] : [{ ...slot, json: jsonOf(record) }];
+  });
+  for (const [id, now] of records) {
+    if (now !== target.get(id) && now.record.name === "Detail" && slotOf(records, now) !== null) {
+      const { description } = jsonOf(now);
+      if (typeof description === "string") {
+        parameters.set(id, { description });
+      } else {
+        parameters.delete(id);
+      }
+    }
+    const kind = openingKind(now);
+    const inParts = parts.filter(({ host }) => host === id);
+    if (kind === null || (now === target.get(id) && inParts.length === 0 && !hadParts(sides, id))) {
+      continue;
+    }
+    const stored = (jsonOf(now).parameters ?? {}) as { [key: string]: JsonValue };
+    for (const detail of MOCK_OPENING_DETAILS.filter(({ host }) => host === kind)) {
+      const json = inParts.find((part) => part.detail === detail)?.json ?? null;
+      const values =
+        json === null
+          ? stored[detail.field]
+          : (json.parameters as { [key: string]: JsonValue })[detail.field];
+      const from = sides[now.origin];
+      const known = recordedDetail(detail, comparedValues(from, id)) as JsonValue | undefined;
+      if (now.merged === undefined && sameState(values, known)) {
+        continue;
+      }
+      parameters.set(id, withRecordedDetail(detail, parameters.get(id) ?? {}, values));
+    }
+  }
+}
+
+/** Whether a side has promoted a detail of the opening `id`. */
+function hadParts(sides: MockMergeSides, id: string): boolean {
+  return [sides.base, sides.target, sides.incoming].some((side) => partsOf(side, id).length > 0);
+}
+
 /**
  * The Bauteil-Liste of the result: what no scene draws from the state of its side (#645), with the
  * values of both where both changed it.
@@ -1190,6 +1385,12 @@ function mergedComponents(
     .filter(([id, now]) => now !== target.get(id))
     .flatMap(([id, now]) => {
       const entry = undrawnAmong(sides[now.origin].components).find((other) => other.id === id);
+      const slot = slotOf(records, now);
+      if (entry === undefined && slot !== null) {
+        // The values another side has in the opening, in the `part` of this one (#647).
+        const { host: hostId, detail } = slot;
+        return [{ id, objectType: "part", name: detail.label, hostId, detail: detail.name }];
+      }
       return entry === undefined
         ? []
         : [now.merged === undefined ? entry : listedAs(entry, now.merged)];
@@ -1291,7 +1492,7 @@ function sameState(left: JsonValue | undefined, right: JsonValue | undefined): b
  * target's value, or the incoming one where `takesIncoming` its path. A missing value is not
  * `null`.
  */
-function merged3(
+export function merged3(
   base: JsonValue | undefined,
   target: JsonValue | undefined,
   incoming: JsonValue | undefined,
@@ -1474,7 +1675,7 @@ export function numberOf(id: string, prefix: string): number | null {
  * `state` with the IDs of `renamed` renamed wherever its scene data names a 3D Object, and in
  * its Project Records without host (see {@link RECORDS_WITHOUT_HOST_KINDS}).
  */
-function renamedState(state: MockProjectState, renamed: ReadonlyMap<string, string>): MockProjectState {
+export function renamedState(state: MockProjectState, renamed: ReadonlyMap<string, string>): MockProjectState {
   if (renamed.size === 0) {
     return state;
   }
@@ -1587,21 +1788,28 @@ export interface MockTakeOver {
  * joins.
  */
 export function takeOver(
-  sides: MockMergeSides,
+  given: MockMergeSides,
   entityIds: readonly string[],
   source: string,
   target: string,
-  sameEntity: (id: string) => boolean = () => false,
+  sameEntityBefore: (id: string) => boolean = () => false,
 ): MockTakeOver | string {
   if (entityIds.length === 0) {
     return "invalid change: taking over needs at least one 3D Object";
   }
+  // A detail promoted here keeps its ID, that of the other branch goes into it (#647).
+  const onePart = onePartEach(given, "targetAlways", new Map(), sameEntityBefore);
+  if (typeof onePart === "string") {
+    return `${onePart} gibt es in ${target} schon als anderes Bauteil.`;
+  }
+  const { sides } = onePart;
+  const sameEntity = (id: string) => sameEntityBefore(id) || onePart.same.has(id);
   const base = objects(sides.base, "base");
   const current = objects(sides.target, "target");
   const other = objects(sides.incoming, "incoming");
   const taken: string[] = [];
   for (const chosen of entityIds) {
-    const id = chosen;
+    const id = onePart.incoming.get(chosen) ?? chosen;
     if (!other.has(id)) {
       return `invalid change: ${chosen} is no 3D Object on ${source}`;
     }
@@ -1636,6 +1844,11 @@ export function takeOver(
   for (const id of taken) {
     records.set(id, other.get(id)!);
   }
+  new MergeDetails(sides, { base, target: current, incoming: other }).takenOver(records, taken, [
+    base,
+    current,
+    other,
+  ]);
   return {
     state: resultState(sides, current, records),
     created: taken.filter((id) => !current.has(id)),

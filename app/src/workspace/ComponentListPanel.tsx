@@ -26,7 +26,12 @@ import {
   type ComponentLine,
   type Nested,
 } from "./ComponentListRows";
-import { useComponentListLoader, useNestableComponents } from "./ComponentListSource";
+import {
+  useComponentListLoader,
+  useDetailComponents,
+  useNestableComponents,
+} from "./ComponentListSource";
+import { useDetailMenu } from "./DetailActions";
 import { componentLabel, groupComponents, type ComponentGroup } from "./ComponentOrder";
 import { ContextMenu, type ContextMenuItem } from "./ContextMenu";
 import { useHostPick } from "./HostPick";
@@ -209,18 +214,35 @@ export const ComponentListPanel = memo(function ComponentListPanel({
   const select = (entityId: string) =>
     hostPick.on ? hostPick.pick(entityId) : selectRow(entityId);
   const menuOf = useBlockMoveMenu(useNestableComponents(), handleChange);
+  // „Detail fördern“ and „Detail zurücknehmen“ (#647) at a window, a door or a promoted detail.
+  const detailMenuOf = useDetailMenu(useDetailComponents(), handleChange, (entityIds) =>
+    target?.selectNew?.(entityIds),
+  );
   const [menu, setMenu] = useState<OpenMenu | null>(null);
   const openMenu = (entityId: string, event: MouseEvent) => {
     const inSelection = selected?.has(entityId) === true;
-    if (hostPick.on || menuOf(new Set([entityId])).length === 0) {
+    if (hostPick.on) {
+      return;
+    }
+    const ids = inSelection ? selected : new Set([entityId]);
+    const own = menuOf(new Set([entityId])).length === 0 ? null : menuOf(ids);
+    const details = detailMenuOf(new Set([entityId])) === null ? null : detailMenuOf(ids);
+    if (own === null && details === null) {
       return;
     }
     event.preventDefault();
     if (!inSelection) {
       selectRow(entityId);
     }
-    const items = menuOf(inSelection ? selected : new Set([entityId]));
-    setMenu({ x: event.clientX, y: event.clientY, items });
+    const at = { x: event.clientX, y: event.clientY };
+    if (details === null) {
+      setMenu({ ...at, items: own ?? [] });
+    } else {
+      void details.then((items) => {
+        const all = [...items, ...(own ?? [])];
+        setMenu(all.length === 0 ? null : { ...at, items: all });
+      });
+    }
   };
   const lock = (entry: ComponentEntry) =>
     void backend

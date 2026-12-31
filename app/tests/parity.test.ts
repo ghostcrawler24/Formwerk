@@ -114,8 +114,12 @@ async function played(golden: GoldenFile, backend: MockBackendClient): Promise<G
           ? commentThreadsView(data as CommentThread[])
           : call === "branchModelScene"
             ? branchModelSceneView(data as AllStoreysScene)
+          : call === "openingDetails"
+            ? data
           : call === "objectParameters"
-            ? surfacesView(data as ObjectParameter[])
+            ? (args[0] as string[]).every((id) => id.startsWith("part-"))
+              ? data
+              : surfacesView(data as ObjectParameter[])
           : call === "branchParameterList"
             ? branchParameterListView(data as ParameterDefinition[])
           : call === "branchCadAttributes"
@@ -374,7 +378,7 @@ test("a mock that offsets a wall 1 cm too far does not answer like the core", as
  */
 function freeformsView(entries: ComponentEntry[]): unknown {
   return entries
-    .filter(({ objectType }) => objectType === "freeform")
+    .filter(({ objectType }) => objectType === "freeform" || objectType === "part")
     .map(({ id, hostId = null, storeyId = null }) => ({ id, hostId, storeyId }))
     .sort((a, b) => a.id.localeCompare(b.id));
 }
@@ -621,6 +625,14 @@ function sceneView(scene: StoreyScene): unknown {
       : {}),
     // The stairs likewise (#609).
     ...((scene.stairs ?? []).length > 0 ? { stairs: (scene.stairs ?? []).map(slabView) } : {}),
+    // The promoted details likewise, by the opening whose mesh has them (#647).
+    ...(scene.meshes.some(({ parts }) => parts != null)
+      ? {
+          parts: scene.meshes.flatMap(({ entityId, parts }) =>
+            parts == null ? [] : [{ entityId, parts }],
+          ),
+        }
+      : {}),
   };
 }
 

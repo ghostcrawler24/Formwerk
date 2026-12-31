@@ -277,10 +277,10 @@ fn field_table() -> Vec<WindowField> {
     };
     fields.extend([
         computed("frameWidth", "Rahmenmaß Breite", |_, json| {
-            frame_size(json).map(|[width, _]| number(width))
+            built_frame_size(json).map(|[width, _]| number(width))
         }),
         computed("frameHeight", "Rahmenmaß Höhe", |_, json| {
-            frame_size(json).map(|[_, height]| number(height))
+            built_frame_size(json).map(|[_, height]| number(height))
         }),
     ]);
     // The shape (#439): rectangle, arches or round, with the rise of a segmental arch.
@@ -1183,7 +1183,7 @@ pub(in crate::component) fn mirrored_values(json: &Value) -> Vec<(&'static str, 
         .get("parameters")
         .and_then(|parameters| parameters.get(DIVISION));
     if let Some(mullions) = division.and_then(|division| division.get("mullions"))
-        && let Some(width) = leg_frame_width(json)
+        && let Some([width, _]) = built_frame_size(json)
     {
         values.push((BARS[0], Some(mirrored_mullions(mullions, width))));
     }
@@ -1193,16 +1193,17 @@ pub(in crate::component) fn mirrored_values(json: &Value) -> Vec<(&'static str, 
     values
 }
 
-/// The width of the frame of the window `json` that its mullions count along: the frame size;
-/// of a corner window that of its own leg, which has a gap at the wall only and runs up to the
-/// corner.
-fn leg_frame_width(json: &Value) -> Option<f64> {
-    let [width, _] = frame_size(json)?;
-    Some(if corner_of(json).is_some() {
+/// The size of the frame of the window `json` as it is built, along which its mullions count and
+/// which the settings show: the frame size ([`frame_size`]); of a corner window that of its own
+/// leg, which has a gap at the wall only and runs up to the corner.
+fn built_frame_size(json: &Value) -> Option<[f64; 2]> {
+    let [width, height] = frame_size(json)?;
+    let width = if corner_of(json).is_some() {
         round_coordinate(width + installation_gap(json))
     } else {
         width
-    })
+    };
+    Some([width, height])
 }
 
 /// `parameters.corner` of the window `json`, if it is a corner window.
@@ -1463,7 +1464,7 @@ pub(in crate::component) fn bound_errors(json: &Value) -> Vec<String> {
         return errors;
     }
     // Without a rough opening greater than zero the opening has its own errors.
-    let Some([frame_width, frame_height]) = frame_size(json).filter(|_| {
+    let Some([frame_width, frame_height]) = built_frame_size(json).filter(|_| {
         ["width", "height"].iter().all(|key| {
             json.pointer(&format!("/parameters/opening/{key}"))
                 .and_then(Value::as_f64)
