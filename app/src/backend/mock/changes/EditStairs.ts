@@ -43,7 +43,7 @@ import {
   withStairs,
   type MockStair,
 } from "../Stairs";
-import { undrawnIn } from "../Undrawn";
+import { insideOf, undrawnAmong } from "../Undrawn";
 
 /** The parameters whose side „Spiegeln“ swaps. */
 const MIRRORED_KEYS: readonly string[] = [
@@ -431,7 +431,10 @@ export function deleteStairs(entityIds: string[]): MockChange {
     }
     const all = stairsOf(state);
     const inside = new Set(
-      stairs.flatMap(({ id }) => undrawnIn(state.components, id)).map(({ id }) => id),
+      insideOf(
+        undrawnAmong(state.components),
+        stairs.map(({ id }) => id),
+      ).map(({ id }) => id),
     );
     return changedTo(
       withStairs(

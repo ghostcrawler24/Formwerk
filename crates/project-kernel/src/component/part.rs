@@ -296,11 +296,7 @@ impl ComponentModule for Part {
                 "is the detail {name}, which its {kind} {host_id} does not have: „Detail zurücknehmen“ takes it back"
             )));
         }
-        if host
-            .json
-            .get("parameters")
-            .is_some_and(|parameters| parameters.get(field).is_some())
-        {
+        if detail.written(host.json).is_some() {
             diagnostics.push(
                 error(format!(
                     "holds the values of the detail {name}, but its {kind} {host_id} declares parameters.{field} too"

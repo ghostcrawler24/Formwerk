@@ -5,6 +5,7 @@
 
 import type { Criterion } from "../BackendClient";
 import { PLANE_TOLERANCE } from "../../plan/Plane";
+import { OPENING_DETAILS } from "../OpeningDetails";
 import { MOCK_RENOVATION_STATUSES } from "./RenovationStatus";
 
 /** What a criterion compares of a component, by field. */
@@ -31,8 +32,8 @@ const CRITERION_OPERATORS: Record<string, readonly string[] | undefined> = {
   part: ["is", "isNot"],
 };
 
-/** The names of the details of windows and doors, like `opening_details` of the core. */
-const DETAIL_NAMES = ["frame", "glazing", "sill-interior", "sill-exterior", "door-frame", "leaf"];
+/** The names of the details of windows and doors. */
+const DETAIL_NAMES = OPENING_DETAILS.map(({ name }) => name);
 
 /** `names` as a choice in the core's words: „a, b or c“. */
 function oneOf(names: readonly string[]): string {

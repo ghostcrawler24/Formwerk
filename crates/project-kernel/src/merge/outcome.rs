@@ -9,6 +9,7 @@ use serde::Serialize;
 use serde_json::{Value, json};
 
 use super::details::{Details, omit};
+use super::items::ancestors;
 use super::parts::PartsResult;
 use super::provenance::{IdMove, MainId, MergeLogKind, ProvenanceHead, ProvenanceStamp};
 use super::three_way::same;
@@ -343,8 +344,8 @@ fn in_folders_of_their_blocks(target: &Records, result: &Records) -> Records {
             continue;
         };
         let stays = target.get(id).is_some_and(|old| old.path == record.path)
-            && topmost_block(target, id) == Some(block);
-        if !stays && let Some(folder) = &folders[block] {
+            && topmost_block(target, id).as_ref() == Some(&block);
+        if !stays && let Some(folder) = &folders[&block] {
             record.path = folder.join(subblock_file_name(id, &record.path));
         }
     }
@@ -353,16 +354,9 @@ fn in_folders_of_their_blocks(target: &Records, result: &Records) -> Records {
 
 /// The ID of the topmost Block above the component `id` of `records`, `id` itself without a
 /// host; `None` if a host is missing or the hosts run in a circle.
-fn topmost_block<'a>(records: &'a Records, id: &'a str) -> Option<&'a str> {
-    let mut seen = BTreeSet::from([id]);
-    let mut current = id;
-    while let Some(host) = records.get(current)?.host() {
-        if !seen.insert(host) {
-            return None;
-        }
-        current = host;
-    }
-    Some(current)
+fn topmost_block(records: &Records, id: &str) -> Option<String> {
+    let top = ancestors(id, records).pop().unwrap_or(id.to_string());
+    records.get(&top)?.host().is_none().then_some(top)
 }
 
 /// Text of `id-counters.json` with `counters`: the target's record keeps its other fields,

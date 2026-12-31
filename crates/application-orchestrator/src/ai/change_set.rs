@@ -204,12 +204,23 @@ pub(crate) enum EntryCheck {
 /// What an entry moves between hosts.
 #[derive(Clone, Default)]
 pub(crate) struct Moves {
-    /// The IDs of its components that sit in another host after it than before, or in one
-    /// only before or after; and the places of the details it promotes or takes back, e.g.
-    /// `window-001/frame`.
-    moved: BTreeSet<String>,
+    /// Its components that sit in another host after it than before, or in one only before or
+    /// after, and the details it promotes or takes back.
+    moved: BTreeSet<Moved>,
     /// The IDs of the components something sat directly in before it and no longer does.
     left: BTreeSet<String>,
+}
+
+/// Something that is at another place after an entry than before.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+enum Moved {
+    /// The component with this ID.
+    Component(String),
+    /// The detail of this name of the window or door with this ID: in a `part` or not.
+    Detail {
+        opening: String,
+        detail: &'static str,
+    },
 }
 
 /// A project state in the set with its validation.
@@ -844,13 +855,13 @@ pub(super) fn host_references<'i>(
         .collect()
 }
 
-/// The IDs of the 3D Objects among `entries` that `before` and `after` have with another host,
-/// and the places (`<opening>/<detail>`) of the details only one of them has promoted.
+/// The 3D Objects among `entries` that `before` and `after` have with another host, and the
+/// details only one of them has promoted.
 fn moved_between_hosts(
     before: &ProjectSnapshot,
     after: &ProjectSnapshot,
     entries: &[project_kernel::ChangeEntry],
-) -> BTreeSet<String> {
+) -> BTreeSet<Moved> {
     entries
         .iter()
         .map(|entry| entry.entity_id())
@@ -860,24 +871,24 @@ fn moved_between_hosts(
                 .zip(after.first_object(id))
                 .is_some_and(|(old, new)| old.host_reference() != new.host_reference())
         })
-        .map(str::to_string)
+        .map(|id| Moved::Component(id.to_string()))
         .chain(
-            promoted_places(before)
-                .symmetric_difference(&promoted_places(after))
+            promoted(before)
+                .symmetric_difference(&promoted(after))
                 .cloned(),
         )
         .collect()
 }
 
-/// The place `<opening>/<detail>` of every promoted detail of `snapshot`, e.g.
-/// `window-001/frame`.
-fn promoted_places(snapshot: &ProjectSnapshot) -> BTreeSet<String> {
+/// Every promoted detail of `snapshot`, as a [`Moved::Detail`].
+fn promoted(snapshot: &ProjectSnapshot) -> BTreeSet<Moved> {
     promoted_details(snapshot)
         .into_iter()
         .flat_map(|(opening, details)| {
-            details
-                .into_iter()
-                .map(move |(detail, _)| format!("{opening}/{}", detail.name()))
+            details.into_iter().map(move |(detail, _)| Moved::Detail {
+                opening: opening.to_string(),
+                detail: detail.name(),
+            })
         })
         .collect()
 }

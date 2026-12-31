@@ -194,9 +194,20 @@ impl OpeningDetail {
             || window_value(WINDOW_KIND, resolved) != Some(ParameterValue::Text("empty".into()))
     }
 
+    /// What the record `json` has at its field, whatever it is: also the `null` of a sill
+    /// switched off over the type.
+    pub(crate) fn written<'j>(&self, json: &'j Value) -> Option<&'j Value> {
+        json.get("parameters")?.get(self.field)
+    }
+
     /// Its values in the opening `json` (see [`own_values`]); `None` without an object of them.
     pub(crate) fn values<'j>(&self, json: &'j Value) -> Option<&'j Map<String, Value>> {
-        json.get("parameters")?.get(self.field)?.as_object()
+        self.written(json)?.as_object()
+    }
+
+    /// Gives its `part` `json` the values `values` instead of those it has.
+    pub(crate) fn replace_values(&self, json: &mut Value, values: Map<String, Value>) {
+        json["parameters"][self.field] = Value::Object(values);
     }
 
     /// The same for editing, an empty object where the opening has none; `None` without `parameters` and

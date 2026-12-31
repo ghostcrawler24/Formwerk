@@ -30,6 +30,33 @@ export function useChangeAction<Subject>({
   handleChange: ChangeHandler;
   after?: (status: ChangeStatus | null) => void;
 }): ChangeCommand {
+  const sendChange = useSendChange({ before, send, handleChange, after });
+  const run = () => {
+    if (subject !== null) {
+      sendChange(subject);
+    }
+  };
+
+  const disabled = subject === null;
+  useAction({ ...action, disabled, changesProject: true, run });
+  return { run, disabled };
+}
+
+/**
+ * The way of {@link useChangeAction} to send a change about a subject, for one that is no action
+ * of the view, e.g. an entry of a menu about the row it opens on.
+ */
+export function useSendChange<Subject>({
+  before,
+  send,
+  handleChange,
+  after,
+}: {
+  before: () => void;
+  send: (subject: Subject) => Promise<Result<ChangeResult, ErrorMessage>>;
+  handleChange: ChangeHandler;
+  after?: (status: ChangeStatus | null) => void;
+}): (subject: Subject) => void {
   // While the backend works on the change.
   const sending = useRef(false);
 
@@ -43,17 +70,13 @@ export function useChangeAction<Subject>({
     }
   }
 
-  const run = () => {
-    if (subject === null || sending.current) {
+  return (subject) => {
+    if (sending.current) {
       return;
     }
     before();
     void sendChange(subject);
   };
-
-  const disabled = subject === null;
-  useAction({ ...action, disabled, changesProject: true, run });
-  return { run, disabled };
 }
 
 /** A change a view offers, as {@link useChangeAction} returns it. */

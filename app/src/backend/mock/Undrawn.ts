@@ -88,23 +88,24 @@ export function objectRecordPath(state: Hosting, id: string): string {
 }
 
 /**
- * Those of `listed` that no scene draws and that sit in the component `id`, at any depth, each
- * host before what sits in it.
+ * Those of `entries` that sit in one of the components `ids`, at any depth: level by level, each
+ * host before what sits in it, a level in the order of `entries`.
  */
-export function undrawnIn(
-  listed: readonly MockListedComponent[] | undefined,
-  id: string,
-): MockListedComponent[] {
-  const found: MockListedComponent[] = [];
-  let level = [id];
+export function insideOf<Entry extends Pick<ComponentEntry, "id" | "hostId">>(
+  entries: readonly Entry[],
+  ids: readonly string[],
+): Entry[] {
+  const found = new Set<Entry>();
+  let level = ids;
   while (level.length > 0) {
-    const inside = undrawnAmong(listed).filter(
-      (entry) => entry.hostId != null && level.includes(entry.hostId) && !found.includes(entry),
+    const hosts = new Set(level);
+    const inside = entries.filter(
+      (entry) => entry.hostId != null && hosts.has(entry.hostId) && !found.has(entry),
     );
-    found.push(...inside);
-    level = inside.map((entry) => entry.id);
+    inside.forEach((entry) => found.add(entry));
+    level = inside.map(({ id }) => id);
   }
-  return found;
+  return [...found];
 }
 
 /**
