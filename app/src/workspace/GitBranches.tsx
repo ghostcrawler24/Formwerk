@@ -305,12 +305,12 @@ export function GitBranches({
       return;
     }
     const result = await backend.mergeStart(source);
-    await reloadMigrated();
     if (result.status === "ok") {
       onMergeStarted(result.data);
     } else {
       setRefusal(result.error.message);
     }
+    await reloadMigrated();
   }
 
   /**
@@ -329,12 +329,12 @@ export function GitBranches({
   async function updateCurrent() {
     setRefusal(null);
     const result = await backend.updateBranch();
-    await reloadMigrated();
     if (result.status === "ok") {
       onMergeStarted(result.data);
     } else {
       setRefusal(result.error.message);
     }
+    await reloadMigrated();
   }
 
   /**

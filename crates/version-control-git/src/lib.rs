@@ -1036,11 +1036,14 @@ fn file_entry(path: &str, blob: Oid) -> IndexEntry {
     }
 }
 
+/// A file with its content before a change; `None` for one that was not there.
+type FileBefore = (PathBuf, Option<Vec<u8>>);
+
 /// The content of each of `files` in the project folder; `None` for one that is not there.
 fn files_in_folder(
     project_folder: &Path,
     files: &[(String, Option<String>)],
-) -> Result<Vec<(PathBuf, Option<Vec<u8>>)>, VersionControlError> {
+) -> Result<Vec<FileBefore>, VersionControlError> {
     files
         .iter()
         .map(|(path, _)| {
@@ -1058,7 +1061,7 @@ fn files_in_folder(
 
 /// Puts the files back to `before` (see [`files_in_folder`]) after a failure, as far as it goes:
 /// the ones that were not there go first. One that has its content still is not written.
-fn restore_files(project_folder: &Path, before: &[(PathBuf, Option<Vec<u8>>)]) {
+fn restore_files(project_folder: &Path, before: &[FileBefore]) {
     for (target, _) in before.iter().filter(|(_, content)| content.is_none()) {
         if target.is_file() {
             let _ = fs::remove_file(target);
