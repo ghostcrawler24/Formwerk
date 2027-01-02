@@ -43,6 +43,14 @@
           "height": 3.0
         }
       ],
+      "views": [
+        {
+          "id": "view-001",
+          "viewType": "floorPlan",
+          "name": "Erdgeschoss",
+          "storeyId": "storey-ground"
+        }
+      ],
       "diagnostics": [],
       "geometryHints": [],
       "undo": null,
@@ -103,6 +111,16 @@
               "entityId": "storey-002",
               "operation": "created",
               "recordPath": "storeys.json"
+            },
+            {
+              "entityId": "view-002",
+              "operation": "created",
+              "recordPath": "views/view-002/view.json"
+            },
+            {
+              "entityId": "view-003",
+              "operation": "created",
+              "recordPath": "views/view-003/view.json"
             }
           ],
           "state": {
@@ -135,6 +153,26 @@
                 "name": "Dachgeschoss",
                 "elevation": 5.6,
                 "height": 2.8
+              }
+            ],
+            "views": [
+              {
+                "id": "view-001",
+                "viewType": "floorPlan",
+                "name": "Erdgeschoss",
+                "storeyId": "storey-ground"
+              },
+              {
+                "id": "view-002",
+                "viewType": "floorPlan",
+                "name": "Obergeschoss",
+                "storeyId": "storey-001"
+              },
+              {
+                "id": "view-003",
+                "viewType": "floorPlan",
+                "name": "Dachgeschoss",
+                "storeyId": "storey-002"
               }
             ],
             "diagnostics": [],
@@ -227,6 +265,26 @@
                 "name": "Dachgeschoss",
                 "elevation": 5.6,
                 "height": 2.8
+              }
+            ],
+            "views": [
+              {
+                "id": "view-001",
+                "viewType": "floorPlan",
+                "name": "Erdgeschoss",
+                "storeyId": "storey-ground"
+              },
+              {
+                "id": "view-002",
+                "viewType": "floorPlan",
+                "name": "Obergeschoss",
+                "storeyId": "storey-001"
+              },
+              {
+                "id": "view-003",
+                "viewType": "floorPlan",
+                "name": "Dachgeschoss",
+                "storeyId": "storey-002"
               }
             ],
             "diagnostics": [],
@@ -380,6 +438,26 @@
                 "name": "Dachgeschoss",
                 "elevation": 5.6,
                 "height": 2.8
+              }
+            ],
+            "views": [
+              {
+                "id": "view-001",
+                "viewType": "floorPlan",
+                "name": "Erdgeschoss",
+                "storeyId": "storey-ground"
+              },
+              {
+                "id": "view-002",
+                "viewType": "floorPlan",
+                "name": "Obergeschoss",
+                "storeyId": "storey-001"
+              },
+              {
+                "id": "view-003",
+                "viewType": "floorPlan",
+                "name": "Dachgeschoss",
+                "storeyId": "storey-002"
               }
             ],
             "diagnostics": [],
@@ -586,6 +664,26 @@
                 "name": "Dachgeschoss",
                 "elevation": 5.6,
                 "height": 2.8
+              }
+            ],
+            "views": [
+              {
+                "id": "view-001",
+                "viewType": "floorPlan",
+                "name": "Erdgeschoss",
+                "storeyId": "storey-ground"
+              },
+              {
+                "id": "view-002",
+                "viewType": "floorPlan",
+                "name": "Obergeschoss",
+                "storeyId": "storey-001"
+              },
+              {
+                "id": "view-003",
+                "viewType": "floorPlan",
+                "name": "Dachgeschoss",
+                "storeyId": "storey-002"
               }
             ],
             "diagnostics": [],
@@ -842,6 +940,26 @@
                 "name": "Dachgeschoss",
                 "elevation": 5.6,
                 "height": 2.8
+              }
+            ],
+            "views": [
+              {
+                "id": "view-001",
+                "viewType": "floorPlan",
+                "name": "Erdgeschoss",
+                "storeyId": "storey-ground"
+              },
+              {
+                "id": "view-002",
+                "viewType": "floorPlan",
+                "name": "Obergeschoss",
+                "storeyId": "storey-001"
+              },
+              {
+                "id": "view-003",
+                "viewType": "floorPlan",
+                "name": "Dachgeschoss",
+                "storeyId": "storey-002"
               }
             ],
             "diagnostics": [],
@@ -1112,6 +1230,26 @@
                 "height": 2.8
               }
             ],
+            "views": [
+              {
+                "id": "view-001",
+                "viewType": "floorPlan",
+                "name": "Erdgeschoss",
+                "storeyId": "storey-ground"
+              },
+              {
+                "id": "view-002",
+                "viewType": "floorPlan",
+                "name": "Obergeschoss",
+                "storeyId": "storey-001"
+              },
+              {
+                "id": "view-003",
+                "viewType": "floorPlan",
+                "name": "Dachgeschoss",
+                "storeyId": "storey-002"
+              }
+            ],
             "diagnostics": [],
             "geometryHints": [],
             "undo": "In Block aufnehmen",
@@ -1379,6 +1517,26 @@
                 "name": "Dachgeschoss",
                 "elevation": 5.6,
                 "height": 2.8
+              }
+            ],
+            "views": [
+              {
+                "id": "view-001",
+                "viewType": "floorPlan",
+                "name": "Erdgeschoss",
+                "storeyId": "storey-ground"
+              },
+              {
+                "id": "view-002",
+                "viewType": "floorPlan",
+                "name": "Obergeschoss",
+                "storeyId": "storey-001"
+              },
+              {
+                "id": "view-003",
+                "viewType": "floorPlan",
+                "name": "Dachgeschoss",
+                "storeyId": "storey-002"
               }
             ],
             "diagnostics": [],
@@ -1688,6 +1846,26 @@
                 "name": "Dachgeschoss",
                 "elevation": 5.6,
                 "height": 2.8
+              }
+            ],
+            "views": [
+              {
+                "id": "view-001",
+                "viewType": "floorPlan",
+                "name": "Erdgeschoss",
+                "storeyId": "storey-ground"
+              },
+              {
+                "id": "view-002",
+                "viewType": "floorPlan",
+                "name": "Obergeschoss",
+                "storeyId": "storey-001"
+              },
+              {
+                "id": "view-003",
+                "viewType": "floorPlan",
+                "name": "Dachgeschoss",
+                "storeyId": "storey-002"
               }
             ],
             "diagnostics": [],
@@ -2251,6 +2429,26 @@
                 "name": "Dachgeschoss",
                 "elevation": 5.6,
                 "height": 2.8
+              }
+            ],
+            "views": [
+              {
+                "id": "view-001",
+                "viewType": "floorPlan",
+                "name": "Erdgeschoss",
+                "storeyId": "storey-ground"
+              },
+              {
+                "id": "view-002",
+                "viewType": "floorPlan",
+                "name": "Obergeschoss",
+                "storeyId": "storey-001"
+              },
+              {
+                "id": "view-003",
+                "viewType": "floorPlan",
+                "name": "Dachgeschoss",
+                "storeyId": "storey-002"
               }
             ],
             "diagnostics": [],
@@ -3202,6 +3400,26 @@
                 "name": "Dachgeschoss",
                 "elevation": 5.6,
                 "height": 2.8
+              }
+            ],
+            "views": [
+              {
+                "id": "view-001",
+                "viewType": "floorPlan",
+                "name": "Erdgeschoss",
+                "storeyId": "storey-ground"
+              },
+              {
+                "id": "view-002",
+                "viewType": "floorPlan",
+                "name": "Obergeschoss",
+                "storeyId": "storey-001"
+              },
+              {
+                "id": "view-003",
+                "viewType": "floorPlan",
+                "name": "Dachgeschoss",
+                "storeyId": "storey-002"
               }
             ],
             "diagnostics": [],
@@ -4508,6 +4726,26 @@
                 "height": 2.8
               }
             ],
+            "views": [
+              {
+                "id": "view-001",
+                "viewType": "floorPlan",
+                "name": "Erdgeschoss",
+                "storeyId": "storey-ground"
+              },
+              {
+                "id": "view-002",
+                "viewType": "floorPlan",
+                "name": "Obergeschoss",
+                "storeyId": "storey-001"
+              },
+              {
+                "id": "view-003",
+                "viewType": "floorPlan",
+                "name": "Dachgeschoss",
+                "storeyId": "storey-002"
+              }
+            ],
             "diagnostics": [],
             "geometryHints": [],
             "undo": "Kopieren",
@@ -5771,6 +6009,1676 @@
             ]
           }
         }
+      }
+    },
+    {
+      "call": "transformObjects",
+      "args": [
+        {
+          "entityIds": [
+            "stair-001",
+            "wall-001"
+          ],
+          "transformation": {
+            "kind": "raise",
+            "difference": 0.5
+          },
+          "copies": 1
+        }
+      ],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "status": "accepted",
+          "report": [],
+          "message": null,
+          "entries": [
+            {
+              "entityId": "freeform-019",
+              "operation": "created",
+              "recordPath": "objects/stair-008/freeform-019.json"
+            },
+            {
+              "entityId": "stair-008",
+              "operation": "created",
+              "recordPath": "objects/stair-008/object.json"
+            },
+            {
+              "entityId": "freeform-020",
+              "operation": "created",
+              "recordPath": "objects/wall-008/freeform-020.json"
+            },
+            {
+              "entityId": "wall-008",
+              "operation": "created",
+              "recordPath": "objects/wall-008/object.json"
+            },
+            {
+              "entityId": "part-008",
+              "operation": "created",
+              "recordPath": "objects/wall-008/part-008.json"
+            },
+            {
+              "entityId": "window-008",
+              "operation": "created",
+              "recordPath": "objects/wall-008/window-008.json"
+            }
+          ],
+          "state": {
+            "name": "kopieren-gemischt",
+            "units": {
+              "length": "m",
+              "lengthDecimals": 2,
+              "area": "m2",
+              "areaDecimals": 2,
+              "volume": "m3",
+              "volumeDecimals": 2,
+              "angle": "deg",
+              "angleDecimals": 1
+            },
+            "storeys": [
+              {
+                "id": "storey-ground",
+                "name": "Erdgeschoss",
+                "elevation": 0.0,
+                "height": 2.8
+              },
+              {
+                "id": "storey-001",
+                "name": "Obergeschoss",
+                "elevation": 2.8,
+                "height": 2.8
+              },
+              {
+                "id": "storey-002",
+                "name": "Dachgeschoss",
+                "elevation": 5.6,
+                "height": 2.8
+              }
+            ],
+            "views": [
+              {
+                "id": "view-001",
+                "viewType": "floorPlan",
+                "name": "Erdgeschoss",
+                "storeyId": "storey-ground"
+              },
+              {
+                "id": "view-002",
+                "viewType": "floorPlan",
+                "name": "Obergeschoss",
+                "storeyId": "storey-001"
+              },
+              {
+                "id": "view-003",
+                "viewType": "floorPlan",
+                "name": "Dachgeschoss",
+                "storeyId": "storey-002"
+              }
+            ],
+            "diagnostics": [],
+            "geometryHints": [],
+            "undo": "Kopieren",
+            "undoSteps": [
+              "Kopieren",
+              "Kopieren",
+              "Kopieren",
+              "Auf Geschoss kopieren",
+              "Einfügen",
+              "In Block aufnehmen",
+              "In Block aufnehmen",
+              "Detail fördern",
+              "Fenster anlegen",
+              "Wand anlegen",
+              "Treppe anlegen",
+              "Geschosse ändern"
+            ],
+            "redo": null,
+            "scenes": [
+              {
+                "storeyId": "storey-ground",
+                "walls": [
+                  {
+                    "entityId": "wall-001",
+                    "axis": [
+                      [
+                        0.0,
+                        0.0
+                      ],
+                      [
+                        8.0,
+                        0.0
+                      ]
+                    ],
+                    "arcAngle": 0.0,
+                    "thickness": 0.24,
+                    "height": 2.8,
+                    "referenceOffset": 0.12,
+                    "connections": {
+                      "start": [],
+                      "end": []
+                    }
+                  },
+                  {
+                    "entityId": "wall-002",
+                    "axis": [
+                      [
+                        0.0,
+                        0.0
+                      ],
+                      [
+                        8.0,
+                        0.0
+                      ]
+                    ],
+                    "arcAngle": 0.0,
+                    "thickness": 0.24,
+                    "height": 2.8,
+                    "referenceOffset": 0.12,
+                    "connections": {
+                      "start": [],
+                      "end": []
+                    }
+                  },
+                  {
+                    "entityId": "wall-003",
+                    "axis": [
+                      [
+                        0.0,
+                        0.0
+                      ],
+                      [
+                        8.0,
+                        0.0
+                      ]
+                    ],
+                    "arcAngle": 0.0,
+                    "thickness": 0.24,
+                    "height": 2.8,
+                    "referenceOffset": 0.12,
+                    "connections": {
+                      "start": [],
+                      "end": []
+                    }
+                  },
+                  {
+                    "entityId": "wall-005",
+                    "axis": [
+                      [
+                        0.0,
+                        12.0
+                      ],
+                      [
+                        8.0,
+                        12.0
+                      ]
+                    ],
+                    "arcAngle": 0.0,
+                    "thickness": 0.24,
+                    "height": 2.8,
+                    "referenceOffset": 0.12,
+                    "connections": {
+                      "start": [],
+                      "end": []
+                    }
+                  },
+                  {
+                    "entityId": "wall-006",
+                    "axis": [
+                      [
+                        0.0,
+                        24.0
+                      ],
+                      [
+                        8.0,
+                        24.0
+                      ]
+                    ],
+                    "arcAngle": 0.0,
+                    "thickness": 0.24,
+                    "height": 2.8,
+                    "referenceOffset": 0.12,
+                    "connections": {
+                      "start": [],
+                      "end": []
+                    }
+                  },
+                  {
+                    "entityId": "wall-007",
+                    "axis": [
+                      [
+                        32.0,
+                        0.0
+                      ],
+                      [
+                        40.0,
+                        0.0
+                      ]
+                    ],
+                    "arcAngle": 0.0,
+                    "thickness": 0.24,
+                    "height": 2.8,
+                    "referenceOffset": 0.12,
+                    "connections": {
+                      "start": [],
+                      "end": []
+                    }
+                  },
+                  {
+                    "entityId": "wall-008",
+                    "axis": [
+                      [
+                        0.0,
+                        0.0
+                      ],
+                      [
+                        8.0,
+                        0.0
+                      ]
+                    ],
+                    "arcAngle": 0.0,
+                    "thickness": 0.24,
+                    "height": 2.8,
+                    "referenceOffset": 0.12,
+                    "connections": {
+                      "start": [],
+                      "end": []
+                    }
+                  }
+                ],
+                "outlines": [
+                  {
+                    "entityId": "wall-001",
+                    "points": [
+                      [
+                        0.0,
+                        -0.12
+                      ],
+                      [
+                        1.5,
+                        -0.12
+                      ],
+                      [
+                        1.5,
+                        0.12
+                      ],
+                      [
+                        0.0,
+                        0.12
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  },
+                  {
+                    "entityId": "wall-001",
+                    "points": [
+                      [
+                        2.5,
+                        -0.12
+                      ],
+                      [
+                        8.0,
+                        -0.12
+                      ],
+                      [
+                        8.0,
+                        0.12
+                      ],
+                      [
+                        2.5,
+                        0.12
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  },
+                  {
+                    "entityId": "wall-002",
+                    "points": [
+                      [
+                        0.0,
+                        -0.12
+                      ],
+                      [
+                        1.5,
+                        -0.12
+                      ],
+                      [
+                        1.5,
+                        0.12
+                      ],
+                      [
+                        0.0,
+                        0.12
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  },
+                  {
+                    "entityId": "wall-002",
+                    "points": [
+                      [
+                        2.5,
+                        -0.12
+                      ],
+                      [
+                        8.0,
+                        -0.12
+                      ],
+                      [
+                        8.0,
+                        0.12
+                      ],
+                      [
+                        2.5,
+                        0.12
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  },
+                  {
+                    "entityId": "wall-003",
+                    "points": [
+                      [
+                        0.0,
+                        -0.12
+                      ],
+                      [
+                        1.5,
+                        -0.12
+                      ],
+                      [
+                        1.5,
+                        0.12
+                      ],
+                      [
+                        0.0,
+                        0.12
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  },
+                  {
+                    "entityId": "wall-003",
+                    "points": [
+                      [
+                        2.5,
+                        -0.12
+                      ],
+                      [
+                        8.0,
+                        -0.12
+                      ],
+                      [
+                        8.0,
+                        0.12
+                      ],
+                      [
+                        2.5,
+                        0.12
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  },
+                  {
+                    "entityId": "wall-005",
+                    "points": [
+                      [
+                        0.0,
+                        11.88
+                      ],
+                      [
+                        1.5,
+                        11.88
+                      ],
+                      [
+                        1.5,
+                        12.12
+                      ],
+                      [
+                        0.0,
+                        12.12
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  },
+                  {
+                    "entityId": "wall-005",
+                    "points": [
+                      [
+                        2.5,
+                        11.88
+                      ],
+                      [
+                        8.0,
+                        11.88
+                      ],
+                      [
+                        8.0,
+                        12.12
+                      ],
+                      [
+                        2.5,
+                        12.12
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  },
+                  {
+                    "entityId": "wall-006",
+                    "points": [
+                      [
+                        0.0,
+                        23.88
+                      ],
+                      [
+                        1.5,
+                        23.88
+                      ],
+                      [
+                        1.5,
+                        24.12
+                      ],
+                      [
+                        0.0,
+                        24.12
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  },
+                  {
+                    "entityId": "wall-006",
+                    "points": [
+                      [
+                        2.5,
+                        23.88
+                      ],
+                      [
+                        8.0,
+                        23.88
+                      ],
+                      [
+                        8.0,
+                        24.12
+                      ],
+                      [
+                        2.5,
+                        24.12
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  },
+                  {
+                    "entityId": "wall-007",
+                    "points": [
+                      [
+                        32.0,
+                        -0.12
+                      ],
+                      [
+                        37.5,
+                        -0.12
+                      ],
+                      [
+                        37.5,
+                        0.12
+                      ],
+                      [
+                        32.0,
+                        0.12
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  },
+                  {
+                    "entityId": "wall-007",
+                    "points": [
+                      [
+                        38.5,
+                        -0.12
+                      ],
+                      [
+                        40.0,
+                        -0.12
+                      ],
+                      [
+                        40.0,
+                        0.12
+                      ],
+                      [
+                        38.5,
+                        0.12
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  },
+                  {
+                    "entityId": "wall-008",
+                    "points": [
+                      [
+                        0.0,
+                        -0.12
+                      ],
+                      [
+                        8.0,
+                        -0.12
+                      ],
+                      [
+                        8.0,
+                        0.12
+                      ],
+                      [
+                        0.0,
+                        0.12
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  },
+                  {
+                    "entityId": "window-001",
+                    "points": [
+                      [
+                        1.5,
+                        -0.12
+                      ],
+                      [
+                        2.5,
+                        -0.12
+                      ],
+                      [
+                        2.5,
+                        0.12
+                      ],
+                      [
+                        1.5,
+                        0.12
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  },
+                  {
+                    "entityId": "window-002",
+                    "points": [
+                      [
+                        1.5,
+                        -0.12
+                      ],
+                      [
+                        2.5,
+                        -0.12
+                      ],
+                      [
+                        2.5,
+                        0.12
+                      ],
+                      [
+                        1.5,
+                        0.12
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  },
+                  {
+                    "entityId": "window-003",
+                    "points": [
+                      [
+                        1.5,
+                        -0.12
+                      ],
+                      [
+                        2.5,
+                        -0.12
+                      ],
+                      [
+                        2.5,
+                        0.12
+                      ],
+                      [
+                        1.5,
+                        0.12
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  },
+                  {
+                    "entityId": "window-005",
+                    "points": [
+                      [
+                        1.5,
+                        11.88
+                      ],
+                      [
+                        2.5,
+                        11.88
+                      ],
+                      [
+                        2.5,
+                        12.12
+                      ],
+                      [
+                        1.5,
+                        12.12
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  },
+                  {
+                    "entityId": "window-006",
+                    "points": [
+                      [
+                        1.5,
+                        23.88
+                      ],
+                      [
+                        2.5,
+                        23.88
+                      ],
+                      [
+                        2.5,
+                        24.12
+                      ],
+                      [
+                        1.5,
+                        24.12
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  },
+                  {
+                    "entityId": "window-007",
+                    "points": [
+                      [
+                        37.5,
+                        -0.12
+                      ],
+                      [
+                        38.5,
+                        -0.12
+                      ],
+                      [
+                        38.5,
+                        0.12
+                      ],
+                      [
+                        37.5,
+                        0.12
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  },
+                  {
+                    "entityId": "window-008",
+                    "points": [
+                      [
+                        1.5,
+                        -0.12
+                      ],
+                      [
+                        2.5,
+                        -0.12
+                      ],
+                      [
+                        2.5,
+                        0.12
+                      ],
+                      [
+                        1.5,
+                        0.12
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  },
+                  {
+                    "entityId": "stair-001",
+                    "points": [
+                      [
+                        1.0,
+                        1.5
+                      ],
+                      [
+                        5.2,
+                        1.5
+                      ],
+                      [
+                        5.2,
+                        2.5
+                      ],
+                      [
+                        1.0,
+                        2.5
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  },
+                  {
+                    "entityId": "stair-002",
+                    "points": [
+                      [
+                        1.0,
+                        1.5
+                      ],
+                      [
+                        5.2,
+                        1.5
+                      ],
+                      [
+                        5.2,
+                        2.5
+                      ],
+                      [
+                        1.0,
+                        2.5
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  },
+                  {
+                    "entityId": "stair-003",
+                    "points": [
+                      [
+                        1.0,
+                        1.5
+                      ],
+                      [
+                        5.2,
+                        1.5
+                      ],
+                      [
+                        5.2,
+                        2.5
+                      ],
+                      [
+                        1.0,
+                        2.5
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  },
+                  {
+                    "entityId": "stair-005",
+                    "points": [
+                      [
+                        1.0,
+                        13.5
+                      ],
+                      [
+                        5.2,
+                        13.5
+                      ],
+                      [
+                        5.2,
+                        14.5
+                      ],
+                      [
+                        1.0,
+                        14.5
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  },
+                  {
+                    "entityId": "stair-006",
+                    "points": [
+                      [
+                        1.0,
+                        25.5
+                      ],
+                      [
+                        5.2,
+                        25.5
+                      ],
+                      [
+                        5.2,
+                        26.5
+                      ],
+                      [
+                        1.0,
+                        26.5
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  },
+                  {
+                    "entityId": "stair-007",
+                    "points": [
+                      [
+                        34.8,
+                        1.5
+                      ],
+                      [
+                        39.0,
+                        1.5
+                      ],
+                      [
+                        39.0,
+                        2.5
+                      ],
+                      [
+                        34.8,
+                        2.5
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  },
+                  {
+                    "entityId": "stair-008",
+                    "points": [
+                      [
+                        1.0,
+                        1.5
+                      ],
+                      [
+                        5.2,
+                        1.5
+                      ],
+                      [
+                        5.2,
+                        2.5
+                      ],
+                      [
+                        1.0,
+                        2.5
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  }
+                ],
+                "openings": [
+                  {
+                    "entityId": "window-001",
+                    "hostId": "wall-001",
+                    "kind": "window",
+                    "centerDistance": 2.0,
+                    "width": 1.0,
+                    "bottom": 0.9,
+                    "top": 2.15,
+                    "ends": [
+                      [
+                        1.5,
+                        0.0
+                      ],
+                      [
+                        2.5,
+                        0.0
+                      ]
+                    ],
+                    "exteriorSide": "left"
+                  },
+                  {
+                    "entityId": "window-002",
+                    "hostId": "wall-002",
+                    "kind": "window",
+                    "centerDistance": 2.0,
+                    "width": 1.0,
+                    "bottom": 0.9,
+                    "top": 2.15,
+                    "ends": [
+                      [
+                        1.5,
+                        0.0
+                      ],
+                      [
+                        2.5,
+                        0.0
+                      ]
+                    ],
+                    "exteriorSide": "left"
+                  },
+                  {
+                    "entityId": "window-003",
+                    "hostId": "wall-003",
+                    "kind": "window",
+                    "centerDistance": 2.0,
+                    "width": 1.0,
+                    "bottom": 0.9,
+                    "top": 2.15,
+                    "ends": [
+                      [
+                        1.5,
+                        0.0
+                      ],
+                      [
+                        2.5,
+                        0.0
+                      ]
+                    ],
+                    "exteriorSide": "left"
+                  },
+                  {
+                    "entityId": "window-005",
+                    "hostId": "wall-005",
+                    "kind": "window",
+                    "centerDistance": 2.0,
+                    "width": 1.0,
+                    "bottom": 0.9,
+                    "top": 2.15,
+                    "ends": [
+                      [
+                        1.5,
+                        12.0
+                      ],
+                      [
+                        2.5,
+                        12.0
+                      ]
+                    ],
+                    "exteriorSide": "left"
+                  },
+                  {
+                    "entityId": "window-006",
+                    "hostId": "wall-006",
+                    "kind": "window",
+                    "centerDistance": 2.0,
+                    "width": 1.0,
+                    "bottom": 0.9,
+                    "top": 2.15,
+                    "ends": [
+                      [
+                        1.5,
+                        24.0
+                      ],
+                      [
+                        2.5,
+                        24.0
+                      ]
+                    ],
+                    "exteriorSide": "left"
+                  },
+                  {
+                    "entityId": "window-007",
+                    "hostId": "wall-007",
+                    "kind": "window",
+                    "centerDistance": 6.0,
+                    "width": 1.0,
+                    "bottom": 0.9,
+                    "top": 2.15,
+                    "ends": [
+                      [
+                        37.5,
+                        0.0
+                      ],
+                      [
+                        38.5,
+                        0.0
+                      ]
+                    ],
+                    "exteriorSide": "left"
+                  },
+                  {
+                    "entityId": "window-008",
+                    "hostId": "wall-008",
+                    "kind": "window",
+                    "centerDistance": 2.0,
+                    "width": 1.0,
+                    "bottom": 0.9,
+                    "top": 2.15,
+                    "ends": [
+                      [
+                        1.5,
+                        0.0
+                      ],
+                      [
+                        2.5,
+                        0.0
+                      ]
+                    ],
+                    "exteriorSide": "left"
+                  }
+                ],
+                "stairs": [
+                  {
+                    "entityId": "stair-001",
+                    "walkingLine": [
+                      [
+                        1.0,
+                        2.0
+                      ],
+                      [
+                        5.2,
+                        2.0
+                      ]
+                    ],
+                    "shape": {
+                      "form": "landing",
+                      "spiral": null,
+                      "walkingLineSide": "center",
+                      "width": 1.0,
+                      "base": 0.0,
+                      "top": 2.8,
+                      "landingLength": null,
+                      "rise": {
+                        "kind": "targetRiser",
+                        "length": 0.175
+                      },
+                      "riserCount": null,
+                      "going": null
+                    }
+                  },
+                  {
+                    "entityId": "stair-002",
+                    "walkingLine": [
+                      [
+                        1.0,
+                        2.0
+                      ],
+                      [
+                        5.2,
+                        2.0
+                      ]
+                    ],
+                    "shape": {
+                      "form": "landing",
+                      "spiral": null,
+                      "walkingLineSide": "center",
+                      "width": 1.0,
+                      "base": 0.0,
+                      "top": 2.8,
+                      "landingLength": null,
+                      "rise": {
+                        "kind": "targetRiser",
+                        "length": 0.175
+                      },
+                      "riserCount": null,
+                      "going": null
+                    }
+                  },
+                  {
+                    "entityId": "stair-003",
+                    "walkingLine": [
+                      [
+                        1.0,
+                        2.0
+                      ],
+                      [
+                        5.2,
+                        2.0
+                      ]
+                    ],
+                    "shape": {
+                      "form": "landing",
+                      "spiral": null,
+                      "walkingLineSide": "center",
+                      "width": 1.0,
+                      "base": 0.0,
+                      "top": 2.8,
+                      "landingLength": null,
+                      "rise": {
+                        "kind": "targetRiser",
+                        "length": 0.175
+                      },
+                      "riserCount": null,
+                      "going": null
+                    }
+                  },
+                  {
+                    "entityId": "stair-005",
+                    "walkingLine": [
+                      [
+                        1.0,
+                        14.0
+                      ],
+                      [
+                        5.2,
+                        14.0
+                      ]
+                    ],
+                    "shape": {
+                      "form": "landing",
+                      "spiral": null,
+                      "walkingLineSide": "center",
+                      "width": 1.0,
+                      "base": 0.0,
+                      "top": 2.8,
+                      "landingLength": null,
+                      "rise": {
+                        "kind": "targetRiser",
+                        "length": 0.175
+                      },
+                      "riserCount": null,
+                      "going": null
+                    }
+                  },
+                  {
+                    "entityId": "stair-006",
+                    "walkingLine": [
+                      [
+                        1.0,
+                        26.0
+                      ],
+                      [
+                        5.2,
+                        26.0
+                      ]
+                    ],
+                    "shape": {
+                      "form": "landing",
+                      "spiral": null,
+                      "walkingLineSide": "center",
+                      "width": 1.0,
+                      "base": 0.0,
+                      "top": 2.8,
+                      "landingLength": null,
+                      "rise": {
+                        "kind": "targetRiser",
+                        "length": 0.175
+                      },
+                      "riserCount": null,
+                      "going": null
+                    }
+                  },
+                  {
+                    "entityId": "stair-007",
+                    "walkingLine": [
+                      [
+                        39.0,
+                        2.0
+                      ],
+                      [
+                        34.8,
+                        2.0
+                      ]
+                    ],
+                    "shape": {
+                      "form": "landing",
+                      "spiral": null,
+                      "walkingLineSide": "center",
+                      "width": 1.0,
+                      "base": 0.0,
+                      "top": 2.8,
+                      "landingLength": null,
+                      "rise": {
+                        "kind": "targetRiser",
+                        "length": 0.175
+                      },
+                      "riserCount": null,
+                      "going": null
+                    }
+                  },
+                  {
+                    "entityId": "stair-008",
+                    "walkingLine": [
+                      [
+                        1.0,
+                        2.0
+                      ],
+                      [
+                        5.2,
+                        2.0
+                      ]
+                    ],
+                    "shape": {
+                      "form": "landing",
+                      "spiral": null,
+                      "walkingLineSide": "center",
+                      "width": 1.0,
+                      "base": 0.5,
+                      "top": 2.8,
+                      "landingLength": null,
+                      "rise": {
+                        "kind": "targetRiser",
+                        "length": 0.175
+                      },
+                      "riserCount": null,
+                      "going": null
+                    }
+                  }
+                ],
+                "parts": [
+                  {
+                    "entityId": "window-001",
+                    "parts": [
+                      {
+                        "entityId": "part-001",
+                        "groups": [
+                          "frame"
+                        ],
+                        "aiAccess": "free"
+                      }
+                    ]
+                  },
+                  {
+                    "entityId": "window-002",
+                    "parts": [
+                      {
+                        "entityId": "part-002",
+                        "groups": [
+                          "frame"
+                        ],
+                        "aiAccess": "free"
+                      }
+                    ]
+                  },
+                  {
+                    "entityId": "window-003",
+                    "parts": [
+                      {
+                        "entityId": "part-003",
+                        "groups": [
+                          "frame"
+                        ],
+                        "aiAccess": "free"
+                      }
+                    ]
+                  },
+                  {
+                    "entityId": "window-005",
+                    "parts": [
+                      {
+                        "entityId": "part-005",
+                        "groups": [
+                          "frame"
+                        ],
+                        "aiAccess": "free"
+                      }
+                    ]
+                  },
+                  {
+                    "entityId": "window-006",
+                    "parts": [
+                      {
+                        "entityId": "part-006",
+                        "groups": [
+                          "frame"
+                        ],
+                        "aiAccess": "free"
+                      }
+                    ]
+                  },
+                  {
+                    "entityId": "window-007",
+                    "parts": [
+                      {
+                        "entityId": "part-007",
+                        "groups": [
+                          "frame"
+                        ],
+                        "aiAccess": "free"
+                      }
+                    ]
+                  },
+                  {
+                    "entityId": "window-008",
+                    "parts": [
+                      {
+                        "entityId": "part-008",
+                        "groups": [
+                          "frame"
+                        ],
+                        "aiAccess": "free"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "storeyId": "storey-001",
+                "walls": [
+                  {
+                    "entityId": "wall-004",
+                    "axis": [
+                      [
+                        0.0,
+                        0.0
+                      ],
+                      [
+                        8.0,
+                        0.0
+                      ]
+                    ],
+                    "arcAngle": 0.0,
+                    "thickness": 0.24,
+                    "height": 2.8,
+                    "referenceOffset": 0.12,
+                    "connections": {
+                      "start": [],
+                      "end": []
+                    }
+                  }
+                ],
+                "outlines": [
+                  {
+                    "entityId": "wall-004",
+                    "points": [
+                      [
+                        0.0,
+                        -0.12
+                      ],
+                      [
+                        1.5,
+                        -0.12
+                      ],
+                      [
+                        1.5,
+                        0.12
+                      ],
+                      [
+                        0.0,
+                        0.12
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  },
+                  {
+                    "entityId": "wall-004",
+                    "points": [
+                      [
+                        2.5,
+                        -0.12
+                      ],
+                      [
+                        8.0,
+                        -0.12
+                      ],
+                      [
+                        8.0,
+                        0.12
+                      ],
+                      [
+                        2.5,
+                        0.12
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  },
+                  {
+                    "entityId": "window-004",
+                    "points": [
+                      [
+                        1.5,
+                        -0.12
+                      ],
+                      [
+                        2.5,
+                        -0.12
+                      ],
+                      [
+                        2.5,
+                        0.12
+                      ],
+                      [
+                        1.5,
+                        0.12
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  },
+                  {
+                    "entityId": "stair-004",
+                    "points": [
+                      [
+                        1.0,
+                        1.5
+                      ],
+                      [
+                        5.2,
+                        1.5
+                      ],
+                      [
+                        5.2,
+                        2.5
+                      ],
+                      [
+                        1.0,
+                        2.5
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  }
+                ],
+                "openings": [
+                  {
+                    "entityId": "window-004",
+                    "hostId": "wall-004",
+                    "kind": "window",
+                    "centerDistance": 2.0,
+                    "width": 1.0,
+                    "bottom": 0.9,
+                    "top": 2.15,
+                    "ends": [
+                      [
+                        1.5,
+                        0.0
+                      ],
+                      [
+                        2.5,
+                        0.0
+                      ]
+                    ],
+                    "exteriorSide": "left"
+                  }
+                ],
+                "stairs": [
+                  {
+                    "entityId": "stair-004",
+                    "walkingLine": [
+                      [
+                        1.0,
+                        2.0
+                      ],
+                      [
+                        5.2,
+                        2.0
+                      ]
+                    ],
+                    "shape": {
+                      "form": "landing",
+                      "spiral": null,
+                      "walkingLineSide": "center",
+                      "width": 1.0,
+                      "base": 2.8,
+                      "top": 5.6,
+                      "landingLength": null,
+                      "rise": {
+                        "kind": "targetRiser",
+                        "length": 0.175
+                      },
+                      "riserCount": null,
+                      "going": null
+                    }
+                  }
+                ],
+                "parts": [
+                  {
+                    "entityId": "window-004",
+                    "parts": [
+                      {
+                        "entityId": "part-004",
+                        "groups": [
+                          "frame"
+                        ],
+                        "aiAccess": "free"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "storeyId": "storey-002",
+                "walls": [],
+                "outlines": []
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "call": "componentList",
+      "args": [],
+      "answer": {
+        "status": "ok",
+        "data": [
+          {
+            "id": "freeform-001",
+            "hostId": "stair-001",
+            "storeyId": "storey-ground"
+          },
+          {
+            "id": "freeform-002",
+            "hostId": null,
+            "storeyId": "storey-ground"
+          },
+          {
+            "id": "freeform-003",
+            "hostId": "wall-001",
+            "storeyId": "storey-ground"
+          },
+          {
+            "id": "freeform-004",
+            "hostId": null,
+            "storeyId": "storey-ground"
+          },
+          {
+            "id": "freeform-005",
+            "hostId": "stair-002",
+            "storeyId": "storey-ground"
+          },
+          {
+            "id": "freeform-006",
+            "hostId": "wall-002",
+            "storeyId": "storey-ground"
+          },
+          {
+            "id": "freeform-007",
+            "hostId": "stair-003",
+            "storeyId": "storey-ground"
+          },
+          {
+            "id": "freeform-008",
+            "hostId": null,
+            "storeyId": "storey-ground"
+          },
+          {
+            "id": "freeform-009",
+            "hostId": "wall-003",
+            "storeyId": "storey-ground"
+          },
+          {
+            "id": "freeform-010",
+            "hostId": "stair-004",
+            "storeyId": "storey-001"
+          },
+          {
+            "id": "freeform-011",
+            "hostId": null,
+            "storeyId": "storey-001"
+          },
+          {
+            "id": "freeform-012",
+            "hostId": "wall-004",
+            "storeyId": "storey-001"
+          },
+          {
+            "id": "freeform-013",
+            "hostId": "stair-005",
+            "storeyId": "storey-ground"
+          },
+          {
+            "id": "freeform-014",
+            "hostId": "wall-005",
+            "storeyId": "storey-ground"
+          },
+          {
+            "id": "freeform-015",
+            "hostId": "stair-006",
+            "storeyId": "storey-ground"
+          },
+          {
+            "id": "freeform-016",
+            "hostId": "wall-006",
+            "storeyId": "storey-ground"
+          },
+          {
+            "id": "freeform-017",
+            "hostId": "stair-007",
+            "storeyId": "storey-ground"
+          },
+          {
+            "id": "freeform-018",
+            "hostId": "wall-007",
+            "storeyId": "storey-ground"
+          },
+          {
+            "id": "freeform-019",
+            "hostId": "stair-008",
+            "storeyId": "storey-ground"
+          },
+          {
+            "id": "freeform-020",
+            "hostId": "wall-008",
+            "storeyId": "storey-ground"
+          },
+          {
+            "id": "part-001",
+            "hostId": "window-001",
+            "storeyId": "storey-ground"
+          },
+          {
+            "id": "part-002",
+            "hostId": "window-002",
+            "storeyId": "storey-ground"
+          },
+          {
+            "id": "part-003",
+            "hostId": "window-003",
+            "storeyId": "storey-ground"
+          },
+          {
+            "id": "part-004",
+            "hostId": "window-004",
+            "storeyId": "storey-001"
+          },
+          {
+            "id": "part-005",
+            "hostId": "window-005",
+            "storeyId": "storey-ground"
+          },
+          {
+            "id": "part-006",
+            "hostId": "window-006",
+            "storeyId": "storey-ground"
+          },
+          {
+            "id": "part-007",
+            "hostId": "window-007",
+            "storeyId": "storey-ground"
+          },
+          {
+            "id": "part-008",
+            "hostId": "window-008",
+            "storeyId": "storey-ground"
+          }
+        ]
       }
     }
   ]

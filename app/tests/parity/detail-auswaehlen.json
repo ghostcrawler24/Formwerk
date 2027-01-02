@@ -599,7 +599,8 @@
             "value": "frame"
           }
         ],
-        "storey-ground"
+        "storey-ground",
+        null
       ],
       "answer": {
         "status": "ok",
@@ -623,7 +624,8 @@
             "value": "glazing"
           }
         ],
-        "storey-ground"
+        "storey-ground",
+        null
       ],
       "answer": {
         "status": "ok",
@@ -855,7 +857,8 @@
             "value": "layer-002"
           }
         ],
-        "storey-ground"
+        "storey-ground",
+        null
       ],
       "answer": {
         "status": "ok",
@@ -1081,7 +1084,8 @@
             "value": "layer-001"
           }
         ],
-        "storey-ground"
+        "storey-ground",
+        null
       ],
       "answer": {
         "status": "ok",
@@ -1103,7 +1107,8 @@
             "value": "layer-002"
           }
         ],
-        "storey-ground"
+        "storey-ground",
+        null
       ],
       "answer": {
         "status": "ok",
@@ -1127,7 +1132,8 @@
             "value": "existing"
           }
         ],
-        "storey-ground"
+        "storey-ground",
+        null
       ],
       "answer": {
         "status": "ok",
@@ -1354,7 +1360,8 @@
             "value": "new"
           }
         ],
-        "storey-ground"
+        "storey-ground",
+        null
       ],
       "answer": {
         "status": "ok",
@@ -1376,7 +1383,8 @@
             "value": "existing"
           }
         ],
-        "storey-ground"
+        "storey-ground",
+        null
       ],
       "answer": {
         "status": "ok",
@@ -1611,7 +1619,8 @@
             "value": "frame"
           }
         ],
-        "storey-ground"
+        "storey-ground",
+        null
       ],
       "answer": {
         "status": "ok",

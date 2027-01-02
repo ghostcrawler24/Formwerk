@@ -7223,7 +7223,8 @@ fn a_detail_is_found_by_the_layer_and_the_status_of_its_window() {
                     { "field": "type", "operator": "is", "value": "part" },
                     { "field": field, "operator": "is", "value": value }
                 ],
-                "storey-ground"
+                "storey-ground",
+                null
             ]),
         )
     };
@@ -7415,6 +7416,9 @@ fn copies_of_different_kinds_are_numbered_in_the_order_of_the_selection() {
         transform(json!({ "kind": "move", "offset": [0.0, 12.0] }), 2),
         list(),
         mirror(&["stair-001", "wall-001"], 20.0, 1),
+        // The sill of the window comes above the cut plane, so the wall is whole in the plan.
+        transform(json!({ "kind": "raise", "difference": 0.5 }), 1),
+        list(),
     ]);
     check_parity_with_freeforms(
         "kopieren-gemischt",
@@ -7423,6 +7427,69 @@ fn copies_of_different_kinds_are_numbered_in_the_order_of_the_selection() {
          Reihenfolge der Auswahl, beim Einfügen, beim Kopieren auf Geschosse und bei den Kopien \
          von „Transformieren“.",
         &freeforms(["freeform-001", "freeform-002", "freeform-003"]),
+        &calls,
+    );
+}
+
+#[test]
+fn a_copy_keeps_the_values_of_its_original() {
+    let values = |id: &str| call("objectParameters", json!([[id]]));
+    let raise = |ids: &[&str], difference: f64, copies: u32| {
+        call(
+            "transformObjects",
+            json!([{
+                "entityIds": ids,
+                "transformation": { "kind": "raise", "difference": difference },
+                "copies": copies,
+            }]),
+        )
+    };
+    let both = ["wall-001", "slab-001"];
+    let to_storey = |storey: &str| call("moveToStoreys", json!([["wall-001"], [storey], true]));
+    let mut calls = vec![three_storeys()];
+    calls.extend(wall_with_sill());
+    calls.extend([
+        call(
+            "createSlab",
+            json!([slab(&[[0.0, 0.0], [8.0, 0.0], [8.0, 5.0], [0.0, 5.0]])]),
+        ),
+        set(&["wall-001"], "description", "Außen"),
+        set(&["wall-001"], "baseOffset", 0.1),
+        set(&["slab-001"], "description", "Boden"),
+        set(&["slab-001"], "baseOffset", 0.1),
+        set(&["wall-001"], "sideSurfaces.start", "surface-001"),
+        call("copyToClipboard", json!([both])),
+        call("pasteFromClipboard", json!(["storey-001"])),
+        values("wall-002"),
+        values("slab-002"),
+        // Twice as high the second time.
+        raise(&both, 0.5, 2),
+        values("wall-004"),
+        values("slab-004"),
+        // The lintel of the window comes below the cut plane.
+        raise(&["wall-001"], -1.3, 1),
+        values("wall-005"),
+        mirror(&["wall-001"], 20.0, 1),
+        values("wall-006"),
+        mirror(&["wall-001"], 20.0, 0),
+        values("wall-001"),
+        set(&["wall-001"], "topStorey", "storey-001"),
+        to_storey("storey-001"),
+        values("wall-007"),
+        to_storey("storey-002"),
+        // Onto a Storey that has no slab yet.
+        call(
+            "moveToStoreys",
+            json!([["slab-001"], ["storey-002"], false]),
+        ),
+        values("slab-001"),
+    ]);
+    check_parity(
+        "kopien-werte",
+        "Eine Kopie hat die Werte ihres Originals (#572): Beschreibung, Versatz und Oberflächen \
+         von Wand und Decke beim Einfügen, Erhöhen, Spiegeln und Kopieren auf ein Geschoss; das \
+         obere Geschoss geht mit. Liegt ein Fenster ganz über oder unter der Schnittebene, läuft \
+         die Wand im Grundriss durch.",
         &calls,
     );
 }

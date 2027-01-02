@@ -15,7 +15,7 @@ import {
   transformWording,
 } from "../../../plan/Transformation";
 import { withoutConnections } from "../Connections";
-import { idsOfCopies, undrawnCopies, type CopyIds } from "../HostedCopies";
+import { copyBlockValues, idsOfCopies, undrawnCopies, type CopyIds } from "../HostedCopies";
 import type { MockMesh } from "../Meshes";
 import { mirroredWithWall } from "../MirroredOpenings";
 import {
@@ -31,7 +31,7 @@ import { inRecordOrder, openingsOf, type MockWindowParameters } from "../Opening
 import { rebuiltMesh } from "../Scene";
 import { slabMesh, slabsOf, transformedSlab } from "../Slabs";
 import { listedComponents } from "../Undrawn";
-import { wallParameters } from "../WallParameters";
+import { wallParameters, type MockWallParameters } from "../WallParameters";
 
 /**
  * The name of the Undo Step of `transform` and why it is not done, like the orchestrator's:
@@ -116,6 +116,12 @@ export function transformObjects(
 
     const isTurned = (wallId: string) => entityIds.includes(wallId);
     const parameters = new Map(state.parameters);
+    for (const id of entityIds) {
+      const values = transformedValues(state.parameters.get(id), "wall", transformation);
+      if (values !== undefined) {
+        parameters.set(id, values);
+      }
+    }
     const point = ([x, y]: readonly number[]) => transformedPoint(transformation, x, y);
     const changed: ProjectState = {
       ...project,
@@ -269,6 +275,9 @@ function withCopies(
   }));
   const parameters = new Map(state.parameters);
   const components = rounds.flatMap(({ renamed }) => undrawnCopies(state, renamed, parameters));
+  for (const { step, renamed } of rounds) {
+    copyBlockValues(state, renamed, parameters, (own, kind) => transformedValues(own, kind, step));
+  }
   const changed: ProjectState = {
     ...project,
     scenes: project.scenes.map((scene) => {
@@ -361,6 +370,30 @@ function transformedOpening(
   return transformation.kind === "mirror" && wall !== undefined
     ? mirroredWithWall(state, opening, wall)
     : { opening, own: state.parameters.get(opening.entityId) };
+}
+
+/**
+ * The values `own` of a wall or slab gone through `transformation`, `undefined` for none:
+ * „Erhöhen“ changes the base offset, which a slab without values has only in the scene (#305);
+ * „Spiegeln“ swaps the Surfaces of start and end of a wall, as its axis turns round (#187).
+ */
+function transformedValues(
+  own: MockWallParameters | undefined,
+  kind: "wall" | "slab",
+  transformation: Transformation,
+): MockWallParameters | undefined {
+  if (transformation.kind === "raise") {
+    return own === undefined && kind === "slab"
+      ? undefined
+      : {
+          ...own,
+          baseOffset: roundCoordinate(Number(own?.baseOffset ?? 0) + transformation.difference),
+        };
+  }
+  const [start, end] = ["sideSurfaces.start", "sideSurfaces.end"];
+  return transformation.kind !== "mirror" || own === undefined || (own[start] ?? own[end]) == null
+    ? own
+    : { ...own, [start]: own[end] ?? null, [end]: own[start] ?? null };
 }
 
 /** `wall` gone through `transformation` like the kernel does it, its connections as they are. */
