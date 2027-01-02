@@ -209,13 +209,14 @@ impl ComponentSource for WallSource {
 
 impl From<&WallParameters> for SceneWall {
     fn from(wall: &WallParameters) -> Self {
-        let [[start_x, start_y, _], [end_x, end_y, _]] = wall.axis();
+        let [[start_x, start_y, floor], [end_x, end_y, _]] = wall.axis();
         Self {
             entity_id: wall.entity_id().to_string(),
             axis: [[start_x, start_y], [end_x, end_y]],
             arc_angle: wall.arc_angle(),
             thickness: wall.thickness(),
             height: wall.height(),
+            floor,
             reference_offset: wall.reference_offset(),
             connections: wall.connections().into(),
             locked: false,

@@ -842,6 +842,9 @@ pub struct SceneWall {
     /// to a Storey, the elevation of that Storey plus the top offset minus the height of the
     /// axis, as the Project Kernel derives it.
     pub height: f64,
+    /// Height of the floor of the wall (metres, project coordinates): the z of its axis, where its
+    /// body stands, known from the parameters before the body is built (#667).
+    pub floor: f64,
     /// Where the axis, the reference line, lies in the body: its distance from the left long
     /// face across the axis (metres), from 0 to `thickness`, looking from the start to the
     /// end point of the axis. The Project Kernel resolves every Reference Side to it.

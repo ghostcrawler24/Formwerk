@@ -24,8 +24,8 @@ mod support;
 use support::display_ui::Ui;
 use support::{
     FakeEngine, ProjectFixture, REJECTION, UserDataFolder, WholeState, assert_accepted,
-    combination, hide_machine_git_configuration, orchestrator_with, pen_set, set_test_author,
-    wall_from, without_revision,
+    combination, hide_machine_git_configuration, orchestrator_with, pen_set, positions_of,
+    set_test_author, wall_from, without_revision,
 };
 
 const GROUND: &str = "storey-ground";
@@ -372,6 +372,46 @@ fn opening_computes_the_floor_plan_shown_and_no_body_and_names_the_rest() {
     assert_eq!(list.len(), 5);
     let wall = list.iter().find(|entry| entry.id == "wall-004").unwrap();
     assert!(wall.quantities.is_some());
+}
+
+#[test]
+fn a_wall_says_where_its_floor_is_before_its_body_is_built() {
+    let house = House::new();
+    let (mut orchestrator, _) = house.open(&FakeEngine::new());
+    let mut raised = wall_from([0.0, 5.0], [4.0, 5.0]);
+    raised.base_storey = house.storeys[2].clone();
+    raised
+        .parameters
+        .push(ParameterSetting::number("baseOffset", 0.25));
+    assert_accepted(&orchestrator.create_wall(&raised).unwrap());
+    let state = orchestrator.project_state().unwrap();
+    let floors = |state: &ProjectState| -> Vec<(String, f64)> {
+        let walls = state.scenes.iter().flat_map(|scene| &scene.walls);
+        walls
+            .map(|wall| (wall.entity_id.clone(), wall.floor))
+            .collect()
+    };
+    let expected = [
+        ("wall-001", 0.0),
+        ("wall-002", 0.0),
+        ("wall-003", 3.0),
+        ("wall-004", 6.0),
+        ("wall-005", 6.25),
+    ]
+    .map(|(wall, floor)| (wall.to_string(), floor));
+
+    assert!(pending(&state).1, "the bodies are still to come");
+    assert_eq!(floors(&state), expected);
+
+    let mut ui = Ui::of(state);
+    finish(&mut orchestrator, &mut ui);
+    assert_eq!(floors(&ui.state), expected);
+    for (wall, floor) in expected {
+        let positions = positions_of(&orchestrator, &ui.state, &wall);
+        let heights = positions.iter().skip(2).step_by(3);
+        let lowest = heights.fold(f64::INFINITY, |lowest, z| lowest.min(f64::from(*z)));
+        assert_eq!(lowest, floor, "the body of {wall} stands on its floor");
+    }
 }
 
 #[test]
