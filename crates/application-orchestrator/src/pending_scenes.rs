@@ -62,9 +62,9 @@ impl LaterDrawing {
         places
     }
 
-    /// The floor plans of `snapshot` the App said it shows. Where it has not said so yet, or nothing it
-    /// named is there any more, those it begins with: the Storey at elevation 0, else the lowest,
-    /// with what shows through.
+    /// The floor plans of `snapshot` the App said it shows. Where it has not said so yet, or
+    /// nothing it named is there any more, those it begins with: the Storey at elevation 0, else
+    /// the lowest, with what shows through.
     fn places_told(&self, snapshot: &ProjectSnapshot) -> Vec<ScenePlace> {
         let exists = |place: &ScenePlace| match place {
             ScenePlace::Storey(id) | ScenePlace::BelowStorey(id) => {

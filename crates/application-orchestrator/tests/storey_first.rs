@@ -458,7 +458,11 @@ fn each_step_goes_on_with_the_bodies_and_says_how_many_are_left() {
 
         assert_eq!(left(&ui), expected);
         let profile = orchestrator.last_profile().unwrap();
-        assert_eq!(profile.stage(Stage::Occt).count, 1, "one body outlasts the step");
+        assert_eq!(
+            profile.stage(Stage::Occt).count,
+            1,
+            "one body outlasts the step"
+        );
         if expected > 0 {
             assert_eq!(change.scene_revision, change.based_on);
             assert!(change.scenes.is_empty() && change.model.is_none());
