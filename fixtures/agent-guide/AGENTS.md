@@ -1,5 +1,5 @@
 <!-- Erzeugt von Formwerk, nicht von Hand ändern. -->
-<!-- Version der Agent-Doku: 20 -->
+<!-- Version der Agent-Doku: 21 -->
 
 # Formwerk-Projekt für Agents
 
@@ -22,8 +22,8 @@ schreibt Formwerk.
   zählt von dort weiter, auch wenn das Bauteil mit der höheren Nummer gelöscht wurde.
 - `branch-codes.json`: der Branch Code je Branch, aus dem die Branch IDs entstehen (siehe *IDs*).
 - `objects/<ID>/object.json`: ein Bauteil (Block), auch eine Treppe (`stair`), eine Freiform
-  (`freeform`) oder ein Objekt (`genericObject`); Subblöcke (Fenster, Türen) liegen als `<ID>.json`
-  im Ordner ihres Hosts.
+  (`freeform`) oder ein Objekt (`genericObject`); Subblöcke (Fenster, Türen und was in einem
+  Bauteil sitzt) liegen als `<ID>.json` im Ordner ihres obersten Blocks.
 - `views/<ID>/view.json`: die Grundriss-View eines Geschosses mit `viewType` `floorPlan`, `name`
   und `storeyRef`. Jedes Geschoss hat genau eine: Formwerk legt sie mit dem Geschoss an und löscht
   sie mit ihm. Ältere Projekte bekommen sie beim Öffnen; fehlt sie einem Geschoss doch, legt
@@ -5095,6 +5095,135 @@ Dateien nachher (neue und geänderte, vollständig):
 }
 ```
 
+### `demotePart`
+
+#### Beispiel
+
+Eingabe von `propose_change`, so schickt sie die KI:
+
+```json
+{
+  "change": {
+    "type": "demotePart",
+    "entityId": "part-001"
+  }
+}
+```
+
+Dateien vorher (geänderte und gelöschte, vollständig):
+
+`id-counters.json`
+
+```json
+{
+  "recordSchemaVersion": 1,
+  "type": "idCounters",
+  "counters": {
+    "line-type": 4
+  }
+}
+```
+
+`objects/wall-001/window-001.json`
+
+```json
+{
+  "id": "window-001",
+  "recordSchemaVersion": 1,
+  "type": "window",
+  "role": "subblock",
+  "name": "Hosted Window",
+  "layerRef": "layer-001",
+  "references": {
+    "hostRef": "wall-001"
+  },
+  "placement": {
+    "coordinateFrame": "host"
+  },
+  "parameters": {
+    "opening": {
+      "centerDistanceAlongHost": 2.0,
+      "width": 1.0,
+      "height": 1.2
+    },
+    "sillHeight": 0.9
+  }
+}
+```
+
+`objects/wall-001/part-001.json`
+
+```json
+{
+  "id": "part-001",
+  "recordSchemaVersion": 1,
+  "type": "part",
+  "role": "subblock",
+  "name": "Rahmen",
+  "references": {
+    "hostRef": "window-001"
+  },
+  "parameters": {
+    "part": "frame",
+    "hostPosition": 2,
+    "frame": {
+      "width": 0.09,
+      "depth": 0.1
+    }
+  }
+}
+```
+
+Dateien nachher (neue und geänderte, vollständig):
+
+`id-counters.json`
+
+```json
+{
+  "recordSchemaVersion": 1,
+  "type": "idCounters",
+  "counters": {
+    "line-type": 4,
+    "part": 1
+  }
+}
+```
+
+`objects/wall-001/window-001.json`
+
+```json
+{
+  "id": "window-001",
+  "recordSchemaVersion": 1,
+  "type": "window",
+  "role": "subblock",
+  "name": "Hosted Window",
+  "layerRef": "layer-001",
+  "references": {
+    "hostRef": "wall-001"
+  },
+  "placement": {
+    "coordinateFrame": "host"
+  },
+  "parameters": {
+    "opening": {
+      "centerDistanceAlongHost": 2.0,
+      "width": 1.0,
+      "height": 1.2
+    },
+    "sillHeight": 0.9,
+    "frame": {
+      "width": 0.09,
+      "depth": 0.1
+    }
+  }
+}
+```
+
+Gelöschte Dateien:
+
+- `objects/wall-001/part-001.json`
+
 ### `createSavedView`
 
 #### Beispiel
@@ -5515,6 +5644,127 @@ Dateien nachher (neue und geänderte, vollständig):
   }
 }
 ```
+
+### `moveIntoBlock`
+
+#### Beispiel
+
+Eingabe von `propose_change`, so schickt sie die KI:
+
+```json
+{
+  "change": {
+    "type": "moveIntoBlock",
+    "entityIds": ["freeform-001"],
+    "hostRef": null
+  }
+}
+```
+
+Dateien vorher (geänderte und gelöschte, vollständig):
+
+`objects/wall-001/freeform-001.json`
+
+```json
+{
+  "id": "freeform-001",
+  "recordSchemaVersion": 1,
+  "type": "freeform",
+  "role": "subblock",
+  "name": "Flower Box In The Window",
+  "layerRef": "layer-001",
+  "references": {
+    "hostRef": "window-001"
+  },
+  "placement": {
+    "coordinateFrame": "host"
+  },
+  "parameters": {
+    "size": [0.8, 0.2, 0.2]
+  }
+}
+```
+
+`objects/wall-001/freeform-002.json`
+
+```json
+{
+  "id": "freeform-002",
+  "recordSchemaVersion": 1,
+  "type": "freeform",
+  "role": "subblock",
+  "name": "Hook On The Flower Box",
+  "layerRef": "layer-001",
+  "references": {
+    "hostRef": "freeform-001"
+  },
+  "placement": {
+    "coordinateFrame": "host"
+  },
+  "parameters": {
+    "size": [0.05, 0.05, 0.1]
+  }
+}
+```
+
+Dateien nachher (neue und geänderte, vollständig):
+
+`objects/freeform-001/freeform-002.json`
+
+```json
+{
+  "id": "freeform-002",
+  "recordSchemaVersion": 1,
+  "type": "freeform",
+  "role": "subblock",
+  "name": "Hook On The Flower Box",
+  "layerRef": "layer-001",
+  "references": {
+    "hostRef": "freeform-001"
+  },
+  "placement": {
+    "coordinateFrame": "host"
+  },
+  "parameters": {
+    "size": [
+      0.05,
+      0.05,
+      0.1
+    ]
+  }
+}
+```
+
+`objects/freeform-001/object.json`
+
+```json
+{
+  "id": "freeform-001",
+  "recordSchemaVersion": 1,
+  "type": "freeform",
+  "role": "block",
+  "name": "Flower Box In The Window",
+  "layerRef": "layer-001",
+  "references": {
+    "baseStorey": "storey-ground"
+  },
+  "placement": {
+    "coordinateFrame": "project"
+  },
+  "parameters": {
+    "size": [
+      0.8,
+      0.2,
+      0.2
+    ]
+  }
+}
+```
+
+Gelöschte Dateien:
+
+- `objects/wall-001/freeform-001.json`
+- `objects/wall-001/freeform-002.json`
 
 ### `changeSavedView`
 

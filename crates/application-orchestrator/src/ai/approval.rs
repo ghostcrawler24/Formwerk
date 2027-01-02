@@ -22,7 +22,6 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
-use geometry::GeometryEngine;
 use project_kernel::{ChangeOperation as KernelOperation, ProjectSnapshot, ProvenanceResultEntry};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -39,10 +38,8 @@ use super::provenance::{OrderRecord, lapsed_entries, log_failure, result_entries
 use crate::profile::Profiler;
 use crate::progress::Progress;
 use crate::saved_views::ViewSessions;
-use crate::scene::{
-    ComponentSources, MeshCache, MeshStore, ProjectScenes, RenovationDisplay, SceneGeometry,
-};
-use crate::state_scene::StatePainter;
+use crate::scene::{MeshCache, ProjectScenes, RenovationDisplay, SceneGeometry};
+use crate::state_scene::SceneTools;
 use crate::{
     AllStoreysScene, ChangeEntry, ChangeResult, ChangeStatus, OpenProject, Orchestrator,
     OrchestratorError, StoreyScene, ViewScene,
@@ -201,7 +198,9 @@ impl Orchestrator {
     /// The open AI Change Set of the project with its preview; `None` without one.
     pub fn ai_open_set(&self) -> Option<AiOpenSet> {
         let open = self.ai.open_set.as_ref()?;
-        self.mesh_store.preview_goes_out(&open.preview_geometry);
+        self.scene_tools
+            .mesh_store
+            .preview_goes_out(&open.preview_geometry);
         let entries = open
             .set
             .entries()
@@ -470,14 +469,11 @@ impl Orchestrator {
             return;
         };
         open.build_preview(
-            self.geometry_engine.as_ref(),
+            &self.scene_tools,
+            &self.profiler,
+            project,
             &self.view_sessions,
             self.renovation_filter.as_deref(),
-            &project.id_aliases,
-            &self.component_sources,
-            project,
-            &self.mesh_store,
-            &self.profiler,
         );
     }
 
@@ -591,21 +587,16 @@ impl OpenSet {
     }
 
     /// Builds the preview of the valid ones of the undecided entries, checked on the open
-    /// project `project`, its components those of the walls and of the kinds among
-    /// `sources`: the floor plans as `sessions` show the views, 3D with the Umbau-Filter
-    /// `renovation_filter`, the Override-Regeln with the ID aliases of the project.
-    // The Mesh-Store and the profiler come on top of everything the scenes are made of.
-    #[allow(clippy::too_many_arguments)]
+    /// project `project` and made with `tools`: the floor plans as `sessions` show the views, 3D
+    /// with the Umbau-Filter `renovation_filter`, the Override-Regeln with the ID aliases of the
+    /// project.
     fn build_preview(
         &mut self,
-        engine: &dyn GeometryEngine,
+        tools: &SceneTools,
+        profiler: &Profiler,
+        project: &OpenProject,
         sessions: &ViewSessions,
         renovation_filter: Option<&str>,
-        id_aliases: &[project_kernel::IdAlias],
-        sources: &ComponentSources,
-        project: &OpenProject,
-        mesh_store: &MeshStore,
-        profiler: &Profiler,
     ) {
         let scenes = &project.scenes;
         let undecided: Vec<usize> = (0..self.decisions.len())
@@ -619,15 +610,11 @@ impl OpenSet {
             .clone();
         proposed.mark_hosts([&after, &project.snapshot]);
         let after = self.meshes.scenes(
-            &StatePainter {
-                engine,
-                sources,
-                views: sessions.plans(&after, id_aliases),
-                renovation: RenovationDisplay::of(&after, renovation_filter),
-                view: None,
-                mesh_store,
+            &tools.painter(
                 profiler,
-            },
+                sessions.plans(&after, &project.id_aliases),
+                RenovationDisplay::of(&after, renovation_filter),
+            ),
             &after,
             &profiler.derived(&after, Some((&project.snapshot, &project.derived))),
             Progress::none(),

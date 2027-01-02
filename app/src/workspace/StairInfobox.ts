@@ -219,7 +219,7 @@ export function useStairInfobox({
   const [selectedId] = !hidden && selection.ids.size === 1 ? selection.ids : [];
   const stairId = stairs?.find((candidate) => candidate.entityId === selectedId)?.entityId ?? null;
   const [loaded, setLoaded] = useState<(StairSource & { readonly stairId: string }) | null>(null);
-  useAnswerEffect(["components"], () => {
+  useAnswerEffect(["components"], (failed) => {
     if (stairId === null) {
       return;
     }
@@ -232,6 +232,9 @@ export function useStairInfobox({
               ? { stairId, parameters: parameters.data, values: values.data }
               : null,
           );
+          if (parameters.status === "error" || values.status === "error") {
+            failed();
+          }
         }
       },
     );

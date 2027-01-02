@@ -173,6 +173,27 @@ test("the infobox of a promoted frame has the fields of the frame alone; a chang
   expect(within(infobox()).queryByRole("textbox", { name: "Ansichtsbreite" })).toBeNull();
 });
 
+test("the infobox of a detail whose values the core could not give shows them after the next state", async () => {
+  const backend = musterhaus();
+  await opened(backend);
+  const values = vi.spyOn(backend, "objectParameters");
+  values.mockResolvedValue({ status: "error", error: { message: "Das ging nicht." } });
+  await selectInPanel("part-001");
+  await waitFor(() => expect(values).toHaveBeenCalledWith(["part-001"]));
+  await act(() => new Promise<void>((resolve) => setTimeout(resolve, 0)));
+  expect(within(infobox()).queryByRole("textbox", { name: "Rahmentiefe" })).toBeNull();
+  values.mockRestore();
+
+  // A note changes no component; only the failed question is asked again.
+  const noted = backend.createNote("Fenstermaße", "prüfen");
+  vi.spyOn(backend, "undo").mockImplementationOnce(() => noted);
+  fireEvent.keyDown(document.body, { key: "z", ctrlKey: true });
+
+  expect(
+    await within(infobox()).findByRole("textbox", { name: "Rahmentiefe" }),
+  ).toBeInTheDocument();
+});
+
 test("the infobox of a detail follows every change of its window, also „Rückgängig“ and „Wiederholen“", async () => {
   const backend = musterhaus();
   await opened(backend);

@@ -414,12 +414,15 @@ function useRemote(): ProjectRemote | null | undefined {
   const [{ remote }, setRemote] = useKeptState<{ remote: ProjectRemote | null | undefined }>({
     remote: undefined,
   });
-  useAnswerEffect(["repository"], () => {
+  useAnswerEffect(["repository"], (failed) => {
     // Only the answer for the newest state counts.
     let current = true;
     void backend.remote().then((result) => {
       if (current) {
         setRemote({ remote: result.status === "ok" ? result.data : null });
+        if (result.status === "error") {
+          failed();
+        }
       }
     });
     return () => {

@@ -40,11 +40,16 @@ export const CommentBubbles = memo(function CommentBubbles({
 }) {
   const load = useLoad();
   const [threads, setThreads] = useKeptState<readonly CommentThread[]>([]);
-  useAnswerEffect(["comments"], () => {
+  useAnswerEffect(["comments"], (failed) => {
     let current = true;
     void load(COMMENT_THREADS).then((result) => {
-      if (current && result.status === "ok") {
+      if (!current) {
+        return;
+      }
+      if (result.status === "ok") {
         setThreads(result.data);
+      } else {
+        failed();
       }
     });
     return () => {

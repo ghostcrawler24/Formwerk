@@ -22,6 +22,7 @@ use project_kernel::{
 };
 use serde::Serialize;
 
+use crate::working_changes::FolderState;
 use crate::{OpenProject, Orchestrator, ProjectState};
 
 /// What each line of the profile log starts with, in the log of the app and in the console
@@ -142,8 +143,8 @@ impl ActionProfile {
         self.files_read
     }
 
-    /// How many walls, slabs, windows and doors the runs of [`Stage::Derive`] derived: after a
-    /// change only those it concerns, the others are as before (#631).
+    /// How many walls, slabs, stairs, windows and doors the runs of [`Stage::Derive`] derived:
+    /// after a change only those it concerns, the others are as before (#631).
     pub fn derived_components(&self) -> usize {
         self.derived_components
     }
@@ -417,14 +418,16 @@ impl Orchestrator {
         summary
     }
 
-    /// The state of `project`, open or about to be, a run of [`Stage::State`]. `on_disk` says that
-    /// the project folder holds its records, see [`Self::working_changes_of`]. If the Working
-    /// Changes cannot be told, e.g. without a repository, the state says why; it holds all the same.
-    pub(crate) fn state_of(&self, project: &OpenProject, on_disk: bool) -> ProjectState {
-        self.mesh_store.project_goes_out(&project.scenes.geometry);
+    /// The state of `project`, open or about to be, a run of [`Stage::State`], with its
+    /// Working Changes for what the project folder holds ([`Self::working_changes_of`]). If these
+    /// cannot be told, e.g. without a repository, the state says why; it holds all the same.
+    pub(crate) fn state_of(&self, project: &OpenProject, folder: FolderState) -> ProjectState {
+        self.scene_tools
+            .mesh_store
+            .project_goes_out(&project.scenes.geometry);
         let rechecked = self.rechecked(project);
         let (_, report) = project.state_or(rechecked.as_deref());
-        let working_changes = self.working_changes_of(project, on_disk);
+        let working_changes = self.working_changes_of(project, folder);
         self.profiler.time(Stage::State, || {
             ProjectState::of(
                 project,

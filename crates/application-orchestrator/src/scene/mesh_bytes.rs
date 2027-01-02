@@ -145,7 +145,8 @@ impl FoundMeshes {
         bytes
     }
 
-    /// The meshes in `bytes`, written by [`Self::to_bytes`]; an error for everything else.
+    /// The meshes in `bytes`, written by [`Self::to_bytes`]; an error for everything else. Until
+    /// the disk cache (M28) reads its files with it, only tests do; the UI has its own reader.
     pub fn from_bytes(bytes: &[u8]) -> Result<Self, MeshBytesError> {
         let before_header = |index: usize| -> Result<[u8; 4], MeshBytesError> {
             let word = bytes.chunks_exact(4).nth(index);

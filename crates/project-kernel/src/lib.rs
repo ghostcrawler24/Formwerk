@@ -36,6 +36,7 @@ mod file_stamp;
 mod floor_plan_view;
 mod freeform_migration;
 mod general_material;
+mod hashing;
 mod hatch_orientation;
 mod host_chain;
 mod id_aliases;

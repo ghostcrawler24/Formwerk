@@ -14,24 +14,21 @@
 //! nearest one.
 
 use std::collections::{HashMap, HashSet};
-use std::hash::{BuildHasher, BuildHasherDefault, DefaultHasher, Hash};
+use std::hash::Hash;
 use std::path::Path;
 
 use serde_json::Value;
 
 use crate::ProjectSnapshot;
-use crate::cad_attributes::CadAttributeKind;
+use crate::cad_attributes::is_cad_record;
 use crate::component::cache_inputs::CacheInput;
 use crate::component::component_module;
-use crate::representation::{CadAttribute, Object3d, PROJECT_RECORD, STOREYS_RECORD};
+use crate::hashing::hash_of;
+use crate::representation::{Object3d, PROJECT_RECORD, STOREYS_RECORD};
 
 /// The ID of a Project Entity, hashed: two IDs with the same hash only make something count as
 /// changed that is not.
 type HashedId = u64;
-
-fn hashed(id: &str) -> HashedId {
-    BuildHasherDefault::<DefaultHasher>::default().hash_one(id)
-}
 
 /// The IDs of the 3D Objects, Storeys and CAD Attributes that are not the same in two states,
 /// with that of the project if its record is not.
@@ -65,7 +62,7 @@ impl ChangedEntities {
                 changed.insert(after.project_metadata()?.id());
             } else if path == Path::new(STOREYS_RECORD) {
                 storeys = true;
-            } else if path.starts_with("cad") {
+            } else if is_cad_record(path) {
                 cad_attributes = true;
             } else {
                 for state in [before, after] {
@@ -84,23 +81,13 @@ impl ChangedEntities {
                 );
             }
         }
-        if storeys {
-            compare(
-                before.storeys().iter().map(|storey| (storey.id(), storey)),
-                after.storeys().iter().map(|storey| (storey.id(), storey)),
-                |id| id,
-                &mut changed,
-                &mut new,
-            );
-        }
-        if cad_attributes {
-            compare(
-                cad_entries_of(before),
-                cad_entries_of(after),
-                |(_, id): (CadAttributeKind, _)| id,
-                &mut changed,
-                &mut new,
-            );
+        let lists = [
+            storeys.then(|| changed_storeys(before, after)),
+            cad_attributes.then(|| changed_cad_attributes(before, after)),
+        ];
+        for ids in lists.into_iter().flatten() {
+            changed.extend(ids.changed);
+            new.extend(ids.new);
         }
         if !new.is_empty() {
             let objects = after
@@ -118,7 +105,7 @@ impl ChangedEntities {
                     .map(|(id, _)| id),
             );
         }
-        let mut ids: Vec<HashedId> = changed.into_iter().map(hashed).collect();
+        let mut ids: Vec<HashedId> = changed.into_iter().map(hash_of).collect();
         ids.sort_unstable();
         Some(Self { ids })
     }
@@ -129,7 +116,7 @@ impl ChangedEntities {
 
     /// Counts the entities `ids` as changed too.
     pub(crate) fn extend<'i>(&mut self, ids: impl IntoIterator<Item = &'i str>) {
-        self.ids.extend(ids.into_iter().map(hashed));
+        self.ids.extend(ids.into_iter().map(hash_of));
         self.ids.sort_unstable();
     }
 
@@ -138,39 +125,61 @@ impl ChangedEntities {
     }
 }
 
-/// The CAD Attributes of `snapshot` with their kind and ID, by which a reference names them.
-pub(crate) fn cad_entries_of(
-    snapshot: &ProjectSnapshot,
-) -> impl Iterator<Item = ((CadAttributeKind, &str), &CadAttribute)> {
-    snapshot
-        .cad_attributes()
-        .iter()
-        .map(|entry| ((entry.kind(), entry.id()), entry))
+/// The IDs of the entities of one list that are not the same in two states.
+#[derive(Default)]
+pub(crate) struct ChangedIds<'s> {
+    /// Of those that are another one, new or gone.
+    pub(crate) changed: HashSet<&'s str>,
+    /// Of those among them that were not there.
+    new: HashSet<&'s str>,
 }
 
-/// Adds the ID (`id_of` its key) of each entity that is not the same among `before` and `after`,
-/// of several with one key the first, to `changed`, and of one that was not there to `new`.
-pub(crate) fn compare<'s, K: Copy + Eq + Hash, T: PartialEq + 's>(
+/// The Storeys that are not the same in `before` and `after`.
+pub(crate) fn changed_storeys<'s>(
+    before: &'s ProjectSnapshot,
+    after: &'s ProjectSnapshot,
+) -> ChangedIds<'s> {
+    let [before, after] =
+        [before, after].map(|state| state.storeys().iter().map(|storey| (storey.id(), storey)));
+    changed_ids(before, after, |id| id)
+}
+
+/// The CAD Attributes that are not the same in `before` and `after`; a reference names one by its
+/// kind and ID.
+pub(crate) fn changed_cad_attributes<'s>(
+    before: &'s ProjectSnapshot,
+    after: &'s ProjectSnapshot,
+) -> ChangedIds<'s> {
+    let [before, after] = [before, after].map(|state| {
+        let entries = state.cad_attributes().iter();
+        entries.map(|entry| ((entry.kind(), entry.id()), entry))
+    });
+    changed_ids(before, after, |(_, id)| id)
+}
+
+/// The entities that are not the same among `before` and `after`, of several with one key the
+/// first; `id_of` a key is the ID in it.
+fn changed_ids<'s, K: Copy + Eq + Hash, T: PartialEq + 's>(
     before: impl Iterator<Item = (K, &'s T)>,
     after: impl Iterator<Item = (K, &'s T)>,
     id_of: impl Fn(K) -> &'s str,
-    changed: &mut HashSet<&'s str>,
-    new: &mut HashSet<&'s str>,
-) {
+) -> ChangedIds<'s> {
+    let mut ids = ChangedIds::default();
     let mut was = first_by_key(before);
     for (key, entity) in first_by_key(after) {
         match was.remove(&key) {
             Some(before) if before == entity => {}
             Some(_) => {
-                changed.insert(id_of(key));
+                ids.changed.insert(id_of(key));
             }
             None => {
-                changed.insert(id_of(key));
-                new.insert(id_of(key));
+                ids.changed.insert(id_of(key));
+                ids.new.insert(id_of(key));
             }
         }
     }
-    changed.extend(was.into_keys().map(id_of));
+    ids.changed.extend(was.into_keys().map(id_of));
+    ids
 }
 
 fn first_by_key<'s, K: Eq + Hash, T>(
@@ -210,7 +219,7 @@ impl Dependencies {
             .iter()
             .filter_map(CacheInput::entity_id)
             .chain([object.id()])
-            .map(hashed)
+            .map(hash_of)
             .collect();
         names.sort_unstable();
         names.dedup();

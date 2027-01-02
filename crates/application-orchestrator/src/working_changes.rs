@@ -161,6 +161,16 @@ pub enum ChangeValidation {
     Error,
 }
 
+/// What the project folder holds beside the open state.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum FolderState {
+    /// The records of the open state, as after every change of Formwerk; nobody has to look at
+    /// the folder then.
+    AsOpen,
+    /// Others, e.g. after an edit by hand.
+    Edited,
+}
+
 impl Orchestrator {
     /// Calls `hook` with the project folder and the Working Changes each time they are asked
     /// for: in tests (Seam B) it compares them with those of the folder and the commit loaded
@@ -175,19 +185,18 @@ impl Orchestrator {
     /// is no open project, or the folder or the last commit could not be read.
     pub fn working_changes(&self) -> Result<WorkingChanges, OrchestratorError> {
         let open = self.current_project()?;
-        self.working_changes_of(open, self.is_on_disk(&open.snapshot))
+        self.working_changes_of(open, self.folder_state(&open.snapshot))
     }
 
     /// The [`Self::working_changes`] of `open`, the open project or about to be, for its state
-    /// (#629). With `on_disk` the project folder holds its records, as after a change, and nobody
-    /// looks at the folder.
+    /// (#629), whose project folder holds what `folder_state` says.
     pub(crate) fn working_changes_of(
         &self,
         open: &OpenProject,
-        on_disk: bool,
+        folder_state: FolderState,
     ) -> Result<WorkingChanges, OrchestratorError> {
         let folder = open.snapshot.root();
-        let other = self.state_in_folder(open, on_disk)?;
+        let other = self.state_in_folder(open, folder_state)?;
         let (current, report) = open.state_or(other.as_deref());
         let committed = self.last_commit(folder, current)?;
         let summary = self.profiler.compared(|| {
@@ -205,16 +214,15 @@ impl Orchestrator {
     }
 
     /// The state of the project folder with its validation, as the current branch sees it, where
-    /// it is another one than that of `open`: with `on_disk`, which says that the folder holds
-    /// the records of `open`, only if the ID-Schema of the branch is another one
-    /// ([`Self::rechecked`]); otherwise the files that changed are
-    /// loaded, and the state is validated.
+    /// it is another one than that of `open`: where the folder holds the records of `open`, only
+    /// if the ID-Schema of the branch is another one ([`Self::rechecked`]); otherwise the files
+    /// that changed are loaded, and the state is validated.
     pub(crate) fn state_in_folder(
         &self,
         open: &OpenProject,
-        on_disk: bool,
+        folder_state: FolderState,
     ) -> Result<Option<Arc<CheckedSnapshot>>, OrchestratorError> {
-        if on_disk {
+        if folder_state == FolderState::AsOpen {
             return Ok(self.rechecked(open));
         }
         let snapshot = self
@@ -226,16 +234,20 @@ impl Orchestrator {
 
     /// Whether the project folder holds the records of the open state `snapshot`, see
     /// [`project_kernel::RecordFiles`].
-    pub(crate) fn is_on_disk(&self, snapshot: &ProjectSnapshot) -> bool {
-        self.record_files.borrow_mut().hold(snapshot)
+    pub(crate) fn folder_state(&self, snapshot: &ProjectSnapshot) -> FolderState {
+        if self.record_files.borrow_mut().hold(snapshot) {
+            FolderState::AsOpen
+        } else {
+            FolderState::Edited
+        }
     }
 
-    /// [`Self::is_on_disk`], but every file is read, so also an edit by hand that left size and
+    /// [`Self::folder_state`], but every file is read, so also an edit by hand that left size and
     /// time of change of a file is noticed: for a Model Commit, which must record what was
     /// checked.
-    pub(crate) fn is_on_disk_read_anew(&self, snapshot: &ProjectSnapshot) -> bool {
+    pub(crate) fn folder_state_read_anew(&self, snapshot: &ProjectSnapshot) -> FolderState {
         self.record_files.borrow_mut().forget();
-        self.is_on_disk(snapshot)
+        self.folder_state(snapshot)
     }
 
     /// The state of the last commit of the current branch: the one in memory, or another one if

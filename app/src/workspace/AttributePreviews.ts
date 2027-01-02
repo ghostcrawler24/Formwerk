@@ -24,7 +24,7 @@ export function useCadAttributeLists(
   const backend = useBackend();
   const load = useLoad();
   const [loaded, setLoaded] = useKeptState<readonly CadAttributeList[] | null>(null);
-  useAnswerEffect([branch === undefined ? "attributes" : "repository"], () => {
+  useAnswerEffect([branch === undefined ? "attributes" : "repository"], (failed) => {
     if (!active) {
       return;
     }
@@ -34,6 +34,9 @@ export function useCadAttributeLists(
     void loading.then((attributes) => {
       if (current) {
         setLoaded(attributes.status === "ok" ? attributes.data : null);
+        if (attributes.status === "error") {
+          failed();
+        }
       }
     });
     return () => {

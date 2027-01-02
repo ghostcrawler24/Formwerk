@@ -88,12 +88,19 @@ interface PartActions {
   readonly reset: (entityId: string, key: string) => Promise<void>;
 }
 
-/** The settings of the detail `entityId` of `source`, `null` for any other component. */
+/**
+ * The settings of the detail `entityId` of `source`, `null` for any other component and, after
+ * calling `failed`, when the core could not answer.
+ */
 async function loadedOf(
   source: PartSource,
   entityId: string,
+  failed: () => void,
 ): Promise<{ entityId: string; settings: PartSettings } | null> {
   const settings = await partSettings(source, entityId);
+  if (settings?.status === "error") {
+    failed();
+  }
   return settings?.status === "ok" ? { entityId, settings: settings.data } : null;
 }
 
@@ -108,12 +115,12 @@ function usePartFields(
   const format = useMemo(() => infoboxLengthFormat(units), [units]);
   const [selectedId = null] = !hidden && selection.ids.size === 1 ? selection.ids : [];
   const [loaded, setLoaded] = useState<{ entityId: string; settings: PartSettings } | null>(null);
-  useAnswerEffect(["components"], () => {
+  const failed = useAnswerEffect(["components"], () => {
     if (selectedId === null) {
       return;
     }
     let current = true;
-    void loadedOf(source, selectedId).then((next) => {
+    void loadedOf(source, selectedId, failed).then((next) => {
       if (current) {
         setLoaded(next);
       }
@@ -129,7 +136,7 @@ function usePartFields(
   // A field keeps what was typed until its promise settles: then the new values are there (#652).
   const parameter = async (...change: Parameters<PartActions["parameter"]>) => {
     await actions?.parameter(...change);
-    const next = await loadedOf(source, selectedId);
+    const next = await loadedOf(source, selectedId, failed);
     setLoaded((shown) => (shown?.entityId === selectedId ? next : shown));
   };
   const fromType = `Aus dem Typ ${host.type ?? ""} von ${host.id}`;

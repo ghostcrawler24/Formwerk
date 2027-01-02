@@ -13,8 +13,8 @@ use super::mesh_store::{ComponentMesh, MeshGeometry};
 use super::plan::PlanAttributes;
 use super::source::{ComponentSource, PlanPieces};
 use super::types::{
-    GeometryHint, LineKind, OutlineKind, SceneCutPolygon, SceneFaceGroup, SceneHatchOrientation,
-    SceneLine, SceneOutline, SceneWall,
+    GeometryHint, LineKind, OutlineKind, SceneCutPolygon, SceneHatchOrientation, SceneLine,
+    SceneOutline, SceneWall,
 };
 use crate::AiAccess;
 
@@ -226,45 +226,24 @@ impl From<&WallParameters> for SceneWall {
 }
 
 impl ComponentMesh {
-    /// The mesh of the scene of the display mesh of `wall`'s layer `layer_index`.
+    /// The mesh of the scene of the display mesh of `wall`'s layer `layer_index`: each group with
+    /// the Surface of its side, else the layer's.
     fn of_layer(mesh: DisplayMesh, wall: &WallParameters, layer_index: usize) -> Self {
         let surface_id = wall
             .layers()
             .get(layer_index)
             .and_then(|layer| layer.surface())
             .map(str::to_string);
+        let surface_of = |name: &str| {
+            wall.side_surface(name)
+                .or(surface_id.as_deref())
+                .map(str::to_string)
+        };
         Self {
-            geometry: MeshGeometry {
-                groups: face_groups(&mesh, wall, surface_id.as_deref()),
-                positions: mesh.positions,
-                normals: mesh.normals,
-                indices: mesh.indices,
-                edges: mesh.edges,
-            },
+            geometry: MeshGeometry::of(mesh, surface_of),
             surface_id,
         }
     }
-}
-
-/// The groups of `mesh`, a layer of `wall` with the Surface `layer_surface`, each with the
-/// Surface of its side, else the layer's.
-fn face_groups(
-    mesh: &DisplayMesh,
-    wall: &WallParameters,
-    layer_surface: Option<&str>,
-) -> Vec<SceneFaceGroup> {
-    mesh.groups
-        .iter()
-        .map(|group| SceneFaceGroup {
-            name: group.name.clone(),
-            start: group.start,
-            count: group.count,
-            surface_id: wall
-                .side_surface(&group.name)
-                .or(layer_surface)
-                .map(str::to_string),
-        })
-        .collect()
 }
 
 impl SceneLine {

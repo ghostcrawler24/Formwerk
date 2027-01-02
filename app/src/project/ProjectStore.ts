@@ -60,6 +60,8 @@ export class ProjectStore {
     this.#project = project;
     this.#meshStore = meshStore;
     this.#activity = activity;
+    // What the opening changed is of no answer here: nobody has asked yet.
+    activity.takeChanged();
   }
 
   /** The state shown. */
