@@ -88,6 +88,15 @@ interface PartActions {
   readonly reset: (entityId: string, key: string) => Promise<void>;
 }
 
+/** The settings of the detail `entityId` of `source`, `null` for any other component. */
+async function loadedOf(
+  source: PartSource,
+  entityId: string,
+): Promise<{ entityId: string; settings: PartSettings } | null> {
+  const settings = await partSettings(source, entityId);
+  return settings?.status === "ok" ? { entityId, settings: settings.data } : null;
+}
+
 /** The fields of the one promoted detail selected, from `source`; without `actions` to look at. */
 function usePartFields(
   source: PartSource,
@@ -104,11 +113,9 @@ function usePartFields(
       return;
     }
     let current = true;
-    void partSettings(source, selectedId).then((settings) => {
+    void loadedOf(source, selectedId).then((next) => {
       if (current) {
-        setLoaded(
-          settings?.status === "ok" ? { entityId: selectedId, settings: settings.data } : null,
-        );
+        setLoaded(next);
       }
     });
     return () => {
@@ -119,12 +126,18 @@ function usePartFields(
     return [];
   }
   const { parameters, values, host, attributes } = loaded.settings;
+  // A field keeps what was typed until its promise settles: then the new values are there (#652).
+  const parameter = async (...change: Parameters<PartActions["parameter"]>) => {
+    await actions?.parameter(...change);
+    const next = await loadedOf(source, selectedId);
+    setLoaded((shown) => (shown?.entityId === selectedId ? next : shown));
+  };
   const fromType = `Aus dem Typ ${host.type ?? ""} von ${host.id}`;
   const own = windowFields(
     parameters.filter(({ key }) => key !== PART),
     values,
     format,
-    (key, value) => actions?.parameter(selectedId, key, value),
+    (key, value) => parameter(selectedId, key, value),
     attributes,
     actions === null
       ? null

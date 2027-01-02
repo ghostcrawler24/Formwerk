@@ -19,15 +19,15 @@ import {
 import { useProjectFields } from "./ReadOnlyField";
 import { hasPreviews, previewOptions, useCadAttributeLists } from "./AttributePreviews";
 import type { ChangeHandler } from "./Changes";
-import { valueOf } from "./ParameterForm";
+import { valueOf, withinBounds } from "./ParameterForm";
 import type { Selection } from "./Selection";
 import { infoboxLengthFormat } from "./WallInfobox";
 import { useUnits } from "./Units";
 
 /**
  * The fields of the infobox for a window with the parameter list `parameters` and the values
- * `values` (#332), in the order of the list: each length as a length (the sill height also 0
- * and less, which the check of the kernel only warns), each choice and each Layer as a choice,
+ * `values` (#332), in the order of the list: each length as a length (within the bounds
+ * of its definition, so the sill height also 0 and less, which the check of the kernel only warns), each choice and each Layer as a choice,
  * of those whose condition holds. The description, fields of other kinds and computed lengths
  * (the frame size, #333) are left out; the dialog has them. A computed choice, the direction
  * of rotation after DIN of a door (#335), shows greyed out. The type (#344) is a choice with
@@ -72,7 +72,7 @@ export function windowFields(
             label,
             value: current,
             format,
-            signed: key === "sillHeight",
+            allows: (metres) => withinBounds(definition, metres),
             onCommit: (metres) => parameter(key, metres),
             ...overridden(key),
           },
@@ -193,22 +193,25 @@ export function useWindowInfobox({
     parameters: ParameterDefinition[];
     values: ObjectParameter[];
   } | null>(null);
+  const loadWindow = async (id: string) => {
+    const [parameters, values] = await Promise.all([
+      load(parameterListOf(kind)),
+      backend.objectParameters([id]),
+    ]);
+    return parameters.status === "ok" && values.status === "ok"
+      ? { windowId: id, parameters: parameters.data, values: values.data }
+      : null;
+  };
   useAnswerEffect(["components"], () => {
     if (windowId === null) {
       return;
     }
     let current = true;
-    void Promise.all([load(parameterListOf(kind)), backend.objectParameters([windowId])]).then(
-      ([parameters, values]) => {
-        if (current) {
-          setLoaded(
-            parameters.status === "ok" && values.status === "ok"
-              ? { windowId, parameters: parameters.data, values: values.data }
-              : null,
-          );
-        }
-      },
-    );
+    void loadWindow(windowId).then((next) => {
+      if (current) {
+        setLoaded(next);
+      }
+    });
     return () => {
       current = false;
     };
@@ -225,6 +228,9 @@ export function useWindowInfobox({
           async (key, value) => {
             onChange();
             handleChange(await backend.changeObjectParameters([windowId], [{ key, value }]));
+            // A field keeps what was typed until this settles: then the new values are there (#652).
+            const next = await loadWindow(windowId);
+            setLoaded((shown) => (shown?.windowId === windowId ? next : shown));
           },
           attributes,
           {

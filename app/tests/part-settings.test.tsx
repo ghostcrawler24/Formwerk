@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { expect, test, vi } from "vitest";
 
 import type { ParameterSetting, SceneOpening } from "../src/backend/BackendClient";
@@ -189,6 +189,37 @@ test("the infobox of a detail follows every change of its window, also „Rückg
   await waitFor(() => expect(shown()).toBe(before));
   fireEvent.keyDown(document.body, { key: "Z", ctrlKey: true, shiftKey: true });
   await waitFor(() => expect(shown()).toBe("0.12"));
+});
+
+test.each(["part-001", "window-001"])("after Enter the field of %s keeps what was typed until the new values are there, without the old one in between (#652)", async (id) => {
+  const backend = musterhaus();
+  await opened(backend);
+  await selectInPanel(id);
+  const depth = await within(infobox()).findByRole("textbox", { name: "Rahmentiefe" });
+  // The values come late, as from the core.
+  let answer = () => {};
+  const late = new Promise<void>((resolve) => {
+    answer = resolve;
+  });
+  const values = backend.objectParameters.bind(backend);
+  vi.spyOn(backend, "objectParameters").mockImplementation(async (ids) => {
+    await late;
+    return values(ids);
+  });
+  const change = vi.spyOn(backend, "changeObjectParameters");
+
+  type(depth, "0.12");
+  await waitFor(() => expect(change).toHaveBeenCalled());
+  await act(async () => {
+    await change.mock.results[0]!.value;
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  });
+  expect(depth).toHaveValue("0.12");
+
+  await act(async () => answer());
+  await waitFor(() =>
+    expect(within(infobox()).getByRole("textbox", { name: "Rahmentiefe" })).toHaveValue("0.12"),
+  );
 });
 
 test("the infobox of the window shows and changes the same values", async () => {

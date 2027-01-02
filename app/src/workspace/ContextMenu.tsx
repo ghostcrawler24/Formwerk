@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, type KeyboardEvent } from "react";
+import { Fragment, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
 
 import { useLockReason } from "../backend/BackendContext";
 import "./ContextMenu.css";
@@ -11,7 +11,7 @@ export interface ContextMenuItem {
   readonly label: string;
   /** Whether it cannot be done right now: shown greyed out, skipped by the arrow keys. */
   readonly disabled?: boolean;
-  /** Why it is greyed out, as its tooltip. */
+  /** Why it is greyed out, below it and as its tooltip: the keyboard brings no tooltip (#652). */
   readonly reason?: string | null;
   /**
    * Whether the backend refuses it while a long action runs (as `Action.changesProject`): it is
@@ -25,7 +25,8 @@ export interface ContextMenuItem {
 }
 
 /**
- * A menu at the point (`x`, `y`) on the screen, e.g. at the pointer after a right click.
+ * A menu at the point (`x`, `y`) on the screen, e.g. at the pointer after a right click, moved
+ * back into the window where it would stick out at the right or below (#652).
  * It takes the focus on its first entry that is not greyed out; the arrow keys move
  * between those, Enter or a click runs one and closes the menu. Escape, a click beside it
  * and a right click beside it close it with `onClose` and change nothing: the screen
@@ -56,6 +57,15 @@ export function ContextMenu({
       '[role="menuitem"]:not([aria-disabled="true"])',
     ) ?? []),
   ];
+
+  const [place, setPlace] = useState({ x, y });
+  useLayoutEffect(() => {
+    const { offsetWidth, offsetHeight } = menu.current!;
+    setPlace({
+      x: Math.max(0, Math.min(x, window.innerWidth - offsetWidth)),
+      y: Math.max(0, Math.min(y, window.innerHeight - offsetHeight)),
+    });
+  }, [x, y, items]);
 
   useLayoutEffect(() => {
     (entries()[0] ?? menu.current)?.focus();
@@ -106,21 +116,25 @@ export function ContextMenu({
         role="menu"
         aria-label={label}
         tabIndex={-1}
-        style={{ left: `${x}px`, top: `${y}px` }}
+        style={{ left: `${place.x}px`, top: `${place.y}px` }}
         onKeyDown={onKeyDown}
       >
         {items.map((item) => (
-          <button
-            key={item.id}
-            type="button"
-            role="menuitem"
-            data-id={item.id}
-            aria-disabled={isDisabled(item) ? "true" : undefined}
-            title={reasonOf(item) ?? (item.disabled === true ? (item.reason ?? undefined) : undefined)}
-            onClick={() => choose(item)}
-          >
-            {item.label}
-          </button>
+          <Fragment key={item.id}>
+            <button
+              type="button"
+              role="menuitem"
+              data-id={item.id}
+              aria-disabled={isDisabled(item) ? "true" : undefined}
+              title={reasonOf(item) ?? (item.disabled === true ? (item.reason ?? undefined) : undefined)}
+              onClick={() => choose(item)}
+            >
+              {item.label}
+            </button>
+            {item.disabled === true && item.reason != null && (
+              <p className="context-menu-reason">{item.reason}</p>
+            )}
+          </Fragment>
         ))}
       </div>
     </div>

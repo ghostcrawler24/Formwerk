@@ -87,8 +87,8 @@ export function HostPickProvider({
     return {
       on: true,
       hint:
-        `Host für ${count === 1 ? "1 Bauteil" : `${count} Bauteile`} anklicken: im Grundriss, ` +
-        "in 3D oder in der Liste „Bauteile“. Escape bricht ab.",
+        `Host für ${count === 1 ? "1 Bauteil" : `${count} Bauteile`} anklicken: Grundriss, ` +
+        "3D oder Liste „Bauteile“. Escape bricht ab.",
       start,
       pick: (hostId) => {
         if (hostId === null || sending.current === waiting) {
