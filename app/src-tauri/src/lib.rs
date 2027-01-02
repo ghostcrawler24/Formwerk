@@ -88,6 +88,8 @@ pub fn run() {
                 Box::new(GitVersionControl),
                 user_data_folder,
             );
+            // The floor plans shown first, the rest while the user already works (#667).
+            orchestrator.set_later_drawing(true);
             // The fake first: an order without a provider goes to the first.
             if let Some(script) = &overrides.ai_script {
                 let fake = ScriptedProvider::from_file(script)?;

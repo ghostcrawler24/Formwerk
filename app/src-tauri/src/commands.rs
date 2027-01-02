@@ -27,6 +27,7 @@ use application_orchestrator::DisplayChange;
 use application_orchestrator::GithubIssue;
 use application_orchestrator::NewStair;
 use application_orchestrator::Note;
+use application_orchestrator::ScenePlace;
 use application_orchestrator::WalkingLineEdit;
 use application_orchestrator::WorkingChanges;
 use application_orchestrator::ai::{
@@ -203,6 +204,22 @@ backend_commands! {
     /// of each Storey (`scenes`, one per Storey in the order of `storeys`). An error if no
     /// project is open.
     fn project_state() -> Result<ProjectState, ErrorMessage> => project_state();
+
+    /// Tells what the App shows now (#667): `places` are the floor plans of the active tabs and what
+    /// shows through them, `model` says whether a 3D view is visible. The answer to a change has
+    /// these floor plans at once, and `draw_pending` computes them first. Nothing is computed here,
+    /// and the state stays as it is. What shows through names its place also where
+    /// `ProjectState` has no scene of its own for it. It holds until the next call; a project just
+    /// opened shows the Erdgeschoss (elevation 0) or the lowest Storey. An error without an open
+    /// project.
+    fn show_plans(places: Vec<ScenePlace>, model: bool) -> Result<(), ErrorMessage> => show_plans(places, model);
+
+    /// Computes the next piece of `ProjectState.pending` (#667): a floor plan shown, else the bodies
+    /// if 3D is visible, else the floor plan nearest to those shown, else the bodies. Bodies come in
+    /// short steps, and their scenes with the last one; until then the answer has the
+    /// `sceneRevision` it is based on. Its `pending` is what is missing after it; with nothing
+    /// missing it changes nothing. An error without an open project.
+    fn draw_pending() -> Result<DisplayChange, ErrorMessage> => draw_pending();
 
     /// Creates a straight wall in the open project („Wand anlegen“) on the Storey
     /// `wall.baseStorey`, with its axis from `wall.start` to `wall.end` (project coordinates in
