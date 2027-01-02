@@ -8,7 +8,7 @@ use std::collections::BTreeMap;
 use project_kernel::{
     BoundingBox, ComponentKind, ComponentModule, ComponentRole, CriteriaValues, DerivedModel,
     ParameterSetting, ParameterValue, ProjectRecord, ProjectSnapshot, component_module,
-    load_project,
+    load_project, opening_details,
 };
 use serde_json::{Value, json};
 
@@ -548,4 +548,16 @@ fn an_opening_counts_from_the_new_start_of_its_mirrored_wall() {
         module(ComponentKind::GenericObject).mirror_hosted(&snapshot, door, wall),
         None
     );
+}
+
+/// The rule texts name each detail a window or door can promote, from its entry (ADR 0022).
+#[test]
+fn the_rules_name_every_detail_with_its_label() {
+    let part_rules = module(ComponentKind::Part).rules().join(" ");
+    for detail in opening_details() {
+        let named = format!("{} ({})", detail.name(), detail.label());
+        let host_rules = module(detail.host().clone()).rules().join(" ");
+        assert!(host_rules.contains(&named), "{host_rules}");
+        assert!(part_rules.contains(&named), "{part_rules}");
+    }
 }

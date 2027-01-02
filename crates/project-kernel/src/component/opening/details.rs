@@ -120,6 +120,20 @@ pub fn opening_details() -> &'static [OpeningDetail] {
     &DETAILS
 }
 
+/// The details of a `host`, a window or door, for a rule text: each by its name with what the UI
+/// calls it, e.g. „door-frame (Zarge) oder leaf (Türblatt)“.
+pub(in crate::component) fn listed_details(host: &ComponentKind) -> String {
+    let named: Vec<String> = DETAILS
+        .iter()
+        .filter(|detail| detail.host == host)
+        .map(|detail| format!("{} ({})", detail.name, detail.label))
+        .collect();
+    match named.split_last() {
+        Some((last, others)) if !others.is_empty() => format!("{} oder {last}", others.join(", ")),
+        _ => named.concat(),
+    }
+}
+
 /// The detail whose mesh has the group `group`; `None` for a group of no detail, e.g. `handle`.
 pub fn opening_detail_of_mesh_group(group: &str) -> Option<&'static OpeningDetail> {
     DETAILS
