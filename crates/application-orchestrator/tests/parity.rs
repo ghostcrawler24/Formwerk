@@ -5659,7 +5659,12 @@ fn wall_with_sill() -> [(String, serde_json::Value); 2] {
 
 /// Two Freiformen on the ground floor.
 fn two_freeforms() -> [serde_json::Value; 2] {
-    ["freeform-001", "freeform-002"].map(|id| {
+    freeforms(["freeform-001", "freeform-002"])
+}
+
+/// The Freiformen `ids` on the ground floor.
+fn freeforms<const N: usize>(ids: [&str; N]) -> [serde_json::Value; N] {
+    ids.map(|id| {
         json!({
             "id": id,
             "objectType": "freeform",
@@ -6356,6 +6361,59 @@ fn a_stair_takes_a_freeform_in_and_along() {
             call("undo", json!([])),
             list(),
         ],
+    );
+}
+
+#[test]
+fn copies_of_different_kinds_are_numbered_in_the_order_of_the_selection() {
+    let list = || call("componentList", json!([]));
+    let transform = |transformation: serde_json::Value, copies: u32| {
+        call(
+            "transformObjects",
+            json!([{
+                "entityIds": ["stair-001", "wall-001"],
+                "transformation": transformation,
+                "copies": copies,
+            }]),
+        )
+    };
+    let mut calls = vec![
+        three_storeys(),
+        stair("storey-001", &STRAIGHT_STAIR, json!([])),
+    ];
+    calls.extend(wall_with_sill());
+    calls.extend([
+        promote("window-001", "frame"),
+        into("freeform-001", "stair-001"),
+        into("freeform-003", "wall-001"),
+        call(
+            "copyToClipboard",
+            json!([["freeform-002", "stair-001", "wall-001"]]),
+        ),
+        call("pasteFromClipboard", json!(["storey-ground"])),
+        list(),
+        // What sits in a component listed drops out.
+        call(
+            "moveToStoreys",
+            json!([
+                ["stair-001", "freeform-001", "freeform-002", "wall-001"],
+                ["storey-ground", "storey-001"],
+                true
+            ]),
+        ),
+        list(),
+        transform(json!({ "kind": "move", "offset": [0.0, 12.0] }), 2),
+        list(),
+        mirror(&["stair-001", "wall-001"], 20.0, 1),
+    ]);
+    check_parity_with_freeforms(
+        "kopieren-gemischt",
+        "Kopien verschiedener Bauteile (#572): Eine Treppe und eine Wand, in beiden eine \
+         Freiform, und eine Freiform, die allein steht, bekommen ihre Nummern in der \
+         Reihenfolge der Auswahl, beim Einfügen, beim Kopieren auf Geschosse und bei den Kopien \
+         von „Transformieren“.",
+        &freeforms(["freeform-001", "freeform-002", "freeform-003"]),
+        &calls,
     );
 }
 

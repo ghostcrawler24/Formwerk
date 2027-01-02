@@ -15,7 +15,7 @@ import {
   transformWording,
 } from "../../../plan/Transformation";
 import { withoutConnections } from "../Connections";
-import { idsOfCopies, undrawnCopies } from "../HostedCopies";
+import { idsOfCopies, undrawnCopies, type CopyIds } from "../HostedCopies";
 import type { MockMesh } from "../Meshes";
 import { mirroredWithWall } from "../MirroredOpenings";
 import {
@@ -78,20 +78,19 @@ const GOES = {
  * by their meshes, so it has no components without an axis. „Verschieben“ moves them by the
  * offset. „Erhöhen“ goes to
  * {@link raiseObjects}. With `copies` ≥ 1 the walls stay and copies are made instead (see
- * {@link withCopies}). What sits in one of the walls goes along (see {@link listedComponents}).
+ * {@link withCopies}), with the IDs `given` where stairs are copied with them. What sits in one of the walls goes along (see {@link listedComponents}).
  */
-export function transformObjects({
-  entityIds: selected,
-  transformation,
-  copies,
-}: ObjectTransform): MockChange {
+export function transformObjects(
+  { entityIds: selected, transformation, copies }: ObjectTransform,
+  given?: CopyIds,
+): MockChange {
   return (state, numbers) => {
     const entityIds = listedComponents(state, selected, GOES[transformation.kind]);
     if (typeof entityIds === "string") {
       return invalid(entityIds);
     }
     if (transformation.kind === "raise") {
-      return raiseObjects(state, numbers, entityIds, transformation.difference, copies);
+      return raiseObjects(state, numbers, entityIds, transformation.difference, copies, given);
     }
     const { project } = state;
     const shown = new Set(
@@ -109,7 +108,7 @@ export function transformObjects({
       if (transformation.kind === "mirror" && copies > 1) {
         return invalid("invalid change: mirroring makes at most one copy");
       }
-      return withCopies(state, numbers, entityIds, transformation, copies);
+      return withCopies(state, numbers, entityIds, transformation, copies, given);
     }
     if (isIdentity(transformation)) {
       return noChange();
@@ -189,6 +188,7 @@ function raiseObjects(
   entityIds: string[],
   difference: number,
   copies: number,
+  given?: CopyIds,
 ): MockOutcome {
   const { project } = state;
   if (entityIds.length === 0) {
@@ -215,7 +215,7 @@ function raiseObjects(
     parameters.set(id, { ...values, baseOffset: roundCoordinate(offset + difference) });
   }
   if (copies !== 0) {
-    return withCopies(state, numbers, entityIds, { kind: "raise", difference }, copies);
+    return withCopies(state, numbers, entityIds, { kind: "raise", difference }, copies, given);
   }
   if (difference === 0) {
     return noChange();
@@ -259,9 +259,10 @@ function withCopies(
   entityIds: readonly string[],
   transformation: Transformation,
   copies: number,
+  given?: CopyIds,
 ): MockOutcome {
   const { project } = state;
-  const ids = idsOfCopies(state, state, entityIds, copies, numbers);
+  const ids = idsOfCopies(state, state, entityIds, copies, numbers, given);
   const rounds = ids.renamed.map((renamed, index) => ({
     step: timesOver(transformation, index + 1),
     renamed,

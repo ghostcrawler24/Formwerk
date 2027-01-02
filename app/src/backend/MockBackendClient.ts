@@ -201,6 +201,7 @@ import {
   MOCK_STAIR_PRESET_PARAMETERS,
   standardStairValues,
 } from "./mock/StairParameters";
+import { copiesAlsoStairs } from "./mock/HostedCopies";
 import { alsoStairs, isStair, stairHits, stairParameters, stairsOnLayers } from "./mock/Stairs";
 import { MOCK_DOOR_PARAMETERS, MOCK_DOOR_PRESET_PARAMETERS, MOCK_DOOR_PRESETS } from "./mock/Doors";
 import {
@@ -1608,10 +1609,11 @@ export class MockBackendClient implements BackendClient {
     copy: boolean,
   ): Promise<Result<ChangeResult, ErrorMessage>> {
     return this.#apply(
-      alsoStairs(
+      copiesAlsoStairs(
         entityIds,
-        (ids) => moveToStoreys(ids, storeys, copy),
-        (ids) => stairsToStoreys(ids, storeys, copy),
+        copy ? storeys.length : 0,
+        (own, ids) => moveToStoreys(own, storeys, copy, ids),
+        (own, ids) => stairsToStoreys(own, storeys, copy, ids),
       ),
       copy ? "Auf Geschoss kopieren" : "Auf Geschoss verschieben",
       copy
@@ -2801,10 +2803,11 @@ function objectParameters(
 /** „Transformieren“ of the components of `transform`, the stairs among them with it (#604). */
 function transformAlsoStairs(transform: ObjectTransform): MockChange {
   const { entityIds, transformation, copies } = transform;
-  return alsoStairs(
+  return copiesAlsoStairs(
     entityIds,
-    (ids) => transformObjects({ ...transform, entityIds: ids }),
-    (ids) => transformStairs(ids, transformation, copies),
+    copies,
+    (own, ids) => transformObjects({ ...transform, entityIds: own }, ids),
+    (own, ids) => transformStairs(own, transformation, copies, ids),
   );
 }
 
