@@ -47,6 +47,7 @@ function musterhaus(): ProjectState {
   project.scenes = [
     {
       storeyId: "storey-ground",
+      parts: [],
       meshes: walls.map(({ entityId, axis: [start, end] }) =>
         mockWallMesh(entityId, { x: start[0], y: start[1] }, { x: end[0], y: end[1] }),
       ),

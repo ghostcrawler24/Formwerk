@@ -156,13 +156,14 @@ test("the tab 3D switches between simply shaded and fully rendered with the mate
   const called = Object.getOwnPropertyNames(Object.getPrototypeOf(backend))
     // The floor plan asks once whether tool presets are saved (Spritze, #199), for the Comment
     // Threads of its bubbles (#388) and which branches there are for its choice „Überlagern“
-    // (#392); not about 3D.
+    // (#392); not about 3D. What is shown, the core hears to draw it first (#667).
     .filter(
       (name) =>
         name !== "constructor" &&
         name !== "hasSavedToolPresets" &&
         name !== "commentThreads" &&
-        name !== "branches",
+        name !== "branches" &&
+        name !== "showPlans",
     )
     .map((name) => vi.spyOn(backend, name as keyof MockBackendClient));
   let view = await openThreeD();

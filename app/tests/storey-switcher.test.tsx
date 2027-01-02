@@ -27,6 +27,7 @@ function threeStoreys(): ProjectState {
     ],
     scenes: ["storey-ground", "storey-001", "storey-002"].map((storeyId) => ({
       storeyId,
+      parts: [],
       meshes: [],
       walls: [],
       surfaces: [],

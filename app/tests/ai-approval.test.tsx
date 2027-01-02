@@ -75,7 +75,7 @@ function openSet(): AiOpenSet {
       entry(3, "Verschieben", "wall-002", "updated"),
       entry(4, "Löschen", "wall-003", "deleted"),
     ],
-    preview: { scenes: [scene], allStoreysScene: { meshes: scene.meshes, surfaces: [] } },
+    preview: { scenes: [scene], allStoreysScene: { parts: [], meshes: scene.meshes, surfaces: [] } },
   };
 }
 
@@ -102,7 +102,7 @@ function windowSet(): AiOpenSet {
         warnings: [],
       },
     ],
-    preview: { scenes: [scene], allStoreysScene: { meshes: scene.meshes, surfaces: [] } },
+    preview: { scenes: [scene], allStoreysScene: { parts: [], meshes: scene.meshes, surfaces: [] } },
   };
 }
 
@@ -209,7 +209,7 @@ test("a wall a proposal hides stays in the floor plan, marked hidden, and a clic
   ]);
   plan.walls = plan.walls.map((wall) => ({ ...wall, proposed: "hidden" }));
   plan.meshes = plan.meshes.map((mesh) => ({ ...mesh, proposed: "hidden" }));
-  set.preview = { scenes: [plan], allStoreysScene: { meshes: [], surfaces: [] } };
+  set.preview = { scenes: [plan], allStoreysScene: { parts: [], meshes: [], surfaces: [] } };
   const view = await orderProposals(musterhausBackend(set));
 
   await waitFor(() =>

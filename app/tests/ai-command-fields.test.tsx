@@ -89,7 +89,7 @@ async function openEntry(changes: AiEntryChange[]): Promise<HTMLElement> {
           warnings: [],
         },
       ],
-      preview: { scenes: [], allStoreysScene: { meshes: [], surfaces: [] } },
+      preview: { scenes: [], allStoreysScene: { parts: [], meshes: [], surfaces: [] } },
     },
   });
   const show = await within(chat()).findByRole("button", {

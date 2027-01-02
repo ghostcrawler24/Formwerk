@@ -379,7 +379,7 @@ function openSet(): AiOpenSet {
       changes: [{ entityId, label: `Wand ${entityId}`, operation }],
       warnings: [],
     })),
-    preview: { scenes: [scene], allStoreysScene: { meshes: scene.meshes, surfaces: [] } },
+    preview: { scenes: [scene], allStoreysScene: { parts: [], meshes: scene.meshes, surfaces: [] } },
   };
 }
 
