@@ -6671,6 +6671,11 @@ thickness: number;
  */
 height: number; 
 /**
+ * Height of the floor of the wall (metres, project coordinates): the z of its axis, where its
+ * body stands, known from the parameters before the body is built (#667).
+ */
+floor: number; 
+/**
  * Where the axis, the reference line, lies in the body: its distance from the left long
  * face across the axis (metres), from 0 to `thickness`, looking from the start to the
  * end point of the axis. The Project Kernel resolves every Reference Side to it.
