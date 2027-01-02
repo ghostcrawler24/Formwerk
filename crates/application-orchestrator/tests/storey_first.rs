@@ -12,10 +12,10 @@ use std::time::Duration;
 use ai_provider::ScriptedProvider;
 use application_orchestrator::ai::{AiCancel, AiMode, AiOrder, AiOrderStatus, run_ai_order};
 use application_orchestrator::{
-    CadAttributeKind, CompareBase, NewSavedView, NewWindow, OpeningAnchor, Orchestrator,
-    OrchestratorError, ParameterSetting, ParameterValue, ProgressAction, ProjectState,
-    SavedViewSetting, ScenePart, ScenePlace, Stage, StoreyEntry, StoreyScene, WallEnd, WallEndRef,
-    WallSide,
+    CadAttributeKind, CompareBase, DisplayStyle, NewSavedView, NewWindow, OpeningAnchor,
+    Orchestrator, OrchestratorError, ParameterSetting, ParameterValue, ProgressAction,
+    ProjectState, SavedViewSetting, ScenePart, ScenePlace, Stage, StoreyEntry, StoreyScene,
+    WallEnd, WallEndRef, WallSide,
 };
 use geometry::{DisplayMesh, GeometryEngine, GeometryError, Solid};
 use serde_json::json;
@@ -748,25 +748,16 @@ fn saved_views_with_combinations_filters_and_view_overrides_come_piece_by_piece_
         orchestrator.show_view("view-002", &structure).unwrap();
     });
     assert_eq!(without_steps(ui.state), without_steps(at_once));
-    // Another setting of a view not shown comes later too, and there and back from memory.
-    let change = orchestrator
-        .change_saved_view(
-            UMBAU,
-            &[combination(
-                CadAttributeKind::RenovationFilter,
-                "renovation-filter-001",
-            )],
-        )
-        .unwrap();
+    // With the window it is drawn as the floor plan of the Storey, whose pieces are in memory.
+    let mut set = |setting| orchestrator.change_saved_view(UMBAU, &[setting]).unwrap();
+    let everything = combination(CadAttributeKind::RenovationFilter, "renovation-filter-001");
+    assert_eq!(set(everything).pending, None);
+    // A style nothing is drawn in yet comes later too, and back it is from memory.
+    let style = |value| SavedViewSetting::Style { value };
     let umbau = ScenePlace::View(UMBAU.to_string());
-    assert_eq!(change.pending.unwrap().plans, [umbau]);
-    let back = orchestrator
-        .change_saved_view(
-            UMBAU,
-            &[combination(CadAttributeKind::RenovationFilter, WITHOUT_NEW)],
-        )
-        .unwrap();
-    assert_eq!(back.pending, None);
+    let wireframe = set(style(DisplayStyle::Wireframe));
+    assert_eq!(wireframe.pending.unwrap().plans, [umbau]);
+    assert_eq!(set(style(DisplayStyle::default())).pending, None);
 }
 
 #[test]
@@ -972,6 +963,25 @@ fn compared_in_3d_while_bodies_are_pending_every_component_is_there() {
     // What is pending still goes to the UI piece by piece.
     assert_eq!(orchestrator.project_state().unwrap().pending, state.pending);
     finish(&mut orchestrator, &mut Ui::of(state));
+}
+
+#[test]
+fn compared_in_3d_while_bodies_are_pending_the_state_before_the_change_stays_to_be_fetched() {
+    let house = House::new();
+    let (mut orchestrator, _) = house.open(&FakeEngine::new());
+    let mut ui = Ui::of(raise(&mut orchestrator, "wall-004", 2.5));
+    finish(&mut orchestrator, &mut ui);
+    let state = raise(&mut orchestrator, "wall-004", 2.6);
+    assert!(pending(&state).1, "its body is still missing");
+
+    orchestrator
+        .compare_model_scene(&CompareBase::LastCommit, None)
+        .unwrap();
+    orchestrator.project_state().unwrap();
+
+    // The complete scenes of the comparison take the place of neither state of the project.
+    let missing = orchestrator.mesh_store().meshes(&keys(&ui.state)).missing;
+    assert!(missing.is_empty(), "{missing:?}");
 }
 
 #[test]
