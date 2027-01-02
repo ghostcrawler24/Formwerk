@@ -402,6 +402,7 @@ fn play(
             .select_by_criteria(
                 &arg::<Vec<_>>(args, 0),
                 arg::<Option<String>>(args, 1).as_deref(),
+                arg::<Option<String>>(args, 2).as_deref(),
             )
             .map(|mut hits| {
                 hits.sort();

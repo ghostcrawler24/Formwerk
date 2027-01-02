@@ -11,13 +11,13 @@
 
 use std::collections::{HashMap, HashSet};
 use std::fs::File;
-use std::hash::{BuildHasher, BuildHasherDefault, DefaultHasher};
 use std::io::{self, Read};
 use std::path::{Path, PathBuf};
 use std::thread;
 use std::time::SystemTime;
 
 use crate::file_stamp::Stamp;
+use crate::hashing::hash_of;
 use crate::representation::{
     project_relative_path, read_path_error, record_files_in, require_directory,
 };
@@ -264,8 +264,4 @@ fn in_parallel<T: Sync, R: Send>(items: &[T], work: impl Fn(&T) -> R + Sync) -> 
             })
             .collect()
     })
-}
-
-fn hash_of(text: &str) -> u64 {
-    BuildHasherDefault::<DefaultHasher>::default().hash_one(text)
 }

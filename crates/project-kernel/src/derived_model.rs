@@ -9,7 +9,8 @@
 //! the components the change concerns and is the same as deriving all of them.
 //!
 //! A further Component Kind with a body of its own gets its typed parameters as one more
-//! [`ById`] here. If its components are cut against others, its module gives the area for that
+//! [`ById`] here and its arm where they are derived (`derive_except`), which names every kind.
+//! If its components are cut against others, its module gives the area for that
 //! ([`crate::component::ComponentModule::join_plan`]) and names the kinds
 //! ([`crate::component::ComponentModule::cut_against`]); the rule stands in
 //! `intersection_group.rs`. What its parameters depend on, the inputs of its cache key name
@@ -66,9 +67,9 @@ impl DerivedAgain {
         self.model
     }
 
-    /// The IDs of the walls, slabs, stairs, windows and doors that were derived for it, also of those
-    /// whose values are not readable, in the order of the snapshot's 3D Objects. All others are
-    /// taken from the model before.
+    /// The IDs of the walls, slabs, stairs, windows and doors that were derived for it, also of
+    /// those whose values are not readable, in the order of the snapshot's 3D Objects. All others
+    /// are taken from the model before.
     pub fn components(&self) -> &[String] {
         &self.components
     }
@@ -234,10 +235,18 @@ impl DerivedModel {
                     let slab = slab_with_inputs(snapshot, record, json, met, &inputs);
                     slabs.extend(slab.map(|slab| (position, slab)));
                 }
-                _ => {
+                ComponentKind::Stair => {
                     let stair = stair_with_inputs(snapshot, record, json, &inputs);
                     stairs.extend(stair.map(|stair| (position, stair)));
                 }
+                // Passed over above: the openings are derived already, the others have no typed
+                // parameters.
+                ComponentKind::Window
+                | ComponentKind::Door
+                | ComponentKind::Freeform
+                | ComponentKind::GenericObject
+                | ComponentKind::Part
+                | ComponentKind::Other(_) => {}
             }
         }
 

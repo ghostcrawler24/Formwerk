@@ -69,7 +69,7 @@ export const NotesPanel = memo(function NotesPanel({
   const backend = useBackend();
   const index = useReferenceIndex();
   const target = useCurrentSelectionTarget(targets);
-  // `null` until loaded; a failed load shows nothing.
+  // `null` until loaded; a failed load shows nothing and is tried again with the next state.
   const [notes, setNotes] = useState<readonly Note[] | null>(null);
   const [chosen, setChosen] = useState<string | null>(null);
   const folder = useProject((project) => project.folder);
@@ -78,14 +78,19 @@ export const NotesPanel = memo(function NotesPanel({
   // The note typed into whose field is not left yet.
   const typing = useRef<Note | null>(null);
 
-  useAnswerEffect(["notes"], () => {
+  useAnswerEffect(["notes"], (failed) => {
     let current = true;
     void backend.notes().then((result) => {
-      if (current && result.status === "ok") {
+      if (!current) {
+        return;
+      }
+      if (result.status === "ok") {
         for (const note of result.data) {
           noteLoaded(drafts, draftKey(folder, note), note);
         }
         setNotes(result.data);
+      } else {
+        failed();
       }
     });
     return () => {

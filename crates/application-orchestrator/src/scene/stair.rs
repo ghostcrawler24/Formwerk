@@ -17,8 +17,8 @@ use super::plan::{HIDDEN_LINE_TYPE, PlanAttributes, SOLID_FILL};
 use super::source::{ComponentSource, PlanPieces};
 use super::stair_plan::StairPlan;
 use super::types::{
-    GeometryHint, LineKind, OutlineKind, SceneCutPolygon, SceneFaceGroup, SceneHatchOrientation,
-    SceneLine, SceneOutline, SceneStair, SceneStairRise, SceneStairShape, SceneStairSpiral,
+    GeometryHint, LineKind, OutlineKind, SceneCutPolygon, SceneHatchOrientation, SceneLine,
+    SceneOutline, SceneStair, SceneStairRise, SceneStairShape, SceneStairSpiral,
 };
 use crate::AiAccess;
 
@@ -228,22 +228,7 @@ impl ComponentMesh {
     fn of_stair(mesh: geometry::DisplayMesh, stair: &StairParameters) -> Self {
         let surface_of = |name: &str| material_of(stair, name)?.surface.clone();
         Self {
-            geometry: MeshGeometry {
-                groups: mesh
-                    .groups
-                    .iter()
-                    .map(|group| SceneFaceGroup {
-                        name: group.name.clone(),
-                        start: group.start,
-                        count: group.count,
-                        surface_id: surface_of(&group.name),
-                    })
-                    .collect(),
-                positions: mesh.positions,
-                normals: mesh.normals,
-                indices: mesh.indices,
-                edges: mesh.edges,
-            },
+            geometry: MeshGeometry::of(mesh, surface_of),
             surface_id: surface_of("tread"),
         }
     }

@@ -121,7 +121,7 @@ export function GitHistory({
   // Whether the focus comes from the pointer, which opens no hover at once.
   const pressed = useRef(false);
 
-  useAnswerEffect(["repository"], () => {
+  useAnswerEffect(["repository"], (failed) => {
     // Only the answer for the newest state counts.
     let current = true;
     loading.current = true;
@@ -132,6 +132,9 @@ export function GitHistory({
       loading.current = false;
       if (!current) {
         return;
+      }
+      if (history.status === "error" || branches.status === "error") {
+        failed();
       }
       if (history.status !== "ok") {
         setLoaded({ kind: "failed", message: history.error.message });

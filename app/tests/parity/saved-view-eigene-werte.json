@@ -5853,7 +5853,6 @@
               "name": "Saved View Umbau",
               "operation": "updated",
               "hostId": null,
-              "deletedSubblocks": [],
               "parameters": [
                 {
                   "path": "renovationFilterRef",
@@ -5886,7 +5885,6 @@
               "name": "Override-Regel Wände rot",
               "operation": "created",
               "hostId": null,
-              "deletedSubblocks": [],
               "parameters": [],
               "validation": "valid"
             },
@@ -5896,7 +5894,6 @@
               "name": "Umbau-Filter Nur Abbruch",
               "operation": "created",
               "hostId": null,
-              "deletedSubblocks": [],
               "parameters": [],
               "validation": "valid"
             },
@@ -5906,7 +5903,6 @@
               "name": "Saved View Umbau Kopie",
               "operation": "created",
               "hostId": null,
-              "deletedSubblocks": [],
               "parameters": [],
               "validation": "valid"
             },
@@ -5916,7 +5912,6 @@
               "name": "Saved View Abbruch",
               "operation": "created",
               "hostId": null,
-              "deletedSubblocks": [],
               "parameters": [],
               "validation": "valid"
             }

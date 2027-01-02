@@ -659,6 +659,28 @@ pub fn geometry_of(store: &MeshStore, mesh: &SceneMesh) -> Arc<MeshGeometry> {
     geometry
 }
 
+/// The display mesh of `entity_id` in the scenes of `state`.
+#[track_caller]
+pub fn mesh_of<'a>(state: &'a ProjectState, entity_id: &str) -> &'a SceneMesh {
+    state
+        .scenes
+        .iter()
+        .flat_map(|scene| &scene.meshes)
+        .find(|mesh| mesh.entity_id == entity_id)
+        .unwrap_or_else(|| panic!("no mesh of {entity_id}"))
+}
+
+/// The vertex positions of the mesh of `entity_id` in `state`, which `orchestrator` answered.
+#[track_caller]
+pub fn positions_of(
+    orchestrator: &Orchestrator,
+    state: &ProjectState,
+    entity_id: &str,
+) -> Vec<f32> {
+    let geometry = geometry_of(&orchestrator.mesh_store(), mesh_of(state, entity_id));
+    geometry.positions.clone()
+}
+
 /// Each scene of `state` as its Storey's ID and the IDs of its meshes, in order.
 pub fn scene_walls(state: &ProjectState) -> Vec<(&str, Vec<&str>)> {
     state

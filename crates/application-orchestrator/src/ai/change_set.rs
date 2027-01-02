@@ -271,9 +271,10 @@ impl ChangeSet {
     }
 
     /// Checks the entries `which` again in their order on `base`, the open project with the
-    /// validation `known`, each on the state after the valid ones before it (Approval, #223: the open entries on the project as it is
-    /// now); the other entries keep their check. Their dependencies stay as the AI proposed
-    /// them; an entry valid only now (e.g. allowed once, #226) gets its dependencies then.
+    /// validation `known`, each on the state after the valid ones before it (Approval, #223: the
+    /// open entries on the project as it is now); the other entries keep their check. Their
+    /// dependencies stay as the AI proposed them; an entry valid only now (e.g. allowed once,
+    /// #226) gets its dependencies then.
     pub(crate) fn recheck_on(
         &mut self,
         base: ProjectSnapshot,

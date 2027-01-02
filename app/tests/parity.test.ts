@@ -27,7 +27,8 @@ import type {
   SceneWall,
   StoreyScene,
 } from "../src/backend/BackendClient";
-import { MockBackendClient, mockProject } from "../src/backend/MockBackendClient";
+import { MockBackendClient } from "../src/backend/MockBackendClient";
+import { newProject } from "../src/backend/mock/Scene";
 import type { MockListedComponent } from "../src/backend/mock/Undrawn";
 
 /*
@@ -174,7 +175,7 @@ function mockFor({ folder: name, components }: GoldenFile): MockBackendClient {
       [folder]:
         components === undefined
           ? { files: [] }
-          : { project: mockProject(folder, name), components },
+          : { project: newProject(folder), components },
     },
   });
 }

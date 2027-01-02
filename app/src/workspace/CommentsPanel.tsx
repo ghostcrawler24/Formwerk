@@ -68,7 +68,7 @@ export const CommentsPanel = memo(function CommentsPanel({
   const backend = useBackend();
   const target = useCurrentSelectionTarget(targets);
   const index = useReferenceIndex();
-  // `null` until loaded; a failed load shows nothing.
+  // `null` until loaded; a failed load shows nothing and is tried again with the next state.
   const [threads, setThreads] = useKeptState<readonly CommentThread[] | null>(null);
   const [filter, setFilter] = useState<Filter>("all");
   const [onlySelection, setOnlySelection] = useState(false);
@@ -76,13 +76,18 @@ export const CommentsPanel = memo(function CommentsPanel({
 
   const load = useLoad();
   // Those of a branch are the ones of its last commit, but the titles of their issues are too.
-  useAnswerEffect(branch === null ? ["comments"] : ["comments", "repository"], () => {
+  useAnswerEffect(branch === null ? ["comments"] : ["comments", "repository"], (failed) => {
     let current = true;
     const loading =
       branch === null ? load(COMMENT_THREADS) : backend.branchCommentThreads(branch);
     void loading.then((result) => {
-      if (current && result.status === "ok") {
+      if (!current) {
+        return;
+      }
+      if (result.status === "ok") {
         setThreads(result.data);
+      } else {
+        failed();
       }
     });
     return () => {

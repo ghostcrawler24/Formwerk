@@ -28,6 +28,7 @@ use project_kernel::{
 
 use crate::id_scheme::{replaying, same_id_scheme};
 use crate::projects::kernel_error;
+use crate::working_changes::FolderState;
 use crate::{
     CheckedSnapshot, OpenProject, Orchestrator, OrchestratorError, ProgressAction, ProjectState,
 };
@@ -41,11 +42,7 @@ pub(crate) type AfterChange =
 pub(crate) struct StateOnDisk {
     /// The state, with the ID-Schema the changes on it use.
     snapshot: ProjectSnapshot,
-    /// A validation of the kernel to make that of `snapshot` from (#632): of the last state that
-    /// was validated, at first the open project; `None` without one.
-    known: Option<ValidationReport>,
-    /// Whether `known` is the validation of `snapshot` itself, as after a change.
-    is_validated: bool,
+    validation: KnownValidation,
     /// The source of the random parts of the Branch IDs in the ID-Schema of `snapshot`, which
     /// gives those of an entry of an AI Change Set again; `None` without Branch IDs.
     random: Option<IdRandom>,
@@ -53,13 +50,42 @@ pub(crate) struct StateOnDisk {
     write_failed: bool,
 }
 
+/// What is known of the validation of a [`StateOnDisk`].
+enum KnownValidation {
+    /// Nothing: the project was not open.
+    None,
+    /// That of the last state that was validated, at first the open project, from which the kernel
+    /// makes that of the state (#632).
+    OfStateBefore(ValidationReport),
+    /// That of the state itself, as after a change.
+    OfState(ValidationReport),
+}
+
+impl KnownValidation {
+    /// A validation to make that of the next state from.
+    fn report(&self) -> Option<&ValidationReport> {
+        match self {
+            Self::None => None,
+            Self::OfStateBefore(report) | Self::OfState(report) => Some(report),
+        }
+    }
+
+    /// The same after the state became another one.
+    fn outdated(self) -> Self {
+        match self {
+            Self::OfState(report) => Self::OfStateBefore(report),
+            known => known,
+        }
+    }
+}
+
 impl StateOnDisk {
-    /// The state `snapshot`, just loaded, for changes with the ID-Schema `scheme`; its validation
-    /// is made from `known`, that of an earlier state, if there is one.
+    /// The state `snapshot`, just loaded, for changes with the ID-Schema `scheme`, with what is
+    /// known of its validation.
     fn loaded(
         snapshot: ProjectSnapshot,
         scheme: Option<IdScheme>,
-        known: Option<ValidationReport>,
+        validation: KnownValidation,
     ) -> Self {
         let (scheme, random) = match scheme.as_ref().and_then(replaying) {
             Some((scheme, random)) => (Some(scheme), Some(random)),
@@ -67,8 +93,7 @@ impl StateOnDisk {
         };
         Self {
             snapshot: snapshot.with_optional_id_scheme(scheme),
-            known,
-            is_validated: false,
+            validation,
             random,
             write_failed: false,
         }
@@ -82,8 +107,13 @@ impl StateOnDisk {
     ) -> Result<(), ProjectKernelError> {
         let written = write_ai_provenance_to(&self.snapshot, file_stem, entry);
         self.snapshot = self.noting_failure(written)?;
-        self.is_validated = false;
+        self.validation = self.validation_before();
         Ok(())
+    }
+
+    /// Takes what is known of the validation, for the state that comes after this one.
+    fn validation_before(&mut self) -> KnownValidation {
+        std::mem::replace(&mut self.validation, KnownValidation::None).outdated()
     }
 
     /// `result` of a write; keeps in mind whether it failed on disk.
@@ -128,12 +158,13 @@ impl Orchestrator {
             Some(project) if project.snapshot.root() == folder => {
                 let snapshot = self.load_changed(&project.snapshot).map_err(unreadable)?;
                 let scheme = scheme_of(&project.snapshot)?;
-                StateOnDisk::loaded(snapshot, scheme, Some(project.report.clone()))
+                let validation = KnownValidation::OfStateBefore(project.report.clone());
+                StateOnDisk::loaded(snapshot, scheme, validation)
             }
             _ => {
                 let snapshot = self.load_snapshot(folder).map_err(unreadable)?;
                 let scheme = scheme_of(&snapshot)?;
-                StateOnDisk::loaded(snapshot, scheme, None)
+                StateOnDisk::loaded(snapshot, scheme, KnownValidation::None)
             }
         })
     }
@@ -147,7 +178,7 @@ impl Orchestrator {
         if disk.write_failed {
             let snapshot = self.load_snapshot(disk.snapshot.root())?;
             let scheme = self.kept_id_scheme(&disk.snapshot);
-            *disk = StateOnDisk::loaded(snapshot, scheme, disk.known.take());
+            *disk = StateOnDisk::loaded(snapshot, scheme, disk.validation_before());
         }
         Ok(&disk.snapshot)
     }
@@ -167,14 +198,14 @@ impl Orchestrator {
         if let Some(random) = &disk.random {
             random.replay(parts);
         }
-        let applied = apply_change_with_report(&disk.snapshot, disk.known.as_ref(), change, source);
+        let applied =
+            apply_change_with_report(&disk.snapshot, disk.validation.report(), change, source);
         let check = disk.noting_failure(applied)?;
         self.profiler.validated(check.validations());
         let (outcome, after) = check.into_parts();
         if let Some(after) = after {
             disk.snapshot = after;
-            disk.known = Some(outcome.report().clone());
-            disk.is_validated = true;
+            disk.validation = KnownValidation::OfState(outcome.report().clone());
         }
         Ok(outcome)
     }
@@ -206,10 +237,10 @@ impl Orchestrator {
         {
             return Ok(self.keep_open(open));
         }
-        let report = match disk.known {
-            Some(report) if disk.is_validated => report,
-            Some(known) => self.validated_after(&known, &snapshot),
-            None => self.validated(&snapshot),
+        let report = match disk.validation {
+            KnownValidation::OfState(report) => report,
+            KnownValidation::OfStateBefore(known) => self.validated_after(&known, &snapshot),
+            KnownValidation::None => self.validated(&snapshot),
         };
         Ok(self.make_open(CheckedSnapshot { snapshot, report }, action))
     }
@@ -247,7 +278,7 @@ impl Orchestrator {
         action: Option<ProgressAction>,
     ) -> ProjectState {
         let project = self.load_checked(checked, action);
-        let state = self.state_of(&project, true);
+        let state = self.state_of(&project, FolderState::AsOpen);
         self.changed(&project);
         let before = self.open_project.replace(project);
         // A merge beside the app gives new IDs too; any other change costs no look at the file.
@@ -271,7 +302,7 @@ impl Orchestrator {
                 open.scenes = self.drawn(&open);
             }
         }
-        let state = self.state_of(&open, true);
+        let state = self.state_of(&open, FolderState::AsOpen);
         self.changed(&open);
         self.open_project = Some(open);
         state

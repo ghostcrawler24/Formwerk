@@ -169,14 +169,19 @@ function useOverrideFields(needed: boolean): readonly ParameterDefinition[] {
   const [parameters, setParameters] = useKeptState<readonly ParameterDefinition[]>([]);
   useAnswerEffect(
     ["attributes"],
-    () => {
+    (failed) => {
       if (!needed) {
         return;
       }
       let current = true;
       void backend.viewOverrideParameters().then((result) => {
-        if (current && result.status === "ok") {
+        if (!current) {
+          return;
+        }
+        if (result.status === "ok") {
           setParameters(result.data);
+        } else {
+          failed();
         }
       });
       return () => {
@@ -194,11 +199,16 @@ function useComponents(): ReadonlyMap<string, ComponentEntry> | null {
   const [components, setComponents] = useKeptState<readonly ComponentEntry[] | null>(null);
   useAnswerEffect(
     ["components"],
-    () => {
+    (failed) => {
       let current = true;
       void load().then((result) => {
-        if (current && result.status === "ok") {
+        if (!current) {
+          return;
+        }
+        if (result.status === "ok") {
           setComponents(result.data);
+        } else {
+          failed();
         }
       });
       return () => {

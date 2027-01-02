@@ -73,10 +73,12 @@ export class MeshStore {
     this.#limit = limit;
   }
 
-  /** The geometry of the mesh `meshKey`, always there for a state that {@link holds}. */
-  geometry(meshKey: string): MeshGeometry | undefined {
-    return this.#meshes.get(meshKey)?.geometry;
-  }
+  /**
+   * The geometry of the mesh `meshKey`, always there for a state that {@link holds}. Bound to the
+   * store, to hand it on as it is.
+   */
+  readonly geometry = (meshKey: string): MeshGeometry | undefined =>
+    this.#meshes.get(meshKey)?.geometry;
 
   /** Whether every mesh of `state` is there, so that a view can show it. */
   holds(state: ProjectState): boolean {

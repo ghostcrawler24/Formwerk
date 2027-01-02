@@ -20,8 +20,13 @@ use serde::Serialize;
 use super::plan::{Answer, PieceLook, PlanAttributes, PlanTables};
 use super::source::{ComponentSource, PlanPieces};
 
-/// Length of a Plan Key: 128 bits as hex digits, like a Mesh Key.
+/// Length of a Plan Key and of a Mesh Key: 128 bits as hex digits.
 const KEY_LENGTH: usize = 32;
+
+/// `hash` as the text of a Plan Key or a Mesh Key.
+pub(super) fn key_text(hash: &blake3::Hash) -> String {
+    hash.to_hex()[..KEY_LENGTH].to_string()
+}
 
 /// The pieces of the components of one state.
 #[derive(Default)]
@@ -132,8 +137,7 @@ impl KeptPlan {
         color: Option<&str>,
         fill: Option<&str>,
     ) -> String {
-        let hash = hash_of(&(self.content.as_bytes(), tables, color, fill));
-        hash.to_hex()[..KEY_LENGTH].to_string()
+        key_text(&hash_of(&(self.content.as_bytes(), tables, color, fill)))
     }
 }
 

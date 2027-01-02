@@ -198,7 +198,10 @@ export function slabFields(
   return fields;
 }
 
-/** The parameter list of the slab and the values of `slabId`, loaded anew with every state. */
+/**
+ * The parameter list of the slab and the values of `slabId`, loaded anew whenever they may have
+ * changed.
+ */
 function useSlabParameters(
   slabId: string | null,
 ): { parameters: readonly ParameterDefinition[]; values: readonly ObjectParameter[] } | null {
@@ -209,7 +212,7 @@ function useSlabParameters(
     parameters: ParameterDefinition[];
     values: ObjectParameter[];
   } | null>(null);
-  useAnswerEffect(["components"], () => {
+  useAnswerEffect(["components"], (failed) => {
     if (slabId === null) {
       return;
     }
@@ -222,6 +225,9 @@ function useSlabParameters(
               ? { slabId, parameters: parameters.data, values: values.data }
               : null,
           );
+          if (parameters.status === "error" || values.status === "error") {
+            failed();
+          }
         }
       },
     );
@@ -235,7 +241,7 @@ function useSlabParameters(
 /**
  * The fields of the infobox for the selected slab (#305): with exactly one component selected
  * and that one a slab of `slabs`, the fields of {@link slabFields} for it, in the units of the
- * project, loaded anew with every new state; a change goes to the core as
+ * project, loaded anew whenever they may have changed; a change goes to the core as
  * `changeObjectParameters` (the Undo Step „Einstellungen ändern“), after `onChange`, and the
  * answer to `handleChange`. Otherwise nothing. The fields of the tool *Decke* for the next
  * slab come from the tool itself, which offers none over a selected slab.

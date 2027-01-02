@@ -809,7 +809,6 @@
               "name": "Saved View Bad",
               "operation": "updated",
               "hostId": null,
-              "deletedSubblocks": [],
               "parameters": [
                 {
                   "path": "region.center",
@@ -1158,7 +1157,6 @@
               "name": "Saved View Bad",
               "operation": "updated",
               "hostId": null,
-              "deletedSubblocks": [],
               "parameters": [
                 {
                   "path": "region",

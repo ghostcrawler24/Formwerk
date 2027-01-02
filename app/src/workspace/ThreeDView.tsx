@@ -173,7 +173,7 @@ export function ThreeDView({
             marquee.points,
             // What has no mesh does not show in 3D, wherever its outline lies.
             { meshes: markable, outlines: [] },
-            (meshKey) => meshStore.geometry(meshKey),
+            meshStore.geometry,
           ),
     [marquee, markable, meshStore],
   );
@@ -285,7 +285,7 @@ export function ThreeDView({
         <ModelViewportView
           label={label}
           scene={shown}
-          geometryOf={(meshKey) => meshStore.geometry(meshKey)}
+          geometryOf={meshStore.geometry}
           highlighted={selection.ids}
           proposed={proposal}
           reveal={revealed}

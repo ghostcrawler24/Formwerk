@@ -99,7 +99,7 @@ export const IssuesPanel = memo(function IssuesPanel({
     }
   }
 
-  useAnswerEffect(["identities"], () => {
+  useAnswerEffect(["identities"], (failed) => {
     if (!loaded.current) {
       loaded.current = true;
       void load();
@@ -108,7 +108,12 @@ export const IssuesPanel = memo(function IssuesPanel({
     // Only the answer for the newest state counts.
     let current = true;
     void backend.knownGithubIssues().then((result) => {
-      if (current && result.status === "ok" && result.data.length > 0) {
+      if (!current) {
+        return;
+      }
+      if (result.status === "error") {
+        failed();
+      } else if (result.data.length > 0) {
         setIssues(result.data);
       }
     });
@@ -301,12 +306,15 @@ export const IssuesPanel = memo(function IssuesPanel({
 export function useRemoteOnGithub(): boolean {
   const load = useLoad();
   const [onGithub, setOnGithub] = useState(false);
-  useAnswerEffect(["repository"], () => {
+  useAnswerEffect(["repository"], (failed) => {
     // Only the answer for the newest state counts.
     let current = true;
     void load(REMOTE_ON_GITHUB).then((result) => {
       if (current) {
         setOnGithub(result.status === "ok" && result.data);
+        if (result.status === "error") {
+          failed();
+        }
       }
     });
     return () => {

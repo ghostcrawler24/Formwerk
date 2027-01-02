@@ -7,6 +7,7 @@ use project_kernel::{ProjectKernelError, ProjectSnapshot, complete_loaded_projec
 
 use crate::arrival_in_main::Arrival;
 use crate::id_migration::PendingMigration;
+use crate::working_changes::FolderState;
 use crate::{
     CheckedSnapshot, Orchestrator, OrchestratorError, ProgressAction, ProjectState, agent_guide,
 };
@@ -89,7 +90,7 @@ impl Orchestrator {
         self.leave_project();
         self.open_project = None;
         self.mesh_cache.clear();
-        self.mesh_store.clear();
+        self.scene_tools.mesh_store.clear();
         self.record_files.borrow_mut().forget();
     }
 
@@ -101,7 +102,7 @@ impl Orchestrator {
         self.merge = None;
         self.forget_into_main();
         self.kept_states.clear();
-        self.mesh_store.forget_other_states();
+        self.scene_tools.mesh_store.forget_other_states();
         self.forget_last_commit();
         self.history.clear();
         self.renovation_filter = None;
@@ -113,7 +114,7 @@ impl Orchestrator {
     /// also what was edited there by hand shows in them.
     pub fn project_state(&self) -> Result<ProjectState, OrchestratorError> {
         let project = self.current_project()?;
-        Ok(self.state_of(project, self.is_on_disk(&project.snapshot)))
+        Ok(self.state_of(project, self.folder_state(&project.snapshot)))
     }
 
     fn ensure_repository(&self, folder: &Path) -> Result<(), OrchestratorError> {
@@ -142,7 +143,7 @@ impl Orchestrator {
         project.agent_guide_failure = agent_guide_failure;
         project.id_migration_pending = id_migration_pending;
         project.arrival = arrival;
-        let state = self.state_of(&project, true);
+        let state = self.state_of(&project, FolderState::AsOpen);
         self.remember_project(&state.folder, &state.name);
         self.open_project = Some(project);
         self.move_view_branches_to_views();
@@ -189,7 +190,7 @@ impl Orchestrator {
         project.agent_guide_failure = failure;
         project.id_migration_pending = pending;
         project.arrival = Arrival::default();
-        let state = self.state_of(&project, true);
+        let state = self.state_of(&project, FolderState::AsOpen);
         self.open_project = Some(project);
         self.move_view_branches_to_views();
         Ok(state)

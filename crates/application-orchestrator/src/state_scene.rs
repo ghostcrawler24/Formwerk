@@ -105,6 +105,37 @@ pub(crate) struct StatePainter<'a> {
     pub(crate) profiler: &'a Profiler,
 }
 
+/// What the scenes of every state are made with, whatever a view shows of them.
+pub(crate) struct SceneTools {
+    pub(crate) engine: Box<dyn GeometryEngine + Send>,
+    /// The Component Kinds beside the wall that the scene builds (#266).
+    pub(crate) sources: ComponentSources,
+    /// The geometry of every scene that went out, by Mesh Key, whichever mesh cache built it
+    /// (#618, `scene/mesh_store.rs`).
+    pub(crate) mesh_store: MeshStore,
+}
+
+impl SceneTools {
+    /// The painter that draws each floor plan as `views` say and 3D with the Umbau-Filter
+    /// `renovation`, measured by `profiler`; what is hidden is that of the state it draws.
+    pub(crate) fn painter<'a>(
+        &'a self,
+        profiler: &'a Profiler,
+        views: PlanViews,
+        renovation: RenovationDisplay,
+    ) -> StatePainter<'a> {
+        StatePainter {
+            engine: self.engine.as_ref(),
+            sources: &self.sources,
+            views,
+            renovation,
+            view: None,
+            mesh_store: &self.mesh_store,
+            profiler,
+        }
+    }
+}
+
 impl StatePainter<'_> {
     /// The scenes of the state `snapshot`, its display meshes from `states` under `key`, from
     /// now on in the Mesh-Store.
@@ -334,15 +365,7 @@ impl Orchestrator {
         views: PlanViews,
     ) -> (StatePainter<'_>, &mut KeptStates) {
         let renovation = self.renovation_display();
-        let painter = StatePainter {
-            engine: self.geometry_engine.as_ref(),
-            sources: &self.component_sources,
-            views,
-            renovation,
-            view: None,
-            mesh_store: &self.mesh_store,
-            profiler: &self.profiler,
-        };
+        let painter = self.scene_tools.painter(&self.profiler, views, renovation);
         (painter, &mut self.kept_states)
     }
 
@@ -357,13 +380,8 @@ impl Orchestrator {
     ) -> (StatePainter<'a>, &'a mut KeptStates) {
         let renovation = self.renovation_display();
         let painter = StatePainter {
-            engine: self.geometry_engine.as_ref(),
-            sources: &self.component_sources,
-            views,
-            renovation,
             view: view.or_else(|| self.open_project.as_ref().map(|open| &open.snapshot)),
-            mesh_store: &self.mesh_store,
-            profiler: &self.profiler,
+            ..self.scene_tools.painter(&self.profiler, views, renovation)
         };
         (painter, &mut self.kept_states)
     }

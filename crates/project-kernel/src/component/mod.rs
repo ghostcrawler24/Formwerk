@@ -297,8 +297,10 @@ pub trait ComponentModule: Sync {
     /// `json` that no record names, but a search in the project finds, e.g. the openings a wall
     /// hosts: after a change of any record the search may find others, so the derived model
     /// asks again and derives the component where the answer is another one (#631,
-    /// [`crate::DerivedModel::after`]). `None`, the default, for a component nothing is
-    /// searched for, as its own values and its type tell.
+    /// [`crate::DerivedModel::after`]). The answers are only compared with each other. Where
+    /// several searches make one, an empty ID stands between what each found, so that a component
+    /// another search finds now is another answer. `None`, the default, for a component nothing
+    /// is searched for, as its own values and its type tell.
     fn searched_components(
         &self,
         _snapshot: &ProjectSnapshot,
