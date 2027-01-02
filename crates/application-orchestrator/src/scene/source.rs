@@ -26,7 +26,7 @@ use super::wall::wall_sources;
 /// The scene shows a component only if its Base Storey is a Storey of the project and its
 /// Layer is shown; it marks its meshes wireframe, locked and locked for the AI from the
 /// Layers and the record as they are now, by its ID.
-pub trait ComponentSource {
+pub trait ComponentSource: Send {
     /// ID of the component's 3D Object.
     fn entity_id(&self) -> &str;
 

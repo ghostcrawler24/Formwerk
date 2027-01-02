@@ -28,6 +28,8 @@ pub(crate) struct LaterDrawing {
     on: bool,
     /// What the App shows; `None` until it says so for the open project.
     shown: Option<Shown>,
+    /// The Saved Views opened since, which are shown beside that.
+    opened: Vec<String>,
 }
 
 /// What the App shows of the open project.
@@ -50,10 +52,20 @@ impl LaterDrawing {
         self.on.then(|| self.places(snapshot))
     }
 
-    /// The floor plans of `snapshot` the App shows. Where it has not said so yet, or nothing it
+    /// The floor plans of `snapshot` the App shows, with the Saved Views opened since it said so.
+    fn places(&self, snapshot: &ProjectSnapshot) -> Vec<ScenePlace> {
+        let mut places = self.places_told(snapshot);
+        for id in &self.opened {
+            places.push(ScenePlace::View(id.clone()));
+            places.push(ScenePlace::BelowView(id.clone()));
+        }
+        places
+    }
+
+    /// The floor plans of `snapshot` the App said it shows. Where it has not said so yet, or nothing it
     /// named is there any more, those it begins with: the Storey at elevation 0, else the lowest,
     /// with what shows through.
-    fn places(&self, snapshot: &ProjectSnapshot) -> Vec<ScenePlace> {
+    fn places_told(&self, snapshot: &ProjectSnapshot) -> Vec<ScenePlace> {
         let exists = |place: &ScenePlace| match place {
             ScenePlace::Storey(id) | ScenePlace::BelowStorey(id) => {
                 snapshot.storeys().iter().any(|storey| storey.id() == id)
@@ -75,25 +87,18 @@ impl LaterDrawing {
         }
     }
 
-    /// The Saved View `id` is opened and so shown, beside what is shown until the App says more.
+    /// The Saved View `id` is opened and so shown, beside what is shown already, until the App says
+    /// more.
     pub(crate) fn show_view(&mut self, id: &str) {
-        let shown = self.shown.get_or_insert(Shown {
-            places: Vec::new(),
-            model: false,
-        });
-        for place in [
-            ScenePlace::View(id.to_string()),
-            ScenePlace::BelowView(id.to_string()),
-        ] {
-            if !shown.places.contains(&place) {
-                shown.places.push(place);
-            }
+        if !self.opened.iter().any(|opened| opened == id) {
+            self.opened.push(id.to_string());
         }
     }
 
     /// Forgets what is shown, when the project is closed or another one is opened.
     pub(crate) fn forget_shown(&mut self) {
         self.shown = None;
+        self.opened.clear();
     }
 
     /// What of the `pending` of `scenes` of `snapshot` comes next: a floor plan shown, the bodies
@@ -161,20 +166,21 @@ impl Orchestrator {
     ) -> Result<(), OrchestratorError> {
         self.current_project()?;
         self.later_drawing.shown = Some(Shown { places, model });
+        self.later_drawing.opened.clear();
         Ok(())
     }
 
     /// Computes the next piece of `ProjectState.pending`: a floor plan shown, else the bodies if 3D
     /// is visible, else the floor plan nearest to those shown, else the bodies. Bodies come in
-    /// short steps and their scenes with the last one; until then nothing is drawn otherwise. With
-    /// nothing missing nothing changes. An error means there is no open project.
+    /// short steps and their scenes with the last one; until then nothing is drawn otherwise, only
+    /// `pending.bodies` falls. With nothing missing nothing changes. An error means there is no
+    /// open project.
     pub fn draw_pending(&mut self) -> Result<DisplayChange, OrchestratorError> {
         let mut project = self
             .open_project
             .take()
             .ok_or(OrchestratorError::NoOpenProject)?;
-        let drawn = self.next_piece(&project);
-        let before = drawn.map(|drawn| std::mem::replace(&mut project.scenes, drawn));
+        let before = self.draw_next_piece(&mut project);
         self.open_project = Some(project);
         match before {
             // What an AI preview shows of the project it has from the complete scenes already.
@@ -183,25 +189,40 @@ impl Orchestrator {
         }
     }
 
-    /// The scenes of `project` with the next piece of what is pending; `None` if nothing is, or
-    /// while bodies are still missing.
-    fn next_piece(&mut self, project: &OpenProject) -> Option<ProjectScenes> {
-        let pending = project.scenes.pending.as_ref()?;
+    /// Draws the next piece of what is pending of `project`, and gives its scenes before; `None` if
+    /// nothing is drawn otherwise, as nothing is pending or bodies are still missing.
+    fn draw_next_piece(&mut self, project: &mut OpenProject) -> Option<ProjectScenes> {
+        let scenes = &mut project.scenes;
+        let pending = scenes.pending.as_ref()?;
         let next = self
             .later_drawing
-            .next_step(&project.snapshot, &project.scenes, pending);
-        match next {
-            NextStep::Plan(place) => Some(self.drawn_as_asked(project, Asked::Plans(&[place]))),
-            NextStep::Bodies => self.with_painter(project, |meshes, painter| {
-                meshes.build_bodies(painter, &project.snapshot, &project.derived, BODY_STEP)
-            }),
-        }
+            .next_step(&project.snapshot, scenes, pending);
+        let places = match next {
+            NextStep::Plan(place) => vec![place],
+            NextStep::Bodies => {
+                let missing = self.mesh_cache.build_missing(
+                    self.scene_tools.engine.as_ref(),
+                    &self.scene_tools.mesh_store,
+                    &self.profiler,
+                    BODY_STEP,
+                );
+                if missing > 0 {
+                    if let Some(pending) = &mut scenes.pending {
+                        pending.bodies = missing as u32;
+                    }
+                    return None;
+                }
+                Vec::new()
+            }
+        };
+        let drawn = self.drawn_as_asked(project, Asked::Plans(&places));
+        Some(std::mem::replace(&mut project.scenes, drawn))
     }
 
     /// The scenes of the open project with all that is pending, for what needs them complete at
     /// once: the preview of an AI Change Set and the comparison in 3D. `None` if nothing is
-    /// pending, or without an open project. The project keeps its scenes: the UI gets what is
-    /// pending with [`Self::draw_pending`], then from memory. Their meshes are in the Mesh-Store.
+    /// pending, or without an open project. The project keeps its scenes, as the UI gets what is
+    /// pending with [`Self::draw_pending`]; what was built now it then finds in memory.
     pub(crate) fn complete_scenes(&mut self) -> Option<ProjectScenes> {
         let project = self.open_project.take()?;
         let complete = project
@@ -210,11 +231,6 @@ impl Orchestrator {
             .is_some()
             .then(|| self.drawn_as_asked(&project, Asked::Everything));
         self.open_project = Some(project);
-        if let Some(scenes) = &complete {
-            self.scene_tools
-                .mesh_store
-                .project_goes_out(&scenes.geometry);
-        }
         complete
     }
 }

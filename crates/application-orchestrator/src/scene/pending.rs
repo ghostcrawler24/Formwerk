@@ -47,11 +47,25 @@ pub struct PendingScenes {
     /// Whether bodies are missing: the meshes and geometry hints there are are those of the bodies
     /// built so far.
     pub model: bool,
+    /// How many bodies are missing, 0 without `model`: it falls with every step of
+    /// [`crate::Orchestrator::draw_pending`] that builds bodies, also where nothing is drawn otherwise
+    /// yet.
+    pub bodies: u32,
 }
 
 impl PendingScenes {
+    /// The floor plans `plans` and `bodies` bodies, if anything is missing.
+    pub(super) fn of(plans: Vec<ScenePlace>, bodies: usize) -> Option<Self> {
+        let pending = Self {
+            plans,
+            model: bodies > 0,
+            bodies: bodies as u32,
+        };
+        pending.if_any()
+    }
+
     /// This, if anything is missing.
-    pub(super) fn if_any(self) -> Option<Self> {
+    fn if_any(self) -> Option<Self> {
         (self.model || !self.plans.is_empty()).then_some(self)
     }
 

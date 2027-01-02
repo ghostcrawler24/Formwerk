@@ -472,6 +472,8 @@ impl Orchestrator {
         let Some(open) = self.ai.open_set.as_mut() else {
             return;
         };
+        // The bodies and floor plans of the project serve it too: it costs what its entries change.
+        open.meshes.share(&self.mesh_cache);
         open.build_preview(
             &self.scene_tools,
             &self.profiler,

@@ -55,9 +55,9 @@ const UNUSED_FORMS: usize = 4;
 pub(super) struct PlanCache {
     /// By the cache key of the component and the height of the cut plane (its bits), in each
     /// form of it, first those a view of the state shows.
-    kept: HashMap<(String, u64), Vec<KeptPlan>>,
+    kept: HashMap<(String, u64), Vec<Arc<KeptPlan>>>,
     /// Those of the state before that no view has asked for yet.
-    before: HashMap<(String, u64), Vec<KeptPlan>>,
+    before: HashMap<(String, u64), Vec<Arc<KeptPlan>>>,
 }
 
 impl PlanCache {
@@ -103,7 +103,7 @@ impl PlanCache {
         cut_areas: CutAreas,
         attributes: &PlanAttributes,
     ) -> Option<usize> {
-        let position = |plans: &Vec<KeptPlan>| {
+        let position = |plans: &Vec<Arc<KeptPlan>>| {
             plans
                 .iter()
                 .position(|plan| plan.cut_areas == cut_areas && plan.holds_with(attributes))
@@ -117,6 +117,18 @@ impl PlanCache {
         let kept = self.kept.entry(key.clone()).or_default();
         kept.push(plan);
         Some(kept.len() - 1)
+    }
+
+    /// Has the pieces `other` has in memory too, for the next state.
+    pub(super) fn share(&mut self, other: &Self) {
+        for (key, plans) in &other.kept {
+            let kept = self.kept.entry(key.clone()).or_default();
+            for plan in plans {
+                if !kept.iter().any(|known| Arc::ptr_eq(known, plan)) {
+                    kept.push(Arc::clone(plan));
+                }
+            }
+        }
     }
 
     /// The triangles of all pieces in memory, by their Plan-Geometrie-Schlüssel.
@@ -150,7 +162,7 @@ impl PlanCache {
                     .or_else(|| known.plan_geometry(geometry_key))
             };
             let plan = KeptPlan::of(component, cut_z, cut_areas, attributes, triangles, profiler);
-            kept.push(plan);
+            kept.push(Arc::new(plan));
             kept.len() - 1
         });
         &kept[index]

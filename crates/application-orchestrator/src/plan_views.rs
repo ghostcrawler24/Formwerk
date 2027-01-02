@@ -28,8 +28,7 @@ use serde_json::Value;
 
 use crate::progress::Progress;
 use crate::projects::kernel_error;
-use crate::scene::{Asked, MeshCache, OverrideDisplay, ProjectScenes, RenovationDisplay};
-use crate::state_scene::StatePainter;
+use crate::scene::{Asked, OverrideDisplay, ProjectScenes, RenovationDisplay};
 use crate::{OpenProject, Orchestrator, OrchestratorError, ProjectState};
 
 /// The Pen Set a view chose.
@@ -244,30 +243,16 @@ impl Orchestrator {
         project: &OpenProject,
         asked: Asked<'_>,
     ) -> ProjectScenes {
-        self.with_painter(project, |meshes, painter| {
-            let progress = Progress::none();
-            meshes.scenes(
-                painter,
-                &project.snapshot,
-                &project.derived,
-                asked,
-                progress,
-            )
-        })
-    }
-
-    /// What `draw` gives with the bodies and floor plans of the open project in memory and the
-    /// painter that draws `project` with what the session chose.
-    pub(crate) fn with_painter<T>(
-        &mut self,
-        project: &OpenProject,
-        draw: impl FnOnce(&mut MeshCache, &StatePainter<'_>) -> T,
-    ) -> T {
         let snapshot = &project.snapshot;
         let views = self.view_sessions.plans(snapshot, &project.id_aliases);
         let renovation = RenovationDisplay::of(snapshot, self.renovation_filter.as_deref());
-        let painter = self.scene_tools.painter(&self.profiler, views, renovation);
-        draw(&mut self.mesh_cache, &painter)
+        self.mesh_cache.scenes(
+            &self.scene_tools.painter(&self.profiler, views, renovation),
+            snapshot,
+            &project.derived,
+            asked,
+            Progress::none(),
+        )
     }
 
     /// What the floor plan of each Storey of the open project is drawn with, for the same

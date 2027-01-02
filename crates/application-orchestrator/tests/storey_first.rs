@@ -6,15 +6,18 @@
 
 use std::path::Path;
 use std::sync::{Arc, Mutex};
+use std::thread;
+use std::time::Duration;
 
 use ai_provider::ScriptedProvider;
 use application_orchestrator::ai::{AiCancel, AiMode, AiOrder, AiOrderStatus, run_ai_order};
 use application_orchestrator::{
     CadAttributeKind, CompareBase, NewSavedView, NewWindow, OpeningAnchor, Orchestrator,
     OrchestratorError, ParameterSetting, ParameterValue, ProgressAction, ProjectState,
-    SavedViewSetting, ScenePart, ScenePlace, StoreyEntry, StoreyScene, WallEnd, WallEndRef,
+    SavedViewSetting, ScenePart, ScenePlace, Stage, StoreyEntry, StoreyScene, WallEnd, WallEndRef,
     WallSide,
 };
+use geometry::{DisplayMesh, GeometryEngine, GeometryError, Solid};
 use serde_json::json;
 
 mod support;
@@ -249,6 +252,73 @@ fn raise(orchestrator: &mut Orchestrator, wall: &str, height: f64) -> ProjectSta
     changed.state
 }
 
+/// `orchestrator` with an open AI Change Set that deletes wall-004.
+fn with_proposed_deletion(mut orchestrator: Orchestrator) -> Orchestrator {
+    let script = r#"[ { "toolCalls": [ { "name": "propose_change", "arguments": { "change": {
+        "type": "deleteObjects", "entityIds": ["wall-004"] } } } ] }, { "text": "Fertig." } ]"#;
+    let provider = ScriptedProvider::from_json(script).unwrap();
+    orchestrator.add_ai_provider("fake", "Fake", Arc::new(provider));
+    let orchestrator = Mutex::new(orchestrator);
+    let order = AiOrder {
+        max_rounds: None,
+        text: "Wand löschen".to_string(),
+        mode: AiMode::Approval,
+        provider: None,
+        model: None,
+    };
+    let end = run_ai_order(&orchestrator, &order, &AiCancel::new());
+    assert_eq!(end.status, AiOrderStatus::Answered, "{:?}", end.lines);
+    orchestrator.into_inner().unwrap()
+}
+
+/// The Mesh Keys and Plan-Geometrie-Schlüssel the scenes of `state` name.
+fn keys(state: &ProjectState) -> Vec<String> {
+    let meshes = state.scenes.iter().flat_map(|scene| &scene.meshes);
+    let meshes = meshes.chain(&state.all_storeys_scene.meshes);
+    let plans = state.scenes.iter().flat_map(|scene| &scene.plan_keys);
+    meshes
+        .map(|mesh| mesh.mesh_key.clone())
+        .chain(plans.flatten().filter_map(|key| key.geometry_key.clone()))
+        .collect()
+}
+
+/// Does `step` while something is pending, and a piece has just come: that piece is then for an
+/// older state, and what comes afterwards ends in the state of the folder computed at once.
+#[track_caller]
+fn while_pending(
+    house: &House,
+    orchestrator: &mut Orchestrator,
+    step: impl FnOnce(&mut Orchestrator) -> ProjectState,
+) {
+    assert!(orchestrator.project_state().unwrap().pending.is_some());
+    let piece = orchestrator.draw_pending().unwrap();
+
+    let state = step(orchestrator);
+
+    assert!(state.scene_revision > piece.scene_revision);
+    let mut ui = Ui::of(state);
+    finish(orchestrator, &mut ui);
+    let at_once = house.at_once(FakeEngine::new(), |_| {});
+    assert_eq!(ui.state.scenes, at_once.scenes);
+    assert_eq!(ui.state.scenes_below, at_once.scenes_below);
+    assert_eq!(ui.state.all_storeys_scene, at_once.all_storeys_scene);
+    assert_eq!(ui.state.geometry_hints, at_once.geometry_hints);
+}
+
+/// [`FakeEngine`], which takes longer for each body than a step of `draw_pending` lasts.
+struct SlowEngine(FakeEngine);
+
+impl GeometryEngine for SlowEngine {
+    fn tessellate(&self, solid: &Solid, entity_id: &str) -> Result<DisplayMesh, GeometryError> {
+        thread::sleep(Duration::from_millis(60));
+        self.0.tessellate(solid, entity_id)
+    }
+
+    fn geometry_version(&self) -> u32 {
+        self.0.geometry_version()
+    }
+}
+
 #[test]
 fn opening_computes_the_floor_plan_shown_and_no_body_and_names_the_rest() {
     let house = House::new();
@@ -360,6 +430,124 @@ fn a_3d_view_shown_comes_before_the_floor_plans_nobody_sees() {
     assert_eq!(after[bodies + 1], (vec![house.storey(2)], false));
     assert_eq!(after[bodies + 2], (vec![], false));
     assert_eq!(after.len(), bodies + 3);
+}
+
+#[test]
+fn each_step_goes_on_with_the_bodies_and_says_how_many_are_left() {
+    let house = House::new();
+    let mut orchestrator = orchestrator_with(SlowEngine(FakeEngine::new()), &house.user_data);
+    orchestrator.set_later_drawing(true);
+    let mut ui = Ui::of(orchestrator.open_project(house.path()).unwrap());
+    orchestrator
+        .show_plans(vec![house.storey(0)], true)
+        .unwrap();
+    let left = |ui: &Ui| {
+        ui.state
+            .pending
+            .as_ref()
+            .map_or(0, |pending| pending.bodies)
+    };
+    let all = left(&ui);
+    assert!(all >= 4, "a body for each wall: {all}");
+
+    for expected in (0..all).rev() {
+        let change = orchestrator
+            .profiled("draw_pending", |orchestrator| orchestrator.draw_pending())
+            .unwrap();
+        ui.take(&change);
+
+        assert_eq!(left(&ui), expected);
+        let profile = orchestrator.last_profile().unwrap();
+        assert_eq!(profile.stage(Stage::Occt).count, 1, "one body outlasts the step");
+        if expected > 0 {
+            assert_eq!(change.scene_revision, change.based_on);
+            assert!(change.scenes.is_empty() && change.model.is_none());
+            // The state is not put together again, or it would find the bodies there are.
+            assert_eq!(profile.cache_hits(), 0);
+        }
+    }
+
+    assert!(!pending(&ui.state).1);
+    finish(&mut orchestrator, &mut ui);
+    let at_once = house.at_once(FakeEngine::new(), |_| {});
+    assert_eq!(without_steps(ui.state), without_steps(at_once));
+}
+
+#[test]
+fn undo_redo_another_branch_and_the_end_of_a_merge_make_what_was_pending_outdated() {
+    let house = House::new();
+    let (mut orchestrator, _) = house.open(&FakeEngine::new());
+    while_pending(&house, &mut orchestrator, |orchestrator| {
+        raise(orchestrator, "wall-003", 2.5)
+    });
+    raise(&mut orchestrator, "wall-004", 2.5);
+    while_pending(&house, &mut orchestrator, |orchestrator| {
+        orchestrator.undo().unwrap().state
+    });
+    raise(&mut orchestrator, "wall-002", 2.5);
+    orchestrator.undo().unwrap();
+    raise(&mut orchestrator, "wall-004", 2.6);
+    orchestrator.undo().unwrap();
+    while_pending(&house, &mut orchestrator, |orchestrator| {
+        orchestrator.redo().unwrap().state
+    });
+
+    orchestrator.model_commit("Höhen", "").unwrap();
+    orchestrator.create_branch("variante", None).unwrap();
+    raise(&mut orchestrator, "wall-003", 2.7);
+    orchestrator.model_commit("Andere Höhe", "").unwrap();
+    while_pending(&house, &mut orchestrator, |orchestrator| {
+        orchestrator.switch_branch("main", None).unwrap()
+    });
+    raise(&mut orchestrator, "wall-004", 2.8);
+    orchestrator.model_commit("Noch eine Höhe", "").unwrap();
+    while_pending(&house, &mut orchestrator, |orchestrator| {
+        orchestrator.merge_start("variante").unwrap();
+        orchestrator.merge_keep_all().unwrap();
+        orchestrator.merge_take_all_without_conflict().unwrap();
+        orchestrator.merge_finish().unwrap()
+    });
+}
+
+#[test]
+fn another_project_has_nothing_of_what_was_pending_in_the_one_before() {
+    let (house, other) = (House::new(), House::new());
+    let (mut orchestrator, _) = house.open(&FakeEngine::new());
+    orchestrator
+        .show_plans(vec![house.storey(2)], true)
+        .unwrap();
+    while_pending(&other, &mut orchestrator, |orchestrator| {
+        let state = orchestrator.open_project(other.path()).unwrap();
+        // It begins with its own Storey, and its bodies come last again.
+        assert!(!planned(&state.scenes[0]).is_empty());
+        assert!(!pending(&state).0.contains(&other.storey(0)));
+        state
+    });
+}
+
+#[test]
+fn with_an_open_ai_change_set_the_meshes_of_the_state_shown_stay_to_be_fetched() {
+    let house = House::new();
+    let (orchestrator, _) = house.open(&FakeEngine::new());
+    let mut orchestrator = with_proposed_deletion(orchestrator);
+    let mut ui = Ui::of(orchestrator.project_state().unwrap());
+    finish(&mut orchestrator, &mut ui);
+    let shown = ui.state;
+
+    // The preview is computed for the whole project again, the change goes out without bodies.
+    let state = raise(&mut orchestrator, "wall-002", 2.5);
+
+    let store = orchestrator.mesh_store();
+    for (name, state) in [("the one before", &shown), ("the last", &state)] {
+        let missing = store.meshes(&keys(state)).missing;
+        assert!(missing.is_empty(), "{name}: {missing:?}");
+    }
+    // Nor does the comparison in 3D take them away.
+    orchestrator
+        .compare_model_scene(&CompareBase::LastCommit, None)
+        .unwrap();
+    assert!(store.meshes(&keys(&shown)).missing.is_empty());
+    finish(&mut orchestrator, &mut Ui::of(state));
 }
 
 #[test]
@@ -576,6 +764,10 @@ fn a_saved_view_is_drawn_when_it_is_opened_and_closed_nothing_of_it_is_pending()
     let view = ScenePlace::View(UMBAU.to_string());
     assert!(!pending(&state).0.contains(&view));
     assert!(!planned(&state.view_scenes[0].scene).is_empty());
+    // The Storey the App began with is still shown beside it.
+    let state = raise(&mut orchestrator, "wall-002", 2.5);
+    let (plans, _) = pending(&state);
+    assert!(!plans.contains(&view) && !plans.contains(&house.storey(0)));
 
     orchestrator
         .show_plans(vec![house.storey(1)], false)
@@ -735,22 +927,10 @@ fn compared_in_3d_while_bodies_are_pending_every_component_is_there() {
 #[test]
 fn the_preview_of_the_ai_shows_what_it_deletes_on_a_storey_still_pending() {
     let house = House::new();
-    let (mut orchestrator, state) = house.open(&FakeEngine::new());
-    let script = r#"[ { "toolCalls": [ { "name": "propose_change", "arguments": { "change": {
-        "type": "deleteObjects", "entityIds": ["wall-004"] } } } ] }, { "text": "Fertig." } ]"#;
-    let provider = ScriptedProvider::from_json(script).unwrap();
-    orchestrator.add_ai_provider("fake", "Fake", Arc::new(provider));
-    let orchestrator = Mutex::new(orchestrator);
-    let order = AiOrder {
-        max_rounds: None,
-        text: "Wand löschen".to_string(),
-        mode: AiMode::Approval,
-        provider: None,
-        model: None,
-    };
-    let end = run_ai_order(&orchestrator, &order, &AiCancel::new());
-    assert_eq!(end.status, AiOrderStatus::Answered, "{:?}", end.lines);
-    let mut orchestrator = orchestrator.into_inner().unwrap();
+    let engine = FakeEngine::new();
+    let (orchestrator, state) = house.open(&engine);
+
+    let mut orchestrator = with_proposed_deletion(orchestrator);
 
     let preview = orchestrator.ai_open_set().unwrap().preview;
 
@@ -769,4 +949,13 @@ fn the_preview_of_the_ai_shows_what_it_deletes_on_a_storey_still_pending() {
     // Its meshes stay to be fetched while the rest of the project comes.
     finish(&mut orchestrator, &mut Ui::of(state));
     assert!(orchestrator.mesh_store().meshes(&keys).missing.is_empty());
+    // The project and the preview share every body: each is built once, as at once.
+    let at_once = FakeEngine::new();
+    house.at_once(at_once.clone(), |_| {});
+    let sorted = |engine: &FakeEngine| {
+        let mut built = engine.built_walls();
+        built.sort();
+        built
+    };
+    assert_eq!(sorted(&engine), sorted(&at_once));
 }

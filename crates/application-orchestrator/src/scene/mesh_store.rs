@@ -76,6 +76,7 @@ pub struct ComponentMesh {
 }
 
 /// A display mesh in memory under the cache key of its component, with its Mesh Key.
+#[derive(Clone)]
 pub(super) struct KeptMesh {
     mesh_key: String,
     layer_index: u32,
@@ -258,7 +259,9 @@ impl MeshStore {
             // A commit never changes, but each view hides other Layers of it: all it ever
             // showed stays, which is at most the whole commit.
             StateKey::Commit(_) | StateKey::MigratedCommit(_) => state.newest_grows(geometry),
-            StateKey::MergeCommon | StateKey::Merge(_) => state.goes_out(geometry),
+            StateKey::Complete | StateKey::MergeCommon | StateKey::Merge(_) => {
+                state.goes_out(geometry);
+            }
         }
         if held.states.len() == HELD_STATES {
             held.states.remove(0);

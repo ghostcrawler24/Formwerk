@@ -200,7 +200,11 @@ impl Orchestrator {
             Some((commit_id, _)) => self.commit_model_scene(commit_id)?,
             // All of it, as the components without a body yet may differ too (#667).
             None => match self.complete_scenes() {
-                Some(scenes) => scenes.all_storeys,
+                Some(scenes) => {
+                    let store = &self.scene_tools.mesh_store;
+                    store.state_goes_out(&StateKey::Complete, &scenes.geometry);
+                    scenes.all_storeys
+                }
                 None => self.current_project()?.scenes.all_storeys.clone(),
             },
         };

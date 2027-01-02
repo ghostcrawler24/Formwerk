@@ -9,7 +9,7 @@
 
 use std::cell::RefCell;
 use std::collections::hash_map::Entry;
-use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -23,7 +23,7 @@ use super::appearance::{
     Looks, NO_LOOKS, OverrideDisplay, RenovationDisplay, component_appearances, scene_appearances,
 };
 use super::display_change::ScenePlace;
-use super::mesh_store::{KeptMesh, SceneGeometry};
+use super::mesh_store::{KeptMesh, MeshStore, SceneGeometry};
 use super::pending::{Asked, PendingScenes, storey_below};
 use super::plan::PlanAttributes;
 use super::plan_cache::PlanCache;
@@ -35,7 +35,7 @@ use super::types::{
 use super::visibility::ShownComponents;
 use crate::AiAccess;
 use crate::plan_views::{OpenView, PlanDisplay, PlanViews};
-use crate::profile::Stage;
+use crate::profile::{Profiler, Stage};
 use crate::progress::Progress;
 use crate::state_scene::StatePainter;
 
@@ -165,28 +165,6 @@ impl<'s> ScenePlans<'s> {
     }
 }
 
-/// How long bodies may be built.
-#[derive(Clone, Copy)]
-enum BodyTime {
-    /// Until all are there.
-    Unlimited,
-    /// Not at all: those missing come later.
-    None,
-    /// Until this moment, but one in any case.
-    Until(Instant),
-}
-
-impl BodyTime {
-    /// Whether another body may be built, after `any` or none of them.
-    fn is_left(self, any: bool) -> bool {
-        match self {
-            Self::Unlimited => true,
-            Self::None => false,
-            Self::Until(end) => !any || Instant::now() < end,
-        }
-    }
-}
-
 /// The display meshes of each component, or the hint why it has none, by its cache key.
 type Bodies = HashMap<String, Result<Vec<KeptMesh>, GeometryHint>>;
 
@@ -201,6 +179,8 @@ pub(crate) struct MeshCache {
     plans: PlanCache,
     /// The state each Layer Combination of the views makes.
     layered: Vec<LayeredState>,
+    /// The components of the state drawn last whose bodies were left out (#667), in their order.
+    missing: VecDeque<Box<dyn ComponentSource>>,
     /// The [`ProjectScenes::revision`] of the scenes drawn last. It never goes back, also not in
     /// [`Self::clear`].
     revision: u32,
@@ -496,6 +476,36 @@ impl<'s> DrawnStates<'s> {
         );
         components
     }
+
+    /// Its components whose bodies have one of the cache keys `keys`, each key once, in the order
+    /// of [`Self::to_build`].
+    fn into_components(self, mut keys: HashSet<String>) -> VecDeque<Box<dyn ComponentSource>> {
+        std::iter::once(self.own)
+            .chain(self.layered.into_iter().map(|(_, state)| state))
+            .flat_map(|state| {
+                let in_plans = state.in_plans.into_iter().map(|plan| plan.closed_walls);
+                let closed = std::iter::once(state.closed_in_model).chain(in_plans);
+                let closed: Vec<_> = closed.flat_map(|walls| walls.0.into_values()).collect();
+                state.components.into_iter().chain(closed)
+            })
+            .filter(|component| keys.remove(component.cache_key()))
+            .collect()
+    }
+}
+
+/// The bodies of `component` built by `engine`, or the hint why they cannot be; geometry
+/// `mesh_store` already holds is shared with it.
+fn build(
+    component: &dyn ComponentSource,
+    engine: &dyn GeometryEngine,
+    mesh_store: &MeshStore,
+    profiler: &Profiler,
+) -> Result<Vec<KeptMesh>, GeometryHint> {
+    let built = profiler.time(Stage::Occt, || component.bodies(engine));
+    built.map(|meshes| {
+        let geometry_version = engine.geometry_version();
+        KeptMesh::of_component(meshes, component.cache_key(), geometry_version, mesh_store)
+    })
 }
 
 impl MeshCache {
@@ -526,39 +536,6 @@ impl MeshCache {
         asked: Asked<'_>,
         progress: Progress<'_>,
     ) -> ProjectScenes {
-        let time = match asked {
-            Asked::Everything | Asked::Storey(_) => BodyTime::Unlimited,
-            Asked::Plans(_) => BodyTime::None,
-        };
-        self.draw(painter, snapshot, derived, asked, time, progress)
-            .expect("the scenes are put together unless the time for the bodies ran out")
-    }
-
-    /// Builds bodies that [`Self::scenes`] left out for the same state, for about `time` and at
-    /// least one. The scenes come with the last of them, the floor plans as far as they are in
-    /// memory; `None` while bodies are missing.
-    pub(crate) fn build_bodies(
-        &mut self,
-        painter: &StatePainter<'_>,
-        snapshot: &ProjectSnapshot,
-        derived: &Arc<DerivedModel>,
-        time: Duration,
-    ) -> Option<ProjectScenes> {
-        let time = BodyTime::Until(Instant::now() + time);
-        let asked = Asked::Plans(&[]);
-        self.draw(painter, snapshot, derived, asked, time, Progress::none())
-    }
-
-    /// [`Self::scenes`] with the bodies there is `time` for; `None` if it ran out.
-    fn draw(
-        &mut self,
-        painter: &StatePainter<'_>,
-        snapshot: &ProjectSnapshot,
-        derived: &Arc<DerivedModel>,
-        asked: Asked<'_>,
-        time: BodyTime,
-        progress: Progress<'_>,
-    ) -> Option<ProjectScenes> {
         let &StatePainter {
             engine,
             ref views,
@@ -651,32 +628,21 @@ impl MeshCache {
         self.built.retain(|key, _| {
             current_keys.contains(key.as_str()) || self.closed.contains_key(key.as_str())
         });
-        let geometry_version = engine.geometry_version();
+        let with_bodies = !matches!(asked, Asked::Plans(_));
+        let mut missing: HashSet<String> = HashSet::new();
         progress.report(0, components.len());
-        let (mut built_any, mut missing) = (false, false);
         for (index, component) in components.iter().enumerate() {
             match self.built.entry(component.cache_key().to_string()) {
                 Entry::Occupied(_) => profiler.cache_hit(),
-                Entry::Vacant(_) if !time.is_left(built_any) => missing = true,
+                Entry::Vacant(entry) if with_bodies => {
+                    entry.insert(build(*component, engine, mesh_store, profiler));
+                }
                 Entry::Vacant(entry) => {
-                    built_any = true;
-                    let built = profiler.time(Stage::Occt, || component.bodies(engine));
-                    entry.insert(built.map(|meshes| {
-                        KeptMesh::of_component(
-                            meshes,
-                            component.cache_key(),
-                            geometry_version,
-                            mesh_store,
-                        )
-                    }));
+                    missing.insert(entry.into_key());
                 }
             }
             progress.report(index + 1, components.len());
         }
-        if missing && matches!(time, BodyTime::Until(_)) {
-            return None;
-        }
-
         let scenes = profiler.time_only(Stage::State, || {
             put_together(
                 &self.built,
@@ -698,13 +664,47 @@ impl MeshCache {
                 ((*layers).clone(), keys.collect())
             })
             .collect();
-        drop(states);
+        self.missing = states.into_components(missing);
         for (layers, keys) in keys {
             if let Some(layered) = self.layered.iter_mut().find(|state| state.layers == layers) {
                 layered.keys = keys;
             }
         }
-        Some(scenes)
+        scenes
+    }
+
+    /// Builds bodies [`Self::scenes`] left out, in its order, for about `time` and at least one;
+    /// how many are still missing. It goes on where it stopped, without putting a state together
+    /// again. With the last one the floor plans and bodies of the state are to be asked for anew.
+    pub(crate) fn build_missing(
+        &mut self,
+        engine: &dyn GeometryEngine,
+        mesh_store: &MeshStore,
+        profiler: &Profiler,
+        time: Duration,
+    ) -> usize {
+        let start = Instant::now();
+        while let Some(component) = self.missing.pop_front() {
+            if let Entry::Vacant(entry) = self.built.entry(component.cache_key().to_string()) {
+                entry.insert(build(component.as_ref(), engine, mesh_store, profiler));
+            }
+            if start.elapsed() >= time {
+                break;
+            }
+        }
+        self.missing.len()
+    }
+
+    /// Has the bodies and floor plans `other` has in memory too, so that the next state drawn
+    /// computes only what neither has: the preview of an AI Change Set is the project but for its
+    /// entries.
+    pub(crate) fn share(&mut self, other: &Self) {
+        for (key, bodies) in &other.built {
+            if !self.built.contains_key(key) {
+                self.built.insert(key.clone(), bodies.clone());
+            }
+        }
+        self.plans.share(&other.plans);
     }
 
     /// Makes the states the Layer Combinations `drawn` of the views of `painter` need of
@@ -762,6 +762,7 @@ impl MeshCache {
         self.closed.clear();
         self.plans.clear();
         self.layered.clear();
+        self.missing.clear();
     }
 }
 
@@ -994,7 +995,7 @@ fn put_together(
         .collect();
     let bodies_missing = components
         .iter()
-        .any(|component| built(*component).is_none());
+        .filter(|component| built(**component).is_none());
     let on_storeys = states.all().flat_map(DrawnState::all_components);
     plans
         .borrow_mut()
@@ -1024,11 +1025,7 @@ fn put_together(
             meshes: all_meshes,
         },
         geometry_hints,
-        pending: PendingScenes {
-            plans: pending_plans.take(),
-            model: bodies_missing,
-        }
-        .if_any(),
+        pending: PendingScenes::of(pending_plans.take(), bodies_missing.count()),
         geometry: Arc::new(geometry),
     }
 }

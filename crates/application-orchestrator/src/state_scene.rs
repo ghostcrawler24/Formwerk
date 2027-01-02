@@ -28,6 +28,9 @@ const KEPT_STATES: usize = 8;
 /// A state [`KeptStates`] holds.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum StateKey {
+    /// The open project itself with all its bodies, as the comparison in 3D has it while some are
+    /// pending (#667). Only the Mesh-Store knows it.
+    Complete,
     /// The state of a commit, by its ID; it never changes.
     Commit(String),
     /// The state of a commit from before the migration of the old Freeforms, with the IDs the
