@@ -78,9 +78,10 @@ function hint(): string {
   return document.querySelector(".statusbar-hint")?.textContent ?? "";
 }
 
-async function opened(backend: MockBackendClient): Promise<void> {
-  await openFloorPlan(backend);
+async function opened(backend: MockBackendClient): Promise<HTMLElement> {
+  const plan = await openFloorPlan(backend);
   await findToolButton("Wand");
+  return plan;
 }
 
 /** Starts „Detail fördern“ from the topbar; the details its dialog offers. */
@@ -271,4 +272,24 @@ test("the Pet Palette and the context menu of the plan offer them where they fit
   expect(at(["part-001", "part-002"])).toEqual([
     [DEMOTE, "Nur ein Detail auf einmal. „Löschen“ nimmt mehrere zurück."],
   ]);
+});
+
+test.each([
+  ["Rahmen fördern", "window-001", "promotePart"],
+  [DEMOTE, "part-002", "demotePart"],
+] as const)("„%s“ of the context menu is sent once while the core works on it", async (entry, id, method) => {
+  const backend = backendWith([
+    { id: "part-002", objectType: "part", hostId: "window-002", detail: "frame" },
+  ]);
+  const sent = vi.spyOn(backend, method).mockReturnValue(new Promise<never>(() => {}));
+  await opened(backend);
+  await selectInPanel(id);
+
+  for (let times = 0; times < 2; times += 1) {
+    fireEvent.contextMenu(await row(id));
+    fireEvent.click(await screen.findByRole("menuitem", { name: entry }));
+    await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+  }
+
+  expect(sent).toHaveBeenCalledTimes(1);
 });

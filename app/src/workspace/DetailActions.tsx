@@ -1,18 +1,14 @@
 import { useLayoutEffect, useRef } from "react";
 
-import type {
-  ChangeResult,
-  ErrorMessage,
-  OpeningDetailEntry,
-  Result,
-} from "../backend/BackendClient";
+import type { OpeningDetailEntry } from "../backend/BackendClient";
 import { useBackend } from "../backend/BackendContext";
 import { useAction, useDialogFor, useLayoutContract } from "../layout/contract";
-import { doneAtOnce, useChangeAction } from "./ChangeAction";
+import { doneAtOnce, useChangeAction, useSendChange } from "./ChangeAction";
 import { createdIds, type ChangeHandler } from "./Changes";
 import type { DetailComponents } from "./ComponentListSource";
 import type { ContextMenuItem } from "./ContextMenu";
 import type { EditActionContext, EditActionDescription } from "./EditActions";
+import { useHostPick } from "./HostPick";
 import "./DetailActions.css";
 
 const NO_DETAILS: DetailComponents = { openings: new Set(), parts: new Map() };
@@ -122,22 +118,43 @@ function demoteRefusal(ids: ReadonlySet<string>, details: DetailComponents): str
         "erst mit „Aus Block lösen“ herausnehmen.";
 }
 
-/** Sends „Detail fördern“ and „Detail zurücknehmen“ and selects what they leave. */
+/**
+ * Sends „Detail fördern“ and „Detail zurücknehmen“ (see {@link useSendChange}) and selects what
+ * they leave.
+ */
 function useDetailChanges({
+  before,
   handleChange,
   selectNew,
-}: Pick<DetailTarget, "handleChange" | "selectNew">) {
+}: Pick<DetailTarget, "before" | "handleChange" | "selectNew">) {
   const backend = useBackend();
   // The answer comes later: it goes to the view as it is then.
   const latest = useRef({ handleChange, selectNew });
   useLayoutEffect(() => {
     latest.current = { handleChange, selectNew };
   });
-  const finish = (result: Result<ChangeResult, ErrorMessage>, chosen: readonly string[]) => {
-    if (latest.current.handleChange(result) === "accepted") {
-      latest.current.selectNew(chosen);
-    }
-  };
+  const handleLatest: ChangeHandler = (result) => latest.current.handleChange(result);
+  const promote = useSendChange({
+    before,
+    send: (of: { openingId: string; detail: string }) =>
+      backend.promotePart({ entityId: of.openingId, part: of.detail }),
+    handleChange: handleLatest,
+    after: (status, _of, result) => {
+      if (status === "accepted") {
+        latest.current.selectNew(createdIds(result));
+      }
+    },
+  });
+  const demote = useSendChange({
+    before,
+    send: (of: { partId: string; hostId: string }) => backend.demotePart(of.partId),
+    handleChange: handleLatest,
+    after: (status, { hostId }) => {
+      if (status === "accepted") {
+        latest.current.selectNew([hostId]);
+      }
+    },
+  });
   return {
     /** The details `openingId` has; `null` for an error, whose message is shown. */
     detailsOf: async (openingId: string): Promise<readonly OpeningDetailEntry[] | null> => {
@@ -148,14 +165,8 @@ function useDetailChanges({
       }
       return answer.data;
     },
-    promote: async (openingId: string, detail: string) => {
-      const result = await backend.promotePart({ entityId: openingId, part: detail });
-      finish(result, createdIds(result));
-    },
-    demote: async (partId: string, details: DetailComponents) => {
-      const host = details.parts.get(partId)?.hostId;
-      finish(await backend.demotePart(partId), host === undefined ? [] : [host]);
-    },
+    promote,
+    demote,
   };
 }
 
@@ -182,7 +193,7 @@ function usePromoteDetail(target: DetailTarget): () => void {
     component: (of) => (
       <PromoteDetailDialog
         target={of}
-        promote={(detail) => void changes.promote(of.openingId, detail)}
+        promote={(detail) => changes.promote({ openingId: of.openingId, detail })}
       />
     ),
   });
@@ -265,7 +276,7 @@ export function useDetailMenu(
   ids: ReadonlySet<string>,
   hit?: string | null,
 ) => Promise<readonly ContextMenuItem[]> | null {
-  const changes = useDetailChanges({ handleChange, selectNew });
+  const changes = useDetailChanges({ before: useHostPick().cancel, handleChange, selectNew });
 
   const promoting = async (
     ids: ReadonlySet<string>,
@@ -297,7 +308,7 @@ export function useDetailMenu(
       id: `${PROMOTE_DETAIL_ACTION.id}-${detail.name}`,
       label: `${detail.label} fördern`,
       changesProject: true,
-      run: () => void changes.promote(openingId, detail.name),
+      run: () => changes.promote({ openingId, detail: detail.name }),
     }));
   };
 
@@ -318,7 +329,7 @@ export function useDetailMenu(
               changesProject: true,
               disabled: reason !== null,
               reason,
-              run: () => void changes.demote(partId, details),
+              run: () => changes.demote({ partId, hostId: details.parts.get(partId)!.hostId }),
             },
           ];
     return openingId === undefined
