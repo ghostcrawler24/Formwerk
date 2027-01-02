@@ -7,7 +7,7 @@ import type {
 } from "../../BackendClient";
 import { roundCoordinate } from "../../../plan/WallPlan";
 import { withoutConnections } from "../Connections";
-import { idsOfCopies, undrawnCopies, type MockCopySource } from "../HostedCopies";
+import { idsOfCopies, undrawnCopies, type CopyIds, type MockCopySource } from "../HostedCopies";
 import type { MockMesh } from "../Meshes";
 import { inRecordOrder, openingsOf } from "../Openings";
 import { referenceAboveFloor } from "../SlabBelow";
@@ -29,9 +29,15 @@ import { listedComponents, undrawnAmong } from "../Undrawn";
  * is no Undo Step. Copies get new IDs like the kernel's, Storey by Storey, and are
  * connected among themselves as their originals are. A component no scene draws goes to the
  * Storey in the Bauteil-Liste; what sits in one of them goes along (see
- * {@link listedComponents}). The mock has no Top Storeys.
+ * {@link listedComponents}). The copies have the IDs `given` where stairs are copied with them.
+ * The mock has no Top Storeys.
  */
-export function moveToStoreys(selected: string[], storeys: string[], copy: boolean): MockChange {
+export function moveToStoreys(
+  selected: string[],
+  storeys: string[],
+  copy: boolean,
+  given?: CopyIds,
+): MockChange {
   return (state, numbers) => {
     const { project } = state;
     const entityIds = listedComponents(state, selected, "goes to another storey");
@@ -153,7 +159,7 @@ export function moveToStoreys(selected: string[], storeys: string[], copy: boole
       });
     }
 
-    return copiesOnStoreys(state, entityIds, storeys)(state, numbers);
+    return copiesOnStoreys(state, entityIds, storeys, given)(state, numbers);
   };
 }
 
@@ -201,12 +207,13 @@ function openingOnStorey(
  * were copied („Einfügen“, #325), on each of `storeys`, like the kernel's „Auf
  * Geschoss kopieren“: at the same place, the meshes and slabs at the elevation of the new
  * Storey; new IDs, Storey by Storey, connected among themselves as their originals are, with
- * copies of what sits in them.
+ * copies of what sits in them; the IDs `given` where stairs are copied with them.
  */
 export function copiesOnStoreys(
   source: MockCopySource,
   entityIds: readonly string[],
   storeys: readonly string[],
+  given?: CopyIds,
 ): MockChange {
   return (state, numbers) => {
     const { project } = state;
@@ -226,7 +233,7 @@ export function copiesOnStoreys(
       ...mesh,
       positions: mesh.positions.map((value, index) => (index % 3 === 2 ? value + by : value)),
     });
-    const ids = idsOfCopies(state, source, entityIds, storeys.length, numbers);
+    const ids = idsOfCopies(state, source, entityIds, storeys.length, numbers, given);
     const parameters = new Map(state.parameters);
     const copies = storeys.map((target, index) => {
       const renamed = ids.renamed[index];

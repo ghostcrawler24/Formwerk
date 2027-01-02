@@ -25,7 +25,7 @@ import {
   type MockOutcome,
   type MockProjectState,
 } from "../MockProject";
-import { idsOfCopies, undrawnCopies, type MockCopySource } from "../HostedCopies";
+import { idsOfCopies, undrawnCopies, type CopyIds, type MockCopySource } from "../HostedCopies";
 import { newParameters } from "../PresetFallbacks";
 import {
   MOCK_STAIR_PARAMETERS,
@@ -100,21 +100,22 @@ export function withChanged(
 
 /**
  * The outcome with the copies `rounds` of the stairs of `source` beside those of `state`, round by
- * round, each with the next ID and with copies of what sits in its original, at any depth.
+ * round, each with the next ID, or that of `given`, and with copies of what sits in its original, at any depth.
  */
 function withCopies(
   state: MockProjectState,
   numbers: MockIdNumbers,
   rounds: readonly (readonly MockStair[])[],
+  given: CopyIds | undefined,
   source: MockCopySource = state,
 ): MockOutcome {
   const ids = (rounds[0] ?? []).map(({ id }) => id);
-  const { renamed, numbers: given } = idsOfCopies(state, source, ids, rounds.length, numbers);
+  const copied = idsOfCopies(state, source, ids, rounds.length, numbers, given);
   const added = rounds.flatMap((copies, round) =>
-    copies.map((stair): MockStair => ({ ...stair, id: renamed[round].get(stair.id)! })),
+    copies.map((stair): MockStair => ({ ...stair, id: copied.renamed[round].get(stair.id)! })),
   );
   const parameters = new Map(state.parameters);
-  const inside = renamed.flatMap((names) => undrawnCopies(source, names, parameters));
+  const inside = copied.renamed.flatMap((names) => undrawnCopies(source, names, parameters));
   const after = withStairs(
     inside.length === 0
       ? state
@@ -128,7 +129,7 @@ function withCopies(
       added.map(({ id }) => id),
     ),
   ];
-  return errors.length > 0 ? blockedBy(errors) : changedTo(after, { numbers: given });
+  return errors.length > 0 ? blockedBy(errors) : changedTo(after, { numbers: copied.numbers });
 }
 
 /**
@@ -171,12 +172,13 @@ export function moveStairs(entityIds: string[], offset: [number, number]): MockC
 
 /**
  * „Transformieren“ of the stairs `entityIds`; with `copies` ≥ 1 they stay and copies are made,
- * round by round.
+ * round by round, with the IDs `given` where others are copied with them.
  */
 export function transformStairs(
   entityIds: string[],
   transformation: Transformation,
   copies: number,
+  given?: CopyIds,
 ): MockChange {
   return (state, numbers) => {
     if (entityIds.length === 0) {
@@ -197,6 +199,7 @@ export function transformStairs(
         Array.from({ length: copies }, (_, round) => timesOver(transformation, round + 1)).map(
           (step) => stairs.map((stair) => transformedStair(stair, step)),
         ),
+        given,
       );
     }
     const identity =
@@ -230,8 +233,16 @@ function onStorey(
   return { ...stair, values: { ...stair.values, baseStorey: storey, topStorey: top.id } };
 }
 
-/** „Auf Geschoss verschieben“ or, with `copy`, „Auf Geschoss kopieren“ of the stairs `entityIds`. */
-export function stairsToStoreys(entityIds: string[], storeys: string[], copy: boolean): MockChange {
+/**
+ * „Auf Geschoss verschieben“ or, with `copy`, „Auf Geschoss kopieren“ of the stairs `entityIds`,
+ * with the IDs `given` where others are copied with them.
+ */
+export function stairsToStoreys(
+  entityIds: string[],
+  storeys: string[],
+  copy: boolean,
+  given?: CopyIds,
+): MockChange {
   return (state, numbers) => {
     if (entityIds.length === 0) {
       return invalid(
@@ -269,6 +280,7 @@ export function stairsToStoreys(entityIds: string[], storeys: string[], copy: bo
           state,
           numbers,
           storeys.map((_, target) => there.map((copies) => copies[target])),
+          given,
         )
       : withChanged(
           state,
@@ -387,12 +399,13 @@ export function sprayStair(
 /**
  * „Einfügen“ of the stairs `stairs`, as they were when they were copied, on the Storey `storey`:
  * their Top Storey as many Storeys away as before, in the Storeys the project has now, with what
- * sat in them in `source`, the state they were copied from.
+ * sat in them in `source`, the state they were copied from, and the IDs `given`.
  */
 export function pasteStairs(
   stairs: readonly MockStair[],
   storey: string,
   source: MockCopySource,
+  given: CopyIds,
 ): MockChange {
   return (state, numbers) => {
     const { storeys } = state.project;
@@ -415,7 +428,7 @@ export function pasteStairs(
       }
       placed.push(there);
     }
-    return withCopies(state, numbers, [placed], source);
+    return withCopies(state, numbers, [placed], given, source);
   };
 }
 
