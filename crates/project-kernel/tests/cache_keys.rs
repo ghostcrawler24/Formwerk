@@ -78,20 +78,22 @@ fn a_project_keeps_its_cache_keys() {
     // Taken before the modules named their inputs (#549), but for the bounds and quantities of
     // slabs, windows and doors: their keys had left out the Storeys and the type. Those of the
     // freeform and the generic object are from when the freeform became a kind of its own (#552), those
-    // of the stair from its first version (#603).
+    // of the stair from its first version (#603). Those of walls that are joined to another,
+    // of slabs they cut and of windows and doors are from when what a partner is joined to
+    // besides left the key (#633).
     assert_eq!(
         cache_keys(&snapshot),
         [
-            "wall-001:wall-parameters:de89e51241e8c38a",
-            "wall-002:wall-parameters:0235f66f0a26b72c",
-            "wall-003:wall-parameters:69a70d2dba65809c",
+            "wall-001:wall-parameters:497e81a466ae321b",
+            "wall-002:wall-parameters:b5694b6abf1bb46c",
+            "wall-003:wall-parameters:90f0481592e818e5",
             "wall-004:wall-parameters:0b0a3472d801e0be",
-            "slab-001:slab-parameters:2b6eb273a9e86a74",
+            "slab-001:slab-parameters:864204b544bd341d",
             "slab-002:slab-parameters:b4693da55abe7062",
-            "door-001:opening-parameters:a8425940d77db0bc",
-            "window-001:opening-parameters:c20c0455f6b277c9",
-            "window-002:opening-parameters:11e46ddbd4268e95",
-            "window-002:opening-parameters:6b029fed0f4ac777",
+            "door-001:opening-parameters:34ac50b501adbb6d",
+            "window-001:opening-parameters:0e0644e0e4a184b0",
+            "window-002:opening-parameters:32fd46aba043e41c",
+            "window-002:opening-parameters:351191ec2983d363",
             "stair-001:stair-parameters:9e885f5c821b18fc",
             "freeform-001:object-bounds:bf794b37792ede1f",
             "generic-001:object-bounds:bda4f4faf57b739b",
@@ -336,15 +338,22 @@ fn the_key_of_each_kind_follows_the_records_that_shape_it() {
                 "material-002",
                 "surface-002",
                 "wall-001",
-                "wall-002",
             ],
             &[
+                // The corner of its wall is not in its key.
+                "wall-002",
                 "window-002",
                 "door-001",
                 "door-type-001",
                 "slab-001",
                 "project-001",
             ],
+        ),
+        (
+            // The wall of its second leg.
+            "window-002",
+            &["wall-001", "wall-002", "material-002", "assembly-001"],
+            &["wall-003", "window-001", "window-type-001", "slab-001"],
         ),
         (
             // The slab it is measured from and the clearance of its pocket.
@@ -356,7 +365,13 @@ fn the_key_of_each_kind_follows_the_records_that_shape_it() {
                 "slab-001",
                 "project-001",
             ],
-            &["window-001", "window-type-001", "slab-002", "wall-004"],
+            &[
+                "window-001",
+                "window-type-001",
+                "slab-002",
+                "wall-002",
+                "wall-004",
+            ],
         ),
         (
             // Its two Storeys and the Building Material of its treads with its Surface, not that
@@ -548,6 +563,60 @@ fn the_key_of_a_wall_follows_the_wall_it_crosses_in_the_body_of_a_third() {
         .map(String::as_str)
         .collect();
     assert_eq!(changed, ["wall-010", "wall-011", "wall-012"]);
+}
+
+/// `records` with the walls `a` and `b` no longer connected to each other.
+fn without_connection(records: &Records, a: &str, b: &str) -> Records {
+    let mut records = records.clone();
+    for (wall, other) in [(a, b), (b, a)] {
+        let record = records
+            .get_mut(&format!("objects/{wall}/object.json"))
+            .unwrap_or_else(|| panic!("{wall} is in the project"));
+        let connections = record["references"]["connections"]
+            .as_object_mut()
+            .expect("the wall has connections");
+        for ends in connections.values_mut() {
+            let ends = ends.as_array_mut().expect("a list");
+            ends.retain(|end| end["wallRef"] != other);
+        }
+    }
+    records
+}
+
+/// What the walls joined to a wall are joined to besides shapes neither the wall nor its
+/// openings (#633): moving a partition wall, which lets go of its partners, builds only those
+/// again and not the whole house.
+#[test]
+fn a_connection_gives_another_key_only_to_what_it_shapes() {
+    let records = with_crossing(&records());
+    let before = keys_by_id(&load(&records));
+    for (a, b, expected) in [
+        // At the far end of `wall-002` from the corner with `wall-001`.
+        ("wall-002", "wall-003", &["wall-002", "wall-003"][..]),
+        // The corner window loses its corner, the slab is cut by `wall-001`; the other window
+        // and the door of `wall-001` stay.
+        (
+            "wall-001",
+            "wall-002",
+            &["slab-001", "wall-001", "wall-002", "window-002"],
+        ),
+        // Away from the crossing of the other two in `wall-010`, and one of these.
+        ("wall-010", "wall-013", &["wall-010", "wall-013"]),
+        (
+            "wall-010",
+            "wall-012",
+            &["wall-010", "wall-011", "wall-012"],
+        ),
+    ] {
+        let after = keys_by_id(&load(&without_connection(&records, a, b)));
+
+        let changed: Vec<&str> = before
+            .keys()
+            .filter(|id| before[*id][0] != after[*id][0])
+            .map(String::as_str)
+            .collect();
+        assert_eq!(changed, expected, "{a} and {b} let go of each other");
+    }
 }
 
 #[test]

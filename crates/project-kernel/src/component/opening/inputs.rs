@@ -4,12 +4,12 @@
 
 use serde_json::Value;
 
-use super::corner::{corner_partner, legs_in};
+use super::corner::{corner_inputs, corner_partner, legs_in};
 use super::slab_below::slab_below_inputs;
 use crate::ProjectSnapshot;
 use crate::ai_access::text_without_ai_access;
 use crate::component::cache_inputs::{
-    CacheInput, cad_inputs, hosted_ids, hosted_inputs, material_inputs, met_inputs, storey_inputs,
+    CacheInput, cad_inputs, hosted_ids, hosted_inputs, material_inputs, storey_inputs, wall_inputs,
 };
 use crate::component::door::pocket;
 use crate::component::types::type_input;
@@ -27,20 +27,21 @@ pub(in crate::component) fn shape_inputs(
     inputs
 }
 
-/// The inputs of the typed parameters of the opening `json`: its type, its host wall, the
-/// Building Materials `materials` of its parts, then the rest of [`shape_inputs`] and what in it
-/// changes its shape.
+/// The inputs of the typed parameters of the opening `json`: its type, the values of its host
+/// wall ([`wall_inputs`]) and of a corner window its corner ([`corner_inputs`]), the Building
+/// Materials `materials` of its parts, then the rest of [`shape_inputs`] and what in it changes
+/// its shape ([`hosted_inputs`]). The other joints of its wall shape the wall, not what stands
+/// in it (#633).
 pub(in crate::component) fn cache_inputs(
     snapshot: &ProjectSnapshot,
     json: &Value,
     materials: Vec<String>,
 ) -> Vec<CacheInput> {
-    let host: Vec<String> = object_host_reference(json)
-        .map(str::to_string)
-        .into_iter()
-        .collect();
     let mut inputs: Vec<CacheInput> = type_input(snapshot, json).into_iter().collect();
-    inputs.extend(met_inputs(snapshot, &host));
+    if let Some(host) = object_host_reference(json) {
+        inputs.extend(wall_inputs(snapshot, "host", host));
+    }
+    inputs.extend(corner_inputs(snapshot, json));
     inputs.extend(material_inputs(snapshot, materials));
     inputs.extend(position_inputs(snapshot, json));
     inputs.extend(hosted_inputs(snapshot, json));

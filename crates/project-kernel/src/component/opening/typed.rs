@@ -171,14 +171,16 @@ pub(crate) fn opening_with_inputs(
         let leg = corner.leg_json(snapshot, json)?;
         Some((corner, leg))
     }) {
-        let of_leg = module.cache_inputs(snapshot, &leg, &[]);
+        // The leg follows its own wall, and the corner with the wall of the window.
+        let mut of_leg = module.cache_inputs(snapshot, &leg, &[]);
+        of_leg.extend(inputs.iter().cloned());
         let second_leg = Some(corner.second_leg());
         let leg = parameters_in_wall(snapshot, object, kind, &leg, second_leg, &of_leg);
         if let (Some(opening), Some(leg)) = (&mut opening, leg) {
             let corner = corner.openings(opening, leg);
             opening.set_corner(corner);
         }
-        inputs.extend(of_leg);
+        inputs = of_leg;
     }
     (opening, inputs)
 }
@@ -364,8 +366,10 @@ fn ends_in_plan(host_json: &Value, center_distance: f64, width: f64) -> Option<[
 /// Parameters of a window or a door as the kernel interprets its Project Record.
 /// `metadata().cache_key()` is its ID plus the hash of its Project Record's text and of the
 /// Project Record, CAD entries, Storeys and Layer of its host wall (its body sits in the
-/// wall): it changes whenever one of them changes. Measured from the top of the slab below it
-/// (`slabTop`, #348), it also holds the same of that slab, and of no other slab.
+/// wall), but for the connections of the wall, of which only a corner window has the one at its
+/// corner with the wall there (#633): it changes whenever one of them changes. Measured from
+/// the top of the slab below it (`slabTop`, #348), it also holds the same of that slab, and of
+/// no other slab.
 /// Shares its values with its clones, so that the model after a change takes over what it does
 /// not derive again without copying it (#631).
 #[derive(Debug, Clone, PartialEq)]

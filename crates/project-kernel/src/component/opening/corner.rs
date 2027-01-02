@@ -22,6 +22,7 @@ use super::height::bottom_above_floor;
 use super::protrusion::HostArea;
 use super::typed::{OpeningParameters, WallSide, exterior_side};
 use super::{Coverage, OpeningPlacement};
+use crate::component::cache_inputs::{CacheInput, wall_inputs};
 use crate::component::window::fields::{
     CORNER, STANDARD_LEG_WIDTH, STANDARD_POST_WIDTH, WINDOW_KIND, division_errors, value_of,
 };
@@ -476,6 +477,37 @@ pub(in crate::component) fn own_parts_json(json: &Value) -> Cow<'_, Value> {
 /// corner or without an L corner at the end it names. For the tool (#441) and the AI (#445).
 pub(crate) fn corner_partner(snapshot: &ProjectSnapshot, json: &Value) -> Option<String> {
     Corner::of(snapshot, json).map(|corner| corner.partner_id)
+}
+
+/// What the corner of the window `json` depends on beside its wall: which walls its wall is
+/// joined to at the end the corner names, and the values of the walls that end there
+/// ([`wall_inputs`]), also where they make no corner, so that one that comes is noticed.
+/// Nothing for a window without a corner.
+pub(super) fn corner_inputs(snapshot: &ProjectSnapshot, json: &Value) -> Vec<CacheInput> {
+    let Some((spec, host_id)) = CornerSpec::of(json).zip(object_host_reference(json)) else {
+        return Vec::new();
+    };
+    let connections = wall_json(snapshot, host_id)
+        .and_then(|host| wall_connections(host).ok())
+        .unwrap_or_default();
+    let ends = connections.at(spec.end);
+    let joined: String = ends
+        .iter()
+        .map(|end| format!(" {} {}", end.wall_id, end.end.key()))
+        .chain(
+            connections
+                .on_body(spec.end)
+                .iter()
+                .map(|through| format!(" {through} body")),
+        )
+        .collect();
+    let joined = CacheInput::new(host_id, format!("\n# corner at{joined}"));
+    std::iter::once(joined)
+        .chain(
+            ends.iter()
+                .flat_map(|end| wall_inputs(snapshot, "corner with", &end.wall_id)),
+        )
+        .collect()
 }
 
 /// The corner windows whose second leg lies in the wall `wall_id`, with the record of each

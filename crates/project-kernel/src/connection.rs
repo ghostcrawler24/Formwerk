@@ -249,6 +249,15 @@ pub(crate) fn on_reference_line(point: [f64; 2], through: &Value) -> bool {
         && round_coordinate(length - along) > CONNECTION_TOLERANCE
 }
 
+/// The record `object` without `references.connections`.
+pub(crate) fn without_connections(object: &Value) -> Value {
+    let mut object = object.clone();
+    if let Some(references) = object.get_mut("references").and_then(Value::as_object_mut) {
+        references.shift_remove("connections");
+    }
+    object
+}
+
 /// Whether the 3D Object `json` is of a kind whose components can be connected to one
 /// another ([`ComponentModule::has_connections`](crate::component::ComponentModule::has_connections)).
 pub(crate) fn has_connections(json: &Value) -> bool {

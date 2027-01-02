@@ -110,14 +110,19 @@ pub fn objects_locked_for_ai(snapshot: &ProjectSnapshot) -> BTreeSet<String> {
 /// without the AI Access, which shapes no component, as „AI Access ändern“ writes the record when
 /// it frees it. So neither locking nor freeing a component the kernel wrote builds it anew (#618).
 pub(crate) fn text_without_ai_access(record: &ProjectRecord) -> Cow<'_, str> {
-    match record.json().and_then(Value::as_object) {
-        Some(json) if json.contains_key(FIELD) => {
-            let mut json = json.clone();
-            json.shift_remove(FIELD);
-            Cow::Owned(format_project_record(&json))
-        }
+    match record.json() {
+        Some(json) if json.get(FIELD).is_some() => Cow::Owned(without_ai_access(json)),
         _ => Cow::Borrowed(record.text()),
     }
+}
+
+/// The text of the record `json` without the AI Access, as the kernel writes it.
+pub(crate) fn without_ai_access(json: &Value) -> String {
+    let mut json = json.clone();
+    if let Some(json) = json.as_object_mut() {
+        json.shift_remove(FIELD);
+    }
+    format_project_record(&json)
 }
 
 /// „AI Access ändern“: the records of the 3D Objects `entity_ids` with `access`, a 3D Object
