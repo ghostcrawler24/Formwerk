@@ -5,6 +5,7 @@ import { App } from "../src/App";
 import type { ProjectState, ProjectUnits } from "../src/backend/BackendClient";
 import { MockBackendClient, mockProject, mockStoreyScene } from "../src/backend/MockBackendClient";
 import { viewportContent } from "../src/viewport";
+import { expectAskedAgain, expectNoOldValue } from "./lateValues";
 import { clientPoint, type Metres } from "./planSupport";
 import { findToolButton } from "./shellButtons";
 
@@ -693,5 +694,30 @@ test("with „Seiten einzeln“ the field Oberfläche of a wall says so and is r
   expect(surface).toBeDisabled();
   expect(within(surface).getByRole("option", { selected: true })).toHaveTextContent(
     "Seiten einzeln",
+  );
+});
+
+test("after a choice the field of a wall keeps what was chosen until the new values are there, without the old one in between (#652)", async () => {
+  const backend = musterhausBackend();
+  const plan = await openPlan(backend);
+  fireEvent.click(plan, at(plan, ON_WALL_001));
+  const status = await choiceField("Umbau-Status");
+  expect(status).toHaveValue("new");
+
+  await expectNoOldValue(backend, status, "existing", () =>
+    fireEvent.change(status, { target: { value: "existing" } }),
+  );
+});
+
+test("the infobox of a wall, whose values the core could not give, shows them after the next state", async () => {
+  const backend = musterhausBackend();
+  const plan = await openPlan(backend);
+
+  await expectAskedAgain(
+    backend,
+    "wall-001",
+    () => void fireEvent.click(plan, at(plan, ON_WALL_001)),
+    infobox,
+    "Umbau-Status",
   );
 });

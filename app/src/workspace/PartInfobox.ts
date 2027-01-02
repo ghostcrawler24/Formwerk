@@ -1,12 +1,12 @@
-import { useMemo, useState } from "react";
+import { useCallback, useMemo } from "react";
 
 import { useBackend } from "../backend/BackendContext";
 import { useInfobox, type InfoboxField } from "../layout/contract";
-import { useAnswerEffect } from "../project/ProjectContext";
 import type { ChangeHandler } from "./Changes";
 import { useComponentListLoader } from "./ComponentListSource";
+import { useInfoboxSettings } from "./InfoboxSettings";
 import { valueOf } from "./ParameterForm";
-import { PART, partSettings, type PartSettings } from "./PartSettings";
+import { PART, partSettings } from "./PartSettings";
 import { readOnlyField, useProjectFields } from "./ReadOnlyField";
 import type { Selection } from "./Selection";
 import { branchPartSource, projectSource, type MeshesOfParts, type PartSource } from "./SettingsSource";
@@ -88,22 +88,6 @@ interface PartActions {
   readonly reset: (entityId: string, key: string) => Promise<void>;
 }
 
-/**
- * The settings of the detail `entityId` of `source`, `null` for any other component and, after
- * calling `failed`, when the core could not answer.
- */
-async function loadedOf(
-  source: PartSource,
-  entityId: string,
-  failed: () => void,
-): Promise<{ entityId: string; settings: PartSettings } | null> {
-  const settings = await partSettings(source, entityId);
-  if (settings?.status === "error") {
-    failed();
-  }
-  return settings?.status === "ok" ? { entityId, settings: settings.data } : null;
-}
-
 /** The fields of the one promoted detail selected, from `source`; without `actions` to look at. */
 function usePartFields(
   source: PartSource,
@@ -114,37 +98,21 @@ function usePartFields(
   const units = useUnits();
   const format = useMemo(() => infoboxLengthFormat(units), [units]);
   const [selectedId = null] = !hidden && selection.ids.size === 1 ? selection.ids : [];
-  const [loaded, setLoaded] = useState<{ entityId: string; settings: PartSettings } | null>(null);
-  const failed = useAnswerEffect(["components"], () => {
-    if (selectedId === null) {
-      return;
-    }
-    let current = true;
-    void loadedOf(source, selectedId, failed).then((next) => {
-      if (current) {
-        setLoaded(next);
-      }
-    });
-    return () => {
-      current = false;
-    };
-  }, [source, selectedId]);
-  if (selectedId === null || loaded?.entityId !== selectedId) {
+  const load = useCallback((entityId: string) => partSettings(source, entityId), [source]);
+  const loaded = useInfoboxSettings(selectedId, load);
+  if (selectedId === null || loaded === null) {
     return [];
   }
   const { parameters, values, host, attributes } = loaded.settings;
-  // A field keeps what was typed until its promise settles: then the new values are there (#652).
-  const parameter = async (...change: Parameters<PartActions["parameter"]>) => {
-    await actions?.parameter(...change);
-    const next = await loadedOf(source, selectedId, failed);
-    setLoaded((shown) => (shown?.entityId === selectedId ? next : shown));
-  };
   const fromType = `Aus dem Typ ${host.type ?? ""} von ${host.id}`;
   const own = windowFields(
     parameters.filter(({ key }) => key !== PART),
     values,
     format,
-    (key, value) => parameter(selectedId, key, value),
+    async (key, value) => {
+      await actions?.parameter(selectedId, key, value);
+      await loaded.reload();
+    },
     attributes,
     actions === null
       ? null

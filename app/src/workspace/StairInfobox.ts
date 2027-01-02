@@ -1,5 +1,3 @@
-import { useState } from "react";
-
 import type {
   CadAttributeList,
   ObjectParameter,
@@ -8,13 +6,11 @@ import type {
   ProjectUnits,
   SceneStair,
 } from "../backend/BackendClient";
-import { useBackend } from "../backend/BackendContext";
 import { useInfobox, type InfoboxField, type LengthFormat } from "../layout/contract";
-import { useAnswerEffect, useLoad } from "../project/ProjectContext";
-import { parameterListOf } from "../project/questions";
 import { appearanceFields } from "./AppearanceInfobox";
 import { useCadAttributeLists } from "./AttributePreviews";
 import type { ChangeHandler } from "./Changes";
+import { useComponentParameters } from "./InfoboxSettings";
 import { valueOf } from "./ParameterForm";
 import { useProjectFields } from "./ReadOnlyField";
 import type { Selection } from "./Selection";
@@ -213,44 +209,19 @@ export function useStairInfobox({
   onChange: () => void;
   handleChange: ChangeHandler;
 }): void {
-  const backend = useBackend();
-  const load = useLoad();
   const units = useUnits();
   const [selectedId] = !hidden && selection.ids.size === 1 ? selection.ids : [];
   const stairId = stairs?.find((candidate) => candidate.entityId === selectedId)?.entityId ?? null;
-  const [loaded, setLoaded] = useState<(StairSource & { readonly stairId: string }) | null>(null);
-  useAnswerEffect(["components"], (failed) => {
-    if (stairId === null) {
-      return;
-    }
-    let current = true;
-    void Promise.all([load(parameterListOf("stair")), backend.objectParameters([stairId])]).then(
-      ([parameters, values]) => {
-        if (current) {
-          setLoaded(
-            parameters.status === "ok" && values.status === "ok"
-              ? { stairId, parameters: parameters.data, values: values.data }
-              : null,
-          );
-          if (parameters.status === "error" || values.status === "error") {
-            failed();
-          }
-        }
-      },
-    );
-    return () => {
-      current = false;
-    };
-  }, [backend, load, stairId]);
+  const loaded = useComponentParameters({
+    objectType: "stair",
+    entityId: stairId,
+    onChange,
+    handleChange,
+  });
   const attributes = useCadAttributeLists(stairId !== null);
   const fields =
-    stairId === null || loaded === null || loaded.stairId !== stairId
+    loaded === null
       ? []
-      : stairFields({ ...loaded, attributes }, units, {
-          parameter: async (key, value) => {
-            onChange();
-            handleChange(await backend.changeObjectParameters([stairId], [{ key, value }]));
-          },
-        });
+      : stairFields({ ...loaded, attributes }, units, { parameter: loaded.change });
   useInfobox(useProjectFields(fields));
 }
