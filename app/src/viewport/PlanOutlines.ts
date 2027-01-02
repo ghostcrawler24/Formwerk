@@ -168,7 +168,7 @@ export class PlanOutlines {
     const lineLook = {
       color: line.color,
       opacity: line.opacity,
-      // Thinner than any pixel: the shader draws it 1 px wide.
+      // Thinner than any pixel: the shader draws it one pixel of the screen wide.
       penWidth: 0,
       row: this.#materials.rowOf(line.dashed),
     };

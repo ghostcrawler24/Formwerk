@@ -227,7 +227,7 @@ Viewport ──(Ziehen mit der linken Taste)──► onDrag(Ecken; beim Loslass
 - **Dreiecke aus dem Backend:** `planKeys[].geometryKey` nennt den Plan-Geometrie-Schlüssel, die Option `planGeometryOf` des Viewports gibt die Dreiecke aus dem Mesh-Store: die n-te Füllung ist die der n-ten Schnittfläche des Bauteils, der n-te Umriss die seines n-ten Umrisses. Ihr Anker wird in f64 auf den Ursprung umgerechnet. Ohne Schlüssel schneidet der Viewport selbst, nur in `ComponentTriangles.ts`.
 - **Geprüft:** Bereiche, Index, Reihenfolge, Zahl der Draw Calls und Genauigkeit in Vitest. Bild, Zeiten und der Abgleich mit den Zählern des Renderers stehen im Fenster an `Test-8` noch aus.
 
-**Alles neben der Szene auf demselben Weg** ([#664](https://github.com/ghostcrawler24/Formwerk/issues/664), vierter Teil von ADR 0024): *Unterlage* (*Durchscheinen*), überlagerte Branches, Marken eines Merge, was der Vergleich aus der Basis zeichnet und die Approval-Vorschau liegen in Puffern derselben Bauart (`PlanOutlines`). Jede dieser Quellen hat höchstens zwei: ihre Füllungen und darüber ihre Linien, alle 1 px breit.
+**Alles neben der Szene auf demselben Weg** ([#664](https://github.com/ghostcrawler24/Formwerk/issues/664), vierter Teil von ADR 0024): *Unterlage* (*Durchscheinen*), überlagerte Branches, Marken eines Merge, was der Vergleich aus der Basis zeichnet und die Approval-Vorschau liegen in Puffern derselben Bauart (`PlanOutlines`). Jede dieser Quellen hat höchstens zwei: ihre Füllungen und darüber ihre Linien, alle einen Gerätepixel breit, bei jeder Skalierung von Windows. Die Linien der Szene selbst sind mindestens einen CSS-Pixel breit.
 
 | Quelle | Linien | Füllung | Draw Calls bei jeder Größe | Reihenfolge |
 |---|---|---|---|---|

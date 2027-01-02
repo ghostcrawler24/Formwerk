@@ -40,7 +40,7 @@ Zwei Ansichten mit gleicher Darstellung teilen beide Teile. Zoom, Maßstab und *
 
 Ein eigenes `ShaderMaterial`, eine Instanz je Ansicht; gleiche Quelltexte teilen das Programm. Alles bleibt transparent, ohne Tiefentest im Grundriss. Farben gehen als sRGB mit 8 Bit hinein und unverändert hinaus.
 
-**Linie.** Ein Stück sind vier Vertices. Der Vertex-Shader schiebt sie um die halbe Breite nach außen: Stift-mm × Maßstab, mindestens 1 px (CSS-Pixel wie heute), bei *Dünne Linien* genau 1 px. Beide Enden werden wie in `strokeOf` um die halbe Breite verlängert. Es gibt also **keine Gehrung**: Ecken schließen sich durch die überstehenden Enden, wie heute. Die Kanten glättet weiter MSAA. Linien sind deckend, Überlagerungen darum unsichtbar.
+**Linie.** Ein Stück sind vier Vertices. Der Vertex-Shader schiebt sie um die halbe Breite nach außen: Stift-mm × Maßstab, mindestens 1 px (CSS-Pixel wie heute), bei *Dünne Linien* genau 1 px. Was neben der Szene liegt (Unterlage, Vergleich, Marken …), ist einen Gerätepixel breit, wie die Linien von WebGL vorher. Beide Enden werden wie in `strokeOf` um die halbe Breite verlängert. Es gibt also **keine Gehrung**: Ecken schließen sich durch die überstehenden Enden, wie heute. Die Kanten glättet weiter MSAA. Linien sind deckend, Überlagerungen darum unsichtbar.
 
 **Striche.** Jedes Stück trägt die Lauflänge seiner beiden Enden über die ganze Polylinie, gerechnet in f64. Der Fragment-Shader sucht den Strich im Muster. Heute ist auch jeder Strich an beiden Enden um die halbe Breite länger. Der Shader bildet das nach: Er schneidet die Striche erst auf das Stück zu und verlängert sie dann. Sonst ragte ein Strich, der erst hinter der Ecke beginnt, in das Stück davor.
 

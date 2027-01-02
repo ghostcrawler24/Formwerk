@@ -19,7 +19,7 @@ import {
   type ViewportScene,
 } from "../src/viewport";
 import { showingMocks } from "./meshSupport";
-import { lineMesh, planMeshes } from "./planLines";
+import { lineMesh, planMesh, planMeshes } from "./planLines";
 import { type Copy, renderers, watchCopies } from "./rendererStandIn";
 
 // jsdom kann nicht mit WebGL zeichnen; der Ersatz zählt, wie oft three.js einen Renderer anlegt.
@@ -334,6 +334,24 @@ test("on a screen with another scaling all plans are drawn sharply again, each t
   changeTo(2);
   await frame();
   expect(copies).toHaveLength(drawn + 1);
+});
+
+test("the lines beside the scene are one pixel of the screen wide, those of the scene at least one CSS pixel, on every scaling (#664)", () => {
+  const changeTo = onScreen(1.5);
+  const { viewport, host } = open();
+  viewport.setUnderlay(scene("wall-below"));
+  viewport.setScene(scene("wall-above"));
+  /** The least width of a line of `source`, in CSS pixels. */
+  const thinnest = (source?: "underlay") =>
+    (planMesh(host, "lines", source).material.uniforms.pixel.value as number) *
+    viewportContent(host)!.pixelsPerMetre;
+
+  for (const ratio of [1.5, 2, 1]) {
+    changeTo(ratio);
+
+    expect(thinnest("underlay"), `scaling ${ratio}`).toBeCloseTo(1 / ratio, 9);
+    expect(thinnest(), `scaling ${ratio}`).toBeCloseTo(1, 9);
+  }
 });
 
 test("on a screen with another scaling the 3D view is drawn sharply again, and nothing is built", async () => {
