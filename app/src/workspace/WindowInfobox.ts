@@ -193,22 +193,25 @@ export function useWindowInfobox({
     parameters: ParameterDefinition[];
     values: ObjectParameter[];
   } | null>(null);
+  const loadWindow = async (id: string) => {
+    const [parameters, values] = await Promise.all([
+      load(parameterListOf(kind)),
+      backend.objectParameters([id]),
+    ]);
+    return parameters.status === "ok" && values.status === "ok"
+      ? { windowId: id, parameters: parameters.data, values: values.data }
+      : null;
+  };
   useAnswerEffect(["components"], () => {
     if (windowId === null) {
       return;
     }
     let current = true;
-    void Promise.all([load(parameterListOf(kind)), backend.objectParameters([windowId])]).then(
-      ([parameters, values]) => {
-        if (current) {
-          setLoaded(
-            parameters.status === "ok" && values.status === "ok"
-              ? { windowId, parameters: parameters.data, values: values.data }
-              : null,
-          );
-        }
-      },
-    );
+    void loadWindow(windowId).then((next) => {
+      if (current) {
+        setLoaded(next);
+      }
+    });
     return () => {
       current = false;
     };
@@ -225,6 +228,9 @@ export function useWindowInfobox({
           async (key, value) => {
             onChange();
             handleChange(await backend.changeObjectParameters([windowId], [{ key, value }]));
+            // A field keeps what was typed until this settles: then the new values are there (#652).
+            const next = await loadWindow(windowId);
+            setLoaded((shown) => (shown?.windowId === windowId ? next : shown));
           },
           attributes,
           {
