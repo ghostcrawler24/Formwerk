@@ -523,11 +523,14 @@ function useUndrawnBlocks(): UndrawnBlocks {
   const [undrawn, setUndrawn] = useKeptState(NONE_UNDRAWN);
   useAnswerEffect(
     ["components"],
-    () => {
+    (failed) => {
       let current = true;
       void loadComponents().then((loaded) => {
         if (!current) {
           return;
+        }
+        if (loaded.status === "error") {
+          failed();
         }
         const components = loaded.status === "ok" ? loaded.data : [];
         const { walls, slabs } = drawnBlocksOf(store.project);

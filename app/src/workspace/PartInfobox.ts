@@ -99,7 +99,7 @@ function usePartFields(
   const format = useMemo(() => infoboxLengthFormat(units), [units]);
   const [selectedId = null] = !hidden && selection.ids.size === 1 ? selection.ids : [];
   const [loaded, setLoaded] = useState<{ entityId: string; settings: PartSettings } | null>(null);
-  useAnswerEffect(["components"], () => {
+  useAnswerEffect(["components"], (failed) => {
     if (selectedId === null) {
       return;
     }
@@ -109,6 +109,9 @@ function usePartFields(
         setLoaded(
           settings?.status === "ok" ? { entityId: selectedId, settings: settings.data } : null,
         );
+        if (settings?.status === "error") {
+          failed();
+        }
       }
     });
     return () => {

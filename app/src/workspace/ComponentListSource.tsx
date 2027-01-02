@@ -109,10 +109,15 @@ export function ComponentListProvider({ children }: { children: ReactNode }) {
   const [details, setDetails] = useState(NO_DETAILS);
   useAnswerEffect(
     ["components"],
-    () => {
+    (failed) => {
       let current = true;
       void load().then((listed) => {
-        if (current && listed.status === "ok") {
+        if (!current) {
+          return;
+        }
+        if (listed.status === "error") {
+          failed();
+        } else {
           const found = nestableAmong(listed.data);
           setNestable((last) => (sameNestable(last, found) ? last : found));
           const listedDetails = detailsAmong(listed.data);
