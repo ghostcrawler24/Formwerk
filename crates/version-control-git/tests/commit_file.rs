@@ -107,6 +107,43 @@ fn the_files_in_folders_come_from_every_commit_once() {
     assert!(overrides("view-002").is_empty());
 }
 
+/// #682: a folder in the way of the last file. The commit goes back, and with it what was written
+/// and deleted before.
+#[test]
+fn a_commit_whose_files_cannot_be_written_leaves_the_branch_and_the_folder_as_they_were() {
+    let (folder, _) = committed_repository();
+    let git = GitVersionControl;
+    let old = folder.path().join("objects/wall-001/object.json");
+    fs::create_dir_all(old.parent().unwrap()).unwrap();
+    fs::write(&old, "wall").unwrap();
+    let last = git.commit(folder.path(), "Wand\n").unwrap();
+    fs::create_dir_all(folder.path().join("zuletzt.json/im-weg")).unwrap();
+    let branch = git.current_branch(folder.path()).unwrap().unwrap();
+    let file = |path: &str, text: Option<&str>| (path.to_string(), text.map(str::to_string));
+
+    let result = git.commit_files_to_branch(
+        folder.path(),
+        &branch,
+        "Umgestellt\n",
+        &[
+            file("objects/wall-001/object.json", None),
+            file("objects/wall~VA-1/object.json", Some("wall")),
+            file("project.json", Some("{\"name\":\"Haus\"}\n")),
+            file("zuletzt.json", Some("{}\n")),
+        ],
+    );
+
+    assert!(result.is_err(), "{result:?}");
+    assert_eq!(git.head_commit(folder.path()).unwrap(), Some(last));
+    assert_eq!(fs::read_to_string(&old).unwrap(), "wall");
+    assert_eq!(
+        fs::read_to_string(folder.path().join("project.json")).unwrap(),
+        "{}\n"
+    );
+    assert!(!folder.path().join("objects/wall~VA-1").exists());
+    assert!(git.changed_files(folder.path()).unwrap().is_empty());
+}
+
 fn committed_repository() -> (TemporaryFolder, String) {
     let folder = TemporaryFolder::new();
     let git = GitVersionControl;

@@ -32,6 +32,7 @@ use project_kernel::{
 
 use crate::branches::MAIN;
 use crate::calendar::rfc3339_utc;
+use crate::id_migration::none_of_the_current;
 use crate::model_commit::version_control_error;
 use crate::take_over::short_id;
 use crate::{OpenProject, Orchestrator, OrchestratorError};
@@ -138,9 +139,10 @@ impl Orchestrator {
                     message.push_str(&renamed_id_line(old, new));
                 }
             }
-            version_control
+            let committed = version_control
                 .commit_files_to_branch(folder, &branch.name, &message, &files)
-                .map_err(version_control_error)?;
+                .map_err(version_control_error);
+            none_of_the_current(committed, &branch.name, current)?;
         }
         Ok(pending)
     }
