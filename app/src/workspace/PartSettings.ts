@@ -31,13 +31,19 @@ export interface PartSettings extends Fields {
   readonly attributes: readonly CadAttributeList[];
 }
 
-/** The settings of the component `entityId` of `source`; `null` if it is no promoted detail. */
+/**
+ * The settings of the component `entityId` of `source`; `null` if it is no promoted detail. What the
+ * source cannot say, e.g. the kind or the host, is an error.
+ */
 export async function partSettings(
   source: PartSource,
   entityId: string,
 ): Promise<Result<PartSettings, ErrorMessage> | null> {
   const kinds = await source.kinds([entityId]);
-  if (kinds.status === "error" || kinds.data[0] !== PART) {
+  if (kinds.status === "error") {
+    return kinds;
+  }
+  if (kinds.data[0] !== PART) {
     return null;
   }
   const [fields, host, attributes] = await Promise.all([
@@ -48,21 +54,30 @@ export async function partSettings(
   if (fields.status === "error") {
     return fields;
   }
-  if (host === null) {
-    return null;
+  if (host.status === "error") {
+    return host;
   }
   const lists = attributes.status === "ok" ? attributes.data : [];
-  return { status: "ok", data: { ...fields.data, host, attributes: lists } };
+  return { status: "ok", data: { ...fields.data, host: host.data, attributes: lists } };
 }
 
-/** The host of the promoted detail `entityId` of `source`; `null` for any other component. */
-export async function partHost(source: PartSource, entityId: string): Promise<PartHost | null> {
+/** The host of the promoted detail `entityId` of `source`, or why it cannot be read. */
+export async function partHost(
+  source: PartSource,
+  entityId: string,
+): Promise<Result<PartHost, ErrorMessage>> {
   const id = await source.hostOf(entityId);
   if (id === null) {
-    return null;
+    return {
+      status: "error",
+      error: { message: `Der Host von ${entityId} lässt sich nicht lesen.` },
+    };
   }
   const [values, attributes] = await Promise.all([source.values([id]), source.attributes()]);
-  const typeRef = values.status === "ok" ? valueOf(values.data, "typeRef")?.value : null;
+  if (values.status === "error") {
+    return values;
+  }
+  const typeRef = valueOf(values.data, "typeRef")?.value;
   const entry =
     attributes.status === "ok" && typeof typeRef === "string"
       ? attributes.data
@@ -71,10 +86,9 @@ export async function partHost(source: PartSource, entityId: string): Promise<Pa
           .find((candidate) => candidate.id === typeRef)
       : undefined;
   const code = entry?.values.find(({ key }) => key === "code")?.value;
-  return {
-    id,
-    type: entry === undefined ? null : `${typeof code === "string" ? code : ""} ${entry.name}`.trim(),
-  };
+  const type =
+    entry === undefined ? null : `${typeof code === "string" ? code : ""} ${entry.name}`.trim();
+  return { status: "ok", data: { id, type } };
 }
 
 /**

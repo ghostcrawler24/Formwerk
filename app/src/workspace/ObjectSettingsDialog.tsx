@@ -453,9 +453,16 @@ async function withParts(
     partFields(source, partIds, others, entityIds),
     entityIds.length === 1 ? partHost(source, entityIds[0]) : null,
   ]);
-  return fields.status === "error"
-    ? fields
-    : { status: "ok", data: { ...fields.data, edges: [], protrusions: [], host } };
+  if (fields.status === "error") {
+    return fields;
+  }
+  if (host?.status === "error") {
+    return host;
+  }
+  return {
+    status: "ok",
+    data: { ...fields.data, edges: [], protrusions: [], host: host?.data ?? null },
+  };
 }
 
 /**
