@@ -310,6 +310,19 @@ export function GitBranches({
     } else {
       setRefusal(result.error.message);
     }
+    await reloadMigrated();
+  }
+
+  /**
+   * A merge migrates a branch from before the ID system first (#682), also if it is refused
+   * afterwards and without a question that stands: the project and what shows a branch load anew
+   * with the new IDs after every answer.
+   */
+  async function reloadMigrated() {
+    const state = await backend.projectState();
+    if (state.status === "ok") {
+      onChanged(state.data);
+    }
   }
 
   /** „Branch aktualisieren“ (#459): the merge of `main` (with a Remote `origin/main`) into the current branch. */
@@ -321,6 +334,7 @@ export function GitBranches({
     } else {
       setRefusal(result.error.message);
     }
+    await reloadMigrated();
   }
 
   /**

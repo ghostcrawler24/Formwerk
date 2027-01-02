@@ -16,7 +16,7 @@ use project_kernel::{
 use serde::{Deserialize, Serialize};
 
 use crate::ai::Lapse;
-use crate::branches::MAIN;
+use crate::branches::{MAIN, branch_tip};
 use crate::calendar::rfc3339_utc;
 use crate::model_commit::version_control_error;
 use crate::parameter_names::{ParameterOwner, parameter_name};
@@ -220,19 +220,35 @@ impl Orchestrator {
     /// „In <aktuell> mergen“: starts the merge of the branch `source` into the current one.
     /// Refused with Working Changes (new Provenance Logs under `provenance/` are none: they
     /// stay and come into the merge commit), while another merge runs, if `source` has no commit
-    /// the current branch lacks („nichts zu mergen“) or the two have no common state.
+    /// the current branch lacks („nichts zu mergen“) or the two have no common state. Into `main` a
+    /// `source` from before the ID system is migrated first, and refused with the reason if that
+    /// fails (#682, [`Orchestrator::migrate_branch_to_merge`]); so is the current branch if `source`
+    /// is `main` ([`Orchestrator::migrate_target_branch`]). Between two other branches none is.
     pub fn merge_start(&mut self, source: &str) -> Result<MergeState, OrchestratorError> {
         if self.merge.is_some() {
             return Err(merge_error(MERGE_RUNS));
         }
         let folder = self.current_project()?.snapshot.root().to_path_buf();
-        let vc = &self.version_control;
+        let vc = Arc::clone(&self.version_control);
         let target = vc
             .current_branch(&folder)
             .map_err(version_control_error)?
             .ok_or_else(|| merge_error("Ein Merge braucht einen aktuellen Branch."))?;
         if self.has_blocking_working_changes(&folder)? {
             return Err(merge_error(MERGE_BLOCKED));
+        }
+        let main_commit = branch_tip(vc.as_ref(), &folder, MAIN)?;
+        if source == MAIN {
+            self.migrate_target_branch(&folder, &target, main_commit.as_deref())?;
+        }
+        let target_commit = branch_tip(vc.as_ref(), &folder, &target)?;
+        if target == MAIN {
+            self.migrate_branch_to_merge(
+                &folder,
+                source,
+                target_commit.as_deref(),
+                main_commit.as_deref(),
+            )?;
         }
         let branches = vc.branches(&folder).map_err(version_control_error)?;
         let commit_of = |name: &str| {
@@ -246,7 +262,6 @@ impl Orchestrator {
                 name: source.to_string(),
             })
         })?;
-        let target_commit = commit_of(&target).flatten();
         self.start_merge(&folder, source, source_commit, target, target_commit)
     }
 

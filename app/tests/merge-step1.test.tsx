@@ -183,10 +183,13 @@ test("a row of a subblock stays locked and names its host until the host is deci
       hostId: "wall-004",
       status,
     });
-  vi.spyOn(backend, "mergeStart").mockResolvedValue({
-    status: "ok",
+  const started = {
+    status: "ok" as const,
     data: merge([wall, window({ status: "locked", blocker: "wall-004" })]),
-  });
+  };
+  vi.spyOn(backend, "mergeStart").mockResolvedValue(started);
+  // The project loads anew after the start (#682), and with it the merge that runs.
+  vi.spyOn(backend, "mergeState").mockResolvedValue(started);
   const answer = vi.spyOn(backend, "mergeAnswer").mockResolvedValue({
     status: "ok",
     data: merge([

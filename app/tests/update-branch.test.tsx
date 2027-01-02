@@ -136,3 +136,19 @@ test("Working Changes refuse „Branch aktualisieren“ with the message of the 
   );
   expect(screen.queryByRole("tab", { name: TAB })).toBeNull();
 });
+
+test("after „Branch aktualisieren“ and a merge the project loads anew: the core may have migrated a branch (#682)", async () => {
+  const backend = await variantArrivedInMain();
+  await switchToBranch("variante");
+  await expectCurrentBranch("variante");
+  const refused = { status: "error", error: { message: "Abgelehnt" } } as const;
+  vi.spyOn(backend, "updateBranch").mockResolvedValue(refused);
+  vi.spyOn(backend, "mergeStart").mockResolvedValue(refused);
+  const state = vi.spyOn(backend, "projectState");
+
+  await branchMenu("variante", "Branch aktualisieren");
+  await waitFor(() => expect(state).toHaveBeenCalledTimes(1));
+
+  await branchMenu("main", "In variante mergen");
+  await waitFor(() => expect(state).toHaveBeenCalledTimes(2));
+});

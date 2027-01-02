@@ -299,8 +299,8 @@ pub trait VersionControl {
     /// joined with `/`) with its new text, or `None` to delete it. No checkout: for another
     /// branch than the current one, the project folder, its index and the current branch stay
     /// as they are. For the current branch the files are written into the project folder as
-    /// well (a folder left empty goes), and every other change stays a Working Change. The
-    /// author as with [`VersionControl::commit`]. Returns the ID of the new commit.
+    /// well (a folder left empty goes), and every other change stays a Working Change; if they
+    /// cannot be written, the branch and the files go back to what they were (#682). The author as with [`VersionControl::commit`]. Returns the ID of the new commit.
     fn commit_files_to_branch(
         &self,
         project_folder: &Path,

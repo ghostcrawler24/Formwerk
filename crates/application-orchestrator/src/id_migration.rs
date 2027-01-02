@@ -20,7 +20,10 @@
 //! whose question was aborted when it is switched to again, and what a Pull brings. A new branch
 //! at a commit from before gets its code first and then its Branch IDs
 //! ([`Orchestrator::create_branch_at`]). One made from a branch that waits for the question
-//! takes the Working Changes along and waits as well ([`Orchestrator::create_branch`]).
+//! takes the Working Changes along and waits as well ([`Orchestrator::create_branch`]). A merge into
+//! `main` and a take-over into it from a branch from before migrate it first
+//! ([`Orchestrator::migrate_branch_to_merge`]), and so does a merge of `main` into one, as with
+//! „Branch aktualisieren“ ([`Orchestrator::migrate_target_branch`]).
 //!
 //! After it the old Freeforms are migrated (`freeform_migration.rs`, #553) and then the Views
 //! (`view_migration.rs`, #579), each in commits of their own.
@@ -61,8 +64,30 @@ pub(crate) struct PendingMigration {
 pub(crate) struct NotMigrated {
     /// Whether the current branch waits because of its Working Changes.
     waits: bool,
-    /// The first failure, of whichever branch.
+    /// The first failure that kept the current branch from being migrated (see
+    /// [`none_of_the_current`]).
     failure: Option<OrchestratorError>,
+}
+
+/// `result` of the migration of the branch `name` while `current` is the current one: the failure of
+/// another branch is none of the current one, whose migration goes on, and the next opening tries
+/// that branch again (#682). The other branches need `main`, and without an author the current one
+/// cannot be migrated either, so these failures count.
+pub(crate) fn none_of_the_current<T>(
+    result: Result<T, OrchestratorError>,
+    name: &str,
+    current: Option<&str>,
+) -> Result<(), OrchestratorError> {
+    match result {
+        Err(error)
+            if name == MAIN
+                || current.is_none_or(|current| current == name)
+                || matches!(error, OrchestratorError::CommitAuthorMissing { .. }) =>
+        {
+            Err(error)
+        }
+        _ => Ok(()),
+    }
 }
 
 impl Orchestrator {
@@ -96,6 +121,10 @@ impl Orchestrator {
         if failed && choice.is_none() {
             self.leave_ai_state(Lapse::BranchSwitched);
             return self.reload_after_checkout(Some(&name), Some(ProgressAction::MigrateBranch));
+        }
+        // Before the Working Changes are settled for nothing.
+        if self.branches_from_before(&folder)?.contains(&name) {
+            self.refuse_behind_upstream(&folder, &name)?;
         }
         if self.settle_working_changes(&folder, choice)? {
             return Err(version_control_error(
@@ -220,7 +249,7 @@ impl Orchestrator {
             old.retain(|name| name != current);
             pending = Some(current.to_string());
         }
-        self.migrate_branches(folder, &old, pending.as_deref())?;
+        self.migrate_branches(folder, &old, pending.as_deref(), current)?;
         Ok(pending)
     }
 
@@ -232,7 +261,7 @@ impl Orchestrator {
     ) -> Result<(), OrchestratorError> {
         let old = self.branches_from_before(folder)?;
         if old.iter().any(|old| old == name) {
-            self.migrate_branches(folder, &[name.to_string()], None)?;
+            self.migrate_branches(folder, &[name.to_string()], None, Some(name))?;
         }
         Ok(())
     }
@@ -255,9 +284,82 @@ impl Orchestrator {
             return Ok(());
         }
         match branch_tip(version_control, folder, MAIN)? {
-            Some(main_tip) => self.migrate_branch_to_code(folder, name, code, &main_tip),
+            Some(main_tip) => self
+                .migrate_branch_to_code(folder, name, code, &main_tip)
+                .map(|_| ()),
             None => Ok(()),
         }
+    }
+
+    /// Migrates the local branch `source` to the ID system before something of it comes into the
+    /// current branch (#682), if it has no Branch Code: a new object of it has a Main ID that
+    /// another one of `main` may have meanwhile, which would move up or be refused then. For the
+    /// current branch itself see [`Self::migrate_target_branch`]. `target_commit` is the commit
+    /// it comes to and `main_commit` that of `main`. The caller migrates only if one of the two
+    /// sides is `main`: another branch may have merged `source` with its Main IDs before, and new
+    /// IDs would make a deleted and a new object of each. One commit on `source` and nothing else,
+    /// so that nothing is written if it fails, as while it is behind its Upstream; `main` gets the
+    /// code with what comes. The error says that it failed and why. Returns old ID → Branch ID. A
+    /// branch that has nothing `target_commit` lacks stays as it is, and so does every branch
+    /// without a commit on `main`, as on opening.
+    pub(crate) fn migrate_branch_to_merge(
+        &self,
+        folder: &Path,
+        source: &str,
+        target_commit: Option<&str>,
+        main_commit: Option<&str>,
+    ) -> Result<BTreeMap<String, String>, OrchestratorError> {
+        let version_control = self.version_control.as_ref();
+        let (Some(target), Some(main)) = (target_commit, main_commit) else {
+            return Ok(BTreeMap::new());
+        };
+        if source == MAIN {
+            return Ok(BTreeMap::new());
+        }
+        let Some(tip) = branch_tip(version_control, folder, source)? else {
+            return Ok(BTreeMap::new());
+        };
+        if branch_code_at(version_control, folder, Some(&tip), source)?.is_some() {
+            return Ok(BTreeMap::new());
+        }
+        let common = version_control
+            .merge_base(folder, target, &tip)
+            .map_err(version_control_error)?;
+        if common.is_none_or(|common| common == tip) {
+            return Ok(BTreeMap::new());
+        }
+        let migrate = || {
+            let main_text = version_control
+                .file_at_commit(folder, main, BRANCH_CODES_RECORD)
+                .map_err(version_control_error)?;
+            let codes = self.codes_for(folder, &[source.to_string()], main_text.as_deref())?;
+            self.migrate_branch_to_code(folder, source, &codes[source], main)
+        };
+        migrate().map_err(|error| OrchestratorError::VersionControl {
+            message: format!(
+                "Der Branch „{source}“ ist noch im alten Format und ließ sich nicht umstellen: {error}"
+            ),
+        })
+    }
+
+    /// Migrates the current branch `branch` before `main` at `main_commit` is merged into it (#682),
+    /// by the rules of [`Self::migrate_branch_to_merge`]: a new object on both sides with the same
+    /// Main ID would refuse the merge. The caller has made sure that no Working Changes are open.
+    /// If the branch moved, the project loads again, without its Undo Steps, as after
+    /// [`Self::migrate_current_branch`].
+    pub(crate) fn migrate_target_branch(
+        &mut self,
+        folder: &Path,
+        branch: &str,
+        main_commit: Option<&str>,
+    ) -> Result<(), OrchestratorError> {
+        let before = branch_tip(self.version_control.as_ref(), folder, branch)?;
+        self.migrate_branch_to_merge(folder, branch, main_commit, main_commit)?;
+        if branch_tip(self.version_control.as_ref(), folder, branch)? != before {
+            self.leave_ai_state(Lapse::BranchSwitched);
+            self.reload_after_checkout(Some(branch), None)?;
+        }
+        Ok(())
     }
 
     /// The local branches besides `main` without an entry of their own in `branch-codes.json`
@@ -293,12 +395,14 @@ impl Orchestrator {
 
     /// Migrates the branches `names` from before: their codes, and the code of `waiting` (a
     /// branch whose migration waits for the question), into `branch-codes.json` of `main` in
-    /// one commit if it lacks one of them, then each branch of `names` in a commit of its own.
+    /// one commit if it lacks one of them, then each branch of `names` in a commit of its own. The
+    /// failure of another branch than `current` stops none (see [`none_of_the_current`]).
     fn migrate_branches(
         &self,
         folder: &Path,
         names: &[String],
         waiting: Option<&str>,
+        current: Option<&str>,
     ) -> Result<(), OrchestratorError> {
         if names.is_empty() && waiting.is_none() {
             return Ok(());
@@ -318,7 +422,8 @@ impl Orchestrator {
         let codes = self.codes_for(folder, &all, main_text.as_deref())?;
         self.list_codes_on_main(folder, main_text, &codes)?;
         for (name, code) in codes.iter().filter(|(name, _)| names.contains(name)) {
-            self.migrate_branch_to_code(folder, name, code, &main_tip)?;
+            let migrated = self.migrate_branch_to_code(folder, name, code, &main_tip);
+            none_of_the_current(migrated, name, current)?;
         }
         Ok(())
     }
@@ -392,8 +497,29 @@ impl Orchestrator {
         Ok(codes)
     }
 
+    /// Refuses the migration of the branch `name` while its Upstream, as of the last Fetch, has
+    /// commits it lacks (#682): the branch may be migrated there already or go on in the old format,
+    /// and with other random parts here the same object would exist twice after the Pull.
+    fn refuse_behind_upstream(&self, folder: &Path, name: &str) -> Result<(), OrchestratorError> {
+        let upstream = self
+            .version_control
+            .upstream(folder, name)
+            .map_err(version_control_error)?;
+        match upstream {
+            Some(upstream) if upstream.behind > 0 => Err(OrchestratorError::VersionControl {
+                message: format!(
+                    "„{}“ hat Commits, die „{name}“ hier noch fehlen. Hol sie zuerst mit einem Pull auf „{name}“.",
+                    upstream.name
+                ),
+            }),
+            _ => Ok(()),
+        }
+    }
+
     /// Migrates the branch `name` to the code `code` in a commit „ID-System umgestellt“ that
     /// names every ID it changes; `main_tip` is the last commit of `main` before the migration.
+    /// Refused while the branch is behind its Upstream ([`Self::refuse_behind_upstream`]).
+    /// Returns old ID → Branch ID.
     /// No commit if the branch has the code already and nothing only it has a Main ID.
     fn migrate_branch_to_code(
         &self,
@@ -401,10 +527,11 @@ impl Orchestrator {
         name: &str,
         code: &str,
         main_tip: &str,
-    ) -> Result<(), OrchestratorError> {
+    ) -> Result<BTreeMap<String, String>, OrchestratorError> {
         let Some(tip) = branch_tip(self.version_control.as_ref(), folder, name)? else {
-            return Ok(());
+            return Ok(BTreeMap::new());
         };
+        self.refuse_behind_upstream(folder, name)?;
         let common = self
             .version_control
             .merge_base(folder, main_tip, &tip)
@@ -417,7 +544,7 @@ impl Orchestrator {
             .ok_or_else(|| branch_code_error(invalid_code(code)))?;
         let (renamed, records) = migrate_to_branch_ids(&branch, common.as_ref(), &main, scheme);
         if renamed.is_empty() && branch_code_of(&branch, name).as_deref() == Some(code) {
-            return Ok(());
+            return Ok(renamed);
         }
         let mut files: Vec<(String, Option<String>)> = records
             .iter()
@@ -445,6 +572,6 @@ impl Orchestrator {
         self.version_control
             .commit_files_to_branch(folder, name, &message, &files)
             .map_err(version_control_error)?;
-        Ok(())
+        Ok(renamed)
     }
 }
