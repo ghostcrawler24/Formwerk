@@ -10,8 +10,8 @@
 use std::collections::BTreeSet;
 
 use project_kernel::{
-    ProjectSnapshot, component_module, objects_on_hidden_layers, objects_on_layers_hidden_in,
-    objects_with_renovation_status, renovation_plan_status,
+    HostChain, ProjectSnapshot, component_module, objects_on_hidden_layers,
+    objects_on_layers_hidden_in, objects_with_renovation_status, renovation_plan_status,
 };
 
 use super::appearance::Looks;
@@ -134,11 +134,8 @@ impl<'s> ShownComponents<'s> {
 
     /// The component `id`, its host, the host of that and so on.
     fn with_hosts<'a>(&'a self, id: &'a str) -> impl Iterator<Item = &'a str> {
-        // A project with an error may have hosts in a circle.
-        let mut seen = BTreeSet::from([id]);
-        std::iter::successors(Some(id), move |id| {
-            let host = self.snapshot.first_object(id)?.host_reference()?;
-            seen.insert(host).then_some(host)
-        })
+        let object = self.snapshot.first_object(id);
+        let hosts = object.map(|object| HostChain::of(self.snapshot, object).hosts().to_vec());
+        std::iter::once(id).chain(hosts.into_iter().flatten().map(|host| host.id()))
     }
 }

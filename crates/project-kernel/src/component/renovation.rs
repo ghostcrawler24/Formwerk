@@ -14,7 +14,7 @@
 
 use serde_json::Value;
 
-use crate::host_chain::attribute_holder;
+use crate::host_chain::{attribute_holder, hosted_in};
 use crate::object_parameters::{
     ParameterDefinition, ParameterGroup, ParameterKind, ParameterOption, ParameterSetting,
     ParameterValue,
@@ -88,23 +88,13 @@ pub fn objects_with_renovation_status(
         })
         .filter_map(|json| json.get("id").and_then(Value::as_str).map(str::to_string))
         .collect();
-    loop {
-        let hosted = snapshot
-            .objects()
-            .iter()
-            .filter(|object| !found.contains(object.id()))
-            .filter(|object| {
-                object
-                    .host_reference()
-                    .is_some_and(|host| found.contains(host))
-            })
-            .map(|object| object.id().to_string())
-            .collect::<Vec<_>>();
-        if hosted.is_empty() {
-            return found;
-        }
-        found.extend(hosted);
-    }
+    let hosted = hosted_in(snapshot, found.iter().map(String::as_str));
+    let hosted: Vec<String> = hosted
+        .into_iter()
+        .map(|object| object.id().to_string())
+        .collect();
+    found.extend(hosted);
+    found
 }
 
 /// The Renovation Status in `json`, the record of a component, as a parameter value.

@@ -33,7 +33,7 @@
 //!
 //! Then the kernel checks the state like after any change.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 
 use serde::Serialize;
@@ -53,11 +53,12 @@ use crate::connection::{
 use crate::freeform_migration::{
     freeform_ids, known_freeform_ids, listed_freeform_ids, old_freeforms, with_new_ids,
 };
+use crate::host_chain::hosted_in;
 use crate::id_counters::{ID_COUNTERS_RECORD, numbered_id};
 use crate::id_rewrite::{OldId, main_ids_by_branch_id, with_renamed_ids};
 use crate::id_scheme::is_branch_id;
 use crate::writing::format_project_record;
-use crate::{ChangedRecord, ProjectKernelError, ProjectSnapshot};
+use crate::{ChangedRecord, Object3d, ProjectKernelError, ProjectSnapshot};
 
 /// Input of „Aus Branch übernehmen“.
 #[derive(Debug, Clone)]
@@ -87,25 +88,18 @@ impl TakeOver {
     /// subblocks in them. For the orchestrator to find when each was created; into `main`
     /// they get their Main ID.
     pub fn branch_id_records(&self) -> Vec<(String, PathBuf)> {
-        let index = self.other.index();
-        let count = index.entities().count();
-        index
+        let chosen = || self.entity_ids.iter().map(String::as_str);
+        let taken: BTreeSet<&str> = chosen()
+            .chain(
+                hosted_in(&self.other, chosen())
+                    .into_iter()
+                    .map(Object3d::id),
+            )
+            .collect();
+        self.other
+            .index()
             .entities()
-            .filter(|entry| is_branch_id(entry.id()))
-            .filter(|entry| {
-                let mut depth = 0;
-                let mut id = Some(entry.id());
-                while let Some(current) = id.filter(|_| depth <= count) {
-                    if self.entity_ids.iter().any(|chosen| chosen == current) {
-                        return true;
-                    }
-                    depth += 1;
-                    id = index
-                        .entity(current)
-                        .and_then(|entry| entry.host_reference());
-                }
-                false
-            })
+            .filter(|entry| is_branch_id(entry.id()) && taken.contains(entry.id()))
             .map(|entry| (entry.id().to_string(), entry.record_path().to_path_buf()))
             .collect()
     }
