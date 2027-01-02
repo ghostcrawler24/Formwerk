@@ -1,5 +1,5 @@
 <!-- Erzeugt von Formwerk, nicht von Hand ändern. -->
-<!-- Version der Agent-Doku: 21 -->
+<!-- Version der Agent-Doku: 22 -->
 
 # Formwerk-Projekt für Agents
 
@@ -5781,6 +5781,10 @@ _Avoid_: Plan Key (enthält auch die Einträge der Tabellen), Plan Geometry Key 
 **Display Change (Wechsel der Darstellung)**:
 Antwort auf eine andere Einstellung einer View (Stiftset, Umbau-Filter, Optionen, Override-Regeln, Stil, Layer Combination) und auf den Umbau-Filter in 3D: nur was anders gezeichnet wird, also Tabellen, Farben und Sichtbarkeit, mit den Daten eines Bauteils nur, wo sie der Oberfläche fehlen. Sie setzt daraus den ganzen Zustand zusammen ([ADR 0024](docs/adr/0024-2d-renderer-und-view-cache.md#der-wechsel-der-darstellung-so-gebaut)).
 _Avoid_: Change (ändert das Projekt), Delta
+
+**Pending Scene (Nachlieferung)**:
+Grundriss oder Körper, der im Zustand noch fehlt, weil die App ihn gerade nicht zeigt (`ProjectState.pending`). Ein solcher Grundriss steht mit seinen Bauteilen da, aber ohne Stücke, und ist darum nie mit einem leeren zu verwechseln. Er kommt Stück für Stück als Display Change nach; am Ende steht derselbe Zustand, als wäre alles auf einmal gerechnet ([ADR 0024](docs/adr/0024-2d-renderer-und-view-cache.md#das-gezeigte-geschoss-zuerst)).
+_Avoid_: Pending Migration (wartet auf eine Antwort), leerer Grundriss
 
 **Plan Role (Rolle)**:
 Stufe, in der ein Teil einer 2D-Ansicht gezeichnet wird, von unten nach oben: Hintergrund, Vordergrund (Vollfläche oder Schraffur), Pick (Fläche, die ein Klick trifft), Linie. Je Rolle und Geschoss gibt es ab M29 einen Puffer ([ADR 0024](docs/adr/0024-2d-renderer-und-view-cache.md#puffer)).
