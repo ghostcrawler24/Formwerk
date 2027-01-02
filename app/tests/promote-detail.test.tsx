@@ -13,7 +13,7 @@ import type { UndrawnKind } from "../src/workspace/ComponentKinds";
 import { selectInPanel } from "./branchSupport";
 import { openThreeD } from "./compareSupport";
 import { clientPoint, openFloorPlan } from "./planSupport";
-import { findToolButton, showOtherPanels } from "./shellButtons";
+import { findToolButton, showAiTab, showOtherPanels } from "./shellButtons";
 
 /*
  * „Detail fördern“ und „Detail zurücknehmen“ in der App (#647): in der Topbar, in der Pet Palette,
@@ -476,6 +476,25 @@ test("a Freiform or an Objekt selected with a host at any distance above it refu
       new Set(["Nicht möglich mit einem Bauteil ohne Zeichenwerkzeug in der Auswahl."]),
     );
   }
+});
+
+test("choosing an entry of the open menu ends the choice of a host", async () => {
+  const inWindow = { id: "freeform-001", objectType: "freeform", hostId: "window-001" };
+  const backend = backendWith([inWindow]);
+  await opened(backend);
+  // The Freiform goes with its window, so the window alone counts.
+  await selectAll(backend, ["window-001", "freeform-001"]);
+  await showAiTab();
+
+  fireEvent.contextMenu(await row("window-001"));
+  const entry = await screen.findByRole("menuitem", { name: "Rahmen fördern" });
+  fireEvent.click(command("In Block aufnehmen"));
+  await waitFor(() => expect(hint()).toContain("Host für 1 Bauteil anklicken"));
+  fireEvent.click(entry);
+
+  await waitFor(async () => expect(await partsIn(backend)).toEqual(["part-001"]));
+  await waitFor(() => expect(hint()).toContain("part-001"));
+  expect(hint()).not.toContain("Host für");
 });
 
 test("with its window selected too „Detail fördern“ works for the window, in the plan and in 3D", async () => {
