@@ -9,8 +9,9 @@ import type {
   SavedViewSettings,
 } from "../backend/BackendClient";
 import { useBackend } from "../backend/BackendContext";
-import { useAnswerEffect, useLoad, useProjectStore } from "../project/ProjectContext";
+import { useAnswerEffect, useLoad, useProject, useProjectStore } from "../project/ProjectContext";
 import { COMPONENT_LIST } from "../project/questions";
+import { isDrawnKind } from "./ComponentKinds";
 import { shownSettings } from "./SavedViews";
 
 /**
@@ -54,8 +55,9 @@ export function ComponentListProvider({ children }: { children: ReactNode }) {
   const load = useComponentListLoader();
   // Those of the last state stay until the list of the new one is there.
   const [undrawn, setUndrawn] = useState(NONE_IN_VIEWS);
-  // What a scene draws changes with nothing else either; another setting of a view names no
-  // change, so it counts as every one.
+  const unbuilt = useProject(lacksBodies);
+  // What a scene draws changes with nothing else either, but for bodies that come later (#667);
+  // another setting of a view names no change, so it counts as every one.
   useAnswerEffect(
     ["components"],
     (failed) => {
@@ -69,7 +71,7 @@ export function ComponentListProvider({ children }: { children: ReactNode }) {
         current = false;
       };
     },
-    [backend, store, load],
+    [backend, store, load, unbuilt],
   );
   return (
     <UndrawnComponentsContext.Provider value={undrawn}>
@@ -77,6 +79,9 @@ export function ComponentListProvider({ children }: { children: ReactNode }) {
     </UndrawnComponentsContext.Provider>
   );
 }
+
+/** Whether bodies of the project are not built yet (#667). */
+const lacksBodies = ({ pending }: ProjectState): boolean => pending?.model === true;
 
 /**
  * The {@link UndrawnComponents} of the open project that any view may take; none outside a
@@ -120,7 +125,8 @@ export function useComponentListLoader(): ComponentListLoader {
  * component, the core says which it would select (`selectByCriteria` without a criterion); most
  * projects have none, and nothing more is asked. That is asked for 3D and for each floor plan that
  * may show others: with something chosen for it (#599, #593), or once 3D has another Umbau-Filter
- * than the standard. `null` if the core does not answer;
+ * than the standard. While bodies are missing (#667), a component of a kind a tool draws may only
+ * wait for its own, so it is not among them. `null` if the core does not answer;
  * `onError` is called then, and also if only a floor plan has no answer.
  */
 async function undrawnOf(
@@ -139,6 +145,7 @@ async function undrawnOf(
     [
       ...project.allStoreysScene.meshes,
       ...[...project.scenes, ...viewScenes.map(({ scene }) => scene)].flatMap((scene) => [
+        ...scene.parts,
         ...scene.meshes,
         ...scene.walls,
         ...(scene.slabs ?? []),
@@ -147,7 +154,10 @@ async function undrawnOf(
       ]),
     ].map((part) => part.entityId),
   );
-  const undrawn = listed.data.filter(({ id }) => !drawn.has(id));
+  const waits = lacksBodies(project);
+  const undrawn = listed.data.filter(
+    ({ id, objectType }) => !drawn.has(id) && !(waits && isDrawnKind(objectType)),
+  );
   if (undrawn.length === 0) {
     return NONE_IN_VIEWS;
   }

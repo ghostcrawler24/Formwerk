@@ -7,7 +7,8 @@ import type {
   ProjectRenovationFilter,
   ProjectState,
 } from "../backend/BackendClient";
-import { useMeshStore } from "../backend/BackendContext";
+import { useMeshStore, useShownPlans } from "../backend/BackendContext";
+import type { ScenePart, ScenePlace } from "../backend/bindings";
 import { useAction, useLayoutContract } from "../layout/contract";
 import { useProject } from "../project/ProjectContext";
 import { useShortcuts } from "../shortcuts/useShortcuts";
@@ -25,11 +26,12 @@ import { CompareHead } from "./CompareHead";
 import { useUndrawnIds } from "./ComponentListSource";
 import { useViewportComparison, type Compared, type ViewCompare } from "./CompareMode";
 import { useObjectSettingsDialog } from "./ObjectSettingsDialog";
-import { useSelection } from "./Selection";
+import { componentIds, useSelection, type SelectableScene } from "./Selection";
 import { useReveal, useSelectionTarget, type SelectionTargets } from "./SelectionTarget";
 import { sceneOf } from "./StoreyScenes";
 import { ViewChoice } from "./ViewChoice";
 import { ViewHead } from "./ViewHead";
+import { ViewPending } from "./ViewPending";
 import "./ThreeDView.css";
 
 /** The id of the tab 3D in the layout contract. */
@@ -40,6 +42,13 @@ export const THREE_D_TITLE = "3D";
 
 /** With a Markierungsbereich: the same empty list every render. */
 const NO_UNDRAWN: readonly string[] = [];
+
+/** It shows no floor plan. */
+const NO_PLACES: readonly ScenePlace[] = [];
+
+/** While bodies are missing (#667), the components of all floor plans; `null` with every body. */
+const partsWithoutBodiesOf = (project: ProjectState): readonly ScenePart[] | null =>
+  project.pending?.model === true ? project.scenes.flatMap(({ parts }) => parts) : null;
 
 const allStoreysOf = (project: ProjectState): AllStoreysScene => project.allStoreysScene;
 const storeyScenesOf = (project: ProjectState) => project.scenes;
@@ -88,6 +97,10 @@ const DISPLAY_MODES: readonly { mode: ModelDisplayMode; label: string }[] = [
  *
  * Over the view it draws the pointer of the floor plan (#276), `pointerStyle`, the one the
  * working environment chose.
+ *
+ * While it is shown, the core builds the bodies before all but the floor plans shown
+ * ({@link useShownPlans}, #667). Until they are there it shows those it has, and a component can be
+ * selected without its body.
  */
 export function ThreeDView({
   label = THREE_D_TITLE,
@@ -135,6 +148,8 @@ export function ThreeDView({
   const contract = useLayoutContract();
   const meshStore = useMeshStore();
   const scene = useProject(allStoreysOf);
+  const unbuilt = useProject(partsWithoutBodiesOf);
+  useShownPlans(NO_PLACES, true);
   // Where Kopieren finds the originals (#426).
   const storeyScenes = useProject(storeyScenesOf);
   // The Umbau-Filters of the project and the one of 3D, which hides components (#326).
@@ -170,7 +185,15 @@ export function ThreeDView({
   // Markierungsbereich.
   const everyUndrawn = useUndrawnIds(null);
   const undrawn = marked === null ? everyUndrawn : NO_UNDRAWN;
-  const selection = useSelection(shown, "touched", undrawn);
+  // A Markierungsbereich takes what touches it, which only a body tells.
+  const selectable = useMemo(
+    (): SelectableScene =>
+      unbuilt === null || marked !== null
+        ? { meshes: shown.meshes }
+        : { meshes: shown.meshes, parts: [...shown.meshes, ...unbuilt] },
+    [shown, unbuilt, marked],
+  );
+  const selection = useSelection(selectable, "touched", undrawn);
   // The preview of an open AI Change Set (#223), drawn with the model.
   const proposal = useAiPreview()?.allStoreysScene ?? null;
   const within = (entityIds: readonly string[]) => markedOf(marked, entityIds);
@@ -203,7 +226,7 @@ export function ThreeDView({
       }
     },
     F3: () => {},
-    "Ctrl+A": () => selection.select(shown.meshes.map((mesh) => mesh.entityId)),
+    "Ctrl+A": () => selection.select(componentIds(selectable)),
     // As the last step, after the selection, the Markierungsbereich.
     Escape: () => {
       if (!selection.clear() && marked !== null) {
@@ -234,6 +257,7 @@ export function ThreeDView({
         <ModelViewportView
           label={label}
           scene={shown}
+          pending={unbuilt !== null}
           geometryOf={meshStore.geometry}
           highlighted={selection.ids}
           proposed={proposal}
@@ -252,6 +276,9 @@ export function ThreeDView({
             }
           }}
         />
+        {unbuilt !== null && scene.meshes.length === 0 && (
+          <ViewPending>Das Modell wird gezeichnet …</ViewPending>
+        )}
         <div className="three-d-modes" role="radiogroup" aria-label="Darstellungsart">
           {DISPLAY_MODES.map(({ mode, label }) => (
             <button

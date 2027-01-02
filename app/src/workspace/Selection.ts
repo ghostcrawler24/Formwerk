@@ -12,10 +12,12 @@ interface SelectablePart {
 
 /**
  * What the selection needs of a scene: the IDs of the components it shows, and whether each
- * is on a locked Layer (#171), which no selection takes. A window or door (#332) shows in
- * `openings`, also without a mesh of its own.
+ * is on a locked Layer (#171), which no selection takes. `parts` names them all, whether or not
+ * their bodies are built yet (#667). A scene without it has them in its meshes, and a window or
+ * door (#332) in `openings`, also without a mesh of its own.
  */
 export interface SelectableScene {
+  readonly parts?: readonly SelectablePart[];
   readonly meshes: readonly SelectablePart[];
   readonly openings?: readonly SelectablePart[] | null;
 }
@@ -258,9 +260,9 @@ export function componentIds(scene: SelectableScene): string[] {
   return [...new Set(partsOf(scene).map((part) => part.entityId))];
 }
 
-/** The meshes of `scene` and its openings. */
+/** The components of `scene`, one maybe several times. */
 function partsOf(scene: SelectableScene): readonly SelectablePart[] {
-  return [...scene.meshes, ...(scene.openings ?? [])];
+  return scene.parts ?? [...scene.meshes, ...(scene.openings ?? [])];
 }
 
 /** Those of `ids` that are not on a locked Layer of `scene`. */

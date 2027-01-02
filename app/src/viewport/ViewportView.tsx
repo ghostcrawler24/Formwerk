@@ -39,6 +39,10 @@ export interface ViewportViewProps {
   /** Names the view for screen readers, e.g. „Grundriss Erdgeschoss“. */
   label: string;
   scene: ViewportScene;
+  /**
+   * Whether `scene` is not drawn yet (#667): the first one that is shows all. Without it, it is.
+   */
+  pending?: boolean;
   /** See {@link ViewportOptions.planGeometryOf}. */
   planGeometryOf: (geometryKey: string) => ViewportPlanTriangles | undefined;
   /** See {@link ViewportOptions.keep}; without it, nothing stays once the view is gone. */
@@ -183,6 +187,7 @@ export function ViewportView({
   comparison = null,
   view = null,
   region = null,
+  pending = false,
   onView,
   reveal = null,
 }: ViewportViewProps) {
@@ -285,16 +290,30 @@ export function ViewportView({
 
   useLayoutEffect(() => {
     viewport.current?.setScene(scene);
-    if (showAll.current) {
-      showAll.current = false;
-      // A coupled view (#368) shows what `view` says instead, and a Saved View its region, see
-      // below.
-      if (view === null && region === null) {
-        viewport.current?.showAll();
-      }
+  }, [scene]);
+
+  // Whether the first scene had to be waited for (#667).
+  const waited = useRef(false);
+  useLayoutEffect(() => {
+    if (!showAll.current) {
+      return;
+    }
+    if (pending) {
+      waited.current = true;
+      return;
+    }
+    showAll.current = false;
+    // A coupled view (#368) shows what `view` says instead, and a Saved View its region, see
+    // below.
+    if (view === null && region === null) {
+      viewport.current?.showAll();
+    }
+    // What was to be seen meanwhile had nothing drawn yet.
+    if (waited.current && reveal !== null) {
+      viewport.current?.reveal(reveal.entityIds, reveal.places);
     }
     // Only the first scene shows all, not a new view.
-  }, [scene]);
+  }, [scene, pending]);
 
   // By its numbers: every answer of the backend brings a new object with the same region, which
   // must not move the view back.

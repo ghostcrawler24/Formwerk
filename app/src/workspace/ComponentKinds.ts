@@ -8,6 +8,19 @@ import type { SceneOpening, SceneSlab, SceneStair, SceneWall } from "../backend/
  */
 export type DrawnKind = "wall" | "slab" | SceneOpening["kind"] | "stair";
 
+const DRAWN_KINDS: ReadonlySet<string> = new Set<DrawnKind>([
+  "wall",
+  "slab",
+  "window",
+  "door",
+  "stair",
+]);
+
+/** Whether a tool draws the Component Kind `objectType`. */
+export function isDrawnKind(objectType: string): objectType is DrawnKind {
+  return DRAWN_KINDS.has(objectType);
+}
+
 /** Whether `kind` is an opening of a wall, whose Edit Actions are its own (#337). */
 export function isOpeningKind(kind: DrawnKind): kind is SceneOpening["kind"] {
   return kind === "window" || kind === "door";

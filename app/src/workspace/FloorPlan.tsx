@@ -17,7 +17,8 @@ import type {
   SavedViewSetting,
   ViewRegion,
 } from "../backend/BackendClient";
-import { useMeshStore } from "../backend/BackendContext";
+import { useMeshStore, useShownPlans } from "../backend/BackendContext";
+import { isPending, planPlace, plansShownAt } from "../backend/ShownPlans";
 import { useLayoutContract, useStatusChoice, useTabLifetime } from "../layout/contract";
 import { useProject } from "../project/ProjectContext";
 import { useShortcuts } from "../shortcuts/useShortcuts";
@@ -56,6 +57,7 @@ import { useTools } from "./Tools";
 import { useOpenViewAppearance } from "./ViewAppearanceDialog";
 import { ViewDisplay, viewDisplayOf } from "./ViewDisplay";
 import { ViewHead } from "./ViewHead";
+import { ViewPending } from "./ViewPending";
 import "./FloorPlan.css";
 
 /** Title of the floor plan of `storey`, e.g. „Grundriss Erdgeschoss“. */
@@ -116,6 +118,10 @@ export function floorPlanTitle(storey: ProjectStorey): string {
  * the plan is drawn in the colours of its comparison, the Working Changes against the base the
  * head chose and names. The tools work on as before; what was deleted comes from the base and
  * cannot be hit.
+ *
+ * While it is shown, the core draws it before all others ({@link useShownPlans}, #667). Until a
+ * floor plan that is not drawn yet is there, a hint says so in the place of an empty plan; it shows
+ * all of the plan once that comes.
  */
 export function FloorPlan({
   label,
@@ -192,6 +198,9 @@ export function FloorPlan({
   const openUntil = useTabLifetime();
   const scene = useProject((project) => planSceneOf(project, storey.id, savedViewId));
   const underlay = useProject((project) => sceneBelow(project, storey, savedViewId));
+  const place = useProject((project) => planPlace(project, storey.id, savedViewId));
+  const pending = useProject((project) => isPending(project, place));
+  useShownPlans(useMemo(() => plansShownAt(place), [place]), false);
   const project = useProject(projectViews);
   const display = viewDisplayOf(project, storey.id, savedViewId, scene.penSetId, onSettingChange);
   const cancelInputSignal = useCancelInputSignal(inputCancelling);
@@ -352,6 +361,7 @@ export function FloorPlan({
           ref={viewport}
           label={label ?? floorPlanTitle(storey)}
           scene={scene}
+          pending={pending}
           planGeometryOf={meshStore.planGeometry}
           keep={{ until: openUntil }}
           underlay={underlay}
@@ -384,6 +394,7 @@ export function FloorPlan({
           reveal={revealed}
           onView={setCamera}
         />
+        {pending && <ViewPending>Der Grundriss wird gezeichnet …</ViewPending>}
         <CommentBubbles
           storeyId={storey.id}
           savedViewId={savedViewId}
