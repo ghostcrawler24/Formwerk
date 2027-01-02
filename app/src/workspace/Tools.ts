@@ -46,6 +46,7 @@ import {
   type SelectableScene,
   type Selection,
 } from "./Selection";
+import { useSelectionOfHosts } from "./SelectedDetails";
 import { useSessionSetting } from "./SessionSettings";
 import {
   DEFAULT_TOOL,
@@ -322,7 +323,11 @@ export function useTools({
   );
   const within = (entityIds: readonly string[]) => markedOf(marked, entityIds);
   // What „Verschieben“, „Kopieren“ and „Ausschneiden“ take of the selection.
-  const limited = useMarqueeSubjects(selection, within, marquee);
+  const limited = useMarqueeSubjects(
+    useSelectionOfHosts(selection, details, scene.openings ?? undefined),
+    within,
+    marquee,
+  );
   const userOrigin = useUserOriginAction({
     walls: scene.walls,
     aids: tracked,

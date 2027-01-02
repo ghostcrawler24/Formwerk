@@ -9,6 +9,7 @@ import type { DetailComponents } from "./ComponentListSource";
 import type { ContextMenuItem } from "./ContextMenu";
 import type { EditActionContext, EditActionDescription } from "./EditActions";
 import { useHostPick } from "./HostPick";
+import { withoutHostedDetails } from "./SelectedDetails";
 import "./DetailActions.css";
 
 const NO_DETAILS: DetailComponents = { openings: new Set(), parts: new Map() };
@@ -185,7 +186,8 @@ interface PromoteDetailTarget {
  * opening has and opens the dialog, which it registers.
  */
 function usePromoteDetail(target: DetailTarget): () => void {
-  const { ids, details, before } = target;
+  const { details, before } = target;
+  const ids = withoutHostedDetails(target.ids, details);
   const changes = useDetailChanges(target);
   const openDialog = useDialogFor<PromoteDetailTarget>({
     id: PROMOTE_DETAIL_DIALOG,
@@ -292,7 +294,7 @@ export function useDetailMenu(
         run: () => {},
       },
     ];
-    if (ids.size > 1) {
+    if (withoutHostedDetails(ids, details).size > 1) {
       return refused(ONE_OPENING);
     }
     const found = await changes.detailsOf(openingId);

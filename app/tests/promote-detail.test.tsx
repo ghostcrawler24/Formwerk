@@ -11,8 +11,8 @@ import {
 } from "../src/workspace/EditActions";
 import { selectInPanel } from "./branchSupport";
 import { openThreeD } from "./compareSupport";
-import { openFloorPlan } from "./planSupport";
-import { findToolButton } from "./shellButtons";
+import { clientPoint, openFloorPlan } from "./planSupport";
+import { findToolButton, showOtherPanels } from "./shellButtons";
 
 /*
  * „Detail fördern“ und „Detail zurücknehmen“ in der App (#647): in der Topbar, in der Pet Palette,
@@ -82,6 +82,16 @@ async function opened(backend: MockBackendClient): Promise<HTMLElement> {
   const plan = await openFloorPlan(backend);
   await findToolButton("Wand");
   return plan;
+}
+
+/** Selects exactly `ids`, by *Suchen & Auswählen*, whose answer they are. */
+async function selectAll(backend: MockBackendClient, ids: string[]): Promise<void> {
+  await showOtherPanels();
+  const search = screen.getByRole("region", { name: "Suchen & Auswählen" });
+  const answer = vi.spyOn(backend, "selectByCriteria").mockResolvedValue({ status: "ok", data: ids });
+  fireEvent.click(within(search).getByRole("button", { name: "Auswählen" }));
+  await waitFor(() => expect(hint()).toContain(`${ids.length} Bauteile ausgewählt`));
+  answer.mockRestore();
 }
 
 /** Starts „Detail fördern“ from the topbar; the details its dialog offers. */
@@ -271,6 +281,109 @@ test("the Pet Palette and the context menu of the plan offer them where they fit
   expect(at(["part-001"])).toEqual([[DEMOTE, null]]);
   expect(at(["part-001", "part-002"])).toEqual([
     [DEMOTE, "Nur ein Detail auf einmal. „Löschen“ nimmt mehrere zurück."],
+  ]);
+});
+
+test("a detail selected with its window or its wall refuses nothing they can", () => {
+  const openings = [windowAt("window-001", 3)];
+  const { walls } = mockStoreyScene("storey-ground", [
+    { entityId: "wall-001", start: { x: 0, y: 0 }, end: { x: 6, y: 0 } },
+    { entityId: "wall-002", start: { x: 0, y: 3 }, end: { x: 6, y: 3 } },
+  ]);
+  const details = {
+    openings: new Set(["window-001"]),
+    parts: new Map([["part-001", { hostId: "window-001", subblocks: [] }]]),
+  };
+  const at = (ids: string[]) => {
+    const place = {
+      hotspot: { kind: "body", entityId: ids[0]! },
+      slabs: [],
+      openings,
+      details,
+    } as const;
+    const of = (offered: readonly OfferedEditAction[]) =>
+      offered
+        .filter(({ action }) => !action.kinds.includes("part"))
+        .map(({ action, reason }) => [action.name, reason]);
+    const selection = new Set(ids);
+    return {
+      palette: of(petPaletteActions("body", selection, walls, undefined, place)),
+      menu: of(contextMenuActions(selection, walls, undefined, place)),
+    };
+  };
+
+  expect(at(["window-001", "part-001"])).toEqual(at(["window-001"]));
+  expect(at(["wall-001", "part-001"])).toEqual(at(["wall-001"]));
+  // Without its host it refuses them as before.
+  expect(new Set(at(["wall-002", "part-001"]).palette.map(([, reason]) => reason))).toEqual(
+    new Set(["Nicht möglich mit einem Bauteil ohne Zeichenwerkzeug in der Auswahl."]),
+  );
+});
+
+test("with its wall selected too the keys of „Drehen“ and „Multiplizieren“ start, and the wall alone is sent", async () => {
+  const backend = backendWith([FRAME]);
+  const transform = vi.spyOn(backend, "transformObjects");
+  const plan = await opened(backend);
+  await selectAll(backend, ["wall-001", "part-001"]);
+
+  fireEvent.keyDown(document.body, { key: "u", ctrlKey: true });
+  const dialog = await screen.findByRole("dialog", { name: "Multiplizieren" });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Abbrechen" }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+
+  fireEvent.keyDown(document.body, { key: "e", ctrlKey: true });
+  await waitFor(() => expect(hint()).toMatch(/Drehzentrum/));
+  for (const point of [
+    { x: 3, y: 1 },
+    { x: 4, y: 1 },
+    { x: 3, y: 2 },
+  ]) {
+    const place = clientPoint(plan, point, { x: 3, y: 0 });
+    fireEvent.pointerMove(plan, { ...place, pointerId: 1 });
+    fireEvent.click(plan, place);
+  }
+  await waitFor(() =>
+    expect(transform).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ entityIds: ["wall-001"] }),
+    ),
+  );
+});
+
+test.each([
+  ["Drehen", "e"],
+  ["Spiegeln", "m"],
+  ["Multiplizieren", "u"],
+])("the key of „%s“ says why it does nothing with a detail alone", async (_name, key) => {
+  await opened(backendWith([FRAME]));
+  await selectInPanel("part-001");
+  await waitFor(() => expect(hint()).toContain("part-001"));
+
+  fireEvent.keyDown(document.body, { key, ctrlKey: true });
+
+  expect(await screen.findByRole("alert")).toHaveTextContent(
+    "Nicht möglich mit einem Bauteil ohne Zeichenwerkzeug in der Auswahl.",
+  );
+  expect(hint()).toContain("part-001");
+});
+
+test("with its window selected too „Detail fördern“ works for the window, in the plan and in 3D", async () => {
+  const backend = backendWith([FRAME]);
+  await opened(backend);
+  await selectAll(backend, ["window-001", "part-001"]);
+  expect(names(await openChoice())).toEqual(["Verglasung"]);
+  fireEvent.click(screen.getByRole("button", { name: "Abbrechen" }));
+
+  const view = await openThreeD();
+  await waitFor(() => expect(modelViewportContent(view)?.objectIds).toContain("window-001"));
+  await selectAll(backend, ["window-001", "part-001"]);
+  await waitFor(() => expect(command(PROMOTE)).toBeEnabled());
+  // The middle of the window: the glass.
+  fireEvent.contextMenu(view, { button: 2, clientX: 400, clientY: 300 });
+  const menu = await screen.findByRole("menu");
+  expect(names(within(menu).getAllByRole("menuitem"))).toEqual([
+    "Verglasung fördern",
+    DEMOTE,
+    "Eigenschaften",
   ]);
 });
 
