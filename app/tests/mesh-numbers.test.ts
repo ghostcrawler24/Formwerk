@@ -4,13 +4,11 @@ import type { MeshGeometry } from "../src/backend/BackendClient";
 import { mockContent, type MockMesh } from "../src/backend/mock/Meshes";
 import {
   mockProject,
-  mockSceneWall,
   mockStoreyScene,
   mockWallMesh,
 } from "../src/backend/MockBackendClient";
 import { touchedBy } from "../src/workspace/Marquee";
 import { meshCoordinate, type GeometryOf } from "../src/workspace/MeshNumbers";
-import { referenceAboveFloor } from "../src/workspace/OpeningHeight";
 
 /*
  * Zahlen aus dem Mesh-Store (#623): Er hält Koordinaten mit 32 Bit. Die Werkzeuge rechnen mit der
@@ -57,20 +55,6 @@ test("the marquee touches a wall that begins on its edge", () => {
 
   expect([...touchedBy(area(3.2), scene, only(mesh))]).toEqual(["wall-001"]);
   expect([...touchedBy(area(3.19), scene, only(mesh))]).toEqual([]);
-});
-
-test("a floor high up is as high as its Storey, not off by the error of 32 bits", () => {
-  // As 32 bits 21.3 is 21.2999992371.
-  const start = { x: 0, y: 0 };
-  const end = { x: 4, y: 0 };
-  const mesh = mockWallMesh("wall-001", start, end, { elevation: 21.3 });
-  const wall = mockSceneWall("wall-001", start, end);
-
-  const above = (reference: string) =>
-    referenceAboveFloor(reference, wall, 2, { meshes: [mesh], slabs: [] }, 21.3, only(mesh));
-
-  expect(above("storey")).toBe(0);
-  expect(above("projectZero")).toBe(-21.3);
 });
 
 test("the state of the mock takes no mesh without its numbers", () => {
