@@ -4,8 +4,9 @@ import "./ActionProgress.css";
 
 /**
  * The bar of the long action that runs, e.g. the opening of a project (#502): what it does and
- * how far it has come, „120 / 501 Bauteile“; before the first report without a number. Full, it
- * begins to pulse if the action goes on for a while, e.g. with the Push of „In main mergen“.
+ * how far it has come, „120 / 501 Bauteile“; without a number before the first report and while
+ * nothing is counted (0 of 0). Full, it begins to pulse if the action goes on for a while, e.g.
+ * with the Push of „In main mergen“.
  * Nothing while none runs or for a short one (see `SHOWN_AFTER_MS`). With `floating` it lies over the
  * content instead of taking a place in it, so nothing moves when it comes and goes: the shell
  * shows it so, and while a dialog is open, the dialog (`ModalDialog`), which lies over all else.
@@ -16,7 +17,8 @@ export function ActionProgress({ floating = false }: { floating?: boolean }) {
     return null;
   }
   const { label } = ACTION_TEXTS[running.action];
-  const { progress } = running;
+  // „0 of 0“ says that the action has begun to replace the project, not how far it is (#667).
+  const progress = running.progress?.total === 0 ? null : running.progress;
   const count = progress === null ? null : `${progress.done} / ${progress.total} Bauteile`;
   return (
     <div className={floating ? "action-progress floating" : "action-progress"}>

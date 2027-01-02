@@ -141,6 +141,9 @@ test("ein Pull zeigt den Balken ab Beginn, sperrt aber erst, wenn der neue Stand
   act(() => backend.reportProgress({ action: "pull", done: 0, total: 0 }));
   await waitFor(() => expect(toolButton("Wand")).toBeDisabled());
   expect(bar).not.toHaveAttribute("aria-valuenow");
+  expect(bar).not.toHaveAttribute("aria-valuetext");
+  expect(bar.firstElementChild).toHaveClass("unknown");
+  expect(screen.queryByText(/0 \/ 0/)).not.toBeInTheDocument();
   act(() => backend.reportProgress({ action: "pull", done: 3, total: 4 }));
   expect(bar).toHaveAttribute("aria-valuenow", "3");
 
