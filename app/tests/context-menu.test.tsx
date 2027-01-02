@@ -5,6 +5,7 @@ import { App } from "../src/App";
 import type { ProjectState } from "../src/backend/BackendClient";
 import { MockBackendClient, mockProject, mockStoreyScene } from "../src/backend/MockBackendClient";
 import { viewportContent, type PreviewShape } from "../src/viewport";
+import { ContextMenu } from "../src/workspace/ContextMenu";
 import { clientPoint, type Metres } from "./planSupport";
 import { findToolButton, snapButton, toolButton } from "./shellButtons";
 
@@ -426,4 +427,25 @@ test("an error of the backend from the menu shows as a toast", async () => {
 
   expect(await screen.findByRole("alert")).toHaveTextContent("Die Datei ist gesperrt.");
   expect(viewportContent(plan)?.highlightedIds).toEqual(["wall-001"]);
+});
+
+test("a menu that would stick out of the window at the right or below moves back into it (#652)", async () => {
+  const size = { width: 230, height: 300 };
+  vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockReturnValue(size.width);
+  vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(size.height);
+  const { innerWidth, innerHeight } = window;
+
+  render(
+    <ContextMenu
+      x={innerWidth - 100}
+      y={innerHeight - 50}
+      items={[{ id: "delete", label: "Löschen", run: () => {} }]}
+      onClose={() => {}}
+    />,
+  );
+
+  expect(screen.getByRole("menu")).toHaveStyle({
+    left: `${innerWidth - size.width}px`,
+    top: `${innerHeight - size.height}px`,
+  });
 });

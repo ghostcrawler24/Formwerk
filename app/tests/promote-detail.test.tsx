@@ -172,6 +172,8 @@ test("a detail something sits in stays, and the action says why", async () => {
   const entry = within(await screen.findByRole("menu")).getByRole("menuitem", { name: DEMOTE });
   expect(entry).toHaveAttribute("aria-disabled", "true");
   expect(entry).toHaveAttribute("title", expect.stringContaining("sitzt noch freeform-001"));
+  // Read without waiting for the tooltip, which the keyboard does not bring at all (#652).
+  expect(within(screen.getByRole("menu")).getByText(/sitzt noch freeform-001: erst mit „Aus Block lösen“/)).toBeVisible();
 });
 
 test("„Löschen“ of a detail says that it was taken back", async () => {
