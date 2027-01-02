@@ -1,4 +1,4 @@
-import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { expect, test, vi } from "vitest";
 
 import type { ParameterSetting, SceneOpening } from "../src/backend/BackendClient";
@@ -6,6 +6,7 @@ import { MockBackendClient, mockProject, mockStoreyScene } from "../src/backend/
 import { modelViewportContent, viewportContent } from "../src/viewport";
 import { branchMenu, selectInPanel, withVariante } from "./branchSupport";
 import { openThreeD } from "./compareSupport";
+import { expectAskedAgain, expectNoOldValue } from "./lateValues";
 import { openFloorPlan } from "./planSupport";
 import { findToolButton, showOtherPanels } from "./shellButtons";
 
@@ -173,25 +174,15 @@ test("the infobox of a promoted frame has the fields of the frame alone; a chang
   expect(within(infobox()).queryByRole("textbox", { name: "Ansichtsbreite" })).toBeNull();
 });
 
-test("the infobox of a detail whose values the core could not give shows them after the next state", async () => {
+test.each([
+  ["part-001", "Rahmentiefe"],
+  ["window-001", "Rahmentiefe"],
+  ["door-001", "Blattdicke"],
+])("the infobox of %s, whose values the core could not give, shows them after the next state", async (id, label) => {
   const backend = musterhaus();
   await opened(backend);
-  const values = vi.spyOn(backend, "objectParameters");
-  values.mockResolvedValue({ status: "error", error: { message: "Das ging nicht." } });
-  await selectInPanel("part-001");
-  await waitFor(() => expect(values).toHaveBeenCalledWith(["part-001"]));
-  await act(() => new Promise<void>((resolve) => setTimeout(resolve, 0)));
-  expect(within(infobox()).queryByRole("textbox", { name: "Rahmentiefe" })).toBeNull();
-  values.mockRestore();
 
-  // A note changes no component; only the failed question is asked again.
-  const noted = backend.createNote("Fenstermaße", "prüfen");
-  vi.spyOn(backend, "undo").mockImplementationOnce(() => noted);
-  fireEvent.keyDown(document.body, { key: "z", ctrlKey: true });
-
-  expect(
-    await within(infobox()).findByRole("textbox", { name: "Rahmentiefe" }),
-  ).toBeInTheDocument();
+  await expectAskedAgain(backend, id, () => selectInPanel(id), infobox, label);
 });
 
 test("the infobox of a detail follows every change of its window, also „Rückgängig“ and „Wiederholen“", async () => {
@@ -212,35 +203,17 @@ test("the infobox of a detail follows every change of its window, also „Rückg
   await waitFor(() => expect(shown()).toBe("0.12"));
 });
 
-test.each(["part-001", "window-001"])("after Enter the field of %s keeps what was typed until the new values are there, without the old one in between (#652)", async (id) => {
+test.each([
+  ["part-001", "Rahmentiefe"],
+  ["window-001", "Rahmentiefe"],
+  ["door-001", "Blattdicke"],
+])("after Enter the field of %s keeps what was typed until the new values are there, without the old one in between (#652)", async (id, label) => {
   const backend = musterhaus();
   await opened(backend);
   await selectInPanel(id);
-  const depth = await within(infobox()).findByRole("textbox", { name: "Rahmentiefe" });
-  // The values come late, as from the core.
-  let answer = () => {};
-  const late = new Promise<void>((resolve) => {
-    answer = resolve;
-  });
-  const values = backend.objectParameters.bind(backend);
-  vi.spyOn(backend, "objectParameters").mockImplementation(async (ids) => {
-    await late;
-    return values(ids);
-  });
-  const change = vi.spyOn(backend, "changeObjectParameters");
+  const field = await within(infobox()).findByRole("textbox", { name: label });
 
-  type(depth, "0.12");
-  await waitFor(() => expect(change).toHaveBeenCalled());
-  await act(async () => {
-    await change.mock.results[0]!.value;
-    await new Promise((resolve) => setTimeout(resolve, 50));
-  });
-  expect(depth).toHaveValue("0.12");
-
-  await act(async () => answer());
-  await waitFor(() =>
-    expect(within(infobox()).getByRole("textbox", { name: "Rahmentiefe" })).toHaveValue("0.12"),
-  );
+  await expectNoOldValue(backend, field, "0.12", () => type(field, "0.12"));
 });
 
 test("the infobox of the window shows and changes the same values", async () => {
@@ -319,6 +292,23 @@ test("3D shows the infobox of a promoted detail too", async () => {
   fireEvent.click(within(infobox()).getByRole("button", { name: HOST }));
   await waitFor(() => expect(modelViewportContent(view)?.highlightedIds).toContain("window-001"));
   expect(within(infobox()).queryByRole("textbox", { name: "Glasdicke" })).toBeNull();
+});
+
+test("the settings dialog says that the host of a detail cannot be read, and shows no fields", async () => {
+  const backend = musterhaus();
+  const read = backend.objectParameters.bind(backend);
+  vi.spyOn(backend, "objectParameters").mockImplementation((ids, ...rest) =>
+    ids.includes("window-001")
+      ? Promise.resolve({ status: "error", error: { message: "window-001 ist nicht lesbar" } })
+      : read(ids, ...rest),
+  );
+  await opened(backend);
+  await selectInPanel("part-001");
+  const dialog = await openDialog();
+
+  expect(await within(dialog).findByRole("alert")).toHaveTextContent("window-001 ist nicht lesbar");
+  expect(groups(dialog)).toEqual([]);
+  expect(within(dialog).queryByRole("button", { name: "OK" })).toBeNull();
 });
 
 test("the settings dialog of a promoted detail has its fields alone, marks and resets what overrides the type, and selects the host", async () => {

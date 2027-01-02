@@ -1,3 +1,4 @@
+import { componentsOf } from "../viewport/MeshOwners";
 import type {
   AiAccount,
   AiChatLine,
@@ -26,7 +27,6 @@ import type {
   SceneMesh,
   StoreyScene,
 } from "./bindings";
-import { shownIn } from "./mock/MeshParts";
 
 /** What the AI of the mock answers (`MockBackendState.ai`); left out, it has no provider. */
 export interface MockAiState {
@@ -719,7 +719,7 @@ export class MockAi {
       items.filter((item) => shown.has(item.entityId));
     // A mesh stays with its component or a promoted detail in it (#646).
     const keepMeshes = (meshes: readonly SceneMesh[]) =>
-      meshes.filter((mesh) => shownIn(mesh).some((id) => shown.has(id)));
+      meshes.filter((mesh) => componentsOf(mesh).some((id) => shown.has(id)));
     const scene = (preview: StoreyScene): StoreyScene => ({
       ...preview,
       meshes: keepMeshes(preview.meshes),

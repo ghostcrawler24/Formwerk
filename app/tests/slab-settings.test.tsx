@@ -6,6 +6,7 @@ import { MockBackendClient, mockProject, mockStoreyScene } from "../src/backend/
 import { MOCK_ATTRIBUTES } from "../src/backend/mock/Attributes";
 import { mockSlabMesh } from "../src/backend/mock/Scene";
 import { previewContent } from "../src/preview";
+import { expectAskedAgain, expectNoOldValue } from "./lateValues";
 import { geometriesOf, heightsOf } from "./meshSupport";
 import { findToolButton, showAiTab } from "./shellButtons";
 
@@ -747,4 +748,23 @@ test("the infobox of the tool „Decke“ shows Konturstift and Oberfläche of i
   fireEvent.change(surface, { target: { value: "" } });
   await waitFor(() => expect(save).toHaveBeenCalledWith("slab", [{ key: "surface", value: null }]));
   expect(change).not.toHaveBeenCalled();
+});
+
+test("after Enter the field of a slab keeps what was typed until the new values are there, without the old one in between (#652)", async () => {
+  const backend = musterhausBackend();
+  await openPlan(backend);
+  await selectInPanel("slab-001");
+  const offset = await within(infobox()).findByRole("textbox", { name: "Versatz" });
+
+  await expectNoOldValue(backend, offset, "-0.10", () => {
+    fireEvent.change(offset, { target: { value: "-0.10" } });
+    fireEvent.keyDown(offset, { key: "Enter" });
+  });
+});
+
+test("the infobox of a slab, whose values the core could not give, shows them after the next state", async () => {
+  const backend = musterhausBackend();
+  await openPlan(backend);
+
+  await expectAskedAgain(backend, "slab-001", () => selectInPanel("slab-001"), infobox, "Versatz");
 });

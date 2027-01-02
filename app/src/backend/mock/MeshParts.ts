@@ -6,6 +6,7 @@
  */
 
 import type { ParameterValue, SceneMesh, SceneMeshPart } from "../BackendClient";
+import { componentsOf } from "../../viewport/MeshOwners";
 import type { MockMesh } from "./Meshes";
 import type { MockProjectState } from "./MockProject";
 import { detailNamed } from "./PartDetails";
@@ -71,11 +72,6 @@ export function withParts(state: MockProjectState, mesh: MockMesh): MockMesh {
   return parts.length === 0 ? mesh : { ...mesh, parts };
 }
 
-/** The IDs of the components `mesh` shows: its own and its promoted details. */
-export function shownIn(mesh: Pick<SceneMesh, "entityId" | "parts">): string[] {
-  return [mesh.entityId, ...(mesh.parts ?? []).map(({ entityId }) => entityId)];
-}
-
 /**
  * The components whose shapes come from a base state with the meshes `meshes`: those among
  * `fromBase` and the openings of the promoted details among them, like in the core.
@@ -87,7 +83,7 @@ export function withTheirOpenings(
   return new Set([
     ...fromBase,
     ...meshes
-      .filter((mesh) => shownIn(mesh).some((id) => fromBase.has(id)))
+      .filter((mesh) => componentsOf(mesh).some((id) => fromBase.has(id)))
       .map(({ entityId }) => entityId),
   ]);
 }

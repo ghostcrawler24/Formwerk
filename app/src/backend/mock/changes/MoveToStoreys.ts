@@ -7,7 +7,7 @@ import type {
 } from "../../BackendClient";
 import { roundCoordinate } from "../../../plan/WallPlan";
 import { withoutConnections } from "../Connections";
-import { idsOfCopies, undrawnCopies, type CopyIds, type MockCopySource } from "../HostedCopies";
+import { copyBlockValues, idsOfCopies, undrawnCopies, type CopyIds, type MockCopySource } from "../HostedCopies";
 import type { MockMesh } from "../Meshes";
 import { inRecordOrder, openingsOf } from "../Openings";
 import { referenceAboveFloor } from "../SlabBelow";
@@ -29,8 +29,8 @@ import { listedComponents, undrawnAmong } from "../Undrawn";
  * is no Undo Step. Copies get new IDs like the kernel's, Storey by Storey, and are
  * connected among themselves as their originals are. A component no scene draws goes to the
  * Storey in the Bauteil-Liste; what sits in one of them goes along (see
- * {@link listedComponents}). The copies have the IDs `given` where stairs are copied with them.
- * The mock has no Top Storeys.
+ * {@link listedComponents}). The copies have the IDs `given` where stairs are copied with them,
+ * and a Top Storey goes along with a copy; with what moves {@link changeWithBaseStorey} takes it.
  */
 export function moveToStoreys(
   selected: string[],
@@ -125,11 +125,12 @@ export function moveToStoreys(
                   ...(scene === targetScene ? movedOpenings : []),
                 ]),
               }),
-          ...(scene.slabs === undefined || scene.slabs === null
+          // A Storey without a slab so far has no list of them.
+          ...(scene.slabs == null && (scene.storeyId !== target || movedSlabs.length === 0)
             ? {}
             : {
                 slabs: withMoved(
-                  scene.slabs.filter((slab) => !isMoving(slab.entityId)),
+                  slabsOf(scene).filter((slab) => !isMoving(slab.entityId)),
                   scene.storeyId === target ? movedSlabs : [],
                 ),
               }),
@@ -233,10 +234,45 @@ export function copiesOnStoreys(
       ...mesh,
       positions: mesh.positions.map((value, index) => (index % 3 === 2 ? value + by : value)),
     });
+    // A Top Storey goes along as many Storeys as the Base Storey, in the Storeys of the project.
+    const indexOf = (storeyId: unknown) => project.storeys.findIndex(({ id }) => id === storeyId);
+    const bound = entityIds.flatMap((id) => {
+      const base = sceneOf(id)?.storeyId;
+      const top = source.parameters.get(id)?.topStorey;
+      return base === undefined || typeof top !== "string" ? [] : [{ id, base, top }];
+    });
+    for (const { id, base, top } of bound) {
+      if (indexOf(base) < 0) {
+        return invalid(
+          `invalid change: ${id} stands on ${base}, which the project does not have`,
+        );
+      }
+      if (indexOf(top) < 0) {
+        return invalid(
+          `invalid change: the Top Storey ${top} of ${id} is no Storey of the project`,
+        );
+      }
+    }
+    for (const target of storeys) {
+      for (const { id, base, top } of bound) {
+        const distance = indexOf(top) - indexOf(base);
+        if (project.storeys[indexOf(target) + distance] === undefined) {
+          return invalid(
+            `invalid change: the Top Storey of ${id} cannot go along: the project has no storey ${Math.abs(distance)} ${distance > 0 ? "above" : "below"} ${target}`,
+          );
+        }
+      }
+    }
     const ids = idsOfCopies(state, source, entityIds, storeys.length, numbers, given);
     const parameters = new Map(state.parameters);
     const copies = storeys.map((target, index) => {
       const renamed = ids.renamed[index];
+      copyBlockValues(source, renamed, parameters);
+      for (const { id, base, top } of bound) {
+        const copy = renamed.get(id)!;
+        const along = project.storeys[indexOf(target) + indexOf(top) - indexOf(base)].id;
+        parameters.set(copy, { ...parameters.get(copy), topStorey: along });
+      }
       const rename = (ends: WallEndRef[]) =>
         ends.flatMap(({ wallId, end }) => {
           const copied = renamed.get(wallId);
@@ -308,6 +344,7 @@ export function copiesOnStoreys(
       scenes: project.scenes.map((scene) => {
         const here = copies.filter(({ target }) => target === scene.storeyId);
         const openings = here.flatMap((copy) => copy.openings);
+        const slabs = here.flatMap((copy) => copy.slabs);
         return {
           ...scene,
           ...(openings.length === 0
@@ -315,9 +352,9 @@ export function copiesOnStoreys(
             : { openings: inRecordOrder([...openingsOf(scene), ...openings]) }),
           walls: [...scene.walls, ...here.flatMap(({ walls }) => walls)],
           meshes: [...scene.meshes, ...here.flatMap(({ meshes }) => meshes)],
-          ...(scene.slabs === undefined || scene.slabs === null
+          ...(scene.slabs == null && slabs.length === 0
             ? {}
-            : { slabs: [...scene.slabs, ...here.flatMap(({ slabs }) => slabs)] }),
+            : { slabs: [...slabsOf(scene), ...slabs] }),
         };
       }),
     };

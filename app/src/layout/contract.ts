@@ -421,6 +421,7 @@ export type ActionIcon =
   | "release-from-block"
   | "promote-detail"
   | "demote-detail"
+  | "select-host"
   // The panel *Navigator* and its button *Saved View anlegen…* (#580).
   | "navigator"
   | "new-saved-view"

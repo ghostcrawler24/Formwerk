@@ -3,8 +3,8 @@
  * auswählen“ and for the Override-Regeln (#590), like the kernel's one evaluation: of a wall its
  * type `wall`, Layer, Assembly, Building Material (`materialRef`; the mock Assemblies have none),
  * Base Storey, height and thickness, of a slab likewise, of a window or door the type it names
- * and its wall, of all their topmost Block (#640), of a stair the Building Materials of all its parts. The mock components but the
- * stairs have no name, so `name` hits only with `isNot`.
+ * and its wall, of all their topmost Block (#640), of a stair the Building Materials of all its
+ * parts. The mock components but the stairs have no name, so `name` hits only with `isNot`.
  */
 
 import { idProperties, type CriterionProperties } from "./Criteria";

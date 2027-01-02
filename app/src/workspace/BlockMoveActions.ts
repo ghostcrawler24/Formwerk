@@ -52,7 +52,7 @@ export const RELEASE_FROM_BLOCK_ACTION: EditActionDescription = {
 const NONE: NestableComponents = new Map();
 
 /** Those of `selection` that may sit in another component: the Freiformen and Objekte. */
-export function nestableOf(
+function nestableOf(
   selection: ReadonlySet<string>,
   nestable: NestableComponents,
 ): readonly string[] {

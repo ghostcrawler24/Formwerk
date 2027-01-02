@@ -1,4 +1,5 @@
 import type { OpeningDetailEntry, PartPromotion } from "../../BackendClient";
+import { OPENING_DETAILS } from "../../OpeningDetails";
 import {
   blockedBy,
   changedTo,
@@ -13,7 +14,6 @@ import {
   detailNamed,
   findPart,
   hasDetail,
-  MOCK_OPENING_DETAILS,
   ownWithoutParts,
   partsOf,
 } from "../PartDetails";
@@ -36,7 +36,7 @@ export function openingDetails(state: MockProjectState, entityId: string): Openi
     return `invalid change: ${entityId} is no window or door of the project`;
   }
   const parts = partsOf(state, entityId);
-  return MOCK_OPENING_DETAILS.filter(
+  return OPENING_DETAILS.filter(
     (detail) => detail.host === kind && hasDetail(detail, values),
   ).map((detail) => ({
     name: detail.name,
@@ -91,8 +91,8 @@ export function promotePart({ entityId, part }: PartPromotion): MockChange {
 
 /**
  * „Detail zurücknehmen“ of the `part` `entityId`: it goes with its View Overrides (#591), and its
- * opening has the values again; its ID never comes back. An ID that is no `part` and one other components sit in are the
- * kernel's errors.
+ * opening has the values again; its ID never comes back. An ID that is no `part` and one other
+ * components sit in are the kernel's errors.
  */
 export function demotePart(entityId: string): MockChange {
   return (state, numbers) => {

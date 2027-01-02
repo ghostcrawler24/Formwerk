@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 
 import type {
   CadAttributeList,
@@ -8,8 +8,6 @@ import type {
   SceneOpening,
 } from "../backend/BackendClient";
 import { useBackend } from "../backend/BackendContext";
-import { useAnswerEffect, useLoad } from "../project/ProjectContext";
-import { parameterListOf } from "../project/questions";
 import {
   useInfobox,
   type InfoboxField,
@@ -19,6 +17,7 @@ import {
 import { useProjectFields } from "./ReadOnlyField";
 import { hasPreviews, previewOptions, useCadAttributeLists } from "./AttributePreviews";
 import type { ChangeHandler } from "./Changes";
+import { useComponentParameters } from "./InfoboxSettings";
 import { valueOf, withinBounds } from "./ParameterForm";
 import type { Selection } from "./Selection";
 import { infoboxLengthFormat } from "./WallInfobox";
@@ -180,60 +179,27 @@ export function useWindowInfobox({
   handleChange: ChangeHandler;
 }): void {
   const backend = useBackend();
-  const load = useLoad();
   const units = useUnits();
   const format = useMemo(() => infoboxLengthFormat(units), [units]);
   const [selectedId] = !hidden && selection.ids.size === 1 ? selection.ids : [];
   const selected = openings?.find((candidate) => candidate.entityId === selectedId);
   const windowId = selected === undefined ? null : selected.entityId;
-  const kind = selected?.kind ?? "window";
-  const [loaded, setLoaded] = useState<{
-    windowId: string;
-    parameters: ParameterDefinition[];
-    values: ObjectParameter[];
-  } | null>(null);
-  const loadWindow = async (id: string) => {
-    const [parameters, values] = await Promise.all([
-      load(parameterListOf(kind)),
-      backend.objectParameters([id]),
-    ]);
-    if (parameters.status === "error" || values.status === "error") {
-      failed();
-    }
-    return parameters.status === "ok" && values.status === "ok"
-      ? { windowId: id, parameters: parameters.data, values: values.data }
-      : null;
-  };
-  const failed = useAnswerEffect(["components"], () => {
-    if (windowId === null) {
-      return;
-    }
-    let current = true;
-    void loadWindow(windowId).then((next) => {
-      if (current) {
-        setLoaded(next);
-      }
-    });
-    return () => {
-      current = false;
-    };
-  }, [backend, load, windowId, kind]);
+  const loaded = useComponentParameters({
+    objectType: selected?.kind ?? "window",
+    entityId: windowId,
+    onChange,
+    handleChange,
+  });
   // The types to choose with their previews (#344), anew whenever they may have changed.
   const attributes = useCadAttributeLists(windowId !== null);
   const fields =
-    windowId === null || loaded === null || loaded.windowId !== windowId
+    windowId === null || loaded === null
       ? []
       : windowFields(
           loaded.parameters,
           loaded.values,
           format,
-          async (key, value) => {
-            onChange();
-            handleChange(await backend.changeObjectParameters([windowId], [{ key, value }]));
-            // A field keeps what was typed until this settles: then the new values are there (#652).
-            const next = await loadWindow(windowId);
-            setLoaded((shown) => (shown?.windowId === windowId ? next : shown));
-          },
+          loaded.change,
           attributes,
           {
             take: async (key) => {

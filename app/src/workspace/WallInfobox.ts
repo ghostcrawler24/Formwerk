@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 
 import type {
   CadAttributeList,
@@ -8,15 +8,13 @@ import type {
   ProjectUnits,
   SceneWall,
 } from "../backend/BackendClient";
-import { useBackend } from "../backend/BackendContext";
 import { useInfobox, type InfoboxField, type LengthFormat } from "../layout/contract";
-import { useAnswerEffect, useLoad } from "../project/ProjectContext";
-import { parameterListOf } from "../project/questions";
 import { roundCoordinate } from "../plan/WallPlan";
 import { useProjectFields } from "./ReadOnlyField";
 import { appearanceFields } from "./AppearanceInfobox";
 import { attributePreview, useCadAttributeLists } from "./AttributePreviews";
 import type { ChangeHandler } from "./Changes";
+import { useComponentParameters } from "./InfoboxSettings";
 import { valueOf } from "./ParameterForm";
 import type { Selection } from "./Selection";
 import type { LoadedPresets } from "./ToolPresets";
@@ -50,21 +48,22 @@ export function useWallInfobox({
   switchReferenceSide: () => void;
   handleChange: ChangeHandler;
 }): void {
-  const backend = useBackend();
   const units = useUnits();
   const format = useMemo(() => infoboxLengthFormat(units), [units]);
   const [selectedId] = !hidden && selection.ids.size === 1 ? selection.ids : [];
   const wall = walls.find((candidate) => candidate.entityId === selectedId);
-  const loaded = useWallParameters(wall === undefined ? null : wall.entityId);
+  const loaded = useComponentParameters({
+    objectType: "wall",
+    entityId: wall === undefined ? null : wall.entityId,
+    onChange,
+    handleChange,
+  });
   const attributes = useCadAttributeLists(wall !== undefined);
   const fields =
     wall === undefined || loaded === null
       ? []
       : wallFields({ thickness: wall.thickness, height: wall.height, ...loaded, attributes }, format, {
-          parameter: async (key, value) => {
-            onChange();
-            handleChange(await backend.changeObjectParameters([wall.entityId], [{ key, value }]));
-          },
+          parameter: loaded.change,
           referenceSide: switchReferenceSide,
         });
   useInfobox(useProjectFields(fields));
@@ -138,42 +137,6 @@ function activeLayerField(presets: LoadedPresets, activeLayer: string | null): I
 interface WallParameters {
   readonly parameters: readonly ParameterDefinition[];
   readonly values: readonly ObjectParameter[];
-}
-
-/**
- * The parameter list of the wall and the values of the wall `wallId`, loaded anew
- * whenever they may have changed; `null` without a wall and until loaded. While
- * the same wall is loaded anew, the values loaded before stay, so the fields do not vanish.
- */
-function useWallParameters(wallId: string | null): WallParameters | null {
-  const backend = useBackend();
-  const load = useLoad();
-  const [loaded, setLoaded] = useState<(WallParameters & { wallId: string }) | null>(null);
-  useAnswerEffect(["components"], (failed) => {
-    if (wallId === null) {
-      return;
-    }
-    let current = true;
-    void Promise.all([load(parameterListOf("wall")), backend.objectParameters([wallId])]).then(
-      ([parameters, values]) => {
-        if (!current) {
-          return;
-        }
-        setLoaded(
-          parameters.status === "ok" && values.status === "ok"
-            ? { wallId, parameters: parameters.data, values: values.data }
-            : null,
-        );
-        if (parameters.status === "error" || values.status === "error") {
-          failed();
-        }
-      },
-    );
-    return () => {
-      current = false;
-    };
-  }, [backend, load, wallId]);
-  return loaded !== null && loaded.wallId === wallId ? loaded : null;
 }
 
 /**

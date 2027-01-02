@@ -100,7 +100,8 @@ export function withChanged(
 
 /**
  * The outcome with the copies `rounds` of the stairs of `source` beside those of `state`, round by
- * round, each with the next ID, or that of `given`, and with copies of what sits in its original, at any depth.
+ * round, each with the next ID, or that of `given`, and with copies of what sits in its original,
+ * at any depth.
  */
 function withCopies(
   state: MockProjectState,

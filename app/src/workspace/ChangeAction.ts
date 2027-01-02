@@ -55,7 +55,12 @@ export function useSendChange<Subject>({
   before: () => void;
   send: (subject: Subject) => Promise<Result<ChangeResult, ErrorMessage>>;
   handleChange: ChangeHandler;
-  after?: (status: ChangeStatus | null) => void;
+  /** Gets what was sent and the answer as well, e.g. to select what the change created. */
+  after?: (
+    status: ChangeStatus | null,
+    subject: Subject,
+    result: Result<ChangeResult, ErrorMessage>,
+  ) => void;
 }): (subject: Subject) => void {
   // While the backend works on the change.
   const sending = useRef(false);
@@ -63,8 +68,9 @@ export function useSendChange<Subject>({
   async function sendChange(of: Subject): Promise<void> {
     sending.current = true;
     try {
-      const status = handleChange(await send(of));
-      after?.(status);
+      const result = await send(of);
+      const status = handleChange(result);
+      after?.(status, of, result);
     } finally {
       sending.current = false;
     }

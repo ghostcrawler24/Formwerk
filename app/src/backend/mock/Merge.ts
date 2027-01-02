@@ -46,18 +46,20 @@ import type {
   AllStoreysScene,
   StoreyScene,
 } from "../bindings";
+import { OPENING_DETAILS } from "../OpeningDetails";
 import { roundCoordinate } from "../../plan/WallPlan";
+import { componentsOf } from "../../viewport/MeshOwners";
 import { fittedOpening } from "./changes/FitOpenings";
 import { commentThreadOf, commentThreads } from "./Comments";
 import { idForm } from "./Ids";
 import { jsonOf, MergeDetails, onePartEach, openingKind, slotOf } from "./MergeDetails";
-import { shownIn, withTheirOpenings } from "./MeshParts";
+import { withTheirOpenings } from "./MeshParts";
 import { noteOf, notes } from "./Notes";
 import { EXCLUSIVE_FIELDS, MERGE_PLANS, savedViewOf, savedViews } from "./SavedViews";
 import type { MockProjectState } from "./MockProject";
 import { inRecordOrder, openingEnds, openingsOf } from "./Openings";
 import { comparedValues, findOpening } from "./OpeningSettings";
-import { MOCK_OPENING_DETAILS, partsOf, recordedDetail, withRecordedDetail } from "./PartDetails";
+import { partsOf, recordedDetail, withRecordedDetail } from "./PartDetails";
 import { derivedState, rebuiltMesh } from "./Scene";
 import { stairsOf, withStairs } from "./Stairs";
 import { undrawnAmong } from "./Undrawn";
@@ -414,7 +416,7 @@ export class MockMerge {
     }
     const scene = modelSceneOf(marked.state);
     const common = modelSceneOf(this.#sides.base);
-    const shown = new Set([...scene.meshes, ...common.meshes].flatMap(shownIn));
+    const shown = new Set([...scene.meshes, ...common.meshes].flatMap(componentsOf));
     const marks = marked.marks.filter(({ entityId }) => shown.has(entityId));
     const deleted = withTheirOpenings(
       new Set(marks.filter(({ change }) => change === "deleted").map(({ entityId }) => entityId)),
@@ -628,7 +630,7 @@ function modelSceneOf(state: MockProjectState): AllStoreysScene {
 /** The floor plan `scene` with the `marks` on its Storey; what it deleted from `common`. */
 function sideScene(scene: StoreyScene, common: StoreyScene, marks: MergeMark[]): MergeScene {
   const ids = (of: StoreyScene) => [
-    ...of.meshes.flatMap(shownIn),
+    ...of.meshes.flatMap(componentsOf),
     ...of.walls.map(({ entityId }) => entityId),
   ];
   const onStorey = new Set([...ids(scene), ...ids(common)]);
@@ -1439,7 +1441,7 @@ function withDetailValues(
       continue;
     }
     const stored = (jsonOf(now).parameters ?? {}) as { [key: string]: JsonValue };
-    for (const detail of MOCK_OPENING_DETAILS.filter(({ host }) => host === kind)) {
+    for (const detail of OPENING_DETAILS.filter(({ host }) => host === kind)) {
       const json = inParts.find((part) => part.detail === detail)?.json ?? null;
       const values =
         json === null

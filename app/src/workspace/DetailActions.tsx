@@ -1,18 +1,15 @@
 import { useLayoutEffect, useRef } from "react";
 
-import type {
-  ChangeResult,
-  ErrorMessage,
-  OpeningDetailEntry,
-  Result,
-} from "../backend/BackendClient";
+import type { OpeningDetailEntry } from "../backend/BackendClient";
 import { useBackend } from "../backend/BackendContext";
 import { useAction, useDialogFor, useLayoutContract } from "../layout/contract";
-import { doneAtOnce, useChangeAction } from "./ChangeAction";
+import { doneAtOnce, useChangeAction, useSendChange } from "./ChangeAction";
 import { createdIds, type ChangeHandler } from "./Changes";
-import type { DetailComponents } from "./ComponentListSource";
+import { useNestableComponents, type DetailComponents } from "./ComponentListSource";
 import type { ContextMenuItem } from "./ContextMenu";
 import type { EditActionContext, EditActionDescription } from "./EditActions";
+import { useHostPick } from "./HostPick";
+import { withoutHosted } from "./SelectedDetails";
 import "./DetailActions.css";
 
 const NO_DETAILS: DetailComponents = { openings: new Set(), parts: new Map() };
@@ -71,6 +68,26 @@ export const DEMOTE_DETAIL_ACTION: EditActionDescription = {
   use: (context) => doneAtOnce(useDemoteDetail(targetOf(context))),
 };
 
+/**
+ * The Edit Action „Host auswählen“ (#647) in the Pet Palette of a promoted detail: selects the
+ * window or door it sits in, which a click in the plan no longer does while the detail is selected.
+ */
+export const SELECT_HOST_ACTION: EditActionDescription = {
+  id: "select-host",
+  name: "Host auswählen",
+  icon: "select-host",
+  shortcut: null,
+  kinds: ["part"],
+  withoutTool: true,
+  hotspots: [],
+  use: ({ selection, details = NO_DETAILS, before }) =>
+    doneAtOnce(() => {
+      const hosts = partsOf(selection.ids, details).map((id) => details.parts.get(id)!.hostId);
+      before();
+      selection.select(hosts);
+    }),
+};
+
 /** What the two actions work on in a view. */
 interface DetailTarget {
   /** The IDs selected in the view. */
@@ -122,22 +139,43 @@ function demoteRefusal(ids: ReadonlySet<string>, details: DetailComponents): str
         "erst mit „Aus Block lösen“ herausnehmen.";
 }
 
-/** Sends „Detail fördern“ and „Detail zurücknehmen“ and selects what they leave. */
+/**
+ * Sends „Detail fördern“ and „Detail zurücknehmen“ (see {@link useSendChange}) and selects what
+ * they leave.
+ */
 function useDetailChanges({
+  before,
   handleChange,
   selectNew,
-}: Pick<DetailTarget, "handleChange" | "selectNew">) {
+}: Pick<DetailTarget, "before" | "handleChange" | "selectNew">) {
   const backend = useBackend();
   // The answer comes later: it goes to the view as it is then.
   const latest = useRef({ handleChange, selectNew });
   useLayoutEffect(() => {
     latest.current = { handleChange, selectNew };
   });
-  const finish = (result: Result<ChangeResult, ErrorMessage>, chosen: readonly string[]) => {
-    if (latest.current.handleChange(result) === "accepted") {
-      latest.current.selectNew(chosen);
-    }
-  };
+  const handleLatest: ChangeHandler = (result) => latest.current.handleChange(result);
+  const promote = useSendChange({
+    before,
+    send: (of: { openingId: string; detail: string }) =>
+      backend.promotePart({ entityId: of.openingId, part: of.detail }),
+    handleChange: handleLatest,
+    after: (status, _of, result) => {
+      if (status === "accepted") {
+        latest.current.selectNew(createdIds(result));
+      }
+    },
+  });
+  const demote = useSendChange({
+    before,
+    send: (of: { partId: string; hostId: string }) => backend.demotePart(of.partId),
+    handleChange: handleLatest,
+    after: (status, { hostId }) => {
+      if (status === "accepted") {
+        latest.current.selectNew([hostId]);
+      }
+    },
+  });
   return {
     /** The details `openingId` has; `null` for an error, whose message is shown. */
     detailsOf: async (openingId: string): Promise<readonly OpeningDetailEntry[] | null> => {
@@ -148,14 +186,8 @@ function useDetailChanges({
       }
       return answer.data;
     },
-    promote: async (openingId: string, detail: string) => {
-      const result = await backend.promotePart({ entityId: openingId, part: detail });
-      finish(result, createdIds(result));
-    },
-    demote: async (partId: string, details: DetailComponents) => {
-      const host = details.parts.get(partId)?.hostId;
-      finish(await backend.demotePart(partId), host === undefined ? [] : [host]);
-    },
+    promote,
+    demote,
   };
 }
 
@@ -174,7 +206,8 @@ interface PromoteDetailTarget {
  * opening has and opens the dialog, which it registers.
  */
 function usePromoteDetail(target: DetailTarget): () => void {
-  const { ids, details, before } = target;
+  const { details, before } = target;
+  const ids = withoutHosted(target.ids, { details, nestable: useNestableComponents() });
   const changes = useDetailChanges(target);
   const openDialog = useDialogFor<PromoteDetailTarget>({
     id: PROMOTE_DETAIL_DIALOG,
@@ -182,7 +215,7 @@ function usePromoteDetail(target: DetailTarget): () => void {
     component: (of) => (
       <PromoteDetailDialog
         target={of}
-        promote={(detail) => void changes.promote(of.openingId, detail)}
+        promote={(detail) => changes.promote({ openingId: of.openingId, detail })}
       />
     ),
   });
@@ -265,7 +298,8 @@ export function useDetailMenu(
   ids: ReadonlySet<string>,
   hit?: string | null,
 ) => Promise<readonly ContextMenuItem[]> | null {
-  const changes = useDetailChanges({ handleChange, selectNew });
+  const nestable = useNestableComponents();
+  const changes = useDetailChanges({ before: useHostPick().cancel, handleChange, selectNew });
 
   const promoting = async (
     ids: ReadonlySet<string>,
@@ -281,7 +315,7 @@ export function useDetailMenu(
         run: () => {},
       },
     ];
-    if (ids.size > 1) {
+    if (withoutHosted(ids, { details, nestable }).size > 1) {
       return refused(ONE_OPENING);
     }
     const found = await changes.detailsOf(openingId);
@@ -297,7 +331,7 @@ export function useDetailMenu(
       id: `${PROMOTE_DETAIL_ACTION.id}-${detail.name}`,
       label: `${detail.label} fördern`,
       changesProject: true,
-      run: () => void changes.promote(openingId, detail.name),
+      run: () => changes.promote({ openingId, detail: detail.name }),
     }));
   };
 
@@ -318,7 +352,7 @@ export function useDetailMenu(
               changesProject: true,
               disabled: reason !== null,
               reason,
-              run: () => void changes.demote(partId, details),
+              run: () => changes.demote({ partId, hostId: details.parts.get(partId)!.hostId }),
             },
           ];
     return openingId === undefined
