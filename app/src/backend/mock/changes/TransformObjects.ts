@@ -29,7 +29,7 @@ import {
 } from "../MockProject";
 import { rebuiltMesh } from "../Scene";
 import { slabMesh, slabsOf, transformedSlab } from "../Slabs";
-import { wallParameters } from "../WallParameters";
+import { wallParameters, withOffsetsOf } from "../WallParameters";
 
 /**
  * The name of the Undo Step of `transform` and why it is not done, like the orchestrator's:
@@ -297,8 +297,18 @@ function withCopies(
       };
     }),
   };
+  const parameters = rounds.reduce(
+    (before, { step, renamed }) =>
+      withOffsetsOf(
+        before,
+        [...renamed].flatMap(([id, copy]) => (slabIds.has(id) ? [] : [[copy, id] as const])),
+        state.parameters,
+        step.kind === "raise" ? step.difference : 0,
+      ),
+    state.parameters,
+  );
   return changedTo(
-    { ...state, project: changed },
+    { ...state, project: changed, parameters },
     { numbers: { wall: wallNumber, slab: slabNumber } },
   );
 }

@@ -483,6 +483,27 @@ export function wallParameters(state: MockProjectState, wallId: string): MockWal
   };
 }
 
+/**
+ * `parameters` with the offset of each new wall of `copies`, pairs of its ID and the ID of the
+ * wall in `source` it is a copy or a part of, `raisedBy` metres above that one: its floor follows
+ * from it (`wallFloor`). The other values the mock does not hand over.
+ */
+export function withOffsetsOf(
+  parameters: MockProjectState["parameters"],
+  copies: Iterable<readonly [copy: string, original: string]>,
+  source: MockProjectState["parameters"] = parameters,
+  raisedBy = 0,
+): MockProjectState["parameters"] {
+  const after = new Map(parameters);
+  for (const [copy, original] of copies) {
+    const baseOffset = roundCoordinate(Number(source.get(original)?.baseOffset ?? 0) + raisedBy);
+    if (baseOffset !== 0) {
+      after.set(copy, { ...after.get(copy), baseOffset });
+    }
+  }
+  return after;
+}
+
 /** The IDs of the walls of the open project in `state` on a Layer for which `which` holds. */
 export function wallsOnLayers(
   state: MockProjectState,

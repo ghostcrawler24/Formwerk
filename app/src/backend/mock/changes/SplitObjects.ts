@@ -4,6 +4,7 @@ import { sameEnd } from "../Connections";
 import { changedTo, invalid, nextWall, type MockChange } from "../MockProject";
 import { withOpeningsInParts } from "../Openings";
 import { rebuiltMesh } from "../Scene";
+import { withOffsetsOf } from "../WallParameters";
 
 /**
  * „Teilen“ like the kernel (`split_objects.rs`): each of the walls `entityIds` that the
@@ -40,6 +41,7 @@ export function splitObjects(
 
     let wallNumber = numbers.wall;
     let changed = project;
+    let { parameters } = state;
     for (const wallId of new Set(entityIds)) {
       const wall = wallOf(changed, wallId);
       const cuts = wall === undefined ? [] : lineCuts(wall, line[0], line[1]);
@@ -52,6 +54,10 @@ export function splitObjects(
         wallNumber = next.wallNumber;
         ids.push(next.wallId);
       }
+      parameters = withOffsetsOf(
+        parameters,
+        ids.slice(1).map((id) => [id, wallId] as const),
+      );
       const oldEnd: WallEndRef = { wallId, end: "end" };
       const last: WallEndRef = { wallId: ids[cuts.length], end: "end" };
       const parts = wallParts(wall, cuts).map(
@@ -109,6 +115,9 @@ export function splitObjects(
         `invalid change: the line through (${fromX}, ${fromY}) and (${toX}, ${toY}) crosses none of the walls ${entityIds.join(", ")} between the ends of its reference line`,
       );
     }
-    return changedTo({ ...state, project: changed }, { numbers: { wall: wallNumber } });
+    return changedTo(
+      { ...state, project: changed, parameters },
+      { numbers: { wall: wallNumber } },
+    );
   };
 }

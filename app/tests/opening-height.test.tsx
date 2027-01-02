@@ -97,7 +97,9 @@ function musterhausBackend({
   return new MockBackendClient({
     recentProjects: [{ folder: FOLDER, name: "Musterhaus", lastOpened: "2026-12-29T09:30:00Z" }],
     toolPresets,
-    folders: { [FOLDER]: { project } },
+    folders: {
+      [FOLDER]: { project, parameters: new Map([["wall-001", { baseOffset: floor }]]) },
+    },
     defersDrawing,
   });
 }

@@ -126,10 +126,11 @@ export function changeParameters(entityIds: string[], settings: ParameterSetting
 /**
  * The open project in `state` with thickness, height, reference line, arc angle and mesh of
  * the walls `entityIds` as their values in `after` and the Assemblies of the project give
- * them; with `moves` the axis goes to the new reference line, else it stays.
+ * them, each mesh raised as its offset; with `moves` the axis goes to the new reference line,
+ * else it stays.
  */
 export function withWallValues(
-  { project, attributes }: MockProjectState,
+  { project, parameters, attributes }: MockProjectState,
   entityIds: readonly string[],
   after: ReadonlyMap<string, MockWallParameters>,
   moves: boolean,
@@ -164,7 +165,10 @@ export function withWallValues(
         }
         const values = after.get(mesh.entityId);
         const height = values === undefined ? null : mockWallHeight(project, scene.storeyId, values);
-        return rebuiltMesh(mesh, changedWall(wall, scene.storeyId), height);
+        const offset = (of: MockWallParameters | undefined) => Number(of?.baseOffset ?? 0);
+        const raisedBy =
+          values === undefined ? 0 : offset(values) - offset(parameters.get(mesh.entityId));
+        return rebuiltMesh(mesh, changedWall(wall, scene.storeyId), height, raisedBy);
       }),
     })),
   };

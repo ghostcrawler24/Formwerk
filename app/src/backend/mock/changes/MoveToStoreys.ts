@@ -1,7 +1,7 @@
 import type { ProjectState, SceneSlab, WallEndRef } from "../../BackendClient";
 import { withoutConnections } from "../Connections";
 import { idForm } from "../Ids";
-import type { MockContent, MockMesh } from "../Meshes";
+import type { MockMesh } from "../Meshes";
 import { slabsOf } from "../Slabs";
 import {
   changedTo,
@@ -11,8 +11,10 @@ import {
   noChange,
   numberedId,
   type MockChange,
+  type MockProjectState,
 } from "../MockProject";
 import { undrawnAmong } from "../Undrawn";
+import { withOffsetsOf } from "../WallParameters";
 
 /**
  * „Auf Geschoss verschieben“ (`copy` false) of the walls `entityIds` to the one Storey in
@@ -129,7 +131,7 @@ export function moveToStoreys(entityIds: string[], storeys: string[], copy: bool
     }
 
     const drawn = entityIds.filter((id) => !undrawn.has(id));
-    const outcome = copiesOnStoreys(project, drawn, storeys)(state, numbers);
+    const outcome = copiesOnStoreys(state, drawn, storeys)(state, numbers);
     if (drawn.length === entityIds.length || outcome.status !== "changed") {
       return outcome;
     }
@@ -150,13 +152,13 @@ export function moveToStoreys(entityIds: string[], storeys: string[], copy: bool
 }
 
 /**
- * Copies of the walls and slabs `entityIds` of `source`, the project as it is or as it was
+ * Copies of the walls and slabs `entityIds` of `source`, the state as it is or as it was
  * when they were copied („Einfügen“, #325), on each of `storeys`, like the kernel's „Auf
  * Geschoss kopieren“: at the same place, the meshes and slabs at the elevation of the new
  * Storey; new IDs, Storey by Storey, connected among themselves as their originals are.
  */
 export function copiesOnStoreys(
-  source: MockContent,
+  { project: source, parameters: given }: Pick<MockProjectState, "project" | "parameters">,
   entityIds: readonly string[],
   storeys: readonly string[],
 ): MockChange {
@@ -235,7 +237,7 @@ export function copiesOnStoreys(
               },
             ];
       });
-      return { target, walls, meshes, slabs };
+      return { target, renamed, walls, meshes, slabs };
     });
     const changed: ProjectState = {
       ...project,
@@ -251,8 +253,15 @@ export function copiesOnStoreys(
         };
       }),
     };
+    const parameters = withOffsetsOf(
+      state.parameters,
+      copies.flatMap(({ renamed }) =>
+        [...renamed].flatMap(([id, copy]) => (slabIds.has(id) ? [] : [[copy, id] as const])),
+      ),
+      given,
+    );
     return changedTo(
-      { ...state, project: changed },
+      { ...state, project: changed, parameters },
       { numbers: { wall: wallNumber, slab: slabNumber } },
     );
   };

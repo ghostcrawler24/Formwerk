@@ -39,6 +39,7 @@ import {
   openingParameters,
 } from "./OpeningSettings";
 import { MOCK_DEFAULT_UNITS } from "./ProjectSettings";
+import { wallFloor } from "./SlabBelow";
 import { slopeWarnings } from "./SlabSlopes";
 import {
   savedViewWarnings,
@@ -280,14 +281,6 @@ export function partsOf({ meshes, openings }: Pick<StoreyScene, "meshes" | "open
     }
   }
   return [...parts.values()];
-}
-
-/** The floor of `wall` of `scene`: the lowest z of its mesh, which the changes keep up to date. */
-function floorOf({ meshes }: MockStoreyScene, wall: SceneWall): number {
-  const heights = (
-    meshes.find(({ entityId }) => entityId === wall.entityId)?.positions ?? []
-  ).filter((_, index) => index % 3 === 2);
-  return heights.length === 0 ? wall.floor : Math.min(...heights);
 }
 
 /** The data of a straight wall from `start` to `end` without connections, as the core sends it. */
@@ -781,15 +774,17 @@ export function stretched(
 
 /**
  * The display mesh of `wall` (see {@link mockWallMesh}), with the height and elevation of
- * `mesh`, e.g. the mesh of the wall before a change, or with the new `height`.
+ * `mesh`, e.g. the mesh of the wall before a change, or with the new `height`, and `raisedBy`
+ * metres higher.
  */
 export function rebuiltMesh(
   mesh: MockMesh,
   wall: SceneWall,
   height: number | null = null,
+  raisedBy = 0,
 ): MockMesh {
   const heights = mesh.positions.filter((_, index) => index % 3 === 2);
-  const elevation = Math.min(...heights);
+  const lowest = Math.min(...heights);
   const [[startX, startY], [endX, endY]] = wall.axis;
   return mockWallMesh(
     wall.entityId,
@@ -799,8 +794,8 @@ export function rebuiltMesh(
       thickness: wall.thickness,
       referenceOffset: wall.referenceOffset,
       arcAngle: wall.arcAngle,
-      elevation,
-      height: height ?? Math.max(...heights) - elevation,
+      elevation: roundCoordinate(lowest + raisedBy),
+      height: height ?? Math.max(...heights) - lowest,
     },
   );
 }
@@ -877,7 +872,7 @@ export function derivedState(
           ),
         walls: scene.walls
           .filter((wall) => shown(wall.entityId))
-          .map((wall) => ({ ...wall, floor: floorOf(scene, wall) }))
+          .map((wall) => ({ ...wall, floor: wallFloor(state, scene, wall) }))
           .map((wall) => withAiAccess(withLock(wall, locked), state.lockedForAi)),
         slabs: scene.slabs
           ?.filter((slab) => shown(slab.entityId))
@@ -1162,7 +1157,7 @@ function windowMeshes(state: MockProjectState, scene: MockStoreyScene): MockMesh
       x: from[0] + ((to[0] - from[0]) / length) * distance,
       y: from[1] + ((to[1] - from[1]) / length) * distance,
     });
-    const elevation = floorOf(scene, wall);
+    const elevation = wallFloor(state, scene, wall);
     return [
       mockWallMesh(opening.entityId, along(gap), along(length - gap), {
         thickness: wall.thickness + 0.02,
