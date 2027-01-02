@@ -14,7 +14,7 @@ use std::collections::BTreeMap;
 use serde_json::Value;
 
 use super::cache_inputs::{CacheInput, met_inputs, record_inputs, storey_output_inputs};
-use super::opening::inputs::hosted_inputs;
+use super::opening::inputs::{hosted_ids, hosted_inputs};
 use super::thickness::{thickness_criteria, validate_thickness};
 use super::{ComponentModule, CriteriaValues};
 use crate::component_kind::ComponentKind;
@@ -192,6 +192,15 @@ impl ComponentModule for Wall {
             inputs.extend(hosted_inputs(snapshot, id));
         }
         inputs
+    }
+
+    /// The openings it hosts, the corner windows whose second leg lies in it, and the walls it
+    /// may cross in a third.
+    fn searched_components(&self, snapshot: &ProjectSnapshot, json: &Value) -> Option<Vec<String>> {
+        let mut found = hosted_ids(snapshot, string_field(json, "id")?);
+        found.push(String::new());
+        found.extend(inputs::crossing_ids(snapshot, json));
+        Some(found)
     }
 
     /// Its z and height follow its Storeys too.

@@ -1,6 +1,6 @@
 import { useState } from "react";
 
-import type { GithubIssue, ProjectState } from "../backend/BackendClient";
+import type { GithubIssue } from "../backend/BackendClient";
 import { useBackend } from "../backend/BackendContext";
 import { useDialogFor, useLayoutContract, useOpenDialog } from "../layout/contract";
 import { useReferenceIndex } from "./AiReferences";
@@ -21,16 +21,14 @@ export interface IssueTarget {
  * `onCreated` is told of each issue GitHub made.
  */
 export function IssueDialogHost({
-  project,
   onCreated,
 }: {
-  project: ProjectState;
   onCreated: (issue: GithubIssue) => void;
 }) {
   useDialogFor<IssueTarget>({
     id: ISSUE_DIALOG,
     title: "Neues Issue",
-    component: (target) => <IssueDialog target={target} project={project} onCreated={onCreated} />,
+    component: (target) => <IssueDialog target={target} onCreated={onCreated} />,
   });
   return null;
 }
@@ -54,16 +52,14 @@ export function useOpenIssueDialog(): (entityIds: readonly string[]) => void {
  */
 function IssueDialog({
   target,
-  project,
   onCreated,
 }: {
   target?: IssueTarget;
-  project: ProjectState;
   onCreated: (issue: GithubIssue) => void;
 }) {
   const backend = useBackend();
   const contract = useLayoutContract();
-  const index = useReferenceIndex(project);
+  const index = useReferenceIndex();
   const [title, setTitle] = useState("");
   const [text, setText] = useState(() =>
     (target?.entityIds ?? []).map((id) => `#${id}`).join(" "),

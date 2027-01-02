@@ -170,6 +170,14 @@ pub(super) fn materials(json: &Value) -> Vec<String> {
         .collect()
 }
 
+/// The Building Material of the part of the stair `json` with the field `key`, if it is one of its
+/// [`materials`].
+pub(super) fn material_of(key: &str, json: &Value) -> Option<String> {
+    material_fields()
+        .filter(|field| field.definition.key == key && applies(field, json))
+        .find_map(|_| text_of(key, json))
+}
+
 /// Every Building Material the record `json` of a stair names, by the path of its field.
 pub(super) fn named_materials(json: &Value) -> Vec<(String, String)> {
     material_fields()

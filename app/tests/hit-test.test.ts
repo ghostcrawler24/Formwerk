@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 
-import { mockSceneWall, mockWallMesh } from "../src/backend/MockBackendClient";
+import { mockSceneWall, mockStoreyScene, type MockWall } from "../src/backend/MockBackendClient";
 import { hitInRectangle, hitTest, type HitBody, type HitShapes } from "../src/viewport/HitTest";
 import type { ProjectPoint } from "../src/viewport";
 
@@ -11,19 +11,25 @@ import type { ProjectPoint } from "../src/viewport";
 
 const SCALE = 50;
 
-/** The display mesh of a wall as a body the hit test knows. */
-function meshBody(mesh: ReturnType<typeof mockWallMesh>): HitBody {
-  const { entityId, positions, indices } = mesh;
-  return { kind: "mesh", entityId, positions, indices };
+/** The outline of a wall in the floor plan as a body the hit test knows. */
+function wallBody(
+  entityId: string,
+  start: ProjectPoint,
+  end: ProjectPoint,
+  measures?: MockWall["measures"],
+): HitBody {
+  const wall = { entityId, start, end, measures };
+  const [{ points }] = mockStoreyScene("storey-ground", [wall]).outlines;
+  return { entityId, points };
 }
 
-/** wall-001 from (0, 0) to (4, 0), `thickness` thick around its axis, mesh and plan. */
+/** wall-001 from (0, 0) to (4, 0), `thickness` thick around its axis. */
 function oneWall(thickness = 0.24): HitShapes {
   const start = { x: 0, y: 0 };
   const end = { x: 4, y: 0 };
   return {
     walls: [mockSceneWall("wall-001", start, end, { thickness })],
-    bodies: [meshBody(mockWallMesh("wall-001", start, end, { thickness }))],
+    bodies: [wallBody("wall-001", start, end, { thickness })],
   };
 }
 
@@ -87,7 +93,7 @@ test("a reference line: a strip of ±3 px around it between its ends, with the p
   const left = { referenceOffset: 0 } as const;
   const shapes: HitShapes = {
     walls: [mockSceneWall("wall-002", start, end, left)],
-    bodies: [meshBody(mockWallMesh("wall-002", start, end, left))],
+    bodies: [wallBody("wall-002", start, end, left)],
   };
   // 2 px outside its body, on its reference line: the line alone, no body.
   expect(hitTest(shapes, { x: 1, y: 3.04 }, SCALE)).toEqual({
@@ -97,40 +103,38 @@ test("a reference line: a strip of ±3 px around it between its ends, with the p
   });
 });
 
-test("overlapping walls: every body under the point, the topmost first, then a wall with a long edge within 3 px", () => {
-  // wall-001 from (0, 0) to (4, 0), 2.8 m high, wall-002 from (2, 0) to (6, 0), 3.2 m high on
-  // top of it, first in the scene; wall-003 beside them, its right long face on y = 0.15.
-  const lower = { height: 2.8 } as const;
+test("overlapping walls: every body under the point, the first in the scene first, then a wall with a long edge within 3 px", () => {
+  // wall-001 from (0, 0) to (4, 0), wall-002 from (2, 0) to (6, 0), the higher one, but later in
+  // the scene; wall-003 beside them, its right long face on y = 0.15.
   const upper = { height: 3.2 } as const;
   const shapes: HitShapes = {
     walls: [
-      mockSceneWall("wall-001", { x: 0, y: 0 }, { x: 4, y: 0 }, lower),
+      mockSceneWall("wall-001", { x: 0, y: 0 }, { x: 4, y: 0 }),
       mockSceneWall("wall-002", { x: 2, y: 0 }, { x: 6, y: 0 }, upper),
       mockSceneWall("wall-003", { x: 0, y: 0.27 }, { x: 6, y: 0.27 }),
     ],
     bodies: [
-      meshBody(mockWallMesh("wall-001", { x: 0, y: 0 }, { x: 4, y: 0 }, lower)),
-      meshBody(mockWallMesh("wall-002", { x: 2, y: 0 }, { x: 6, y: 0 }, upper)),
-      meshBody(mockWallMesh("wall-003", { x: 0, y: 0.27 }, { x: 6, y: 0.27 })),
+      wallBody("wall-001", { x: 0, y: 0 }, { x: 4, y: 0 }),
+      wallBody("wall-002", { x: 2, y: 0 }, { x: 6, y: 0 }, upper),
+      wallBody("wall-003", { x: 0, y: 0.27 }, { x: 6, y: 0.27 }),
     ],
   };
 
   expect(hitTest(shapes, { x: 3, y: 0.1 }, SCALE)).toEqual({
-    entityId: "wall-002",
+    entityId: "wall-001",
     hotspots: [
-      { kind: "body", entityId: "wall-002" },
       { kind: "body", entityId: "wall-001" },
+      { kind: "body", entityId: "wall-002" },
     ],
-    entityIds: ["wall-002", "wall-001", "wall-003"],
+    entityIds: ["wall-001", "wall-002", "wall-003"],
   });
   // On wall-002 only.
   expect(hitTest(shapes, { x: 5, y: 0.1 }, SCALE).entityIds).toEqual(["wall-002", "wall-003"]);
 });
 
-test("bodies at the same height, as the polygons of the floor plan's cut: the first in the scene first", () => {
+test("bodies one above the other: the first in the scene first, on the edge of one too", () => {
   // Two squares overlapping from x = 1 to 2, wall-002 first in the scene.
   const square = (entityId: string, x: number): HitBody => ({
-    kind: "polygon",
     entityId,
     points: [
       [x, 0],
@@ -148,15 +152,15 @@ test("bodies at the same height, as the polygons of the floor plan's cut: the fi
   expect(hitTest(shapes, { x: 3.01, y: 1 }, SCALE).entityIds).toEqual([]);
 });
 
-test("a copy lying exactly on its original, at the same height, comes first: the last in the scene lies on top", () => {
+test("a copy lying exactly on its original comes first: the last in the scene lies on top", () => {
   // wall-001 and its copy wall-004 on the same axis, wall-004 later in the scene.
   const start = { x: 0, y: 0 };
   const end = { x: 4, y: 0 };
   const shapes: HitShapes = {
     walls: [mockSceneWall("wall-001", start, end), mockSceneWall("wall-004", start, end)],
     bodies: [
-      meshBody(mockWallMesh("wall-001", start, end)),
-      meshBody(mockWallMesh("wall-004", start, end)),
+      wallBody("wall-001", start, end),
+      wallBody("wall-004", start, end),
     ],
   };
 
@@ -168,7 +172,6 @@ test("a polygon that is not convex, e.g. a slab: the notch is outside", () => {
   // An L from (0, 0) over (4, 0), (4, 2), (2, 2), (2, 4) to (0, 4): without the square from
   // (2, 2) to (4, 4).
   const slab: HitBody = {
-    kind: "polygon",
     entityId: "slab-001",
     points: [
       [0, 0],
@@ -206,9 +209,9 @@ test("a rectangle names the bodies it touches and those it contains completely, 
   // wall-001 from (0, 0) to (4, 0), wall-002 from (2, 0) to (6, 0), wall-003 diagonally from
   // (−4, 2) to (2, 8): its bounding box reaches into the rectangles below, the wall itself not.
   const bodies = [
-    meshBody(mockWallMesh("wall-001", { x: 0, y: 0 }, { x: 4, y: 0 })),
-    meshBody(mockWallMesh("wall-002", { x: 2, y: 0 }, { x: 6, y: 0 })),
-    meshBody(mockWallMesh("wall-003", { x: -4, y: 2 }, { x: 2, y: 8 })),
+    wallBody("wall-001", { x: 0, y: 0 }, { x: 4, y: 0 }),
+    wallBody("wall-002", { x: 2, y: 0 }, { x: 6, y: 0 }),
+    wallBody("wall-003", { x: -4, y: 2 }, { x: 2, y: 8 }),
   ];
   const p = (x: number, y: number) => ({ x, y });
 
@@ -235,7 +238,6 @@ test("a rectangle names the bodies it touches and those it contains completely, 
 
 test("a rectangle and a polygon: inside it, across one of its edges, or on it", () => {
   const slab: HitBody = {
-    kind: "polygon",
     entityId: "slab-001",
     points: [
       [0, 0],

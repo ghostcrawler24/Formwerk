@@ -77,7 +77,7 @@ pub fn run() {
     if profile_log::enabled() {
         app = app.plugin(profile_log::webview_plugin());
     }
-    app.invoke_handler(specta.invoke_handler())
+    app.invoke_handler(commands::with_meshes(specta.invoke_handler()))
         .setup(move |app| {
             let user_data_folder = match &overrides.user_data_folder {
                 Some(folder) => folder.clone(),
@@ -88,6 +88,8 @@ pub fn run() {
                 Box::new(GitVersionControl),
                 user_data_folder,
             );
+            // The floor plans shown first, the rest while the user already works (#667).
+            orchestrator.set_later_drawing(true);
             // The fake first: an order without a provider goes to the first.
             if let Some(script) = &overrides.ai_script {
                 let fake = ScriptedProvider::from_file(script)?;
@@ -182,7 +184,8 @@ const BINDINGS_HEADER: &str = "// @ts-nocheck
 // Generated from the commands of the desktop app (app/src-tauri) by tauri-specta;
 // app/src-tauri/tests/bindings.rs fails when this file is out of date.";
 
-/// Every command and event of `BackendClient`, for the app and for the bindings.
+/// Every command and event of `BackendClient` but `meshes` ([`commands::with_meshes`]), for the
+/// app and for the bindings.
 fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
     tauri_specta::Builder::<tauri::Wry>::new()
         .events(collect_events![

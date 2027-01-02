@@ -15,6 +15,7 @@ import path from "node:path";
 import { expect } from "vitest";
 import { Key, type ChainablePromiseElement } from "webdriverio";
 
+import { meshesFromBytes, type MeshGeometry } from "../src/backend/MeshBytes";
 import type { DesktopApp } from "./desktopApp";
 import { commandButton, toolButton, type ToolName } from "./shellButtons";
 import { recordFailuresOf } from "./step";
@@ -284,6 +285,28 @@ export async function projectState<State>(): Promise<State> {
     }).__TAURI_INTERNALS__;
     return internals.invoke("project_state");
   }) as Promise<State>;
+}
+
+/**
+ * The geometry of each of `meshes` of the project state, in their order, as the tab 3D draws it:
+ * the state only names it by its Mesh Key (#623), the command `meshes` behind
+ * `BackendClient.meshes` has it. A state has to be the one shown, not one before a change.
+ */
+export async function geometriesOf(meshes: readonly { meshKey: string }[]): Promise<MeshGeometry[]> {
+  const keys = meshes.map(({ meshKey }) => meshKey);
+  const bytes = (await browser().execute(async (asked: string[]) => {
+    const internals = (window as unknown as {
+      __TAURI_INTERNALS__: {
+        invoke: (command: string, input: object) => Promise<ArrayBuffer | number[]>;
+      };
+    }).__TAURI_INTERNALS__;
+    const answer = await internals.invoke("meshes", { keys: asked });
+    // WebDriver only carries JSON.
+    return Array.isArray(answer) ? answer : Array.from(new Uint8Array(answer));
+  }, keys)) as number[];
+  const found = meshesFromBytes(Uint8Array.from(bytes).buffer);
+  expect(found.missing, "the meshes the app does not know").toEqual([]);
+  return keys.map((key) => found.meshes.get(key)!);
 }
 
 /** The Project Record at `relativePath` in the project folder, as JSON. */

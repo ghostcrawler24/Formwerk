@@ -131,6 +131,8 @@ export function changeStoreys(storeys: StoreyEntry[]): MockChange {
           // Along their wall and above its floor, so they move with it.
           ...(scene?.openings == null ? {} : { openings: scene.openings }),
           ...MOCK_EMPTY_PLAN,
+          // The answer names them anew.
+          parts: [],
           meshes: (scene?.meshes ?? []).map((mesh) => ({
             ...mesh,
             positions: mesh.positions.map((value, index) =>

@@ -104,3 +104,23 @@
 .viewport-pointer-syringe {
   position: absolute;
 }
+
+/* Says over the canvas that the graphics card gave up (#665); the plan below still shows its
+   last picture. */
+.viewport-still {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  max-width: 80%;
+  padding: 12px 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-m);
+  font-size: 12px;
+  color: var(--text);
+  background: var(--panel);
+  transform: translate(-50%, -50%);
+}

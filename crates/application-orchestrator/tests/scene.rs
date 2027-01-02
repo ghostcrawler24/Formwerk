@@ -14,8 +14,8 @@ use application_orchestrator::{NewDoor, OpeningAnchor, WallSide};
 
 mod support;
 use support::{
-    FakeEngine, ProjectFixture, REJECTION, UserDataFolder, orchestrator_with, scene_walls,
-    wall_from,
+    FakeEngine, ProjectFixture, REJECTION, UserDataFolder, geometry_of, orchestrator_with,
+    scene_walls, wall_from,
 };
 
 #[test]
@@ -38,28 +38,38 @@ fn the_scene_of_a_storey_holds_the_meshes_of_its_walls_and_none_of_another_store
         state.scenes[0].meshes[0],
         SceneMesh {
             entity_id: "wall-001".to_string(),
-            positions: vec![0.0, 0.0, 0.0, 4.0, 0.0, 0.0, 4.0, 0.0, 2.8],
-            normals: vec![0.0, -1.0, 0.0, 0.0, -1.0, 0.0, 0.0, -1.0, 0.0],
-            indices: [0, 1, 2].repeat(6),
+            mesh_key: state.scenes[0].meshes[0].mesh_key.clone(),
             layer_index: 0,
             surface_id: None,
             wireframe: false,
             locked: false,
             ai_access: AiAccess::Free,
             proposed: None,
-            groups: ["right", "end", "left", "start", "bottom", "top"]
-                .into_iter()
-                .zip(0..)
-                .map(|(name, index)| SceneFaceGroup {
-                    name: name.to_string(),
-                    start: index * 3,
-                    count: 3,
-                    surface_id: None,
-                })
-                .collect(),
         },
-        "the scene holds the engine's mesh as number sequences in project coordinates"
+        "the scene names the engine's mesh"
     );
+    let geometry = geometry_of(&orchestrator.mesh_store(), &state.scenes[0].meshes[0]);
+    assert_eq!(
+        geometry.positions,
+        [0.0, 0.0, 0.0, 4.0, 0.0, 0.0, 4.0, 0.0, 2.8],
+        "the Mesh-Store holds it as number sequences in project coordinates"
+    );
+    assert_eq!(
+        geometry.normals,
+        [0.0, -1.0, 0.0, 0.0, -1.0, 0.0, 0.0, -1.0, 0.0]
+    );
+    assert_eq!(geometry.indices, [0, 1, 2].repeat(6));
+    let groups: Vec<SceneFaceGroup> = ["right", "end", "left", "start", "bottom", "top"]
+        .into_iter()
+        .zip(0..)
+        .map(|(name, index)| SceneFaceGroup {
+            name: name.to_string(),
+            start: index * 3,
+            count: 3,
+            surface_id: None,
+        })
+        .collect();
+    assert_eq!(geometry.groups, groups);
 }
 
 #[test]
@@ -79,6 +89,7 @@ fn the_scene_of_a_storey_holds_axis_thickness_height_and_reference_line_of_each_
                 arc_angle: 0.0,
                 thickness: 0.24,
                 height: 2.8,
+                floor: 0.0,
                 reference_offset: 0.12,
                 connections: WallConnections::default(),
                 locked: false,
@@ -91,6 +102,7 @@ fn the_scene_of_a_storey_holds_axis_thickness_height_and_reference_line_of_each_
                 arc_angle: 0.0,
                 thickness: 0.24,
                 height: 2.8,
+                floor: 0.0,
                 reference_offset: 0.12,
                 connections: WallConnections::default(),
                 locked: false,
@@ -761,7 +773,8 @@ fn the_scene_of_all_storeys_holds_the_meshes_of_every_storey_at_their_elevation(
         "the walls of both Storeys, in the order of the project's 3D Objects"
     );
     assert_eq!(
-        scene.meshes[1].positions[2], 3.0,
+        geometry_of(&orchestrator.mesh_store(), &scene.meshes[1]).positions[2],
+        3.0,
         "wall-002 stands on the upper Storey, 3 m up"
     );
     assert_eq!(scene.meshes[0], state.scenes[0].meshes[0]);
@@ -1218,12 +1231,14 @@ fn a_wall_standing_in_a_slab_of_concrete_shows_its_cut_layer_and_is_built_again_
         .unwrap();
 
     assert_eq!(result.status, ChangeStatus::Accepted, "{:?}", result.report);
+    let store = orchestrator.mesh_store();
     let face_names = |state: &ProjectState, entity_id: &str| -> Vec<String> {
         state.scenes[0]
             .meshes
             .iter()
             .filter(|mesh| mesh.entity_id == entity_id)
-            .flat_map(|mesh| mesh.groups.iter().map(|group| group.name.clone()))
+            .flat_map(|mesh| geometry_of(&store, mesh).groups.clone())
+            .map(|group| group.name)
             .collect()
     };
     let notch = "notch".to_string();

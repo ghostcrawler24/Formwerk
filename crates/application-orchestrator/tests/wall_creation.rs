@@ -169,6 +169,7 @@ fn a_wall_connected_to_the_end_of_another_is_written_and_the_scene_shows_the_con
                 arc_angle: 0.0,
                 thickness: 0.24,
                 height: 2.8,
+                floor: 0.0,
                 reference_offset: 0.12,
                 connections: WallConnections {
                     start: Vec::new(),
@@ -185,6 +186,7 @@ fn a_wall_connected_to_the_end_of_another_is_written_and_the_scene_shows_the_con
                 arc_angle: 0.0,
                 thickness: 0.24,
                 height: 2.8,
+                floor: 0.0,
                 reference_offset: 0.12,
                 connections: WallConnections {
                     start: vec![end_of("wall-001", WallEnd::End)],

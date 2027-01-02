@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 
+import { useProjectEffect } from "../project/ProjectContext";
 import type { PreviewShape, ViewportDrag } from "../viewport";
 import { sessionSetting } from "./SessionSettings";
 
@@ -11,10 +12,12 @@ interface SelectablePart {
 
 /**
  * What the selection needs of a scene: the IDs of the components it shows, and whether each
- * is on a locked Layer (#171), which no selection takes. A window or door (#332) shows in
- * `openings`, also without a mesh of its own.
+ * is on a locked Layer (#171), which no selection takes. `parts` names them all, whether or not
+ * their bodies are built yet (#667). A scene without it has them in its meshes, and a window or
+ * door (#332) in `openings`, also without a mesh of its own.
  */
 export interface SelectableScene {
+  readonly parts?: readonly SelectablePart[];
   readonly meshes: readonly SelectablePart[];
   readonly openings?: readonly SelectablePart[] | null;
 }
@@ -144,6 +147,12 @@ export function useSelection(
     setIdsUndrawn(undrawn);
     setIds(selectableIn(ids, scene, undrawn));
   }
+  // The new components of a change ({@link Selection.selectNew}) may lie elsewhere or be hidden:
+  // then its state leaves this scene the same object, and they go here.
+  useProjectEffect(
+    () => setIds((current) => selectableIn(current, scene, undrawn)),
+    [scene, undrawn],
+  );
 
   return {
     ids,
@@ -229,6 +238,9 @@ function selectableIn(
   scene: SelectableScene,
   undrawn: readonly string[],
 ): ReadonlySet<string> {
+  if (ids.size === 0) {
+    return ids;
+  }
   const known = new Set([...partsOf(scene).map((part) => part.entityId), ...undrawn]);
   const kept = unlocked([...ids], scene).filter((id) => known.has(id));
   return kept.length === ids.size ? ids : new Set(kept);
@@ -248,9 +260,9 @@ export function componentIds(scene: SelectableScene): string[] {
   return [...new Set(partsOf(scene).map((part) => part.entityId))];
 }
 
-/** The meshes of `scene` and its openings. */
+/** The components of `scene`, one maybe several times. */
 function partsOf(scene: SelectableScene): readonly SelectablePart[] {
-  return [...scene.meshes, ...(scene.openings ?? [])];
+  return scene.parts ?? [...scene.meshes, ...(scene.openings ?? [])];
 }
 
 /** Those of `ids` that are not on a locked Layer of `scene`. */

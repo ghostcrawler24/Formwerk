@@ -3,7 +3,7 @@ import { useImperativeHandle, useLayoutEffect, useRef, type Ref } from "react";
 import { DEFAULT_PAPER_SCALE } from "./PlanGeometry";
 import type { ViewportComparison } from "./Comparison";
 import type { ViewportMarks } from "./Marks";
-import type { ViewportProposal } from "./Proposed";
+import type { ViewportPlanProposal } from "./Proposed";
 import { Viewport } from "./Viewport";
 import type {
   PreviewShape,
@@ -12,14 +12,17 @@ import type {
   ViewportDrag,
   ViewportGrid,
   ViewportHotspot,
+  ViewportKeep,
   ViewportLineWeight,
   ViewportPointer,
   ViewportPointerStyle,
   ViewportPointerTool,
   ViewportOverlay,
+  ViewportPlanTriangles,
   ViewportRegion,
   ViewportReveal,
   ViewportScene,
+  ViewportUnderlay,
 } from "./ViewportTypes";
 import "./Viewport.css";
 
@@ -37,10 +40,18 @@ export interface ViewportViewProps {
   label: string;
   scene: ViewportScene;
   /**
+   * Whether `scene` is not drawn yet (#667): the first one that is shows all. Without it, it is.
+   */
+  pending?: boolean;
+  /** See {@link ViewportOptions.planGeometryOf}. */
+  planGeometryOf: (geometryKey: string) => ViewportPlanTriangles | undefined;
+  /** See {@link ViewportOptions.keep}; without it, nothing stays once the view is gone. */
+  keep?: ViewportKeep;
+  /**
    * Shown pale under the scene, e.g. the scene of the Storey below, which nothing can hit
    * (see {@link Viewport.setUnderlay}); without it, none.
    */
-  underlay?: Pick<ViewportScene, "meshes" | "outlines"> | null;
+  underlay?: ViewportUnderlay | null;
   /**
    * Model Branches laid over the scene as thin lines in their colours, under the components,
    * which nothing can hit (see {@link Viewport.setOverlays}, #392); without it, none.
@@ -98,7 +109,7 @@ export interface ViewportViewProps {
    * The preview of an open AI Change Set (#223, see {@link Viewport.setProposed}); without
    * it, none.
    */
-  proposed?: ViewportProposal | null;
+  proposed?: ViewportPlanProposal | null;
   /**
    * The marks of the floor plan of a merge (#368, see {@link Viewport.setMarks}); without
    * it, none.
@@ -149,6 +160,8 @@ export function ViewportView({
   ref,
   label,
   scene,
+  planGeometryOf,
+  keep,
   underlay = null,
   overlays = NO_OVERLAYS,
   preview = NO_PREVIEW,
@@ -174,6 +187,7 @@ export function ViewportView({
   comparison = null,
   view = null,
   region = null,
+  pending = false,
   onView,
   reveal = null,
 }: ViewportViewProps) {
@@ -183,6 +197,8 @@ export function ViewportView({
   const shownAllSignal = useRef(showAllSignal);
   // The latest handlers, so that new functions on every render reach the same viewport.
   const handlers = useRef({
+    planGeometryOf,
+    keep,
     onPick,
     onDoublePick,
     onContextPick,
@@ -195,6 +211,8 @@ export function ViewportView({
   });
   useLayoutEffect(() => {
     handlers.current = {
+      planGeometryOf,
+      keep,
       onPick,
       onDoublePick,
       onContextPick,
@@ -213,6 +231,8 @@ export function ViewportView({
       return;
     }
     const created = new Viewport(element, {
+      planGeometryOf: (geometryKey) => handlers.current.planGeometryOf(geometryKey),
+      keep: () => handlers.current.keep,
       onPick: (entityId, pointer, hotspots, entityIds) =>
         handlers.current.onPick?.(entityId, pointer, hotspots, entityIds),
       onDoublePick: (entityId) => handlers.current.onDoublePick?.(entityId),
@@ -270,16 +290,30 @@ export function ViewportView({
 
   useLayoutEffect(() => {
     viewport.current?.setScene(scene);
-    if (showAll.current) {
-      showAll.current = false;
-      // A coupled view (#368) shows what `view` says instead, and a Saved View its region, see
-      // below.
-      if (view === null && region === null) {
-        viewport.current?.showAll();
-      }
+  }, [scene]);
+
+  // Whether the first scene had to be waited for (#667).
+  const waited = useRef(false);
+  useLayoutEffect(() => {
+    if (!showAll.current) {
+      return;
+    }
+    if (pending) {
+      waited.current = true;
+      return;
+    }
+    showAll.current = false;
+    // A coupled view (#368) shows what `view` says instead, and a Saved View its region, see
+    // below.
+    if (view === null && region === null) {
+      viewport.current?.showAll();
+    }
+    // What was to be seen meanwhile had nothing drawn yet.
+    if (waited.current && reveal !== null) {
+      viewport.current?.reveal(reveal.entityIds, reveal.places);
     }
     // Only the first scene shows all, not a new view.
-  }, [scene]);
+  }, [scene, pending]);
 
   // By its numbers: every answer of the backend brings a new object with the same region, which
   // must not move the view back.

@@ -7,7 +7,9 @@ use application_orchestrator::{
 };
 
 mod support;
-use support::{FakeEngine, ProjectFixture, UserDataFolder, assert_accepted, orchestrator_with};
+use support::{
+    FakeEngine, ProjectFixture, UserDataFolder, assert_accepted, geometry_of, orchestrator_with,
+};
 
 /// A ring of straight pieces through `points`.
 fn ring(points: &[[f64; 2]]) -> Vec<OutlinePoint> {
@@ -74,12 +76,10 @@ fn a_cut_out_shows_in_the_scene_with_its_contour_and_goes_with_undo() {
         .iter()
         .find(|mesh| mesh.entity_id == "slab-001")
         .expect("the slab has a mesh");
+    let groups = &geometry_of(&orchestrator.mesh_store(), mesh).groups;
     assert!(
-        mesh.groups
-            .iter()
-            .any(|group| group.name == "cutout-1-edge-1"),
-        "{:?}",
-        mesh.groups
+        groups.iter().any(|group| group.name == "cutout-1-edge-1"),
+        "{groups:?}"
     );
     // The outline and the hole, each closed.
     let lines: Vec<&Vec<[f64; 2]>> = scene

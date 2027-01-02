@@ -324,6 +324,26 @@ test("the infobox of a selected stair shows and changes its values, computed one
   );
 });
 
+test("the infobox of a stair also follows a value its scene does not have (#627)", async () => {
+  const backend = stairBackend();
+  const plan = await openStairTool(backend);
+  click(plan, -3, 0);
+  click(plan, 1, 0);
+  press("Enter");
+  await waitFor(() => expect(viewportContent(plan)?.objectIds).toEqual(["stair-001"]));
+  press("Escape");
+  click(plan, -1.1, 0.3);
+  const construction = () =>
+    within(infobox()).findByRole("combobox", { name: "Konstruktionsart" });
+  await waitFor(async () => expect(await construction()).toHaveValue("solid"));
+
+  fireEvent.change(await construction(), { target: { value: "stringer" } });
+  await waitFor(async () => expect(await construction()).toHaveValue("stringer"));
+
+  fireEvent.click(within(screen.getByRole("banner")).getByRole("button", { name: "Rückgängig" }));
+  await waitFor(async () => expect(await construction()).toHaveValue("solid"));
+});
+
 test("the infobox turns the landing of a stair into winders, marked as experimental (#611)", async () => {
   const backend = stairBackend();
   const plan = await openStairTool(backend);

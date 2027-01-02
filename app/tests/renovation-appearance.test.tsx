@@ -7,6 +7,7 @@ import { MockBackendClient, mockProject, mockStoreyScene } from "../src/backend/
 import { previewContent, type AttributePreview } from "../src/preview";
 import { viewportContent } from "../src/viewport";
 import { chooseFromMenu } from "./shellButtons";
+import { showView } from "./displaySupport";
 
 /*
  * How an Umbau-Filter draws each Renovation Status (#587) at Seam C: the editor „Umbau-Filter“
@@ -136,7 +137,7 @@ test("a new project of the mock leaves the colours to the Stiftset, „Alle · S
   const plain = await backend.projectState();
   expect(plain.status === "ok" && plain.data.scenes[0].appearances).toBeUndefined();
 
-  const sia = await backend.changeSavedView("view-001", [
+  const sia = await showView(backend, "view-001", [
     { setting: "combination", kind: "renovationFilter", id: "renovation-filter-010" },
   ]);
   const scene = sia.status === "ok" ? sia.data.scenes[0] : undefined;
@@ -153,7 +154,7 @@ test("a new project of the mock leaves the colours to the Stiftset, „Alle · S
   ];
   expect(lineTypes(scene, "wall-002")).toEqual(["line-type-001"]);
 
-  const grey = await backend.changeSavedView("view-001", [
+  const grey = await showView(backend, "view-001", [
     { setting: "combination", kind: "renovationFilter", id: "renovation-filter-004" },
   ]);
   const drawn = grey.status === "ok" ? grey.data.scenes[0] : undefined;

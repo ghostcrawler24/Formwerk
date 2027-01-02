@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import type { ProjectSavedView, ProjectState } from "../backend/BackendClient";
 import { useBackend } from "../backend/BackendContext";
 import { useDialogFor, useLayoutContract } from "../layout/contract";
+import { useProject } from "../project/ProjectContext";
 import { LockableButton } from "./LockableButton";
 import "./UnsavedLostDialog.css";
 
@@ -32,6 +33,8 @@ interface Question {
   /** Goes on; the core's message if it did not, else `null`. */
   readonly goOn: () => Promise<string | null>;
 }
+
+const savedViewsOf = ({ savedViews }: ProjectState): SavedViews => ({ savedViews });
 
 /** What the questions need of the open project. */
 interface SavedViews {
@@ -99,10 +102,10 @@ export function useLeaveQuestion(
  */
 export function useUnsavedLostQuestion(
   id: string,
-  project: ProjectState,
   onChanged: (state: ProjectState) => void,
 ) {
   const backend = useBackend();
+  const project = useProject(savedViewsOf);
   const ask = useUnsavedDialog(id, project, onChanged);
   return async (
     branch: string,

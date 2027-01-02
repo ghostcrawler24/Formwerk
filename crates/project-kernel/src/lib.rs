@@ -13,6 +13,8 @@ mod cad_validation;
 mod change_application;
 mod change_description;
 mod change_summary;
+mod changed_entities;
+mod checked_objects;
 mod clipboard;
 mod comment_thread;
 mod component;
@@ -29,9 +31,11 @@ mod derivation;
 mod derived_model;
 mod derived_outputs;
 mod door_creation;
+mod file_stamp;
 mod floor_plan_view;
 mod freeform_migration;
 mod general_material;
+mod hashing;
 mod hatch_orientation;
 mod id_aliases;
 mod id_counters;
@@ -81,6 +85,7 @@ mod slab_from_walls;
 mod slab_polygon;
 mod slab_slope;
 mod snapshot_index;
+mod snapshot_reads;
 mod split_objects;
 mod stair_creation;
 mod storey_change;
@@ -118,8 +123,8 @@ pub use cad_attributes::{
 };
 pub use change_application::{
     ChangeCheck, ChangeOutcome, ChangeSource, ChangeStatus, ChangedRecord, NewSlab, NewWall,
-    ProjectChange, apply_change, apply_change_from, apply_change_to, apply_change_with_scheme,
-    check_change, complete_loaded_project,
+    ProjectChange, apply_change, apply_change_from, apply_change_to, apply_change_with_report,
+    apply_change_with_scheme, check_change, check_change_with_report, complete_loaded_project,
 };
 pub use change_description::{ChangeDescription, new_errors};
 pub use change_summary::{
@@ -178,7 +183,7 @@ pub use derivation::{
     DerivedOutputKind, DerivedOutputMetadata, Emission, ReferenceSide, Surface, WallLayer,
     WallParameters, derive_surfaces, derive_wall_parameters,
 };
-pub use derived_model::DerivedModel;
+pub use derived_model::{DerivedAgain, DerivedModel};
 pub use derived_outputs::{
     BoundingBox, DerivedProjectOutputs, GeneratedViewGeometry, ObjectBoundingGeometry,
     QuantitySummary, component_quantities, derive_project_outputs,
@@ -240,7 +245,7 @@ pub use provenance::{
     write_ai_provenance_to,
 };
 pub use record_diff::{ParameterChange, ParameterState};
-pub use record_files::RecordFiles;
+pub use record_files::{LoadedRecords, RecordFiles};
 pub use record_replacement::RecordReplacement;
 pub use renovation_filters::{
     renovation_filter, renovation_filter_appearances, renovation_filters, statuses_hidden_by,

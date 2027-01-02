@@ -21,8 +21,8 @@ use serde::{Deserialize, Serialize};
 use crate::model_commit::version_control_error;
 use crate::state_scene::{SceneMark, StateKey, StateModel, StatePlan};
 use crate::{
-    AllStoreysScene, Orchestrator, OrchestratorError, SceneMesh, SceneOutline, StoreyScene,
-    WorkingChange,
+    AllStoreysScene, Orchestrator, OrchestratorError, SceneMesh, SceneOutline, ScenePlanKey,
+    StoreyScene, WorkingChange,
 };
 
 /// What the Compare Mode compares with (#394), chosen in the head of the view.
@@ -51,6 +51,10 @@ pub struct CompareScene {
     pub base_meshes: Vec<SceneMesh>,
     /// Their outlines in the floor plan, as in the commit.
     pub base_outlines: Vec<SceneOutline>,
+    /// The keys of their floor plans, as in the commit: the `geometryKey` of each names the
+    /// triangles of its `baseOutlines` (#662). Optional in TypeScript; the core always sends it.
+    #[specta(optional)]
+    pub base_plan_keys: Option<Vec<ScenePlanKey>>,
     /// Every component of the Storey that differs from the commit, by ID, in the order of
     /// `changes`, the subblocks deleted with a host after it; the others are unchanged.
     pub marks: Vec<CompareMark>,
@@ -141,13 +145,14 @@ impl Orchestrator {
             None => None,
         }
         // A Storey the commit does not have has nothing in it.
-        .unwrap_or_else(|| empty_scene(storey_id));
+        .unwrap_or_else(|| StoreyScene::empty(storey_id));
         let plan = StatePlan::marked(scene, &base_scene, compared.marks);
         Ok(CompareScene {
             base_commit_id: compared.base_commit_id,
             changes: compared.changes,
             base_meshes: plan.base_meshes,
             base_outlines: plan.base_outlines,
+            base_plan_keys: Some(plan.base_plan_keys),
             marks: plan.marks,
         })
     }
@@ -193,7 +198,15 @@ impl Orchestrator {
         let views = self.storey_views(None)?;
         let scene = match &compared.subject {
             Some((commit_id, _)) => self.commit_model_scene(commit_id)?,
-            None => self.current_project()?.scenes.all_storeys.clone(),
+            // All of it, as the components without a body yet may differ too (#667).
+            None => match self.complete_scenes() {
+                Some(scenes) => {
+                    let store = &self.scene_tools.mesh_store;
+                    store.state_goes_out(&StateKey::Complete, &scenes.geometry);
+                    scenes.all_storeys
+                }
+                None => self.current_project()?.scenes.all_storeys.clone(),
+            },
         };
         let base_scene = match &compared.base {
             Some((key, base)) => {
@@ -308,25 +321,4 @@ impl SceneMark for CompareMark {
 fn as_migrated_in(base: &ProjectSnapshot, current: &ProjectSnapshot) -> Option<ProjectSnapshot> {
     let freeforms = with_freeforms_as_in(base, current);
     with_views_as_in(freeforms.as_ref().unwrap_or(base), current).or(freeforms)
-}
-
-/// The floor plan of the Storey `storey_id` with nothing on it.
-fn empty_scene(storey_id: &str) -> StoreyScene {
-    StoreyScene {
-        storey_id: storey_id.to_string(),
-        meshes: Vec::new(),
-        walls: Vec::new(),
-        surfaces: Vec::new(),
-        cut_polygons: Vec::new(),
-        outlines: Vec::new(),
-        hatch_patterns: Vec::new(),
-        pens: Vec::new(),
-        lines: Vec::new(),
-        line_types: Vec::new(),
-        pen_set_id: None,
-        slabs: None,
-        appearances: None,
-        openings: None,
-        stairs: None,
-    }
 }

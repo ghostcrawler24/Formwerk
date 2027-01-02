@@ -321,7 +321,7 @@ test("the preview of the AI in a Saved View is the one of that view", async () =
     preview: {
       scenes: [preview("wall-003", "wall-004")],
       viewScenes: [{ viewId: "saved-view-001", scene: preview("wall-003") }],
-      allStoreysScene: { meshes: [], surfaces: [] },
+      allStoreysScene: { parts: [], meshes: [], surfaces: [] },
     },
   });
   const chat = screen.getByRole("region", { name: "KI" });

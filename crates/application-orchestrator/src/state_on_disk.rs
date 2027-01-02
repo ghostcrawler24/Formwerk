@@ -2,45 +2,47 @@
 //! them (#499).
 //!
 //! Every change is made on the project as it is on disk now, so before the first one the
-//! folder is loaded once ([`Orchestrator::load_for_change`]). That is how edits by hand in the
-//! folder get into the open project: the kernel checks the change on the loaded state and
-//! builds the state after it from the same one, with the edits. Once it wrote the change, this
-//! state in memory is the one on disk, already validated, and
-//! [`adopt`](Orchestrator::adopt) makes the open project of it without loading or validating
-//! anything again. Several changes in a row (an AI Change Set) each go on the state after the
-//! one before.
+//! folder is loaded once ([`Orchestrator::load_for_change`]); only the files that changed since
+//! they were read last are read for it (#630). That is how edits by hand in the folder get into
+//! the open project: the kernel checks the change on the loaded state and builds the state after
+//! it from the same one, with the edits. Once it wrote the change, this state in memory is the
+//! one on disk, already validated, and [`adopt`](Orchestrator::adopt) makes the open project of
+//! it without loading or validating anything again. Several changes in a row (an AI Change Set)
+//! each go on the state after the one before.
 //!
 //! A blocked change leaves the state it was checked on. If that is the open project, it stays
 //! as it is; if the folder was edited by hand, the loaded state becomes the open one. Only
 //! after a write that failed, when nobody knows for sure what is on disk, is the folder loaded
-//! again. Where version control or a plain file write changed the folder, not the kernel (a
-//! switch of Model Branch, the end of a merge, a Pull, `branch-codes.json`), the project is
-//! loaded as before.
+//! again, with every file. Where version control or a plain file write changed the folder, not
+//! the kernel (a switch of Model Branch, the end of a merge, a Pull, `branch-codes.json`), every
+//! file is read too.
 
 use std::path::Path;
 use std::sync::Arc;
 
 use project_kernel::{
-    ChangeOutcome, ChangeSource, IdRandom, IdScheme, ProjectChange, ProjectKernelError,
-    ProjectSnapshot, ProvenanceEntry, ValidationReport, apply_change_to, write_ai_provenance_to,
+    ChangeOutcome, ChangeSource, DerivedModel, IdRandom, IdScheme, ProjectChange,
+    ProjectKernelError, ProjectSnapshot, ProvenanceEntry, ValidationReport,
+    apply_change_with_report, write_ai_provenance_to,
 };
 
 use crate::id_scheme::{replaying, same_id_scheme};
 use crate::projects::kernel_error;
+use crate::working_changes::FolderState;
 use crate::{
     CheckedSnapshot, OpenProject, Orchestrator, OrchestratorError, ProgressAction, ProjectState,
 };
 
-/// What [`Orchestrator::set_after_change`] is told: the open state and its validation.
-pub(crate) type AfterChange = Arc<dyn Fn(&ProjectSnapshot, &ValidationReport) + Send + Sync>;
+/// What [`Orchestrator::set_after_change`] is told: the open state, its validation and its
+/// derived model.
+pub(crate) type AfterChange =
+    Arc<dyn Fn(&ProjectSnapshot, &ValidationReport, &DerivedModel) + Send + Sync>;
 
 /// The project as it is on disk: loaded, or after a change the kernel wrote.
 pub(crate) struct StateOnDisk {
     /// The state, with the ID-Schema the changes on it use.
     snapshot: ProjectSnapshot,
-    /// The kernel's validation of `snapshot` if a change made it; `None` for a state nobody
-    /// validated yet.
-    report: Option<ValidationReport>,
+    validation: KnownValidation,
     /// The source of the random parts of the Branch IDs in the ID-Schema of `snapshot`, which
     /// gives those of an entry of an AI Change Set again; `None` without Branch IDs.
     random: Option<IdRandom>,
@@ -48,16 +50,50 @@ pub(crate) struct StateOnDisk {
     write_failed: bool,
 }
 
+/// What is known of the validation of a [`StateOnDisk`].
+enum KnownValidation {
+    /// Nothing: the project was not open.
+    None,
+    /// That of the last state that was validated, at first the open project, from which the kernel
+    /// makes that of the state (#632).
+    OfStateBefore(ValidationReport),
+    /// That of the state itself, as after a change.
+    OfState(ValidationReport),
+}
+
+impl KnownValidation {
+    /// A validation to make that of the next state from.
+    fn report(&self) -> Option<&ValidationReport> {
+        match self {
+            Self::None => None,
+            Self::OfStateBefore(report) | Self::OfState(report) => Some(report),
+        }
+    }
+
+    /// The same after the state became another one.
+    fn outdated(self) -> Self {
+        match self {
+            Self::OfState(report) => Self::OfStateBefore(report),
+            known => known,
+        }
+    }
+}
+
 impl StateOnDisk {
-    /// The state `snapshot`, just loaded, for changes with the ID-Schema `scheme`.
-    fn loaded(snapshot: ProjectSnapshot, scheme: Option<IdScheme>) -> Self {
+    /// The state `snapshot`, just loaded, for changes with the ID-Schema `scheme`, with what is
+    /// known of its validation.
+    fn loaded(
+        snapshot: ProjectSnapshot,
+        scheme: Option<IdScheme>,
+        validation: KnownValidation,
+    ) -> Self {
         let (scheme, random) = match scheme.as_ref().and_then(replaying) {
             Some((scheme, random)) => (Some(scheme), Some(random)),
             None => (scheme, None),
         };
         Self {
             snapshot: snapshot.with_optional_id_scheme(scheme),
-            report: None,
+            validation,
             random,
             write_failed: false,
         }
@@ -71,8 +107,13 @@ impl StateOnDisk {
     ) -> Result<(), ProjectKernelError> {
         let written = write_ai_provenance_to(&self.snapshot, file_stem, entry);
         self.snapshot = self.noting_failure(written)?;
-        self.report = None;
+        self.validation = self.validation_before();
         Ok(())
+    }
+
+    /// Takes what is known of the validation, for the state that comes after this one.
+    fn validation_before(&mut self) -> KnownValidation {
+        std::mem::replace(&mut self.validation, KnownValidation::None).outdated()
     }
 
     /// `result` of a write; keeps in mind whether it failed on disk.
@@ -86,14 +127,15 @@ impl StateOnDisk {
 }
 
 impl Orchestrator {
-    /// Calls `hook` with the open state and its validation each time a change left one, also a
-    /// blocked one: in tests (Seam B) it compares them with the project folder.
+    /// Calls `hook` with the open state, its validation and its derived model each time a change
+    /// left one, also a blocked one: in tests (Seam B) it compares them with the project folder.
     pub fn set_after_change(&mut self, hook: AfterChange) {
         self.after_change = Some(hook);
     }
 
     /// Loads the project in `folder` as it is on disk now for changes with the ID-Schema of
-    /// the open state; an error if the branch cannot be read (#678).
+    /// the open state, an error if the branch cannot be read (#678); if it is the open project,
+    /// only the files that changed are read.
     pub(crate) fn load_for_change(&self, folder: &Path) -> Result<StateOnDisk, OrchestratorError> {
         self.load_on_disk(folder, |state| self.id_scheme_of(state))
     }
@@ -111,25 +153,32 @@ impl Orchestrator {
         folder: &Path,
         scheme_of: impl Fn(&ProjectSnapshot) -> Result<Option<IdScheme>, OrchestratorError>,
     ) -> Result<StateOnDisk, OrchestratorError> {
-        let snapshot = self
-            .load_snapshot(folder)
-            .map_err(|error| kernel_error(folder, error))?;
-        let scheme = match &self.open_project {
-            Some(project) if project.snapshot.root() == folder => scheme_of(&project.snapshot),
-            _ => scheme_of(&snapshot),
-        }?;
-        Ok(StateOnDisk::loaded(snapshot, scheme))
+        let unreadable = |error| kernel_error(folder, error);
+        Ok(match &self.open_project {
+            Some(project) if project.snapshot.root() == folder => {
+                let snapshot = self.load_changed(&project.snapshot).map_err(unreadable)?;
+                let scheme = scheme_of(&project.snapshot)?;
+                let validation = KnownValidation::OfStateBefore(project.report.clone());
+                StateOnDisk::loaded(snapshot, scheme, validation)
+            }
+            _ => {
+                let snapshot = self.load_snapshot(folder).map_err(unreadable)?;
+                let scheme = scheme_of(&snapshot)?;
+                StateOnDisk::loaded(snapshot, scheme, KnownValidation::None)
+            }
+        })
     }
 
     /// The state of the project `disk` the next change goes on; after a write that failed the
-    /// folder is loaded again, with the ID-Schema the changes before had.
+    /// folder is loaded again, with every file and with the ID-Schema the changes before had.
     pub(crate) fn state_of_disk<'d>(
         &self,
         disk: &'d mut StateOnDisk,
     ) -> Result<&'d ProjectSnapshot, ProjectKernelError> {
         if disk.write_failed {
             let snapshot = self.load_snapshot(disk.snapshot.root())?;
-            *disk = StateOnDisk::loaded(snapshot, self.kept_id_scheme(&disk.snapshot));
+            let scheme = self.kept_id_scheme(&disk.snapshot);
+            *disk = StateOnDisk::loaded(snapshot, scheme, disk.validation_before());
         }
         Ok(&disk.snapshot)
     }
@@ -149,13 +198,14 @@ impl Orchestrator {
         if let Some(random) = &disk.random {
             random.replay(parts);
         }
-        let applied = apply_change_to(&disk.snapshot, change, source);
+        let applied =
+            apply_change_with_report(&disk.snapshot, disk.validation.report(), change, source);
         let check = disk.noting_failure(applied)?;
         self.profiler.validated(check.validations());
         let (outcome, after) = check.into_parts();
         if let Some(after) = after {
             disk.snapshot = after;
-            disk.report = Some(outcome.report().clone());
+            disk.validation = KnownValidation::OfState(outcome.report().clone());
         }
         Ok(outcome)
     }
@@ -187,7 +237,11 @@ impl Orchestrator {
         {
             return Ok(self.keep_open(open));
         }
-        let report = disk.report.unwrap_or_else(|| self.validated(&snapshot));
+        let report = match disk.validation {
+            KnownValidation::OfState(report) => report,
+            KnownValidation::OfStateBefore(known) => self.validated_after(&known, &snapshot),
+            KnownValidation::None => self.validated(&snapshot),
+        };
         Ok(self.make_open(CheckedSnapshot { snapshot, report }, action))
     }
 
@@ -224,7 +278,7 @@ impl Orchestrator {
         action: Option<ProgressAction>,
     ) -> ProjectState {
         let project = self.load_checked(checked, action);
-        let state = self.state_of(&project);
+        let state = self.state_of(&project, FolderState::AsOpen);
         self.changed(&project);
         let before = self.open_project.replace(project);
         // A merge beside the app gives new IDs too; any other change costs no look at the file.
@@ -248,7 +302,7 @@ impl Orchestrator {
                 open.scenes = self.drawn(&open);
             }
         }
-        let state = self.state_of(&open);
+        let state = self.state_of(&open, FolderState::AsOpen);
         self.changed(&open);
         self.open_project = Some(open);
         state
@@ -257,7 +311,7 @@ impl Orchestrator {
     /// Tells the hook of [`Self::set_after_change`] about `project`.
     fn changed(&self, project: &OpenProject) {
         if let Some(hook) = &self.after_change {
-            hook(&project.snapshot, &project.report);
+            hook(&project.snapshot, &project.report, &project.derived);
         }
     }
 }

@@ -8,6 +8,7 @@ import type {
   WalkingLineOperation,
 } from "../src/backend/BackendClient";
 import { MockBackendClient } from "../src/backend/MockBackendClient";
+import { geometriesOf, heightsOf } from "./meshSupport";
 
 /*
  * Die Treppe im Mock (#604), wo der Paritätstest nicht hinsieht: Sie bleibt beim Öffnen und im
@@ -269,6 +270,53 @@ test("the floor plan draws the stair up to the cut plane solid, beyond it dashed
   expect((await scene()).lines).toHaveLength(without + 21);
 });
 
+test("a stair only names its mesh, and the mesh store has the geometry with its edges (#620, #623)", async () => {
+  const backend = await withStair();
+  const mesh = async () => (await data(backend.projectState())).allStoreysScene.meshes[0];
+  const before = await mesh();
+
+  expect(before.entityId).toBe("stair-001");
+  expect(before).not.toHaveProperty("positions");
+  const [geometry] = await geometriesOf(backend, [before]);
+  expect(geometry.edges.length).toBeGreaterThan(0);
+  // The upper Storey is the last of the 16 risers, so the top tread lies one below it.
+  expect(Math.max(...heightsOf(geometry))).toBeCloseTo(15 * 0.175, 6);
+
+  await accepted(backend.changeAiAccess(["stair-001"], "locked"));
+  expect((await mesh()).meshKey).toBe(before.meshKey);
+  await accepted(backend.changeObjectParameters(["stair-001"], [{ key: "width", value: 1.3 }]));
+  expect((await mesh()).meshKey).not.toBe(before.meshKey);
+});
+
+test("the Plan Key of a stair follows its Walking Line and the Storeys, and nothing the plan does not show (#624)", async () => {
+  const backend = await withStair();
+  const planKey = async () => {
+    const [scene] = (await data(backend.projectState())).scenes;
+    return scene.planKeys?.find(({ entityId }) => entityId === "stair-001")?.planKey;
+  };
+  const before = await planKey();
+  expect(before).toMatch(/^[0-9a-f]{32}$/);
+
+  await accepted(backend.changeAiAccess(["stair-001"], "locked"));
+  expect(await planKey()).toBe(before);
+  await accepted(backend.changeAiAccess(["stair-001"], "free"));
+
+  const to: [number, number] = [5.5, 2];
+  await accepted(
+    backend.editWalkingLine({ stairId: "stair-001", operation: { kind: "movePoint", index: 1, to } }),
+  );
+  const longer = await planKey();
+  expect(longer).not.toBe(before);
+
+  await accepted(
+    backend.changeStoreys([
+      { id: "storey-ground", name: "Erdgeschoss", elevation: 0, height: 3 },
+      { id: "storey-001", name: "Obergeschoss", elevation: 3, height: 2.8 },
+    ]),
+  );
+  expect(await planKey()).not.toBe(longer);
+});
+
 test("„Lauflinie bearbeiten“ changes only the line, each operation one Undo Step (#610)", async () => {
   const backend = await withStair();
   const edit = (operation: WalkingLineOperation) =>
@@ -397,8 +445,9 @@ test("a spiral stair is drawn round its column, and mirroring turns it the other
   const ring = own[15].points;
   const drawn = scene.lines.filter(({ points }) => points.length === ring.length + 1);
   expect(drawn.map(({ points }) => points)).toContainEqual([...ring, ring[0]]);
-  const mesh = scene.meshes.find(({ entityId }) => entityId === "stair-002");
-  expect(mesh?.groups.map(({ name }) => name)).toContain("column");
+  const mesh = scene.meshes.find(({ entityId }) => entityId === "stair-002")!;
+  const [geometry] = await geometriesOf(backend, [mesh]);
+  expect(geometry.groups.map(({ name }) => name)).toContain("column");
 
   await accepted(
     backend.transformObjects({
@@ -424,7 +473,13 @@ test("mirroring a spiral stair that does not say how it turns writes the other w
       .filter(({ key }) => key !== "spiral.turn")
       .map(({ key, value }) => [key, value]),
   );
-  const project = await data(first.openProject(FOLDER));
+  // The mock lays the stair out itself; an answer only names the meshes (#623).
+  const answered = await data(first.openProject(FOLDER));
+  const project = {
+    ...answered,
+    scenes: answered.scenes.map((scene) => ({ ...scene, meshes: [] })),
+    allStoreysScene: { ...answered.allStoreysScene, meshes: [] },
+  };
   const stair = {
     id: "stair-002",
     walkingLine: [

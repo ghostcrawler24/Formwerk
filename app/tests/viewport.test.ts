@@ -16,16 +16,35 @@ import {
 } from "three/src/renderers/webgl/WebGLRenderLists.js";
 import { afterEach, expect, onTestFinished, test, vi } from "vitest";
 
-import { mockSceneWall, mockStoreyScene, mockWallMesh } from "../src/backend/MockBackendClient";
-import { ModelViewport, Viewport, viewportContent, type ViewportOptions } from "../src/viewport";
+import {
+  mockSceneWall,
+  mockStoreyScene,
+  mockWallMesh,
+  type MockWall,
+} from "../src/backend/MockBackendClient";
+import {
+  ModelViewport,
+  Viewport,
+  viewportContent,
+  type ViewportOptions,
+  type ViewportScene,
+} from "../src/viewport";
 import type { ViewportCompareColours } from "../src/viewport/Comparison";
-import type { ViewportMarks } from "../src/viewport/Marks";
+import type { ViewportMarks, ViewportModelMarks } from "../src/viewport/Marks";
 import { viewportScene } from "../src/viewport/Viewport";
+import { showingMocks } from "./meshSupport";
+import { drawnFaces } from "./planAreas";
+import { drawnPieces } from "./planLines";
 import { clientPoint } from "./planSupport";
 
 // Two walls of 4 m along x, 3 m apart: wall-001 on y = 0, wall-002 on y = 3.
-const wall001 = mockWallMesh("wall-001", { x: 0, y: 0 }, { x: 4, y: 0 });
-const wall002 = mockWallMesh("wall-002", { x: 0, y: 3 }, { x: 4, y: 3 });
+const wall001: MockWall = { entityId: "wall-001", start: { x: 0, y: 0 }, end: { x: 4, y: 0 } };
+const wall002: MockWall = { entityId: "wall-002", start: { x: 0, y: 3 }, end: { x: 4, y: 3 } };
+
+/** The outlines of `walls` alone, without the walls whose ends and lines a click would hit. */
+const outlinesOf = (...walls: MockWall[]): ViewportScene => ({
+  outlines: mockStoreyScene("storey-ground", walls).outlines,
+});
 
 const opened: { viewport: Viewport; host: HTMLElement }[] = [];
 
@@ -57,16 +76,16 @@ function openViewport(options: Omit<ViewportOptions, "renderer"> = {}): {
 test("a scene with two walls gives one object per ID, and a new scene replaces it", () => {
   const { viewport, host } = openViewport();
 
-  viewport.setScene({ meshes: [wall001, wall002] });
+  viewport.setScene(outlinesOf(wall001, wall002));
   expect(viewportContent(host)?.objectIds).toEqual(["wall-001", "wall-002"]);
 
-  viewport.setScene({ meshes: [wall002] });
+  viewport.setScene(outlinesOf(wall002));
   expect(viewportContent(host)?.objectIds).toEqual(["wall-002"]);
 });
 
 test("the highlighted IDs are in its data, as far as it shows them, also after a new scene", () => {
   const { viewport, host } = openViewport();
-  viewport.setScene({ meshes: [wall001, wall002] });
+  viewport.setScene(outlinesOf(wall001, wall002));
   expect(viewportContent(host)?.highlightedIds).toEqual([]);
 
   viewport.setHighlighted(new Set(["wall-002"]));
@@ -74,7 +93,7 @@ test("the highlighted IDs are in its data, as far as it shows them, also after a
 
   // A new scene keeps the highlight; an ID it does not show is not shown highlighted.
   viewport.setHighlighted(new Set(["wall-001", "wall-003"]));
-  viewport.setScene({ meshes: [wall002, wall001] });
+  viewport.setScene(outlinesOf(wall002, wall001));
   expect(viewportContent(host)?.highlightedIds).toEqual(["wall-001"]);
 
   viewport.setHighlighted(new Set());
@@ -83,7 +102,7 @@ test("the highlighted IDs are in its data, as far as it shows them, also after a
 
 test("the preview of a move shows the line and the outlines of components at the offset, as far as it shows them, also after a new scene", () => {
   const { viewport, host } = openViewport();
-  viewport.setScene({ meshes: [wall001, wall002] });
+  viewport.setScene(outlinesOf(wall001, wall002));
   const line = { kind: "line", start: { x: 1, y: 0 }, end: { x: 2.5, y: -0.25 } } as const;
   const offset = { x: 1.5, y: -0.25 };
 
@@ -96,7 +115,7 @@ test("the preview of a move shows the line and the outlines of components at the
     { kind: "outlines", entityIds: ["wall-001", "wall-002"], offset },
   ]);
 
-  viewport.setScene({ meshes: [wall002] });
+  viewport.setScene(outlinesOf(wall002));
   expect(viewportContent(host)?.preview).toEqual([
     line,
     { kind: "outlines", entityIds: ["wall-002"], offset },
@@ -135,7 +154,7 @@ test("a kept point shows a ring centred on it, which follows the view, until non
 
 test("a closed outline in the preview, e.g. the plan of a wall with a new end, stays across a new scene", () => {
   const { viewport, host } = openViewport();
-  viewport.setScene({ meshes: [wall001] });
+  viewport.setScene(outlinesOf(wall001));
   // An outline from y = −0.12 to y = 0.5 along wall-001.
   const outline = {
     kind: "polygon",
@@ -150,7 +169,7 @@ test("a closed outline in the preview, e.g. the plan of a wall with a new end, s
   viewport.setPreview([outline]);
   expect(viewportContent(host)?.preview).toEqual([outline]);
 
-  viewport.setScene({ meshes: [wall002] });
+  viewport.setScene(outlinesOf(wall002));
   expect(viewportContent(host)?.preview).toEqual([outline]);
 });
 
@@ -158,7 +177,7 @@ test("a click on the screen position of a wall reports its ID, a click beside re
   const onPick = vi.fn();
   const onPointer = vi.fn();
   const { viewport, host } = openViewport({ onPick, onPointer });
-  viewport.setScene({ meshes: [wall001, wall002] });
+  viewport.setScene(outlinesOf(wall001, wall002));
 
   // (2, 3) on wall-002, (2, 0) on wall-001, (2, 1.5) between them.
   fireEvent.click(host, clientPoint(host, { x: 2, y: 3 }));
@@ -186,10 +205,7 @@ test("a click reports the hotspots under the pointer: end points of the axis wit
   // 1 m thick, so that the body is 50 px wide: its long edges lie on y = ±0.5, at 275 and
   // 325 px, the end points of the axis at (400, 300) and (600, 300).
   const measures = { thickness: 1 } as const;
-  viewport.setScene({
-    meshes: [mockWallMesh("wall-001", { x: 0, y: 0 }, { x: 4, y: 0 }, measures)],
-    walls: [mockSceneWall("wall-001", { x: 0, y: 0 }, { x: 4, y: 0 }, measures)],
-  });
+  viewport.setScene(mockStoreyScene("storey-ground", [{ ...wall001, measures }]));
   const hotspotsAt = (x: number, y: number) => {
     fireEvent.click(host, clientPoint(host, { x, y }));
     return onPick.mock.lastCall?.[2];
@@ -226,13 +242,9 @@ test("the reference line between the ends is a hotspot in a strip of ±3 px arou
   // `left`, so that its axis on y = 3 (at 150 px) is the left long edge and its body lies
   // below it, from 150 to 162 px.
   const left = { referenceOffset: 0 } as const;
-  viewport.setScene({
-    meshes: [wall001, mockWallMesh("wall-002", { x: 0, y: 3 }, { x: 4, y: 3 }, left)],
-    walls: [
-      mockSceneWall("wall-001", { x: 0, y: 0 }, { x: 4, y: 0 }),
-      mockSceneWall("wall-002", { x: 0, y: 3 }, { x: 4, y: 3 }, left),
-    ],
-  });
+  viewport.setScene(
+    mockStoreyScene("storey-ground", [wall001, { ...wall002, measures: left }]),
+  );
   const hotspotsAt = (x: number, y: number) => {
     fireEvent.click(host, clientPoint(host, { x, y }));
     return onPick.mock.lastCall?.[2];
@@ -263,10 +275,7 @@ test("hotspots take where the reference line lies in the body from the scene: a 
   // layer boundary or free: the left face lies at y = 0.09 (295.5 px), the right one at
   // y = −0.15 (307.5 px).
   const inside = { referenceOffset: 0.09 } as const;
-  viewport.setScene({
-    meshes: [mockWallMesh("wall-001", { x: 0, y: 0 }, { x: 4, y: 0 }, inside)],
-    walls: [mockSceneWall("wall-001", { x: 0, y: 0 }, { x: 4, y: 0 }, inside)],
-  });
+  viewport.setScene(mockStoreyScene("storey-ground", [{ ...wall001, measures: inside }]));
   const hotspotsAt = (x: number, y: number) => {
     fireEvent.click(host, clientPoint(host, { x, y }));
     return onPick.mock.lastCall?.[2];
@@ -283,27 +292,19 @@ test("hotspots take where the reference line lies in the body from the scene: a 
   expect(hotspotsAt(2, -0.25)).toEqual([]);
 });
 
-test("a wall of two layers is one object with one mesh per layer: a click on either layer or on the line between them reports its body once, and it highlights as a whole", () => {
+test("a wall of two layers is one object with one outline per layer: a click on either layer or on the line between them reports its body once, and it highlights as a whole", () => {
   const onPick = vi.fn();
   const { viewport, host } = openViewport({ onPick });
   // wall-001 around its axis on y = 0, 1 m (50 px) thick, of two layers of 0.5 m: layer 0
   // left of the axis (y from 0 to 0.5, 275 to 300 px), layer 1 right of it (y from −0.5 to 0,
   // 300 to 325 px).
-  const start = { x: 0, y: 0 };
-  const end = { x: 4, y: 0 };
-  const layer0 = {
-    ...mockWallMesh("wall-001", start, end, { thickness: 0.5, referenceOffset: 0.5 }),
-    layerIndex: 0,
-    surfaceId: "surface-plaster",
-  };
-  const layer1 = {
-    ...mockWallMesh("wall-001", start, end, { thickness: 0.5, referenceOffset: 0 }),
-    layerIndex: 1,
-    surfaceId: "surface-concrete",
-  };
+  const layer = (measures: MockWall["measures"]) => outlinesOf({ ...wall001, measures }).outlines;
   viewport.setScene({
-    meshes: [layer0, layer1],
-    walls: [mockSceneWall("wall-001", start, end, { thickness: 1 })],
+    outlines: [
+      ...layer({ thickness: 0.5, referenceOffset: 0.5 }),
+      ...layer({ thickness: 0.5, referenceOffset: 0 }),
+    ],
+    walls: [mockSceneWall("wall-001", wall001.start, wall001.end, { thickness: 1 })],
   });
   const hotspotsAt = (x: number, y: number) => {
     fireEvent.click(host, clientPoint(host, { x, y }));
@@ -330,11 +331,11 @@ test("a wall of two layers is one object with one mesh per layer: a click on eit
   expect(viewportContent(host)?.highlightedIds).toEqual(["wall-001"]);
 });
 
-test("a wall without a display mesh, e.g. one the engine rejects, has no hotspots", () => {
+test("a wall without outlines, e.g. one above the cut plane, has no hotspots", () => {
   const onPick = vi.fn();
   const { viewport, host } = openViewport({ onPick });
   viewport.setScene({
-    meshes: [],
+    outlines: [],
     walls: [mockSceneWall("wall-001", { x: 0, y: 0 }, { x: 4, y: 0 })],
   });
 
@@ -351,16 +352,12 @@ test("at an L corner a click beside the body of one wall reports its end point t
   // wall-001 from (0, 0) to (4, 0) around its axis, wall-002 from (4, 0) up to (4, 1) with
   // the reference side `right`, so that its body lies left of its axis, from x = 3.76 to 4.
   const right = { referenceOffset: 0.24 } as const;
-  viewport.setScene({
-    meshes: [
-      mockWallMesh("wall-001", { x: 0, y: 0 }, { x: 4, y: 0 }),
-      mockWallMesh("wall-002", { x: 4, y: 0 }, { x: 4, y: 1 }, right),
-    ],
-    walls: [
-      mockSceneWall("wall-001", { x: 0, y: 0 }, { x: 4, y: 0 }),
-      mockSceneWall("wall-002", { x: 4, y: 0 }, { x: 4, y: 1 }, right),
-    ],
-  });
+  viewport.setScene(
+    mockStoreyScene("storey-ground", [
+      wall001,
+      { entityId: "wall-002", start: { x: 4, y: 0 }, end: { x: 4, y: 1 }, measures: right },
+    ]),
+  );
   const hotspotsAt = (x: number, y: number) => {
     fireEvent.click(host, clientPoint(host, { x, y }));
     return onPick.mock.lastCall?.[2];
@@ -380,13 +377,9 @@ test("at an L corner a click beside the body of one wall reports its end point t
 
 test("the reference line and its end points of the highlighted walls are in its data, those of the others not", () => {
   const { viewport, host } = openViewport();
-  viewport.setScene({
-    meshes: [wall001, wall002],
-    walls: [
-      mockSceneWall("wall-001", { x: 0, y: 0 }, { x: 4, y: 0 }),
-      mockSceneWall("wall-002", { x: 0, y: 3 }, { x: 4, y: 3 }, { referenceOffset: 0 }),
-    ],
-  });
+  viewport.setScene(
+    mockStoreyScene("storey-ground", [wall001, { ...wall002, measures: { referenceOffset: 0 } }]),
+  );
   expect(viewportContent(host)?.referenceLines).toEqual([]);
 
   viewport.setHighlighted(new Set(["wall-002"]));
@@ -394,10 +387,10 @@ test("the reference line and its end points of the highlighted walls are in its 
     { entityId: "wall-002", ends: [{ x: 0, y: 3 }, { x: 4, y: 3 }] },
   ]);
 
-  // A new scene shows the axis it brings; a wall without a display mesh shows none.
+  // A new scene shows the axis it brings; a wall without outlines shows none.
   viewport.setHighlighted(new Set(["wall-001", "wall-002"]));
   viewport.setScene({
-    meshes: [wall001],
+    ...outlinesOf(wall001),
     walls: [
       mockSceneWall("wall-001", { x: 0, y: -0.12 }, { x: 4, y: -0.12 }, { referenceOffset: 0.24 }),
       mockSceneWall("wall-002", { x: 0, y: 3 }, { x: 4, y: 3 }),
@@ -418,8 +411,8 @@ test("a drag over two of three walls reports its corners and, when released, exa
   const { viewport, host } = openViewport({ onPick, onPointer, onDrag });
   // wall-003 runs diagonally from (−4, 2) to (2, 8): its bounding box reaches into the
   // rectangle below, the wall itself stays far from it.
-  const wall003 = mockWallMesh("wall-003", { x: -4, y: 2 }, { x: 2, y: 8 });
-  viewport.setScene({ meshes: [wall001, wall002, wall003] });
+  const wall003 = { entityId: "wall-003", start: { x: -4, y: 2 }, end: { x: 2, y: 8 } };
+  viewport.setScene(outlinesOf(wall001, wall002, wall003));
 
   // With Shift from (1, −1) over (2, 2) to (3, 4): across wall-001 and wall-002.
   const shift = { shiftKey: true };
@@ -464,7 +457,7 @@ test("pointer events say whether Shift was held", () => {
   const onPick = vi.fn();
   const onPointer = vi.fn();
   const { viewport, host } = openViewport({ onPick, onPointer });
-  viewport.setScene({ meshes: [wall001, wall002] });
+  viewport.setScene(outlinesOf(wall001, wall002));
 
   fireEvent.pointerMove(host, { ...clientPoint(host, { x: 2, y: 3 }), pointerId: 1, shiftKey: true });
   expect(onPointer).toHaveBeenLastCalledWith(pointerOf("move", true));
@@ -486,22 +479,12 @@ test("pointer events say whether Shift was held", () => {
  */
 
 /**
- * Two walls on y = 0 that overlap from x = 2 to 4: wall-001 from (0, 0) to (4, 0), 2.8 m
- * high, and wall-002 from (2, 0) to (6, 0), 3.2 m high, so that it lies on top.
+ * Two walls on y = 0 that overlap from x = 2 to 4: wall-001 from (0, 0) to (4, 0), the first in
+ * the scene, and wall-002 from (2, 0) to (6, 0).
  */
-function overlappingWalls() {
-  const lower = { height: 2.8 } as const;
-  const upper = { height: 3.2 } as const;
-  return {
-    meshes: [
-      mockWallMesh("wall-001", { x: 0, y: 0 }, { x: 4, y: 0 }, lower),
-      mockWallMesh("wall-002", { x: 2, y: 0 }, { x: 6, y: 0 }, upper),
-    ],
-    walls: [
-      mockSceneWall("wall-001", { x: 0, y: 0 }, { x: 4, y: 0 }, lower),
-      mockSceneWall("wall-002", { x: 2, y: 0 }, { x: 6, y: 0 }, upper),
-    ],
-  };
+function overlappingWalls(...more: MockWall[]) {
+  const second = { entityId: "wall-002", start: { x: 2, y: 0 }, end: { x: 6, y: 0 } };
+  return mockStoreyScene("storey-ground", [wall001, second, ...more]);
 }
 
 test("pointer events say whether Ctrl was held: moves, clicks and right clicks (#139)", () => {
@@ -530,29 +513,27 @@ test("pointer events say whether Ctrl was held: moves, clicks and right clicks (
   expect(onContextPick.mock.lastCall?.[1]).toEqual(ctrl(false));
 });
 
-test("a hit names every component under the pointer, the one it hits first: the overlapping walls, topmost first, then a wall a long edge of which lies within 3 px (#139)", () => {
+test("a hit names every component under the pointer, the one it hits first: the overlapping walls, the first in the scene first, then a wall a long edge of which lies within 3 px (#139)", () => {
   const onPick = vi.fn();
   const onContextPick = vi.fn();
   const { viewport, host } = openViewport({ onPick, onContextPick });
   // Beside the overlap, wall-003 from (0, 0.27) to (6, 0.27): its right long face lies at
   // y = 0.15.
-  const scene = overlappingWalls();
-  viewport.setScene({
-    meshes: [...scene.meshes, mockWallMesh("wall-003", { x: 0, y: 0.27 }, { x: 6, y: 0.27 })],
-    walls: [...scene.walls, mockSceneWall("wall-003", { x: 0, y: 0.27 }, { x: 6, y: 0.27 })],
-  });
+  viewport.setScene(
+    overlappingWalls({ entityId: "wall-003", start: { x: 0, y: 0.27 }, end: { x: 6, y: 0.27 } }),
+  );
 
   // (3, 0.1): on the bodies of wall-001 and wall-002, 2.5 px below wall-003.
   fireEvent.click(host, clientPoint(host, { x: 3, y: 0.1 }));
-  expect(onPick.mock.lastCall?.[0]).toBe("wall-002");
+  expect(onPick.mock.lastCall?.[0]).toBe("wall-001");
   expect(onPick.mock.lastCall?.[2]).toEqual([
-    { kind: "body", entityId: "wall-002" },
     { kind: "body", entityId: "wall-001" },
+    { kind: "body", entityId: "wall-002" },
   ]);
-  expect(onPick.mock.lastCall?.[3]).toEqual(["wall-002", "wall-001", "wall-003"]);
+  expect(onPick.mock.lastCall?.[3]).toEqual(["wall-001", "wall-002", "wall-003"]);
   fireEvent.contextMenu(host, clientPoint(host, { x: 3, y: 0.1 }));
-  expect(onContextPick.mock.lastCall?.[0]).toBe("wall-002");
-  expect(onContextPick.mock.lastCall?.[3]).toEqual(["wall-002", "wall-001", "wall-003"]);
+  expect(onContextPick.mock.lastCall?.[0]).toBe("wall-001");
+  expect(onContextPick.mock.lastCall?.[3]).toEqual(["wall-001", "wall-002", "wall-003"]);
 
   // (5, 0.1): on wall-002 only, beside the end of wall-001; (5, 2) beside everything.
   fireEvent.click(host, clientPoint(host, { x: 5, y: 0.1 }));
@@ -569,8 +550,8 @@ test("a hit names every component under the pointer, the one it hits first: the 
     entityId: "wall-001",
     end: "end",
   });
-  expect(onPick.mock.lastCall?.[0]).toBe("wall-002");
-  expect(onPick.mock.lastCall?.[3]).toEqual(["wall-002", "wall-001"]);
+  expect(onPick.mock.lastCall?.[0]).toBe("wall-001");
+  expect(onPick.mock.lastCall?.[3]).toEqual(["wall-001", "wall-002"]);
 });
 
 test("moving the pointer names every component under it, as a hit does, each time they change, and none once it leaves the view (#159)", () => {
@@ -578,9 +559,9 @@ test("moving the pointer names every component under it, as a hit does, each tim
   const { viewport, host } = openViewport({ onHover });
   viewport.setScene(overlappingWalls());
 
-  // (3, 0.05), where the two walls overlap: the upper one first; a move within stays.
+  // (3, 0.05), where the two walls overlap: the first in the scene first; a move within stays.
   fireEvent.pointerMove(host, { ...clientPoint(host, { x: 3, y: 0.05 }), pointerId: 1 });
-  expect(onHover.mock.calls).toEqual([[["wall-002", "wall-001"]]]);
+  expect(onHover.mock.calls).toEqual([[["wall-001", "wall-002"]]]);
   fireEvent.pointerMove(host, { ...clientPoint(host, { x: 3.02, y: 0.05 }), pointerId: 1 });
   expect(onHover).toHaveBeenCalledTimes(1);
 
@@ -591,7 +572,7 @@ test("moving the pointer names every component under it, as a hit does, each tim
   expect(onHover).toHaveBeenLastCalledWith([]);
   fireEvent.pointerMove(host, { ...clientPoint(host, { x: 3, y: 0.05 }), pointerId: 1 });
   fireEvent.pointerLeave(host, { pointerId: 1 });
-  expect(onHover.mock.calls.slice(3)).toEqual([[["wall-002", "wall-001"]], [[]]]);
+  expect(onHover.mock.calls.slice(3)).toEqual([[["wall-001", "wall-002"]], [[]]]);
 });
 
 test("the end of a drag names the components its rectangle touches and those it contains completely (#139)", () => {
@@ -637,7 +618,7 @@ test("the pointer arrives in project coordinates with the scale of the view, als
   const onPick = vi.fn();
   const onPointer = vi.fn();
   const { viewport, host } = openViewport({ onPick, onPointer });
-  viewport.setScene({ meshes: [wall001, wall002] });
+  viewport.setScene(outlinesOf(wall001, wall002));
   // Screen pixels on purpose: this test pans and zooms the view, so the same pixel shows another project point afterwards.
   const pointerAt = (clientX: number, clientY: number) => {
     onPointer.mockClear();
@@ -681,7 +662,7 @@ test("the second click of a double click and the double click take the point of 
   const onPick = vi.fn();
   const onDoublePick = vi.fn();
   const { viewport, host } = openViewport({ onPick, onDoublePick });
-  viewport.setScene({ meshes: [wall001, wall002] });
+  viewport.setScene(outlinesOf(wall001, wall002));
   // (2, 0), on wall-001, at (500, 300) px; then the view moves 38 px down, and the same pixel
   // shows (2, 0.76), beside every wall.
   fireEvent.click(host, { clientX: 500, clientY: 300, detail: 1 });
@@ -727,7 +708,7 @@ test("a right click reports the component and the hotspots under the pointer as 
   const onPointer = vi.fn();
   const onContextPick = vi.fn();
   const { viewport, host } = openViewport({ onPick, onPointer, onContextPick });
-  viewport.setScene({ meshes: [wall001, wall002] });
+  viewport.setScene(outlinesOf(wall001, wall002));
 
   // (2, 3) on wall-002; (2, 1.5) between the walls.
   const onWall = fireEvent.contextMenu(host, { button: 2, ...clientPoint(host, { x: 2, y: 3 }) });
@@ -788,18 +769,10 @@ test("the pale underlay of the Storey below is in its data apart from the scene,
   expect(viewportContent(host)?.highlightedIds).toEqual([]);
 
   // A new scene keeps the underlay; none removes it.
-  viewport.setScene({ meshes: [wall002] });
+  viewport.setScene(outlinesOf(wall002));
   expect(viewportContent(host)?.underlayIds).toEqual(["wall-101"]);
   viewport.setUnderlay(null);
   expect(viewportContent(host)?.underlayIds).toEqual([]);
-});
-
-test("an underlay without a floor plan shows its meshes pale, one object per component", () => {
-  const { viewport, host } = openViewport();
-  viewport.setScene({ meshes: [wall001] });
-
-  viewport.setUnderlay({ meshes: [wall002, wall002, wall001] });
-  expect(viewportContent(host)?.underlayIds).toEqual(["wall-002", "wall-001"]);
 });
 
 /*
@@ -813,7 +786,7 @@ test("with Space held the pointer is the hand, and a drag with the primary butto
   const onPointer = vi.fn();
   const onDrag = vi.fn();
   const { viewport, host } = openViewport({ onPick, onDoublePick, onPointer, onDrag });
-  viewport.setScene({ meshes: [wall001, wall002] });
+  viewport.setScene(outlinesOf(wall001, wall002));
   const canvas = host.querySelector("canvas")!;
   expect(canvas.style.cursor).toBe("none");
 
@@ -884,7 +857,7 @@ test("Space held over the plan does nothing else, e.g. it presses no focused but
 test("the wheel with Ctrl, as the browser reports a pinch on the trackpad, zooms about the pointer like the wheel", () => {
   const onPointer = vi.fn();
   const { viewport, host } = openViewport({ onPointer });
-  viewport.setScene({ meshes: [wall001, wall002] });
+  viewport.setScene(outlinesOf(wall001, wall002));
   // Screen pixels on purpose: this test pans and zooms the view, so the same pixel shows another project point afterwards.
   const pointerAt = (clientX: number, clientY: number) => {
     onPointer.mockClear();
@@ -988,7 +961,7 @@ function inside(offsets: readonly number[], from: number, to: number): number[] 
 
 test("the grid shows its major and minor lines across the visible area, and none before it is set", () => {
   const { viewport, host } = openViewport();
-  viewport.setScene({ meshes: [wall001] });
+  viewport.setScene(outlinesOf(wall001));
   expect(viewportContent(host)?.grid).toBeNull();
 
   viewport.setGrid({ major: 1, minor: 0.1, angle: 0 });
@@ -1142,9 +1115,9 @@ test("the preview and the reference lines are drawn after the fills and outlines
   ]);
 
   const layers = drawOrder(viewportScene(host)!).map((object) =>
-    layerOf(object, ["wall-001", "preview", "referenceLines"]),
+    layerOf(object, ["planBuffers", "preview", "referenceLines"]),
   );
-  const plan = layers.lastIndexOf("wall-001");
+  const plan = layers.lastIndexOf("planBuffers");
   expect(plan).toBeGreaterThanOrEqual(0);
   for (const layer of ["preview", "referenceLines"]) {
     expect(layers.indexOf(layer), layer).toBeGreaterThan(plan);
@@ -1162,16 +1135,15 @@ test("the highlight of a copy lying exactly on its original is drawn after every
     viewport.setScene(mockStoreyScene("storey-ground", walls));
     viewport.setHighlighted(new Set(["wall-004"]));
 
-    const drawn = drawOrder(viewportScene(host)!);
-    const layers = drawn.map((object) => layerOf(object, ["wall-001", "wall-004"]));
-    // The highlight: tint and outline of the copy; its hatch keeps its pens.
-    const highlight = drawn.flatMap((object, index) =>
-      layers[index] === "wall-004" && object.userData.role !== "fill" ? [index] : [],
-    );
-    expect(highlight.length).toBeGreaterThan(0);
-    expect(Math.min(...highlight), walls[0].entityId).toBeGreaterThan(
-      layers.lastIndexOf("wall-001"),
-    );
+    // The buffers draw both walls; the tint and the outline of the copy come after all of them.
+    const drawn = drawOrder(viewportScene(host)!)
+      .filter((object) => layerOf(object, ["planBuffers"]) !== null)
+      .map(({ name }) => name);
+    expect(drawn, walls[0].entityId).toEqual(["lines", "highlightedAreas", "highlightedLines"]);
+    // Of one wall: two triangles and four edges, of both together twice as many.
+    expect(drawnFaces(host, "highlightedAreas")).toHaveLength(2);
+    expect(drawnPieces(host, "highlightedLines")).toHaveLength(4);
+    expect(drawnPieces(host, "lines")).toHaveLength(8);
   }
 });
 
@@ -1215,12 +1187,50 @@ test("every part of every kind of preview is drawn after the floor plan, its hig
   ]);
 
   const layers = drawOrder(viewportScene(host)!).map((object) =>
-    layerOf(object, ["wall-001", "wall-002", "preview"]),
+    layerOf(object, ["planBuffers", "preview"]),
   );
-  const plan = Math.max(layers.lastIndexOf("wall-001"), layers.lastIndexOf("wall-002"));
+  const plan = layers.lastIndexOf("planBuffers");
   const preview = layers.flatMap((layer, index) => (layer === "preview" ? [index] : []));
   expect(preview.length).toBeGreaterThanOrEqual(10);
   expect(Math.min(...preview)).toBeGreaterThan(plan);
+});
+
+test("the preview, the reference lines and their handles are drawn after a comparison, marks and the preview of the AI too (#664)", () => {
+  const { viewport, host } = openViewport();
+  viewport.setScene(mockStoreyScene("storey-ground", [wall001]));
+  viewport.setHighlighted(new Set(["wall-001"]));
+  viewport.setPreview([
+    { kind: "line", start: { x: 0, y: 2 }, end: { x: 4, y: 2 } },
+    {
+      kind: "area",
+      points: [
+        { x: 0, y: 1 },
+        { x: 4, y: 1 },
+        { x: 4, y: 3 },
+      ],
+    },
+  ]);
+  const { outlines } = outlinesOf(wall001);
+  const beside = ["proposed", "marks", "comparison"];
+  viewport.setProposed({ meshes: [], outlines, walls: [{ entityId: "wall-001", proposed: "created" }] });
+  viewport.setMarks(marks(PALETTE));
+  viewport.setComparison({
+    colours: PALETTE,
+    changedAsOverlay: true,
+    marks: [{ entityId: "wall-001", change: "deleted" }],
+    baseOutlines: outlines,
+  });
+
+  const order = drawOrder(viewportScene(host)!).map((object) =>
+    layerOf(object, ["planBuffers", "referenceLines", "preview", ...beside]),
+  );
+  for (const name of beside) {
+    expect(order.indexOf(name), name).toBeGreaterThan(order.lastIndexOf("planBuffers"));
+  }
+  const last = Math.max(...beside.map((name) => order.lastIndexOf(name)));
+  for (const name of ["referenceLines", "preview"]) {
+    expect(order.indexOf(name), name).toBeGreaterThan(last);
+  }
 });
 
 /*
@@ -1238,7 +1248,7 @@ const OTHER: ViewportCompareColours = { ...PALETTE, added: "#11bb11", deleted: "
 
 const GONE = mockWallMesh("wall-009", { x: 0, y: 2 }, { x: 4, y: 2 });
 
-function marks(colours: ViewportCompareColours): ViewportMarks {
+function marks(colours: ViewportCompareColours): ViewportMarks & ViewportModelMarks {
   return {
     colours,
     marks: [
@@ -1246,6 +1256,11 @@ function marks(colours: ViewportCompareColours): ViewportMarks {
       { entityId: "wall-009", change: "deleted", confirmed: false },
     ],
     meshes: [GONE],
+    outlines: outlinesOf(wall001, {
+      entityId: "wall-009",
+      start: { x: 0, y: 2 },
+      end: { x: 4, y: 2 },
+    }).outlines,
   };
 }
 
@@ -1275,7 +1290,9 @@ function leftMaterials(): () => number {
 
 test("in the 3D view new colours of the marks and of a comparison free the materials before, and so does its end", () => {
   const left = leftMaterials();
-  const viewport = new ModelViewport(document.createElement("div"), { renderer: "none" });
+  const viewport = showingMocks(
+    (geometryOf) => new ModelViewport(document.createElement("div"), { renderer: "none", geometryOf }),
+  );
   const without = left();
 
   viewport.setMarks(marks(PALETTE));
@@ -1306,20 +1323,16 @@ test("in the 3D view new colours of the marks and of a comparison free the mater
   expect(left()).toBe(0);
 });
 
-test("in the floor plan new colours of the marks free the materials before, and so does its end", () => {
+test("in the floor plan the marks make no material of their own, whatever their colours, and none is left", () => {
   const left = leftMaterials();
   const viewport = new Viewport(document.createElement("div"), { renderer: "none" });
   const without = left();
 
   viewport.setMarks(marks(PALETTE));
-  const marked = left();
-  expect(marked).toBeGreaterThan(without);
+  expect(left()).toBe(without);
   viewport.setMarks(marks(OTHER));
-  expect(left()).toBe(marked);
-  viewport.setMarks(null);
   expect(left()).toBe(without);
 
-  viewport.setMarks(marks(PALETTE));
   viewport.dispose();
   expect(left()).toBe(0);
 });

@@ -5,7 +5,7 @@ import { createRoot } from "react-dom/client";
 // The common stylesheet first: the stylesheets of the components come after it (ADR 0009).
 import "./styles.css";
 import { App } from "./App";
-import type { BackendClient } from "./backend/BackendClient";
+import type { CoreClient } from "./backend/BackendClient";
 import { MockBackendClient, mockProject, mockStoreyScene } from "./backend/MockBackendClient";
 import {
   MOCK_NEW_PROJECT_PEN_SETS,
@@ -25,7 +25,7 @@ import { TauriAppWindow } from "./window/TauriAppWindow";
  * Storeys with their Views, three Saved Views and two Override-Regeln;
  * Garage has an error, a warning and a geometry hint for the panel „Prüfung“.
  */
-function backendClient(): BackendClient {
+function backendClient(): CoreClient {
   if (isTauri()) {
     return tauriBackendClient;
   }

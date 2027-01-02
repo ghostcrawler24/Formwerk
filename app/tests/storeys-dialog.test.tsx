@@ -10,6 +10,7 @@ import {
   mockWallMesh,
 } from "../src/backend/MockBackendClient";
 import { viewportContent } from "../src/viewport";
+import { geometriesOf, heightsOf } from "./meshSupport";
 import { centerTabs, selectedCenterTab, toolButton } from "./shellButtons";
 import { clientPoint } from "./planSupport";
 
@@ -39,7 +40,14 @@ function musterhaus({ upper = false } = {}): ProjectState {
     ],
     scenes: [
       ...project.scenes,
-      { storeyId: "storey-001", meshes: [], walls: [], surfaces: [], ...MOCK_EMPTY_PLAN },
+      {
+        storeyId: "storey-001",
+        parts: [],
+        meshes: [],
+        walls: [],
+        surfaces: [],
+        ...MOCK_EMPTY_PLAN,
+      },
     ],
   };
 }
@@ -59,6 +67,7 @@ function threeStoreys(): ProjectState {
     ],
     scenes: ["storey-ground", "storey-001", "storey-002"].map((storeyId) => ({
       storeyId,
+      parts: [],
       meshes: [],
       walls: [],
       surfaces: [],
@@ -439,6 +448,7 @@ test("in a field of the popup, Strg+Z stays the field's own and Entf, Backspace 
     scenes: [
       {
         storeyId: "storey-ground",
+        parts: [],
         meshes: [mockWallMesh("wall-001", { x: 0, y: 0 }, { x: 4, y: 0 })],
         walls: [],
         surfaces: [],
@@ -604,6 +614,7 @@ test("deleting a Storey with a wall on it is blocked: the popup stays open with 
       project.scenes[0],
       {
         storeyId: "storey-001",
+        parts: [],
         meshes: [mockWallMesh("wall-001", { x: 0, y: 0 }, { x: 4, y: 0 }, { elevation: 3 })],
         walls: [],
         surfaces: [],
@@ -771,6 +782,7 @@ test("OK with a new height moves the walls of the Storeys above in the mock, as 
       project.scenes[0],
       {
         storeyId: "storey-001",
+        parts: [],
         meshes: [mockWallMesh("wall-001", { x: 0, y: 0 }, { x: 4, y: 0 }, { elevation: 3.2 })],
         walls: [],
         surfaces: [],
@@ -794,8 +806,8 @@ test("OK with a new height moves the walls of the Storeys above in the mock, as 
     [3.4, 2.8],
     [6.2, 2.5],
   ]);
-  const wall = state.data.scenes[1].meshes[0];
-  expect(Math.min(...wall.positions.filter((_, index) => index % 3 === 2))).toBeCloseTo(3.4, 9);
+  const [wall] = await geometriesOf(backend, state.data.scenes[1].meshes);
+  expect(Math.min(...heightsOf(wall))).toBeCloseTo(3.4, 6);
   expect(state.data.undo).toBe("Geschosse ändern");
 });
 

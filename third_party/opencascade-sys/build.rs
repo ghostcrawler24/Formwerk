@@ -125,6 +125,9 @@ fn main() {
     for bridge in rust_bridges {
         println!("cargo:rerun-if-changed={bridge}");
     }
+
+    // Formwerk: the headers hold code too, so a change there alone builds the bridge again.
+    println!("cargo:rerun-if-changed=include");
 }
 
 struct OcctConfig {

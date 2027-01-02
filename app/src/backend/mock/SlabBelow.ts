@@ -51,14 +51,24 @@ export function referenceAboveFloor(
   return roundCoordinate(nearest - floor);
 }
 
-/** The z of the floor of `wall` in `scene`: the elevation of its Storey plus its offset. */
-function wallFloor(state: MockProjectState, scene: StoreyScene, wall: SceneWall): number {
-  return (
-    storeyElevation(state, scene) + Number(state.parameters.get(wall.entityId)?.baseOffset ?? 0)
+/**
+ * The z of the floor of `wall` in `scene`, like the kernel's `SceneWall.floor` (#667): the
+ * elevation of its Storey plus its offset, whatever change gave it either.
+ */
+export function wallFloor(
+  state: MockProjectState,
+  scene: Pick<StoreyScene, "storeyId">,
+  wall: SceneWall,
+): number {
+  return roundCoordinate(
+    storeyElevation(state, scene) + Number(state.parameters.get(wall.entityId)?.baseOffset ?? 0),
   );
 }
 
 /** The elevation of the Storey of `scene`, the Base Storey of its walls in the mock. */
-function storeyElevation(state: MockProjectState, scene: StoreyScene): number {
+function storeyElevation(
+  state: MockProjectState,
+  scene: Pick<StoreyScene, "storeyId">,
+): number {
   return state.project.storeys.find((storey) => storey.id === scene.storeyId)?.elevation ?? 0;
 }

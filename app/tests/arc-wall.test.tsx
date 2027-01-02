@@ -6,9 +6,7 @@ import type { ProjectState } from "../src/backend/BackendClient";
 import {
   MockBackendClient,
   mockProject,
-  mockSceneWall,
   mockStoreyScene,
-  mockWallMesh,
 } from "../src/backend/MockBackendClient";
 import { Viewport, viewportContent } from "../src/viewport";
 
@@ -36,10 +34,11 @@ function openViewport(onPick = vi.fn()): { viewport: Viewport; host: HTMLElement
   document.body.append(host);
   const viewport = new Viewport(host, { onPick, renderer: "none" });
   opened.push({ viewport, host });
-  viewport.setScene({
-    meshes: [mockWallMesh("wall-001", START, END, ARC)],
-    walls: [mockSceneWall("wall-001", START, END, ARC)],
-  });
+  viewport.setScene(
+    mockStoreyScene("storey-ground", [
+      { entityId: "wall-001", start: START, end: END, measures: ARC },
+    ]),
+  );
   return { viewport, host };
 }
 

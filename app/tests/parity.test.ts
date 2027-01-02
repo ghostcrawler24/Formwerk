@@ -27,6 +27,7 @@ import type {
   StoreyScene,
 } from "../src/backend/BackendClient";
 import { MockBackendClient } from "../src/backend/MockBackendClient";
+import { wholeAnswers } from "./displaySupport";
 
 /*
  * Paritäts-Seam (ADR 0001): Tests an Seam B (`crates/application-orchestrator/tests/parity.rs`)
@@ -73,7 +74,10 @@ type Played = (...args: unknown[]) => Promise<Result<unknown, ErrorMessage>>;
  * the project, in the view of the Golden Files.
  */
 async function played(golden: GoldenFile, backend: MockBackendClient): Promise<GoldenFile> {
-  const start = answerView(await backend.createProject(`/parity/${golden.folder}`), stateView);
+  // Another setting of a view names only what is drawn otherwise (#666), the Golden File the state.
+  const whole = wholeAnswers();
+  const created = whole(await backend.createProject(`/parity/${golden.folder}`));
+  const start = answerView(created as Result<ProjectState, ErrorMessage>, stateView);
   const steps: GoldenStep[] = [];
   for (const { call, args } of golden.steps) {
     const called = (backend as unknown as Record<string, Played>)[call].bind(backend);
@@ -143,7 +147,7 @@ async function played(golden: GoldenFile, backend: MockBackendClient): Promise<G
                               data === null
                             ? data
                             : changeView(data as ChangeResult);
-    steps.push({ call, args, answer: answerView(await method(...args), view) });
+    steps.push({ call, args, answer: answerView(whole(await method(...args)), view) });
   }
   return { ...golden, start, steps };
 }

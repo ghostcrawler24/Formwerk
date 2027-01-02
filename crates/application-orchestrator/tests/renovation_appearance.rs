@@ -10,8 +10,8 @@ use application_orchestrator::{
 
 mod support;
 use support::{
-    FakeEngine, ProjectFixture, UserDataFolder, assert_accepted, combination, orchestrator_with,
-    pen_set,
+    FakeEngine, ProjectFixture, UserDataFolder, WholeState, assert_accepted, combination,
+    orchestrator_with, pen_set,
 };
 
 /// The supplied Umbau-Filters „Alle“, „Alle · Graustufen“ and „Alle · SIA-Farben“.
@@ -49,9 +49,7 @@ fn text(key: &str, value: &str) -> ParameterSetting {
 /// Draws the floor plan of the ground Storey with the filter `id`.
 fn choose(orchestrator: &mut application_orchestrator::Orchestrator, id: &str) -> ProjectState {
     let filter = combination(CadAttributeKind::RenovationFilter, id);
-    orchestrator
-        .change_saved_view("view-001", &[filter])
-        .unwrap()
+    orchestrator.show_view("view-001", &[filter]).unwrap()
 }
 
 fn colors(colors: &[(&str, &str)]) -> Option<Vec<SceneAppearance>> {
@@ -267,7 +265,7 @@ fn without_a_choice_the_pen_set_draws_alone_and_a_filter_colour_goes_before_colo
     let standard = three_walls(&mut orchestrator, folder.path());
     assert_eq!(standard.scenes[0].appearances, None);
     let umbau = orchestrator
-        .change_saved_view("view-001", &[pen_set(PEN_SET_CONVERSION)])
+        .show_view("view-001", &[pen_set(PEN_SET_CONVERSION)])
         .unwrap();
     assert_eq!(
         umbau.scenes[0].appearances,

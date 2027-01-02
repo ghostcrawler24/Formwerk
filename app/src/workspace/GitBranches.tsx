@@ -20,6 +20,7 @@ import { useBackend, useBackendActivity, useLockReason } from "../backend/Backen
 import { useDialog, useDialogFor, useLayoutContract } from "../layout/contract";
 import { Icon } from "../layout/icons";
 import { useDismiss } from "../layout/useDismiss";
+import { useProjectStore } from "../project/ProjectContext";
 import { useBranches } from "./Branches";
 import { ContextMenu } from "./ContextMenu";
 import { LockableButton } from "./LockableButton";
@@ -122,12 +123,10 @@ export function onBranchDeleted(listener: (name: string) => void): () => void {
  * greyed out with the reason (#503); the list still shows.
  */
 export function GitBranches({
-  project,
   onChanged,
   onMergeStarted,
   onOpenView,
 }: {
-  project: ProjectState;
   onChanged: (state: ProjectState) => void;
   onMergeStarted: (merge: MergeState, moved?: readonly MovedId[]) => void;
   onOpenView: (branch: string) => string | null;
@@ -136,7 +135,8 @@ export function GitBranches({
   const activity = useBackendActivity();
   const locked = useLockReason();
   const contract = useLayoutContract();
-  const { loaded, set } = useBranches(project);
+  const { loaded, set } = useBranches();
+  const { outdate } = useProjectStore();
   // A new branch changes no file; the state of the project anew lets everything that shows
   // the current branch, like the status bar, load it again.
   const created = (branches: readonly ModelBranch[]) => {
@@ -208,7 +208,7 @@ export function GitBranches({
     setRefusal(await trySwitch(name, null));
   }
 
-  const askAboutUnsaved = useUnsavedLostQuestion(SWITCH_UNSAVED_DIALOG, project, onChanged);
+  const askAboutUnsaved = useUnsavedLostQuestion(SWITCH_UNSAVED_DIALOG, onChanged);
   async function switchTo(name: string) {
     const commitId =
       loaded.kind === "loaded"
@@ -263,6 +263,8 @@ export function GitBranches({
     if (result.status === "ok") {
       set(result.data);
       deletionListeners.forEach((listener) => listener(name));
+      // No state comes with it, and others show the branches too.
+      outdate(["repository"]);
     } else {
       setRefusal(result.error.message);
     }
@@ -674,13 +676,15 @@ export interface ChangesQuestion {
  * switches after the commit), „Verwerfen und wechseln“, which asks once more what is lost, and
  * „Abbrechen“. The second question has „Verwerfen“ (`onDiscard` switches and drops the
  * changes; it answers with the core's message if that did not work, which stays in the
- * dialog) and „Zurück“. Registered under another id `dialog`, it asks the same before „Branch
- * hier anlegen“ (#354), with other `texts` before a Pull (#406).
+ * dialog) and „Zurück“; `onDiscarded` is called once the dialog has closed after it. Registered
+ * under another id `dialog`, it asks the same before „Branch hier anlegen“ (#354), with other
+ * `texts` before a Pull (#406).
  */
 export function SwitchChangesDialog({
   branch,
   onCommit,
   onDiscard,
+  onDiscarded,
   dialog = SWITCH_CHANGES_DIALOG,
   texts = {
     question: `Zu „${branch}“ wechseln? Die Änderungen im Projekt lassen sich committen oder verwerfen.`,
@@ -691,6 +695,7 @@ export function SwitchChangesDialog({
   branch: string;
   onCommit: () => void;
   onDiscard: () => Promise<string | null>;
+  onDiscarded?: () => void;
   dialog?: string;
   texts?: ChangesQuestion;
 }) {
@@ -706,6 +711,7 @@ export function SwitchChangesDialog({
       const message = await onDiscard();
       if (message === null) {
         contract.closeDialog(dialog);
+        onDiscarded?.();
       } else {
         setRefusal(message);
       }
@@ -1105,12 +1111,12 @@ function ChangeBranchCodeDialog({
 /**
  * The current branch in the status bar (#360): a button with its name that shows the panel
  * „Git“ (`panel`) with the list of its branch button folded out (#376), the same list. It
- * loads anew with every new `project`; without a current branch (a repository on no branch) or
- * before the answer it shows nothing.
+ * loads anew whenever the branches may have changed; without a current branch (a repository on no
+ * branch) or before the answer it shows nothing.
  */
-export function CurrentBranchButton({ project, panel }: { project: ProjectState; panel: string }) {
+export function CurrentBranchButton({ panel }: { panel: string }) {
   const contract = useLayoutContract();
-  const { loaded } = useBranches(project);
+  const { loaded } = useBranches();
   const current =
     loaded.kind === "loaded" ? loaded.branches.find((branch) => branch.current) : undefined;
   if (current === undefined) {

@@ -135,6 +135,28 @@ test("Erneut versuchen fragt danach nach den Working Changes, die noch im Weg st
   expect(migrate).toHaveBeenCalledExactlyOnceWith(null);
 });
 
+test("scheitert die Umstellung nach dem Verwerfen, nennt der Dialog danach den Grund (#678)", async () => {
+  const backend = oldBranchBackend();
+  const dialog = await openMusterhaus(backend);
+  const state = await backend.projectState();
+  if (state.status !== "ok") {
+    throw new Error(state.error.message);
+  }
+  vi.spyOn(backend, "migrateCurrentBranch").mockResolvedValue({
+    status: "ok",
+    data: { ...state.data, idMigrationFailure: NO_AUTHOR },
+  });
+
+  fireEvent.click(within(dialog).getByRole("button", { name: "Verwerfen und umstellen" }));
+  fireEvent.click(within(dialog).getByRole("button", { name: "Verwerfen" }));
+
+  const reason = await screen.findByText(NO_AUTHOR);
+  await waitFor(() =>
+    expect(within(dialog).queryByRole("button", { name: "Verwerfen" })).toBeNull(),
+  );
+  expect(reason).toBeInTheDocument();
+});
+
 test("scheitert der neue Versuch, bleibt der Dialog mit dem neuen Grund offen (#678)", async () => {
   const backend = failedBackend();
   const dialog = await openFailed(backend);

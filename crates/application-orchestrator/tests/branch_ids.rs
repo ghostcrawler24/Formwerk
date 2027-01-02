@@ -21,7 +21,7 @@ use project_kernel::{IdForm, IdRandom};
 mod support;
 use support::{
     FakeEngine, ProjectFixture, UserDataFolder, assert_accepted, hide_machine_git_configuration,
-    set_test_author, wall_from,
+    set_test_author, wall_from, without_revision,
 };
 
 #[test]
@@ -105,7 +105,7 @@ fn what_opening_completes_in_a_branch_gets_branch_ids() {
     let loaded = support::orchestrator(&user_data)
         .open_project(folder.path())
         .unwrap();
-    assert_eq!(state, loaded);
+    assert_eq!(without_revision(state), without_revision(loaded));
 }
 
 #[test]

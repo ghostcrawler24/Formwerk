@@ -10,7 +10,7 @@ import { resolve } from "node:path";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 
 import { App } from "../src/App";
-import type { BackendClient, ComponentEntry, ErrorMessage, Result } from "../src/backend/BackendClient";
+import type { CoreClient, ComponentEntry, ErrorMessage, Result } from "../src/backend/BackendClient";
 import { MockBackendClient, mockProject, mockStoreyScene } from "../src/backend/MockBackendClient";
 import type { ActionIcon } from "../src/layout/contract";
 import { viewportContent } from "../src/viewport";
@@ -57,7 +57,7 @@ const HITS: readonly Metres[] = [
 
 /** What a rebuilt tool may lack outside its description; without them the real ones. */
 export interface PatternSources {
-  readonly backend?: BackendClient;
+  readonly backend?: CoreClient;
   /** The text of the page `name`, `null` without that page. */
   readonly page?: (name: string) => string | null;
 }
@@ -143,7 +143,7 @@ function missingInPage(name: string, text: string | null): string[] {
 }
 
 /** What `tool` lacks in the app over `client`: the parts only its instance has. */
-async function missingInApp(tool: DrawingTool, client: BackendClient): Promise<string[]> {
+async function missingInApp(tool: DrawingTool, client: CoreClient): Promise<string[]> {
   const missing: string[] = [];
   const { kind } = tool.draws;
   const label = tool.action.label as ToolName;
@@ -222,8 +222,8 @@ function install(tool: DrawingTool): () => void {
  * `client` with a count of its open answers, and `settled`, which waits until there is none and
  * the app has shown the last. So what is missing then stays missing, however busy the machine.
  */
-function observed(client: BackendClient): {
-  backend: BackendClient;
+function observed(client: CoreClient): {
+  backend: CoreClient;
   settled: () => Promise<void>;
 } {
   let open = 0;
@@ -257,7 +257,7 @@ function observed(client: BackendClient): {
 }
 
 /** The labels of the parameters the presets of `kind` have. */
-async function presetLabels(client: BackendClient, kind: string): Promise<ReadonlySet<string>> {
+async function presetLabels(client: CoreClient, kind: string): Promise<ReadonlySet<string>> {
   const keys = new Set(dataOf(await client.toolPresets(kind)).map(({ key }) => key));
   return new Set(
     dataOf(await client.parameterList(kind))
@@ -293,7 +293,7 @@ function click(plan: HTMLElement, point: Metres): void {
 /** Draws a component of `kind` with the tool on; gives its ID, `null` if none came of it. */
 async function draw(
   plan: HTMLElement,
-  client: BackendClient,
+  client: CoreClient,
   kind: string,
   settled: () => Promise<void>,
 ): Promise<string | null> {

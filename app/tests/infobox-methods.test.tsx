@@ -30,6 +30,7 @@ function musterhausBackend(): MockBackendClient {
   const project = mockProject(FOLDER, "Musterhaus");
   project.scenes.push({
     storeyId: "storey-ground",
+    parts: [],
     meshes: [],
     walls: [],
     surfaces: [],

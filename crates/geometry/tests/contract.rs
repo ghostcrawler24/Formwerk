@@ -177,6 +177,59 @@ fn mesh_whose_cut_face_keeps_the_name_of_the_top_breaks_the_contract() {
     }));
 }
 
+#[test]
+#[should_panic(expected = "should have edges")]
+fn mesh_without_edges_breaks_the_contract() {
+    contract::assert_fulfilled_by(&BrokenEngine(|mesh| mesh.edges.clear()));
+}
+
+#[test]
+#[should_panic(expected = "two ends per segment")]
+fn edge_with_one_end_breaks_the_contract() {
+    contract::assert_fulfilled_by(&BrokenEngine(|mesh| {
+        mesh.edges.truncate(mesh.edges.len().saturating_sub(3));
+    }));
+}
+
+#[test]
+#[should_panic(expected = "should lie on its triangles")]
+fn edges_beside_the_mesh_break_the_contract() {
+    // Shifted 1 mm upwards: the edges of the top lie above it.
+    contract::assert_fulfilled_by(&BrokenEngine(|mesh| {
+        mesh.edges
+            .iter_mut()
+            .skip(2)
+            .step_by(3)
+            .for_each(|z| *z += 0.001);
+    }));
+}
+
+#[test]
+#[should_panic(expected = "length of the edges")]
+fn edge_across_a_plane_face_breaks_the_contract() {
+    // The sides of the first triangle: one of them is the diagonal of its face.
+    contract::assert_fulfilled_by(&BrokenEngine(|mesh| {
+        let corner = |index: usize| {
+            let at = mesh.indices[index] as usize * 3;
+            [
+                mesh.positions[at],
+                mesh.positions[at + 1],
+                mesh.positions[at + 2],
+            ]
+        };
+        let sides = [[0, 1], [1, 2], [2, 0]].map(|side| side.map(corner));
+        mesh.edges.extend(sides.as_flattened().as_flattened());
+    }));
+}
+
+#[test]
+#[should_panic(expected = "length of the edges")]
+fn mesh_that_lacks_one_edge_breaks_the_contract() {
+    contract::assert_fulfilled_by(&BrokenEngine(|mesh| {
+        mesh.edges.truncate(mesh.edges.len().saturating_sub(6));
+    }));
+}
+
 /// [`PrismEngine`] with one change to every display mesh.
 struct BrokenEngine(fn(&mut DisplayMesh));
 
@@ -185,6 +238,10 @@ impl GeometryEngine for BrokenEngine {
         let mut mesh = PrismEngine.tessellate(solid, entity_id)?;
         (self.0)(&mut mesh);
         Ok(mesh)
+    }
+
+    fn geometry_version(&self) -> u32 {
+        PrismEngine.geometry_version()
     }
 }
 
@@ -203,6 +260,10 @@ impl GeometryEngine for TrimEngine {
         };
         PrismEngine.tessellate(&solid, entity_id)
     }
+
+    fn geometry_version(&self) -> u32 {
+        PrismEngine.geometry_version()
+    }
 }
 
 /// [`PrismEngine`] that extrudes every profile straight up by the vector's height.
@@ -211,6 +272,10 @@ struct UprightEngine;
 impl GeometryEngine for UprightEngine {
     fn tessellate(&self, solid: &Solid, entity_id: &str) -> Result<DisplayMesh, GeometryError> {
         PrismEngine.tessellate(&map_extrusions(solid, &upright), entity_id)
+    }
+
+    fn geometry_version(&self) -> u32 {
+        PrismEngine.geometry_version()
     }
 }
 
@@ -236,6 +301,10 @@ struct ChordEngine;
 impl GeometryEngine for ChordEngine {
     fn tessellate(&self, solid: &Solid, entity_id: &str) -> Result<DisplayMesh, GeometryError> {
         PrismEngine.tessellate(&map_extrusions(solid, &chords), entity_id)
+    }
+
+    fn geometry_version(&self) -> u32 {
+        PrismEngine.geometry_version()
     }
 }
 
@@ -308,6 +377,10 @@ impl GeometryEngine for UnplacedEngine {
             other => PrismEngine.tessellate(other, entity_id),
         }
     }
+
+    fn geometry_version(&self) -> u32 {
+        PrismEngine.geometry_version()
+    }
 }
 
 /// [`PrismEngine`] that builds a difference as its first solid only.
@@ -320,6 +393,10 @@ impl GeometryEngine for KeepingEngine {
             other => PrismEngine.tessellate(other, entity_id),
         }
     }
+
+    fn geometry_version(&self) -> u32 {
+        PrismEngine.geometry_version()
+    }
 }
 
 /// Engine that builds no solid.
@@ -331,5 +408,9 @@ impl GeometryEngine for RejectingEngine {
             entity_id: entity_id.to_string(),
             message: "no solids today".to_string(),
         })
+    }
+
+    fn geometry_version(&self) -> u32 {
+        PrismEngine.geometry_version()
     }
 }

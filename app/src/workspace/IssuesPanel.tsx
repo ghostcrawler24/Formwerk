@@ -1,13 +1,15 @@
-import { useEffect, useRef, useState } from "react";
+import { memo, useEffect, useRef, useState } from "react";
 
 import type {
   GithubIssue,
   IssueTextPart,
   ProjectIdAlias,
-  ProjectState,
 } from "../backend/BackendClient";
 import { useBackend } from "../backend/BackendContext";
 import { useLayoutContract } from "../layout/contract";
+import { useAnswerEffect, useLoad, useProject } from "../project/ProjectContext";
+import { REMOTE_ON_GITHUB } from "../project/questions";
+import { useKeptState } from "../project/useKeptState";
 import { SymbolButton } from "../layout/SymbolButton";
 import { SignInAgain, useOnGithubAccountChange, useStartGithubSignIn } from "./GithubAccount";
 import { useOpenIssueDialog } from "./IssueDialog";
@@ -43,30 +45,29 @@ const NOT_IN_MODEL = "Nicht im Modell";
  * clicked, `#12` is another issue, a link that shows it when the list has it (Story 45). The
  * list comes from GitHub when the panel appears and on „Neu laden“, a refusal of the core
  * above it, with „Mit GitHub anmelden“ beside it when GitHub no longer takes the token
- * (Story 7); a new `project` (a change, another branch) cuts the list the core keeps anew
- * against the model, without asking GitHub. „Neues Issue“ opens the dialog of #412 with the
- * selected components in its text; `created` counts the issues made with it (in the panel or
+ * (Story 7); a component created or deleted (a change, another branch) cuts the list the core
+ * keeps anew against the model, without asking GitHub. „Neues Issue“ opens the dialog of #412 with
+ * the selected components in its text; `created` counts the issues made with it (in the panel or
  * at a component), after each the list the core keeps is shown.
  *
  * While it is mounted, the infobox has the row „Issues“ of the selected component (#413,
  * {@link useIssuesInfobox}); a click there shows the issue here: its tab chosen, the list of
  * its state, the issue folded out and in view.
  */
-export function IssuesPanel({
-  project,
+export const IssuesPanel = memo(function IssuesPanel({
   targets,
   onNotice,
   created = 0,
 }: {
-  project: ProjectState;
   targets: SelectionTargets;
   onNotice: (message: string) => void;
   created?: number;
 }) {
   const backend = useBackend();
+  const aliases = useProject((project) => project.idAliases);
   const target = useCurrentSelectionTarget(targets);
   const openIssueDialog = useOpenIssueDialog();
-  const [issues, setIssues] = useState<GithubIssue[] | null>(null);
+  const [issues, setIssues] = useKeptState<GithubIssue[] | null>(null);
   const [refusal, setRefusal] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [shown, setShown] = useState<"open" | "closed">("open");
@@ -98,7 +99,7 @@ export function IssuesPanel({
     }
   }
 
-  useEffect(() => {
+  useAnswerEffect(["identities"], (failed) => {
     if (!loaded.current) {
       loaded.current = true;
       void load();
@@ -107,14 +108,19 @@ export function IssuesPanel({
     // Only the answer for the newest state counts.
     let current = true;
     void backend.knownGithubIssues().then((result) => {
-      if (current && result.status === "ok" && result.data.length > 0) {
+      if (!current) {
+        return;
+      }
+      if (result.status === "error") {
+        failed();
+      } else if (result.data.length > 0) {
         setIssues(result.data);
       }
     });
     return () => {
       current = false;
     };
-  }, [backend, project, created]);
+  }, [backend, created]);
 
   /** Folds the issue `number` in or out; the first time out, its comments are read. */
   async function toggle(issue: GithubIssue) {
@@ -183,7 +189,7 @@ export function IssuesPanel({
     <IssueText
       parts={parts}
       target={target}
-      aliases={project.idAliases}
+      aliases={aliases}
       listed={issues ?? []}
       onShowIssue={showIssue}
       onNotice={onNotice}
@@ -290,27 +296,31 @@ export function IssuesPanel({
       )}
     </div>
   );
-}
+});
 
 /**
- * Whether the Remote of the open project lies on GitHub (#411), loaded anew with every new
- * `project` (as after „Mit Remote verbinden“); `false` while it loads or if it cannot be read.
+ * Whether the Remote of the open project lies on GitHub (#411), loaded anew whenever the
+ * repository may have changed (as after „Mit Remote verbinden“); `false` while it loads or if it
+ * cannot be read.
  */
-export function useRemoteOnGithub(project: ProjectState): boolean {
-  const backend = useBackend();
+export function useRemoteOnGithub(): boolean {
+  const load = useLoad();
   const [onGithub, setOnGithub] = useState(false);
-  useEffect(() => {
+  useAnswerEffect(["repository"], (failed) => {
     // Only the answer for the newest state counts.
     let current = true;
-    void backend.remoteOnGithub().then((result) => {
+    void load(REMOTE_ON_GITHUB).then((result) => {
       if (current) {
         setOnGithub(result.status === "ok" && result.data);
+        if (result.status === "error") {
+          failed();
+        }
       }
     });
     return () => {
       current = false;
     };
-  }, [backend, project]);
+  }, [load]);
   return onGithub;
 }
 

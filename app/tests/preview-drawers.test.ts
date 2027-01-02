@@ -69,7 +69,7 @@ function contextWithLabels(): { context: PreviewContext; labels: string[] } {
     width: 800,
     height: 600,
     centre: { x: 0, y: 0 },
-    shownOf: () => [],
+    outlinesOf: () => [],
     addLabel: (_className, text) => {
       labels.push(text);
     },

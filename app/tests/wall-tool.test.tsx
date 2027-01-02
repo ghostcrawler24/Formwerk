@@ -28,6 +28,7 @@ function musterhausBackend(): MockBackendClient {
   project.storeys.push({ id: "storey-upper", name: "Obergeschoss", elevation: 2.8, height: 3 });
   project.scenes.push({
     storeyId: "storey-upper",
+    parts: [],
     meshes: [],
     walls: [],
     surfaces: [],
@@ -222,6 +223,7 @@ test("a click within 10 px of a wall end snaps exactly onto it, the preview show
       arcAngle: 0,
       thickness: 0.24,
       height: 2.8,
+      floor: 0,
       referenceOffset: 0.12,
       connections: { start: [], end: [{ wallId: "wall-002", end: "start" }] },
     },
@@ -235,6 +237,7 @@ test("a click within 10 px of a wall end snaps exactly onto it, the preview show
       arcAngle: 0,
       thickness: 0.24,
       height: 2.8,
+      floor: 0,
       referenceOffset: 0.12,
       connections: { start: [{ wallId: "wall-001", end: "end" }], end: [] },
     },

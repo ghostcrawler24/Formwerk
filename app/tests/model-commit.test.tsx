@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { expect, test, vi } from "vitest";
 
 import { App } from "../src/App";
@@ -148,15 +148,13 @@ test("the description goes with the title to the Model Commit", async () => {
   );
 });
 
-test("„Commit“ in the part Working Changes of the panel Git commits from its fields, the topbar dialog stays; the Working Changes load anew", async () => {
+test("„Commit“ in the part Working Changes of the panel Git commits from its fields, the topbar dialog stays; the Working Changes are none after it", async () => {
   const backend = musterhausBackend();
-  const workingChanges = vi.spyOn(backend, "workingChanges");
   const modelCommit = vi.spyOn(backend, "modelCommit");
   render(<App backend={backend} />);
   fireEvent.click(await screen.findByRole("button", { name: /Musterhaus/ }));
   const panel = await screen.findByRole("region", { name: "Git" });
   await within(panel).findByRole("list", { name: "Working Changes" });
-  const loaded = workingChanges.mock.calls.length;
 
   fireEvent.change(within(panel).getByRole("textbox", { name: "Titel" }), {
     target: { value: "Erste Wand" },
@@ -171,10 +169,28 @@ test("„Commit“ in the part Working Changes of the panel Git commits from its
   );
   expect(modelCommit).toHaveBeenCalledExactlyOnceWith("Erste Wand", "Vier Meter lang.");
   expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-  await waitFor(() => expect(workingChanges.mock.calls.length).toBeGreaterThan(loaded));
+  await within(panel).findByText("Keine Working Changes seit dem letzten Commit.");
 
   // The dialog of the topbar is still there.
   const topbar = await screen.findByRole("banner");
   fireEvent.click(await within(topbar).findByRole("button", { name: "Model Commit" }));
   expect(screen.getByRole("dialog", { name: "Model Commit" })).toBeInTheDocument();
+});
+
+test("a Model Commit of the dialog brings the Working Changes of the panel Git up to date, also while another tab is shown (#629)", async () => {
+  render(<App backend={musterhausBackend()} />);
+  const dialog = await openCommitDialog();
+  const left = screen.getByRole("complementary", { name: "Linkes Panel" });
+  await within(left).findByRole("list", { name: "Working Changes" });
+  fireEvent.click(within(left).getByRole("tab", { name: "Panels" }));
+
+  fireEvent.change(within(dialog).getByRole("textbox", { name: "Titel" }), {
+    target: { value: "Erste Wand" },
+  });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Commit" }));
+  await screen.findByRole("alert");
+
+  fireEvent.click(within(left).getByRole("tab", { name: "Git" }));
+  const panel = screen.getByRole("region", { name: "Git" });
+  await within(panel).findByText("Keine Working Changes seit dem letzten Commit.");
 });

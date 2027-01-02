@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { useState } from "react";
+import { StrictMode, useState } from "react";
 import { expect, test, vi } from "vitest";
 
 import { App } from "../src/App";
@@ -8,6 +8,7 @@ import {
   useAction,
   useActions,
   useLayoutContract,
+  useTabLifetime,
   type Place,
   type Registration,
 } from "../src/layout/contract";
@@ -593,4 +594,93 @@ test("a tab whose old id another tab gets stays active with its component, and o
   view.rerender(<Shell registrations={[moved[0], moved[2]]} />);
 
   expect(tabTitles()).toEqual(["EG", "OG"]);
+});
+
+/** Registers tabs that note, by title, the lifetime they last got (#665). */
+function lifetimeTabs() {
+  const lifetimes = new Map<string, AbortSignal | null>();
+  function Noting({ title }: { title: string }) {
+    lifetimes.set(title, useTabLifetime());
+    return <p>{title}</p>;
+  }
+  const tab = (id: string, title: string, formerIds: string[] = []): Registration => ({
+    id,
+    title,
+    formerIds,
+    place: "center",
+    component: <Noting title={title} />,
+  });
+  return { tab, lifetimeOf: (title: string) => lifetimes.get(title)! };
+}
+
+const bringToFront = (title: string) => fireEvent.click(screen.getByRole("tab", { name: title }));
+
+test("the lifetime of a tab lasts while another one is in front, and ends with its × or its registration (#665)", () => {
+  const { tab, lifetimeOf } = lifetimeTabs();
+  const [ground, upper, attic] = [tab("a", "EG"), tab("b", "OG"), tab("c", "DG")];
+  const view = render(<Shell registrations={[ground, upper, attic]} />);
+  const first = lifetimeOf("EG");
+  bringToFront("OG");
+  bringToFront("DG");
+  expect(first.aborted).toBe(false);
+  expect(lifetimeOf("OG")).not.toBe(first);
+  bringToFront("EG");
+  expect(lifetimeOf("EG")).toBe(first);
+
+  const second = lifetimeOf("OG");
+  fireEvent.click(screen.getByRole("button", { name: "OG schließen" }));
+  expect(second.aborted).toBe(true);
+  // Closed while it is shown, and gone with its registration.
+  fireEvent.click(screen.getByRole("button", { name: "EG schließen" }));
+  expect(first.aborted).toBe(true);
+  const third = lifetimeOf("DG");
+  expect(third.aborted).toBe(false);
+  view.rerender(<Shell registrations={[upper]} />);
+  expect(third.aborted).toBe(true);
+});
+
+test("a tab that gets another id keeps its lifetime, the tab with its old id gets a new one (#665)", () => {
+  const { tab, lifetimeOf } = lifetimeTabs();
+  const view = render(<Shell registrations={[tab("view-001", "EG"), tab("view-002", "OG")]} />);
+  const ground = lifetimeOf("EG");
+  bringToFront("OG");
+  const upper = lifetimeOf("OG");
+
+  view.rerender(
+    <Shell
+      registrations={[
+        tab("view-001", "EG"),
+        tab("view-002", "Dach"),
+        tab("view-003", "OG", ["view-002"]),
+      ]}
+    />,
+  );
+
+  expect(lifetimeOf("OG")).toBe(upper);
+  bringToFront("Dach");
+  expect(lifetimeOf("Dach")).not.toBe(upper);
+  bringToFront("EG");
+  expect(lifetimeOf("EG")).toBe(ground);
+  expect([upper, ground, lifetimeOf("Dach")].map(({ aborted }) => aborted)).toEqual([
+    false,
+    false,
+    false,
+  ]);
+});
+
+test("the lifetimes end with the shell, also in StrictMode, which starts it twice (#665)", () => {
+  const { tab, lifetimeOf } = lifetimeTabs();
+  const view = render(
+    <StrictMode>
+      <Shell registrations={[tab("a", "EG"), tab("b", "OG")]} />
+    </StrictMode>,
+  );
+  const first = lifetimeOf("EG");
+  expect(first.aborted).toBe(false);
+  bringToFront("OG");
+  bringToFront("EG");
+  expect(lifetimeOf("EG")).toBe(first);
+
+  view.unmount();
+  expect(first.aborted).toBe(true);
 });

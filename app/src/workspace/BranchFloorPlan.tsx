@@ -8,8 +8,10 @@ import type {
   ProjectStorey,
   StoreyScene,
 } from "../backend/BackendClient";
-import { useBackend } from "../backend/BackendContext";
-import { useAction, useInfobox, useLayoutContract } from "../layout/contract";
+import { useBackend, useMeshStore, useWithMeshes } from "../backend/BackendContext";
+import { keysOfPlans } from "../backend/MeshStore";
+import { useAction, useInfobox, useLayoutContract, useTabLifetime } from "../layout/contract";
+import { useAnswerEffect } from "../project/ProjectContext";
 import { useShortcuts } from "../shortcuts/useShortcuts";
 import {
   ViewportView,
@@ -57,8 +59,8 @@ import "./BranchFloorPlan.css";
 /**
  * The floor plan of the Storey `storey` on the Model Branch `branch` (#385), a view on a branch
  * other than the current one, only to look at: the core draws it from the state of the last
- * commit of the branch, without a checkout (`branchScene`), anew with every `reload` (a new
- * state of the project, e.g. another Pen Set or Umbau-Filter of the session) and with every
+ * commit of the branch, without a checkout (`branchScene`), anew with every new
+ * state of the project (e.g. another Pen Set or Umbau-Filter of the session) and with every
  * Model Commit (#393). The head of the view ({@link ViewHead}) holds the band „Nur lesbar:
  * <branch>“ with the button „Zu <branch> wechseln“, the switch of the list of branches with
  * its question about Working Changes (see {@link requestBranchSwitch}); once the switch took
@@ -97,7 +99,6 @@ export function BranchFloorPlan({
   viewId,
   branch,
   aids,
-  reload,
   handleChange,
   selectionTargets,
   branches,
@@ -111,7 +112,6 @@ export function BranchFloorPlan({
   viewId: string;
   branch: string;
   aids: InputAids;
-  reload: unknown;
   handleChange: ChangeHandler;
   selectionTargets: SelectionTargets;
   /** The Model Branches of the project, empty until the core answered. */
@@ -124,14 +124,17 @@ export function BranchFloorPlan({
   compare: ViewCompare<CompareScene & Compared>;
 }) {
   const backend = useBackend();
+  const meshStore = useMeshStore();
+  const openUntil = useTabLifetime();
   const contract = useLayoutContract();
-  const loadAgain = useBranchReload(reload);
+  const loadAgain = useBranchReload();
   const target = currentBranch(branches);
   useReturnWhenDeleted(branch, floorPlanId(viewId));
   const [loaded, setLoaded] = useState<StoreyScene | null>(null);
   // Why the core gives no floor plan, e.g. a branch deleted meanwhile.
   const [refusal, setRefusal] = useState<string | null>(null);
-  useEffect(() => {
+  // After a refusal the next state asks again.
+  const failed = useAnswerEffect([], (failed) => {
     let current = true;
     void backend.branchScene(branch, storey.id, null).then((result) => {
       if (!current) {
@@ -142,6 +145,7 @@ export function BranchFloorPlan({
         setRefusal(null);
       } else {
         setRefusal(result.error.message);
+        failed();
       }
     });
     return () => {
@@ -149,9 +153,9 @@ export function BranchFloorPlan({
     };
   }, [backend, branch, storey.id, loadAgain]);
   const empty = useMemo(() => emptyScene(storey.id), [storey.id]);
-  const scene = loaded ?? empty;
+  const scene = useWithMeshes(loaded ?? empty, planKeysOf, empty, failed);
 
-  const overlays = useOverlays({ storeyId: storey.id, overlaid, seen: seenBranches, reload });
+  const overlays = useOverlays({ storeyId: storey.id, overlaid, seen: seenBranches });
   // Only to look at: nothing in the dialog changes the project.
   const openDialog = useObjectSettingsDialog(() => {});
   const openSettings = (entityIds: readonly string[]) =>
@@ -258,6 +262,8 @@ export function BranchFloorPlan({
         <ViewportView
           label={branchViewTitle(storey, branch)}
           scene={scene}
+          planGeometryOf={meshStore.planGeometry}
+          keep={{ until: openUntil }}
           overlays={overlays}
           preview={tools.preview}
           highlighted={tools.highlighted}
@@ -464,7 +470,7 @@ function useBranchInfobox({
     readonly parameters: readonly ParameterDefinition[];
     readonly values: readonly ObjectParameter[];
   } | null>(null);
-  useEffect(() => {
+  useAnswerEffect([], (failed) => {
     if (entityId === null || kind === null) {
       return;
     }
@@ -479,6 +485,9 @@ function useBranchInfobox({
             ? { entityId, parameters: parameters.data, values: values.data }
             : null,
         );
+        if (parameters.status === "error" || values.status === "error") {
+          failed();
+        }
       }
     });
     return () => {
@@ -527,6 +536,11 @@ export function currentOnly(branches: readonly ModelBranch[]): readonly ModelBra
   return branches.filter((branch) => branch.current);
 }
 
+/** The Plan-Geometrie-Schlüssel of `scene`, whose floor plan draws no meshes. */
+function planKeysOf(scene: StoreyScene): ReadonlySet<string> {
+  return keysOfPlans(scene.planKeys);
+}
+
 /** The floor plan of the Storey `storeyId` without anything, until the core sent it. */
 function emptyScene(storeyId: string): StoreyScene {
   return {
@@ -534,6 +548,7 @@ function emptyScene(storeyId: string): StoreyScene {
     meshes: [],
     walls: [],
     surfaces: [],
+    parts: [],
     cutPolygons: [],
     outlines: [],
     hatchPatterns: [],

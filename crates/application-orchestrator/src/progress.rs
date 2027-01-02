@@ -5,7 +5,8 @@
 //! What is counted are the components going to the geometry engine, where opening spends most of
 //! its time (`Stage::Occt` of the profile, `profile.rs`); one from the mesh cache counts at once.
 //! Loading, validating and deriving come before the first report, putting the scenes together
-//! after the last one.
+//! after the last one. Bodies that come after the answer (#667, `pending_scenes.rs`) are not
+//! counted: nobody waits for them.
 //!
 //! An action reports once from 0 to its total (#503), also when it loads the project more than
 //! once, as the finish of „In main mergen“ does after a refused Push: only its first load

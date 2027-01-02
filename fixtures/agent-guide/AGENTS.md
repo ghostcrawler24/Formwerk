@@ -1,5 +1,5 @@
 <!-- Erzeugt von Formwerk, nicht von Hand ändern. -->
-<!-- Version der Agent-Doku: 19 -->
+<!-- Version der Agent-Doku: 22 -->
 
 # Formwerk-Projekt für Agents
 
@@ -760,7 +760,7 @@ Die Einträge stehen in `cad/renovation-filters.json`, unter `entries`, mit IDs 
 ### Begriff
 
 **Renovation Filter (Umbau-Filter)**:
-Benannter Eintrag in `cad/renovation-filters.json`, der je Renovation Status sagt, ob seine Bauteile gezeigt werden (`visible`; fehlt das Feld, gezeigt) und wie: Stift (`pen`), Farbe (`color`) und Linientyp (`lineTypeRef`), zusätzlich zum Stiftset; ein leeres Feld ändert nichts. Mitgeliefert: „Alle“, das ohne Wahl gilt und nur sagt, dass alles gezeigt wird, „Neu und Bestand“, „Abbruch und Bestand“ und „Alle · SIA-Farben“ in SIA-Farben, alle drei auch „· Graustufen“ und „· Entwurf“; ein älteres Projekt bekommt sie beim Öffnen (#579). Eine der Kombinationen einer Saved View (`renovationFilterRef`), gewählt je View: Die Saved View speichert die Wahl, am Grundriss eines Geschosses und in 3D gilt sie für die Sitzung. Was er ausblendet, fehlt dort und wird dort nicht ausgewählt; im Grundriss ist die Wand ganz, wo er ein Fenster oder eine Tür ausblendet.
+Benannter Eintrag in `cad/renovation-filters.json`, der je Renovation Status sagt, ob seine Bauteile gezeigt werden (`visible`; fehlt das Feld, gezeigt) und wie: Stift (`pen`), Farbe (`color`) und Linientyp (`lineTypeRef`), zusätzlich zum Stiftset; ein leeres Feld ändert nichts. Mitgeliefert: „Alle“, das ohne Wahl gilt und nur sagt, dass alles gezeigt wird, „Neu und Bestand“, „Abbruch und Bestand“ und „Alle · SIA-Farben“ in SIA-Farben, alle drei auch „· Graustufen“ und „· Entwurf“; ein älteres Projekt bekommt sie beim Öffnen (#579). Eine der Kombinationen einer Saved View (`renovationFilterRef`), gewählt je View: Die Saved View speichert die Wahl, am Grundriss eines Geschosses und in 3D gilt sie für die Sitzung. Was er ausblendet, fehlt dort und wird dort nicht ausgewählt; im Grundriss und in 3D ist die Wand ganz, wo er ein Fenster oder eine Tür ausblendet.
 _Avoid_: Filter, Phasenfilter
 
 ## Attributart `modelViewOptions` (Model View Options)
@@ -5458,7 +5458,7 @@ Ob ein Bauteil Bestand (`existing`), Abbruch (`demolish`) oder Neu (`new`) ist. 
 _Avoid_: Phase
 
 **Renovation Filter (Umbau-Filter)**:
-Benannter Eintrag in `cad/renovation-filters.json`, der je Renovation Status sagt, ob seine Bauteile gezeigt werden (`visible`; fehlt das Feld, gezeigt) und wie: Stift (`pen`), Farbe (`color`) und Linientyp (`lineTypeRef`), zusätzlich zum Stiftset; ein leeres Feld ändert nichts. Mitgeliefert: „Alle“, das ohne Wahl gilt und nur sagt, dass alles gezeigt wird, „Neu und Bestand“, „Abbruch und Bestand“ und „Alle · SIA-Farben“ in SIA-Farben, alle drei auch „· Graustufen“ und „· Entwurf“; ein älteres Projekt bekommt sie beim Öffnen (#579). Eine der Kombinationen einer Saved View (`renovationFilterRef`), gewählt je View: Die Saved View speichert die Wahl, am Grundriss eines Geschosses und in 3D gilt sie für die Sitzung. Was er ausblendet, fehlt dort und wird dort nicht ausgewählt; im Grundriss ist die Wand ganz, wo er ein Fenster oder eine Tür ausblendet.
+Benannter Eintrag in `cad/renovation-filters.json`, der je Renovation Status sagt, ob seine Bauteile gezeigt werden (`visible`; fehlt das Feld, gezeigt) und wie: Stift (`pen`), Farbe (`color`) und Linientyp (`lineTypeRef`), zusätzlich zum Stiftset; ein leeres Feld ändert nichts. Mitgeliefert: „Alle“, das ohne Wahl gilt und nur sagt, dass alles gezeigt wird, „Neu und Bestand“, „Abbruch und Bestand“ und „Alle · SIA-Farben“ in SIA-Farben, alle drei auch „· Graustufen“ und „· Entwurf“; ein älteres Projekt bekommt sie beim Öffnen (#579). Eine der Kombinationen einer Saved View (`renovationFilterRef`), gewählt je View: Die Saved View speichert die Wahl, am Grundriss eines Geschosses und in 3D gilt sie für die Sitzung. Was er ausblendet, fehlt dort und wird dort nicht ausgewählt; im Grundriss und in 3D ist die Wand ganz, wo er ein Fenster oder eine Tür ausblendet.
 _Avoid_: Filter, Phasenfilter
 
 **CAD Attribute**:
@@ -5757,6 +5757,46 @@ Die einzige Stelle, die Project Records liest, prüft und ändert.
 
 **Cache Key (Cache-Key)**:
 Schlüssel eines abgeleiteten Ergebnisses aus ID, Generator-Version und Hash der Project Records, von denen es abhängt; er ändert sich genau dann, wenn neu gerechnet werden muss.
+
+**Mesh Key**:
+Schlüssel der Geometrie eines Anzeige-Mesh (`meshKey`): Hash aus Cache Key des Bauteils, Schichtindex und Geometrie-Version der Geometry Engine, 128 Bit als Hex. Gleicher Mesh Key heißt gleiche Geometrie, in jeder Szene; Sperre, Drahtmodell, AI Access und die Kennzeichnung eines Vorschlags der KI ändern ihn nicht ([ADR 0004](docs/adr/0004-typisierte-wandparameter-vom-kernel.md#mesh-key-und-mesh-store)).
+_Avoid_: Cache Key (gilt für das Bauteil, nicht für ein Mesh), Mesh-ID
+
+**Plan Key**:
+Schlüssel des Grundrisses eines Bauteils (`planKey`): Hash aus seiner ID, seinen Schnittflächen, Umrissen und Linien, den Schraffuren, Stiften und Linientypen, die sie nennen, und seiner Umbau-Farbe, 128 Bit als Hex. Gleicher Plan Key heißt gleicher Grundriss des Bauteils, in jeder Szene; ändert sich nur der Körper, z. B. weil eine Wand in einer Decke wandert, bleibt er ([ADR 0004](docs/adr/0004-typisierte-wandparameter-vom-kernel.md#plan-key-und-gemerkter-grundriss)).
+_Avoid_: Cache Key (sagt, wann neu gerechnet wird, nicht, was gezeichnet wird), Mesh Key (gilt für 3D)
+
+**Mesh-Store**:
+Speicher der Geometrie der zuletzt gelieferten Szenen, einer für Projekt, Compare Mode, Branches, Merge und Vorschau der KI: die Anzeige-Meshes unter ihrem Mesh Key, die Dreiecke der Grundrisse unter ihrem Plan-Geometrie-Schlüssel. Ein unbekannter Schlüssel ist kein Fehler, er wird als fehlend genannt. Die Oberfläche hat ihren eigenen: Er holt nur, was ihm fehlt, und gibt einen Zustand erst weiter, wenn alle seine Meshes und Dreiecke da sind.
+_Avoid_: Mesh-Cache (rechnet und behält die Meshes eines Zustands)
+
+**Plan Geometry Key (Plan-Geometrie-Schlüssel)**:
+Schlüssel der Form eines Bauteils in einer 2D-Ansicht: Hash aus seiner ID, seinen Schnittflächen, Umrissen und Linien und der Ausrichtung seiner Schraffur. Stifte, Muster, Linientypen, Farben und Sichtbarkeit ändern ihn nicht. Unter ihm liegen die Dreiecke im Mesh-Store. Der Grundriss im Viewport hängt nur an ihm; der Plan Key sagt weiter, ob die ganze Zeichnung gleich ist ([ADR 0024](docs/adr/0024-2d-renderer-und-view-cache.md#schlüssel-und-caches)).
+_Avoid_: Plan Key (enthält auch das Aussehen), Mesh Key (gilt für 3D)
+
+**Pieces Key (Stücke-Schlüssel)**:
+Schlüssel der Stücke eines Bauteils im Grundriss (`piecesKey`): Hash aus seinen Schnittflächen, Umrissen und Linien mit den Nummern und IDs, mit denen sie Stifte, Muster und Linientypen nennen, ohne deren Einträge. Ein anderes Stiftset ändert ihn nicht. Unter ihm nennt ein Display Change Stücke, die die Oberfläche schon hat.
+_Avoid_: Plan Key (enthält auch die Einträge der Tabellen), Plan Geometry Key (enthält nur die Form)
+
+**Display Change (Wechsel der Darstellung)**:
+Antwort auf eine andere Einstellung einer View (Stiftset, Umbau-Filter, Optionen, Override-Regeln, Stil, Layer Combination) und auf den Umbau-Filter in 3D: nur was anders gezeichnet wird, also Tabellen, Farben und Sichtbarkeit, mit den Daten eines Bauteils nur, wo sie der Oberfläche fehlen. Sie setzt daraus den ganzen Zustand zusammen ([ADR 0024](docs/adr/0024-2d-renderer-und-view-cache.md#der-wechsel-der-darstellung-so-gebaut)).
+_Avoid_: Change (ändert das Projekt), Delta
+
+**Pending Scene (Nachlieferung)**:
+Grundriss oder Körper, der im Zustand noch fehlt, weil die App ihn gerade nicht zeigt (`ProjectState.pending`). Ein solcher Grundriss steht mit seinen Bauteilen da, aber ohne Stücke, und ist darum nie mit einem leeren zu verwechseln. Er kommt Stück für Stück als Display Change nach; am Ende steht derselbe Zustand, als wäre alles auf einmal gerechnet ([ADR 0024](docs/adr/0024-2d-renderer-und-view-cache.md#das-gezeigte-geschoss-zuerst)).
+_Avoid_: Pending Migration (wartet auf eine Antwort), leerer Grundriss
+
+**Plan Role (Rolle)**:
+Stufe, in der ein Teil einer 2D-Ansicht gezeichnet wird, von unten nach oben: Hintergrund, Vordergrund (Vollfläche oder Schraffur), Pick (Fläche, die ein Klick trifft), Linie. Je Rolle und Geschoss gibt es ab M29 einen Puffer ([ADR 0024](docs/adr/0024-2d-renderer-und-view-cache.md#puffer)).
+_Avoid_: Layer (ist ein CAD Attribute), Ebene
+
+**View-Cache**:
+Gemerkte Ergebnisse von Schnitt und Ansicht, je Bauteil unter einem Schlüssel aus den Parametern der View, seinem Cache Key und denen der Bauteile, die es verdecken können. Wird nur berechnet, nie im Projekt gespeichert. Kommt mit M25 ([ADR 0024](docs/adr/0024-2d-renderer-und-view-cache.md#schlüssel-und-caches)).
+_Avoid_: Mesh-Store (hält Meshes und Dreiecke des Grundrisses, keine Ergebnisse von Schnitt und Ansicht)
+
+**Plan Drawing (Zeichnung einer View)**:
+Was eine offene 2D-Ansicht zeichnet: ihre Puffer und Materialien. Sie gehört der View, bleibt liegen, solange deren Tab offen ist, auch hinter einem anderen, und wird mit ihm frei. Ausschnitt, Zoom und Auswahl gehören nicht dazu ([ADR 0024](docs/adr/0024-2d-renderer-und-view-cache.md)).
+_Avoid_: Zeichnung (für das 2D-Element), View-Cache (Ergebnisse des Backends)
 
 **AI Interaction Mode**:
 Berechtigungsstufe der KI, vom Nutzer gewählt: Ask Mode, Approval Mode oder Full Access Mode.

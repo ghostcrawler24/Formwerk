@@ -132,3 +132,15 @@ test("the overlays belong to the view and stay while another tab is shown; a vie
   fireEvent.click(screen.getByRole("tab", { name: "Grundriss Erdgeschoss · main" }));
   await waitFor(async () => expect(viewportContent(await plan())?.overlays).toHaveLength(1));
 });
+
+test("a deleted branch is offered no more at once, without a new state of the project", async () => {
+  const backend = twoWallsBackend();
+  await varianteHigherWithoutWall002(backend);
+  expect(await offered()).toEqual(["variante"]);
+
+  await branchMenu("variante", "Löschen");
+  const dialog = await screen.findByRole("dialog", { name: "Branch löschen" });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Löschen" }));
+
+  await waitFor(() => expect(screen.queryByRole("checkbox", { name: "variante" })).toBeNull());
+});

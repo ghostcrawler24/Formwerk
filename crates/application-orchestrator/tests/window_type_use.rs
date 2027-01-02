@@ -9,7 +9,8 @@ use serde_json::json;
 
 mod support;
 use support::{
-    FakeEngine, ProjectFixture, UserDataFolder, assert_accepted, orchestrator_with, wall_from,
+    FakeEngine, ProjectFixture, UserDataFolder, assert_accepted, geometry_of, orchestrator_with,
+    wall_from,
 };
 
 fn text(key: &str, value: &str) -> ParameterSetting {
@@ -196,7 +197,8 @@ fn a_window_of_type_f01_in_a_new_project_has_glass_with_a_transparent_surface() 
         .iter()
         .find(|mesh| mesh.entity_id == "window-001")
         .expect("window-001 has a mesh");
-    let glass = mesh
+    let geometry = geometry_of(&orchestrator.mesh_store(), mesh);
+    let glass = geometry
         .groups
         .iter()
         .find(|group| group.name == "glass")

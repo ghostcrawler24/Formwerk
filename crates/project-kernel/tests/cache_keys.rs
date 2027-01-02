@@ -9,284 +9,14 @@ use project_kernel::{
     ComponentKind, DerivedModel, OpeningCorner, ProjectSnapshot, ValidationSeverity,
     component_module, derive_project_outputs, load_project, validate_project,
 };
-use serde_json::{Value, json};
+use serde_json::json;
 
+#[path = "../../../tests/support/every_dependency.rs"]
+mod every_dependency;
+use every_dependency::{Records, records, with_crossing};
 #[path = "../../../tests/support/project_fixture.rs"]
 mod project_fixture;
 use project_fixture::ProjectFixture;
-
-/// The Project Records of a project by their path.
-type Records = BTreeMap<String, Value>;
-
-/// A project with something of everything a key depends on: `wall-001` with an Assembly up to
-/// the upper Storey, in a corner with `wall-002`, and that in one with `wall-003`; `wall-004`
-/// by itself on the upper Storey; `slab-001`, in which the foot of `wall-001` lies, and
-/// `slab-002` by itself; in `wall-001` the window `window-001` with a type, the corner window
-/// `window-002` over the corner into `wall-002` and the pocket door `door-001` with a type,
-/// measured from the top of `slab-001`; a freeform and a generic object of the Asset
-/// `asset-001`; the stair `stair-001` from the ground to the upper Storey, solid, its treads of
-/// a Building Material and its stringers, which it does not have, of another. The entries named `…-009` nothing refers to.
-fn records() -> Records {
-    let object = |kind: &str, id: &str, storey: &str| {
-        json!({
-            "id": id,
-            "recordSchemaVersion": 1,
-            "type": kind,
-            "role": "block",
-            "name": id,
-            "layerRef": "layer-001",
-            "references": { "baseStorey": storey }
-        })
-    };
-    let wall = |id: &str, storey: &str, axis: Value, connections: Value, parameters: Value| {
-        let mut wall = object("wall", id, storey);
-        wall["references"]["connections"] = connections;
-        wall["placement"] = json!({ "coordinateFrame": "project", "axis": axis });
-        wall["parameters"] = parameters;
-        wall
-    };
-    let slab = |id: &str, x: f64| {
-        let mut slab = object("slab", id, "storey-ground");
-        let outline: Vec<Value> = [[0.0, -1.0], [5.0, -1.0], [5.0, 1.0], [0.0, 1.0]]
-            .iter()
-            .map(|[along, y]| json!({ "point": [x + along, y], "bulge": 0.0 }))
-            .collect();
-        slab["placement"] = json!({ "outline": outline });
-        slab["parameters"] =
-            json!({ "thickness": 0.3, "baseOffset": 0.1, "materialRef": "material-002" });
-        slab
-    };
-    let opening = |kind: &str, id: &str, type_ref: Option<&str>, parameters: Value| {
-        let mut opening = object(kind, id, "");
-        opening["role"] = json!("subblock");
-        opening["references"] = json!({ "hostRef": "wall-001" });
-        if let Some(type_ref) = type_ref {
-            opening["references"]["typeRef"] = json!(type_ref);
-        }
-        opening["placement"] = json!({ "coordinateFrame": "host" });
-        opening["parameters"] = parameters;
-        opening
-    };
-    let mut generic = object("genericObject", "generic-001", "storey-ground");
-    generic["parameters"] = json!({ "kind": "assetReference", "assetRef": "asset-001" });
-    let mut freeform = object("freeform", "freeform-001", "storey-ground");
-    freeform["parameters"] = json!({ "size": [1.0, 1.0, 1.0] });
-    let mut stair = object("stair", "stair-001", "storey-ground");
-    stair["references"]["topStorey"] = json!("storey-upper");
-    stair["placement"] =
-        json!({ "coordinateFrame": "project", "walkingLine": [[20.0, 0.0], [24.2, 0.0]] });
-    stair["parameters"] = json!({
-        "tread": { "materialRef": "material-002" },
-        "stringer": { "materialRef": "material-003" }
-    });
-    let entries = |entries: Value| json!({ "recordSchemaVersion": 1, "entries": entries });
-    let surface = |id: &str| {
-        json!({
-            "id": id, "name": id, "color": "#cccccc", "texture": null, "textureSize": [1.0, 1.0],
-            "roughness": 1.0, "metalness": 0.0, "transparency": 0.0
-        })
-    };
-    let material = |id: &str, surface: &str| {
-        json!({
-            "id": id, "name": id, "cutHatchRef": "hatch-001", "cutForegroundPen": 1,
-            "cutBackgroundPen": null, "surfaceRef": surface, "priority": 500
-        })
-    };
-    let layer = |id: &str| json!({ "id": id, "name": id, "visible": true });
-
-    let mut upper = wall(
-        "wall-004",
-        "storey-upper",
-        json!([[50.0, 0.0, 3.0], [54.0, 0.0, 3.0]]),
-        json!({}),
-        json!({ "height": 2.5, "thickness": 0.2 }),
-    );
-    upper["layerRef"] = json!("layer-002");
-    let mut first = wall(
-        "wall-001",
-        "storey-ground",
-        json!([[0.0, 0.0, 0.0], [6.0, 0.0, 0.0]]),
-        json!({ "end": [{ "wallRef": "wall-002", "end": "start" }] }),
-        json!({
-            "assemblyRef": "assembly-001",
-            "sideSurfaces": { "left": "surface-003" }
-        }),
-    );
-    first["references"]["topStorey"] = json!("storey-upper");
-
-    let files = [
-        (
-            "project.json",
-            json!({
-                "id": "project-001",
-                "recordSchemaVersion": 1,
-                "type": "formwerkProject",
-                "name": "Keys"
-            }),
-        ),
-        (
-            "storeys.json",
-            json!({
-                "recordSchemaVersion": 1,
-                "type": "storeyCollection",
-                "storeys": [
-                    { "id": "storey-ground", "name": "EG", "elevation": 0.0 },
-                    { "id": "storey-upper", "name": "OG", "elevation": 3.0 }
-                ]
-            }),
-        ),
-        (
-            "cad/layers.json",
-            entries(json!([
-                layer("layer-001"),
-                layer("layer-002"),
-                layer("layer-009")
-            ])),
-        ),
-        (
-            "cad/surfaces.json",
-            entries(json!([
-                surface("surface-001"),
-                surface("surface-002"),
-                surface("surface-003"),
-                surface("surface-009")
-            ])),
-        ),
-        (
-            "cad/hatch-patterns.json",
-            entries(json!([{
-                "id": "hatch-001", "name": "Voll", "kind": "solid", "scale": "paper",
-                "foregroundPen": 1, "backgroundPen": null, "opacity": 100,
-                "useWith": ["drafting", "cut", "cover"]
-            }])),
-        ),
-        (
-            "cad/building-materials.json",
-            entries(json!([
-                material("material-001", "surface-001"),
-                material("material-002", "surface-002"),
-                material("material-003", "surface-002"),
-                material("material-009", "surface-009")
-            ])),
-        ),
-        (
-            "cad/assemblies.json",
-            entries(json!([{
-                "id": "assembly-001", "name": "Aussenwand", "useWith": ["wall"],
-                "layers": [{ "materialRef": "material-001", "thickness": 0.4, "kind": "core" }]
-            }])),
-        ),
-        (
-            "cad/window-types.json",
-            entries(json!([
-                {
-                    "id": "window-type-001", "code": "F01", "name": "Holz",
-                    "values": {
-                        "frame": { "width": 0.08, "materialRef": "material-003" },
-                        "sillExterior": { "projection": 0.05 }
-                    }
-                },
-                { "id": "window-type-009", "code": "F09", "name": "Alu", "values": {} }
-            ])),
-        ),
-        (
-            "cad/door-types.json",
-            entries(json!([
-                {
-                    "id": "door-type-001", "code": "T01", "name": "Schiebe",
-                    "values": {
-                        "doorKind": "sliding", "slidingKind": "pocket",
-                        "leaf": { "thickness": 0.04, "materialRef": "material-003" }
-                    }
-                },
-                { "id": "door-type-009", "code": "T09", "name": "Glas", "values": {} }
-            ])),
-        ),
-        ("objects/wall-001/object.json", first),
-        (
-            "objects/wall-002/object.json",
-            wall(
-                "wall-002",
-                "storey-ground",
-                json!([[6.0, 0.0, 0.0], [6.0, 4.0, 0.0]]),
-                json!({
-                    "start": [{ "wallRef": "wall-001", "end": "end" }],
-                    "end": [{ "wallRef": "wall-003", "end": "start" }]
-                }),
-                json!({ "height": 2.8, "thickness": 0.24, "materialRef": "material-002" }),
-            ),
-        ),
-        (
-            "objects/wall-003/object.json",
-            wall(
-                "wall-003",
-                "storey-ground",
-                json!([[6.0, 4.0, 0.0], [12.0, 4.0, 0.0]]),
-                json!({ "start": [{ "wallRef": "wall-002", "end": "end" }] }),
-                json!({ "height": 2.8, "thickness": 0.24 }),
-            ),
-        ),
-        ("objects/wall-004/object.json", upper),
-        ("objects/slab-001/object.json", slab("slab-001", 0.0)),
-        ("objects/slab-002/object.json", slab("slab-002", 100.0)),
-        (
-            "objects/wall-001/window-001.json",
-            opening(
-                "window",
-                "window-001",
-                Some("window-type-001"),
-                json!({
-                    "opening": { "centerDistanceAlongHost": 4.0, "width": 1.0, "height": 1.25 },
-                    "sillHeight": 0.9
-                }),
-            ),
-        ),
-        (
-            "objects/wall-001/window-002.json",
-            opening(
-                "window",
-                "window-002",
-                None,
-                json!({
-                    "opening": { "centerDistanceAlongHost": 5.5, "width": 1.0, "height": 1.25 },
-                    "sillHeight": 0.9,
-                    "exteriorSide": "right",
-                    "corner": { "end": "end", "legWidth": 0.8, "post": { "width": 0.1 } }
-                }),
-            ),
-        ),
-        (
-            "objects/wall-001/door-001.json",
-            opening(
-                "door",
-                "door-001",
-                Some("door-type-001"),
-                json!({
-                    "opening": { "centerDistanceAlongHost": 2.5, "width": 0.9, "height": 2.1 },
-                    "thresholdHeight": 0.0,
-                    "heightReference": "slabTop",
-                    "slideTo": "left"
-                }),
-            ),
-        ),
-        (
-            "assets/asset-001/asset.json",
-            json!({
-                "id": "asset-001",
-                "recordSchemaVersion": 1,
-                "type": "importedAsset",
-                "name": "Stuhl"
-            }),
-        ),
-        ("objects/freeform-001/object.json", freeform),
-        ("objects/generic-001/object.json", generic),
-        ("objects/stair-001/object.json", stair),
-    ];
-    files
-        .into_iter()
-        .map(|(path, json)| (path.to_string(), json))
-        .collect()
-}
 
 fn load(records: &Records) -> ProjectSnapshot {
     let fixture = ProjectFixture::empty_project();
@@ -347,21 +77,23 @@ fn a_project_keeps_its_cache_keys() {
 
     // Taken before the modules named their inputs (#549), but for the bounds and quantities of
     // slabs, windows and doors: their keys had left out the Storeys and the type. Those of the
-    // freeform and the generic object are from when the freeform became a kind of its own (#552), those of the
-    // stair from its first version (#603).
+    // freeform and the generic object are from when the freeform became a kind of its own (#552), those
+    // of the stair from its first version (#603). Those of walls that are joined to another,
+    // of slabs they cut and of windows and doors are from when what a partner is joined to
+    // besides left the key (#633).
     assert_eq!(
         cache_keys(&snapshot),
         [
-            "wall-001:wall-parameters:de89e51241e8c38a",
-            "wall-002:wall-parameters:0235f66f0a26b72c",
-            "wall-003:wall-parameters:69a70d2dba65809c",
+            "wall-001:wall-parameters:497e81a466ae321b",
+            "wall-002:wall-parameters:b5694b6abf1bb46c",
+            "wall-003:wall-parameters:90f0481592e818e5",
             "wall-004:wall-parameters:0b0a3472d801e0be",
-            "slab-001:slab-parameters:2b6eb273a9e86a74",
+            "slab-001:slab-parameters:864204b544bd341d",
             "slab-002:slab-parameters:b4693da55abe7062",
-            "door-001:opening-parameters:a8425940d77db0bc",
-            "window-001:opening-parameters:c20c0455f6b277c9",
-            "window-002:opening-parameters:11e46ddbd4268e95",
-            "window-002:opening-parameters:6b029fed0f4ac777",
+            "door-001:opening-parameters:34ac50b501adbb6d",
+            "window-001:opening-parameters:0e0644e0e4a184b0",
+            "window-002:opening-parameters:32fd46aba043e41c",
+            "window-002:opening-parameters:351191ec2983d363",
             "stair-001:stair-parameters:9e885f5c821b18fc",
             "freeform-001:object-bounds:bf794b37792ede1f",
             "generic-001:object-bounds:bda4f4faf57b739b",
@@ -597,20 +329,22 @@ fn the_key_of_each_kind_follows_the_records_that_shape_it() {
         ),
         (
             "window-001",
+            &["window-type-001", "material-003", "surface-002", "wall-001"],
             &[
-                "window-type-001",
-                "material-003",
-                "surface-002",
-                "wall-001",
+                // The corner of its wall is not in its key.
                 "wall-002",
-            ],
-            &[
                 "window-002",
                 "door-001",
                 "door-type-001",
                 "slab-001",
                 "project-001",
             ],
+        ),
+        (
+            // The wall of its second leg.
+            "window-002",
+            &["wall-001", "wall-002", "material-002", "assembly-001"],
+            &["wall-003", "window-001", "window-type-001", "slab-001"],
         ),
         (
             // The slab it is measured from and the clearance of its pocket.
@@ -622,7 +356,13 @@ fn the_key_of_each_kind_follows_the_records_that_shape_it() {
                 "slab-001",
                 "project-001",
             ],
-            &["window-001", "window-type-001", "slab-002", "wall-004"],
+            &[
+                "window-001",
+                "window-type-001",
+                "slab-002",
+                "wall-002",
+                "wall-004",
+            ],
         ),
         (
             // Its two Storeys and the Building Material of its treads with its Surface, not that
@@ -799,4 +539,89 @@ fn a_changed_bounding_box_or_quantity_has_another_key() {
             assert_ne!(before[id].1, after[id].1, "{path}{pointer}: key of {id}");
         }
     }
+}
+
+#[test]
+fn the_key_of_a_wall_follows_the_wall_it_crosses_in_the_body_of_a_third() {
+    let records = with_crossing(&records());
+    let before = keys_by_id(&load(&records));
+
+    let after = keys_by_id(&load(&with_changed(&records, "wall-012")));
+
+    let changed: Vec<&str> = before
+        .keys()
+        .filter(|id| before[*id][0] != after[*id][0])
+        .map(String::as_str)
+        .collect();
+    assert_eq!(changed, ["wall-010", "wall-011", "wall-012"]);
+}
+
+/// `records` with the walls `a` and `b` no longer connected to each other.
+fn without_connection(records: &Records, a: &str, b: &str) -> Records {
+    let mut records = records.clone();
+    for (wall, other) in [(a, b), (b, a)] {
+        let record = records
+            .get_mut(&format!("objects/{wall}/object.json"))
+            .unwrap_or_else(|| panic!("{wall} is in the project"));
+        let connections = record["references"]["connections"]
+            .as_object_mut()
+            .expect("the wall has connections");
+        for ends in connections.values_mut() {
+            let ends = ends.as_array_mut().expect("a list");
+            ends.retain(|end| end["wallRef"] != other);
+        }
+    }
+    records
+}
+
+/// What the walls joined to a wall are joined to besides shapes neither the wall nor its
+/// openings (#633): moving a partition wall, which lets go of its partners, builds only those
+/// again and not the whole house.
+#[test]
+fn a_connection_gives_another_key_only_to_what_it_shapes() {
+    let records = with_crossing(&records());
+    let before = keys_by_id(&load(&records));
+    for (a, b, expected) in [
+        // At the far end of `wall-002` from the corner with `wall-001`.
+        ("wall-002", "wall-003", &["wall-002", "wall-003"][..]),
+        // The corner window loses its corner, the slab is cut by `wall-001`; the other window
+        // and the door of `wall-001` stay.
+        (
+            "wall-001",
+            "wall-002",
+            &["slab-001", "wall-001", "wall-002", "window-002"],
+        ),
+        // Away from the crossing of the other two in `wall-010`, and one of these.
+        ("wall-010", "wall-013", &["wall-010", "wall-013"]),
+        (
+            "wall-010",
+            "wall-012",
+            &["wall-010", "wall-011", "wall-012"],
+        ),
+    ] {
+        let after = keys_by_id(&load(&without_connection(&records, a, b)));
+
+        let changed: Vec<&str> = before
+            .keys()
+            .filter(|id| before[*id][0] != after[*id][0])
+            .map(String::as_str)
+            .collect();
+        assert_eq!(changed, expected, "{a} and {b} let go of each other");
+    }
+}
+
+#[test]
+fn the_key_of_the_wall_of_a_second_leg_follows_the_slab_the_window_is_measured_from() {
+    let mut records = records();
+    let window = records.get_mut("objects/wall-001/window-002.json").unwrap();
+    window["parameters"]["heightReference"] = json!("slabTop");
+    // Away from the corner, so that it lies below the window but not under `wall-002`.
+    let slab = records.get_mut("objects/slab-001/object.json").unwrap();
+    slab["placement"]["outline"][1]["point"] = json!([5.7, -1.0]);
+    slab["placement"]["outline"][2]["point"] = json!([5.7, 1.0]);
+    let before = keys_by_id(&load(&records));
+
+    let after = keys_by_id(&load(&with_changed(&records, "slab-001")));
+
+    assert_ne!(before["wall-002"][0], after["wall-002"][0]);
 }

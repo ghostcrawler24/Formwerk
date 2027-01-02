@@ -1,6 +1,8 @@
 import type { AiOrder, AiOrderAttachments, AiOrderEnded, CadAttributeEdit } from "./bindings";
+import type { ErrorMessage, ProjectState, Result } from "./bindings";
 import type { BackendProgress, NewWall, WallChain } from "./bindings";
 import type { commands } from "./bindings";
+import type { FoundMeshes } from "./MeshBytes";
 
 export type {
   AllStoreysScene,
@@ -16,6 +18,7 @@ export type {
   CornerMove,
   Criterion,
   DiagnosticSeverity,
+  DisplayChange,
   DisplayStyle,
   EdgeAngleSetting,
   ErrorMessage,
@@ -62,6 +65,7 @@ export type {
   SceneMesh,
   SceneOutline,
   SceneOpening,
+  ScenePlanKey,
   SceneReveal,
   SceneSlab,
   SceneSlope,
@@ -169,9 +173,41 @@ export type { AiLockAnswer, AiLockQuestion } from "./bindings";
 export type { BackendProgress, ProgressAction } from "./bindings";
 export type { AiDirective, AiDirectiveList, AiDirectiveScope, AiMemory } from "./bindings";
 export type { AiOrderUsage, AiPrice, AiPriceList, AiRates, AiUsage, AiUsageRow } from "./bindings";
+export type {
+  FoundMeshes,
+  MeshFaceGroup,
+  MeshGeometry,
+  PlanGeometry,
+  PlanPolygon,
+} from "./MeshBytes";
 
 /** The commands generated from Rust, each with the documentation of its Tauri command. */
 type Commands = typeof commands;
+
+/** The settings of a view, which answer only with what is drawn otherwise (#666, ADR 0024). */
+type DisplayMethod = "changeSavedView" | "resetSavedView" | "chooseRenovationFilter";
+
+/**
+ * What the `BackendGuard` alone calls (#667): it draws behind what a state still lacks, and tells the
+ * core what the views show (`useShownPlans`).
+ */
+type DrawingMethod = "drawPending" | "showPlans";
+
+/** These methods for the components, which get the whole state of the project. */
+type WithWholeState = {
+  [Name in DisplayMethod]: (
+    ...input: Parameters<Commands[Name]>
+  ) => Promise<Result<ProjectState, ErrorMessage>>;
+};
+
+/**
+ * The {@link CoreClient} as the components get it, behind the `BackendGuard`: it puts a
+ * {@link DisplayChange} into the last state, so that every answer that changes what is shown has a
+ * whole `ProjectState`.
+ */
+export interface BackendClient
+  extends Omit<CoreClient, DisplayMethod | DrawingMethod>,
+    WithWholeState {}
 
 /**
  * The only connection between the UI and the core: every component that reads data or
@@ -181,13 +217,14 @@ type Commands = typeof commands;
  *
  * It is the type of the commands that tauri-specta generates from Rust (`commands` in
  * `bindings.ts`) plus the events at the end of an AI order and with the progress of a long
- * action. So a method is documented once, at its Tauri command
+ * action, and {@link BackendClient.meshes}, whose raw bytes tauri-specta has no type for. So a
+ * method is documented once, at its Tauri command
  * (`app/src-tauri/src/commands.rs`, `ai_commands.rs`), from where the text goes into the
  * bindings. Implementations: {@link tauriBackendClient} in the desktop
  * app and {@link MockBackendClient} in tests and in the browser. An operation that did not
  * take place answers with `status: "error"` and the message for the user.
  */
-export interface BackendClient
+export interface CoreClient
   extends Omit<
     Commands,
     "changeCadAttributes" | "sendAiOrder" | "createWall" | "createWalls"
@@ -207,6 +244,15 @@ export interface BackendClient
     chain: WallChain,
     savedView?: string | null,
   ): ReturnType<Commands["createWalls"]>;
+
+  /**
+   * The geometry of the display meshes `keys` (`SceneMesh.meshKey`, #619) and the triangles of the
+   * floor plans among them (`ScenePlanKey.geometryKey`, #662), as the core sends them in binary
+   * form. A key it does not hold any more, e.g. of a state long replaced, is no error
+   * but stands in `missing`. It answers at once, also while a long action runs, and needs no
+   * order among the other calls. Bytes that cannot be read reject the promise.
+   */
+  meshes(keys: readonly string[]): Promise<FoundMeshes>;
 
   /**
    * Calls `listener` with the end of every order from now on (the event `aiOrderEnded`: the

@@ -5,7 +5,7 @@
 
 use serde_json::Value;
 
-use super::super::cache_inputs::input_text;
+use super::super::cache_inputs::{CacheInput, input_text};
 use super::super::component_module;
 use super::super::contour::CUT_CONTOUR_LINE_TYPE_REF;
 use super::super::opening::typed::material_surface;
@@ -13,7 +13,7 @@ use super::fields::{
     BASE_OFFSET, CONSTRUCTION, FORM, GOING_OVERRIDE, HANDRAIL, HANDRAIL_PROFILE, HANDRAIL_SIDE,
     LANDING_LENGTH, PLAN_NUMBERS, RISER_CLOSED, RISER_COUNT_OVERRIDE, RISER_MODE, SPIRAL_ANGLE,
     SPIRAL_TURN, STEP_RULE, STRINGER_SIDE, TARGET_RISER, TOP_OFFSET, WALKING_LINE_SIDE, WIDTH,
-    is_on, length_of, number_of, text_of,
+    is_on, length_of, material_of, number_of, text_of,
 };
 use super::handrail::Handrail;
 use super::layout::{
@@ -21,6 +21,7 @@ use super::layout::{
 };
 use super::parts::{StairPart, parts};
 use super::spiral::{SpiralTurn, StairSpiral};
+use crate::ai_access::text_without_ai_access;
 use crate::component_kind::ComponentKind;
 use crate::derivation::{
     DEFAULT_CUT_CONTOUR_PEN, DerivedOutputKind, DerivedOutputMetadata, cut_contour_pen,
@@ -28,7 +29,7 @@ use crate::derivation::{
 };
 use crate::numerical_interpretation::round_coordinate;
 use crate::plane::Point;
-use crate::representation::{ProjectSnapshot, Storey, string_field};
+use crate::representation::{ProjectRecord, ProjectSnapshot, Storey, string_field};
 
 /// Typed parameters of a stair whose layout can be made (see [`StairLayout::of`]).
 #[derive(Debug, Clone, PartialEq)]
@@ -131,13 +132,23 @@ pub fn derive_stair_parameters(snapshot: &ProjectSnapshot) -> Vec<StairParameter
         .iter()
         .filter(|object| object.kind() == &ComponentKind::Stair)
         .filter_map(|object| {
-            let record = snapshot.record(object.record_path())?;
-            let json = record.json()?;
+            let (record, json) = snapshot.object_record(object)?;
             let inputs = component_module(object.kind())?.cache_inputs(snapshot, json, &[]);
-            let input = input_text(record.text(), &inputs);
-            stair_parameters(snapshot, object.id(), json, &input)
+            stair_with_inputs(snapshot, record, json, &inputs)
         })
         .collect()
+}
+
+/// The [`derive_stair_parameters`] of the stair with the Project Record `record`, whose JSON is
+/// `json`; `None` where its layout cannot be made. `inputs` are those of its cache key.
+pub(crate) fn stair_with_inputs(
+    snapshot: &ProjectSnapshot,
+    record: &ProjectRecord,
+    json: &Value,
+    inputs: &[CacheInput],
+) -> Option<StairParameters> {
+    let input = input_text(&text_without_ai_access(record), inputs);
+    stair_parameters(snapshot, string_field(json, "id")?, json, &input)
 }
 
 /// The typed parameters of the stair `json` with the ID `entity_id`, derived from the text
@@ -302,8 +313,10 @@ pub(super) fn stringer_sides(layout: &StairLayout, sides: StairSides) -> [bool; 
         .map_or(sides, |flight| flight.with_stringer(sides))
 }
 
+/// The Building Material at the field `key` of the stair `json`, none of a part it does not have
+/// as it is built: the cache key names only the others.
 fn material(snapshot: &ProjectSnapshot, key: &str, json: &Value) -> StairMaterial {
-    let material = text_of(key, json);
+    let material = material_of(key, json);
     StairMaterial {
         surface: material_surface(snapshot, material.as_deref()),
         material,

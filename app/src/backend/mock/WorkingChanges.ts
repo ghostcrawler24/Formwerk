@@ -79,6 +79,11 @@ export function workingChanges(
   committed: MockProjectState | null,
   current: MockProjectState,
 ): WorkingChanges {
+  const blocked = commitBlocked(current.project);
+  const commit = blocked === null ? {} : { commitBlocked: blocked };
+  if (committed === current) {
+    return { entries: [], ...commit };
+  }
   const before = committed === null ? new Map<string, MockRecord>() : mockRecords(committed);
   const after = mockRecords(current);
   const entries: (WorkingChange & { recordPath: string })[] = [];
@@ -132,10 +137,9 @@ export function workingChanges(
       order(left.recordPath, right.recordPath) ||
       order(left.entityId, right.entityId),
   );
-  const blocked = commitBlocked(current.project);
   return {
     entries: foldDeletedSubblocks(entries).map(({ recordPath: _recordPath, ...change }) => change),
-    ...(blocked === null ? {} : { commitBlocked: blocked }),
+    ...commit,
   };
 }
 
@@ -156,14 +160,16 @@ export function mockRecords(state: MockProjectState): Map<string, MockRecord> {
   const { project, attributes } = state;
   const records = new Map<string, MockRecord>();
   const entities = mockEntities(state);
-  const walls = project.scenes.flatMap((scene) => scene.walls);
-  const openings = project.scenes.flatMap((scene) => scene.openings ?? []);
+  // Of several with the same ID the first one counts.
+  const byId = <Shape extends { readonly entityId: string }>(shapes: readonly Shape[]) =>
+    new Map(shapes.map((shape) => [shape.entityId, shape] as const).reverse());
+  const walls = byId(project.scenes.flatMap((scene) => scene.walls));
+  const openings = byId(project.scenes.flatMap((scene) => scene.openings ?? []));
+  const slabs = byId(project.scenes.flatMap((scene) => scene.slabs ?? []));
   for (const [entityId, entity] of entities) {
-    const wall = walls.find((candidate) => candidate.entityId === entityId);
-    const opening = openings.find((candidate) => candidate.entityId === entityId);
-    const slab = project.scenes.some((scene) =>
-      (scene.slabs ?? []).some((candidate) => candidate.entityId === entityId),
-    );
+    const wall = walls.get(entityId);
+    const opening = openings.get(entityId);
+    const slab = slabs.has(entityId);
     const object = (name: string, hostId: string | null, record: JsonValue | null) =>
       records.set(entityId, {
         entityKind: "object3d",

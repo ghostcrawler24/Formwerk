@@ -2,12 +2,10 @@
 //! transformation on to the Project Kernel, keeps it as the Undo Step „Spiegeln“ and reloads
 //! the scenes (#145).
 
-use application_orchestrator::{
-    ChangeOperation, ChangeStatus, ObjectTransform, ProjectState, SceneMesh, Transformation,
-};
+use application_orchestrator::{ChangeOperation, ChangeStatus, ObjectTransform, Transformation};
 
 mod support;
-use support::{FakeEngine, UserDataFolder, orchestrator_with};
+use support::{FakeEngine, UserDataFolder, orchestrator_with, positions_of};
 
 /// „Spiegeln“ of `entity_ids` at the axis through `from` and `to`, without copies.
 fn mirroring(entity_ids: &[&str], from: [f64; 2], to: [f64; 2]) -> ObjectTransform {
@@ -40,7 +38,7 @@ fn a_mirrored_wall_lies_mirrored_in_the_scene_as_the_undo_step_spiegeln_and_ruec
     );
     assert_eq!(mirrored.state.undo.as_deref(), Some("Spiegeln"));
     assert_eq!(
-        mesh_of(&mirrored.state, "wall-003").positions,
+        positions_of(&orchestrator, &mirrored.state, "wall-003"),
         [6.0, 3.0, 0.0, 6.0, 0.0, 0.0, 6.0, 0.0, 2.8]
     );
     assert_eq!(
@@ -79,14 +77,4 @@ fn a_blocked_mirroring_names_the_kernels_errors_and_is_no_undo_step() {
         "{message}"
     );
     assert_eq!(blocked.state, opened);
-}
-
-/// The display mesh of `entity_id` in the scenes of `state`.
-fn mesh_of<'a>(state: &'a ProjectState, entity_id: &str) -> &'a SceneMesh {
-    state
-        .scenes
-        .iter()
-        .flat_map(|scene| &scene.meshes)
-        .find(|mesh| mesh.entity_id == entity_id)
-        .unwrap_or_else(|| panic!("no mesh of {entity_id}"))
 }

@@ -609,6 +609,7 @@ function sideScene(scene: StoreyScene, common: StoreyScene, marks: MergeMark[]):
     scene,
     deletedMeshes: common.meshes.filter(({ entityId }) => deleted.has(entityId)),
     deletedOutlines: common.outlines.filter(({ entityId }) => deleted.has(entityId)),
+    deletedPlanKeys: (common.planKeys ?? []).filter(({ entityId }) => deleted.has(entityId)),
     marks: shown,
   };
 }

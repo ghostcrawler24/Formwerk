@@ -39,6 +39,116 @@ async function opened() {
 
 const walls = (state: ProjectState) => state.scenes[0].walls.map((wall) => wall.entityId);
 
+test("die Antwort auf eine andere Darstellung bringt den ganzen Zustand, ohne ihn neu zu lesen (#666)", async () => {
+  const { backend, guard, wall } = await opened();
+  await guard.client.createWall(wall(0));
+  const read = vi.spyOn(backend, "projectState");
+
+  const answer = await guard.client.changeSavedView("view-001", [
+    { setting: "combination", kind: "penSet", id: "pen-set-003" },
+  ]);
+  const filtered = await guard.client.chooseRenovationFilter("renovation-filter-003");
+
+  expect(read).not.toHaveBeenCalled();
+  if (answer.status === "error" || filtered.status === "error") {
+    throw new Error("both are possible");
+  }
+  expect(answer.data.scenes[0].penSetId).toBe("pen-set-003");
+  expect(walls(answer.data)).toEqual(["wall-001"]);
+  expect(answer.data.allStoreysScene.meshes).toHaveLength(1);
+  // 3D shows no new wall, the floor plan as before.
+  expect(filtered.data.allStoreysScene.meshes).toEqual([]);
+  expect(filtered.data.scenes[0]).toBe(answer.data.scenes[0]);
+});
+
+test("mehrere andere Darstellungen auf einmal bauen in ihrer Reihenfolge aufeinander auf (#666)", async () => {
+  const { backend, guard, wall } = await opened();
+  const read = vi.spyOn(backend, "projectState");
+  void guard.client.createWall(wall(0));
+  void guard.client.changeSavedView("view-001", [
+    { setting: "combination", kind: "penSet", id: "pen-set-003" },
+  ]);
+  void guard.client.createWall(wall(3));
+  void guard.client.chooseRenovationFilter("renovation-filter-003");
+  const last = await guard.client.changeSavedView("view-001", [
+    { setting: "combination", kind: "penSet", id: "pen-set-004" },
+  ]);
+  expect(read).not.toHaveBeenCalled();
+
+  const state = await guard.client.projectState();
+  if (last.status === "error" || state.status === "error") {
+    throw new Error("both are possible");
+  }
+  expect(walls(last.data)).toEqual(["wall-001", "wall-002"]);
+  expect(last.data.scenes[0].penSetId).toBe("pen-set-004");
+  expect(last.data.allStoreysScene.meshes).toEqual([]);
+  expect(last.data.scenes[0].outlines).toEqual(state.data.scenes[0].outlines);
+});
+
+test("eine Antwort, die nicht zum Stand der UI passt, wird verworfen und der Zustand neu gelesen (#666)", async () => {
+  const { backend, guard, wall } = await opened();
+  const pull = held(backend, "pullRemote");
+  const read = vi.spyOn(backend, "projectState");
+  const pulled = guard.client.pullRemote(null);
+  const show = (id: string) =>
+    guard.client.changeSavedView("view-001", [{ setting: "combination", kind: "penSet", id }]);
+
+  // As long as the Pull has loaded nothing, a change fits and nothing is read.
+  await guard.client.createWall(wall(0));
+  await show("pen-set-003");
+  expect(read).not.toHaveBeenCalled();
+
+  // The Pull has loaded its state, but its answer is still on its way.
+  const loaded = await backend.createWall(wall(3));
+  if (loaded.status === "error") {
+    throw new Error(loaded.error.message);
+  }
+  const shown = await show("pen-set-004");
+  expect(read).toHaveBeenCalledTimes(1);
+  if (shown.status === "error") {
+    throw new Error(shown.error.message);
+  }
+  expect(walls(shown.data)).toEqual(["wall-001", "wall-002"]);
+  expect(shown.data.scenes[0].penSetId).toBe("pen-set-004");
+
+  // It comes too late now, and changes nothing for the next change.
+  pull.answer({ status: "ok", data: { kind: "fastForwarded", project: loaded.data.state } });
+  const late = await pulled;
+  expect(read).toHaveBeenCalledTimes(2);
+  expect(late.status === "ok" && late.data).toMatchObject({
+    project: { sceneRevision: shown.data.sceneRevision },
+  });
+  await show("pen-set-003");
+  expect(read).toHaveBeenCalledTimes(2);
+});
+
+test("eine Darstellung, die auf dem Stand eines Pull aufbaut, gilt, auch wenn er erst nach ihrem Auftrag kam (#666)", async () => {
+  const { backend, guard, wall } = await opened();
+  const pull = held(backend, "pullRemote");
+  const pulled = guard.client.pullRemote(null);
+  const show = backend.changeSavedView.bind(backend);
+  const setting = held(backend, "changeSavedView");
+  const settings = [{ setting: "combination", kind: "penSet", id: "pen-set-003" } as const];
+  const shown = guard.client.changeSavedView("view-001", settings);
+
+  const loaded = await backend.createWall(wall(0));
+  if (loaded.status === "error") {
+    throw new Error(loaded.error.message);
+  }
+  pull.answer({ status: "ok", data: { kind: "fastForwarded", project: loaded.data.state } });
+  await pulled;
+  const read = vi.spyOn(backend, "projectState");
+  setting.answer(await show("view-001", settings));
+
+  const answer = await shown;
+  expect(read).not.toHaveBeenCalled();
+  if (answer.status === "error") {
+    throw new Error(answer.error.message);
+  }
+  expect(walls(answer.data)).toEqual(["wall-001"]);
+  expect(answer.data.scenes[0].penSetId).toBe("pen-set-003");
+});
+
 test("die späte Antwort eines Pull bringt den Stand vor einer Änderung nicht zurück", async () => {
   const { backend, guard, wall, state } = await opened();
   let answer: (outcome: Result<PullOutcome, ErrorMessage>) => void = () => {};
@@ -123,6 +233,20 @@ test("das Installieren kommt erst nach einem Schritt aus mehreren Aufträgen, au
 
   expect(await installed).toEqual({ status: "ok", data: null });
   expect(sent).toEqual(["undo", "installUpdate"]);
+});
+
+test("Meshes kommen sofort, auch während eines Öffnens und eines Schritts aus mehreren Aufträgen", async () => {
+  const { backend, guard } = await opened();
+  vi.spyOn(backend, "openProject").mockReturnValue(new Promise(() => {}));
+  void guard.inOrder(() => new Promise(() => {}));
+  void guard.client.openProject(FOLDER);
+  expect(guard.refusal()).toBe(ACTION_TEXTS.openProject.reason);
+  const asked = vi.spyOn(backend, "meshes");
+
+  const answer = guard.client.meshes(["a"]);
+
+  expect(asked).toHaveBeenCalledWith(["a"]);
+  expect((await answer).missing).toEqual(["a"]);
 });
 
 test("eine Änderung mit Nummer eines Punkts wird abgelehnt, solange eine andere läuft", async () => {

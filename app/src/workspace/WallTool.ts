@@ -574,7 +574,6 @@ function useWallInstance(context: ToolContext): ToolInstance {
   });
   const infobox = useNextWallFields({
     on,
-    walls: scene.walls,
     presets: toolPresets.loaded,
     activeLayer: tool.activeLayer,
     change: toolPresets.change,

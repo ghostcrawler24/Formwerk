@@ -1,4 +1,3 @@
-import type { ProjectState } from "../../BackendClient";
 import { invalid, objectIdsOf, type MockChange, type MockProjectState } from "../MockProject";
 import { stairsOf, together, type MockStair } from "../Stairs";
 import { pasteStairs } from "./EditStairs";
@@ -6,11 +5,10 @@ import { copiesOnStoreys } from "./MoveToStoreys";
 
 /**
  * The Zwischenablage of the mock (#325): the walls and slabs `entityIds` of `project`, the
- * project state when they were copied, so they paste as they were then, and the stairs among them
- * (#604).
+ * project state when they were copied, with its `parameters`, so they paste as they were then, and
+ * the stairs among them (#604).
  */
-export interface MockClipboard {
-  readonly project: ProjectState;
+export interface MockClipboard extends Pick<MockProjectState, "project" | "parameters"> {
   readonly entityIds: readonly string[];
   readonly stairs: readonly MockStair[];
 }
@@ -20,7 +18,7 @@ export interface MockClipboard {
  * kernel's text for what it cannot take: none, or an ID the mock does not know.
  */
 export function copyToClipboard(
-  state: Pick<MockProjectState, "project" | "stairs">,
+  state: Pick<MockProjectState, "project" | "parameters" | "stairs">,
   entityIds: readonly string[],
 ): MockClipboard | string {
   if (entityIds.length === 0) {
@@ -34,6 +32,7 @@ export function copyToClipboard(
   const stairs = stairsOf(state).filter(({ id }) => entityIds.includes(id));
   return {
     project: state.project,
+    parameters: state.parameters,
     entityIds: [...new Set(entityIds)].filter((id) => !stairs.some((stair) => stair.id === id)),
     stairs,
   };
@@ -49,8 +48,8 @@ export function pasteFromClipboard(clipboard: MockClipboard, storey: string): Mo
     if (!state.project.storeys.some((candidate) => candidate.id === storey)) {
       return invalid(`invalid change: there is no Storey ${storey}`);
     }
-    const { project, entityIds, stairs } = clipboard;
-    const others: MockChange = copiesOnStoreys(project, entityIds, [storey]);
+    const { entityIds, stairs } = clipboard;
+    const others: MockChange = copiesOnStoreys(clipboard, entityIds, [storey]);
     if (stairs.length === 0) {
       return others(state, numbers);
     }

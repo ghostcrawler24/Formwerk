@@ -31,6 +31,7 @@ function wall(entityId: string, start: [number, number], end: [number, number]):
     connections: { start: [], end: [] },
     thickness: 0.24,
     height: 2.8,
+    floor: 0,
     referenceOffset: 0.12,
   };
 }
@@ -51,6 +52,7 @@ function musterhaus(): ProjectState {
   project.scenes = [
     {
       storeyId: "storey-ground",
+      parts: [],
       meshes: walls.map(({ entityId, axis: [start, end] }) =>
         mockWallMesh(entityId, { x: start[0], y: start[1] }, { x: end[0], y: end[1] }),
       ),

@@ -195,7 +195,7 @@ impl<'c> ChangeDescription<'c> {
     ) -> bool {
         match self.blocking {
             Blocking::AnyError => !report.is_success(),
-            Blocking::NewError => adds_errors(&runs.validate(before), report),
+            Blocking::NewError => adds_errors(&runs.validate(before, Some(report)), report),
         }
     }
 }

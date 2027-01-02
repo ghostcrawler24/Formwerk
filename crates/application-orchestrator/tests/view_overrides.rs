@@ -15,8 +15,8 @@ use serde_json::json;
 
 mod support;
 use support::{
-    FakeEngine, ProjectFixture, UserDataFolder, assert_accepted, combination, folder_contents,
-    hide_machine_git_configuration, orchestrator_with, set_test_author, wall_from,
+    FakeEngine, ProjectFixture, UserDataFolder, WholeState, assert_accepted, combination,
+    folder_contents, hide_machine_git_configuration, orchestrator_with, set_test_author, wall_from,
 };
 
 const GROUND: &str = "view-001";
@@ -283,7 +283,7 @@ fn it_goes_before_a_rule_and_the_filter_and_hides_a_wall_with_its_window_in_the_
             .unwrap(),
     );
     let ruled = orchestrator
-        .change_saved_view(GROUND, &[rules(&["override-rule-001"])])
+        .show_view(GROUND, &[rules(&["override-rule-001"])])
         .unwrap();
     assert_eq!(
         color_in(&ruled.scenes[0], "wall-001").as_deref(),
@@ -323,7 +323,7 @@ fn it_goes_before_a_rule_and_the_filter_and_hides_a_wall_with_its_window_in_the_
     // It also brings back what the filter hides.
     let filter = combination(CadAttributeKind::RenovationFilter, WITHOUT_NEW);
     let filtered = orchestrator
-        .change_saved_view(GROUND, &[rules(&[]), filter])
+        .show_view(GROUND, &[rules(&[]), filter])
         .unwrap();
     assert_eq!(walls(&filtered), [""; 0]);
     let shown = set(
@@ -495,12 +495,12 @@ fn what_shows_through_has_no_override_and_no_choice_of_the_view_below() {
 
     // A choice for the session at the floor plan below stays there too …
     let filter = [combination(CadAttributeKind::RenovationFilter, WITHOUT_NEW)];
-    let state = orchestrator.change_saved_view(GROUND, &filter).unwrap();
+    let state = orchestrator.show_view(GROUND, &filter).unwrap();
     assert_eq!(walls(&state), Vec::<&str>::new());
     assert_eq!(state.scenes_below[0].scene, ground);
     assert_eq!(state.view_scenes[0].scene_below.as_ref(), Some(&ground));
     // … and one at the floor plan above holds for what shows through it.
-    let state = orchestrator.change_saved_view(UPPER, &filter).unwrap();
+    let state = orchestrator.show_view(UPPER, &filter).unwrap();
     assert_eq!(state.scenes_below, []);
     assert_eq!(state.view_scenes[0].scene_below.as_ref(), Some(&ground));
 }
@@ -511,10 +511,10 @@ fn what_shows_through_is_drawn_with_the_pen_set_of_the_view_above() {
     let pen_set = |id: &str| [combination(CadAttributeKind::PenSet, id)];
 
     orchestrator
-        .change_saved_view(GROUND, &pen_set("pen-set-002"))
+        .show_view(GROUND, &pen_set("pen-set-002"))
         .unwrap();
     let state = orchestrator
-        .change_saved_view(UPPER, &pen_set("pen-set-003"))
+        .show_view(UPPER, &pen_set("pen-set-003"))
         .unwrap();
 
     let pen_sets = [

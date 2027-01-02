@@ -3,7 +3,6 @@ import type { ReactNode } from "react";
 import { useBackend, useLockReason } from "../backend/BackendContext";
 import type {
   ProjectSavedView,
-  ProjectState,
   SavedViewSetting,
   ViewRegion,
 } from "../backend/BackendClient";
@@ -23,6 +22,7 @@ import {
   shownLayerCombination,
   shownStyle,
   type OwnKind,
+  type ProjectViews,
 } from "./SavedViews";
 import { lengthWithSymbol, useUnits } from "./Units";
 import { OWN, OWN_SETTINGS } from "./ViewChoice";
@@ -52,7 +52,7 @@ export function SavedViewFields({
   onSet,
   answers,
 }: {
-  project: ProjectState;
+  project: ProjectViews;
   savedView: ProjectSavedView;
   shownRegion: (() => ViewRegion | null) | null;
   onSet: (setting: SavedViewSetting) => Promise<void>;

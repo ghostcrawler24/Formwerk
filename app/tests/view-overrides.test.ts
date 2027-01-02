@@ -9,6 +9,7 @@ import type {
 } from "../src/backend/BackendClient";
 import { MockBackendClient, mockProject, mockStoreyScene } from "../src/backend/MockBackendClient";
 import { MOCK_ATTRIBUTES } from "../src/backend/mock/Attributes";
+import { showView } from "./displaySupport";
 
 /*
  * Die View Overrides (#591) at Seam C: they draw one component differently in one View and in no
@@ -434,7 +435,7 @@ test("what shows through is drawn as the view above, without an override or a ch
   );
   expect(reset.scenesBelow).toBeUndefined();
   const choose = (id: string, penSetId: string) =>
-    ok(backend.changeSavedView(id, [{ setting: "combination", kind: "penSet", id: penSetId }]));
+    ok(showView(backend, id, [{ setting: "combination", kind: "penSet", id: penSetId }]));
   const chosen = await choose(GROUND, "pen-set-003");
   expect(chosen.scenes[0].penSetId).toBe("pen-set-003");
   expect(chosen.scenesBelow).toEqual([{ storeyId: "storey-001", scene: ground }]);

@@ -20,8 +20,8 @@
 //! questions alone.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
 
-use geometry::GeometryEngine;
 use project_kernel::{ChangeOperation as KernelOperation, ProjectSnapshot, ProvenanceResultEntry};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -37,11 +37,11 @@ use super::provenance::{OrderRecord, lapsed_entries, log_failure, result_entries
 use crate::profile::Profiler;
 use crate::progress::Progress;
 use crate::saved_views::ViewSessions;
-use crate::scene::{ComponentSources, MeshCache, ProjectScenes, RenovationDisplay};
-use crate::state_scene::StatePainter;
+use crate::scene::{Asked, MeshCache, ProjectScenes, RenovationDisplay, SceneGeometry};
+use crate::state_scene::SceneTools;
 use crate::{
-    AllStoreysScene, ChangeEntry, ChangeResult, ChangeStatus, Orchestrator, OrchestratorError,
-    StoreyScene, ViewScene,
+    AllStoreysScene, ChangeEntry, ChangeResult, ChangeStatus, OpenProject, Orchestrator,
+    OrchestratorError, StoreyScene, ViewScene,
 };
 
 /// The open AI Change Set of the project, as the chat and the views show it.
@@ -150,6 +150,8 @@ pub(crate) struct OpenSet {
     /// logged as blocked.
     was_open: Vec<bool>,
     preview: AiPreview,
+    /// The geometry of the meshes of the preview, for the Mesh-Store once it goes out.
+    preview_geometry: Arc<SceneGeometry>,
     /// The display meshes of the preview, apart from those of the project.
     meshes: MeshCache,
 }
@@ -195,6 +197,9 @@ impl Orchestrator {
     /// The open AI Change Set of the project with its preview; `None` without one.
     pub fn ai_open_set(&self) -> Option<AiOpenSet> {
         let open = self.ai.open_set.as_ref()?;
+        self.scene_tools
+            .mesh_store
+            .preview_goes_out(&open.preview_geometry);
         let entries = open
             .set
             .entries()
@@ -278,15 +283,17 @@ impl Orchestrator {
                 }
             }
             AiDecision::Accept => {
-                let snapshot = self.current_project()?.snapshot.clone();
-                let snapshot = match self.with_id_scheme(snapshot) {
+                let project = self.current_project()?;
+                let report = project.report.clone();
+                let snapshot = match self.with_id_scheme(project.snapshot.clone()) {
                     Ok(snapshot) => snapshot,
                     Err(error) => {
                         self.ai.open_set = Some(open);
                         return Err(error);
                     }
                 };
-                open.set.recheck_on(snapshot, &indices, &self.profiler);
+                open.set
+                    .recheck_on(snapshot, &report, &indices, &self.profiler);
                 let applied = self.apply_ai_entries(&mut open.set, &indices, &open.record);
                 let applied = match applied {
                     Ok(applied) => applied.applied,
@@ -382,6 +389,7 @@ impl Orchestrator {
             logged,
             was_open,
             preview: AiPreview::default(),
+            preview_geometry: Arc::default(),
             meshes: MeshCache::default(),
         });
         self.recheck_ai_set();
@@ -431,7 +439,8 @@ impl Orchestrator {
         // With the ID-Schema of the branch that is current now, as applying the entries (#544).
         let scheme = self.id_scheme_or_kept(&project.snapshot);
         let snapshot = project.snapshot.clone().with_optional_id_scheme(scheme);
-        open.set.recheck_on(snapshot, &undecided, &self.profiler);
+        open.set
+            .recheck_on(snapshot, &project.report, &undecided, &self.profiler);
         for &index in &undecided {
             let entry = &open.set.entries()[index];
             open.was_open[index] |= entry.is_valid() || entry.is_locked();
@@ -452,20 +461,26 @@ impl Orchestrator {
     /// last checked: what a view shows of the project it shows of the preview (#593). Nothing
     /// without an open set or an open project.
     pub(crate) fn redraw_ai_preview(&mut self) {
+        if self.ai.open_set.is_none() {
+            return;
+        }
+        // What the entries delete or hide is drawn as the project has it, on every Storey (#667).
+        let complete = self.complete_scenes();
         let Some(project) = self.open_project.as_ref() else {
             return;
         };
         let Some(open) = self.ai.open_set.as_mut() else {
             return;
         };
+        // The bodies and floor plans of the project serve it too: it costs what its entries change.
+        open.meshes.share(&self.mesh_cache);
         open.build_preview(
-            self.geometry_engine.as_ref(),
+            &self.scene_tools,
+            &self.profiler,
+            project,
+            complete.as_ref().unwrap_or(&project.scenes),
             &self.view_sessions,
             self.renovation_filter.as_deref(),
-            &project.id_aliases,
-            &self.component_sources,
-            &project.scenes,
-            &self.profiler,
         );
     }
 
@@ -578,21 +593,18 @@ impl OpenSet {
         }
     }
 
-    /// Builds the preview of the valid ones of the undecided entries, checked on the project
-    /// with the scenes `scenes`, its components those of the walls and of the kinds among
-    /// `sources`: the floor plans as `sessions` show the views, 3D with the Umbau-Filter
-    /// `renovation_filter`, the Override-Regeln with the ID aliases of the project.
-    // The profiler comes on top of everything the scenes are made of.
-    #[allow(clippy::too_many_arguments)]
+    /// Builds the preview of the valid ones of the undecided entries, checked on the open
+    /// project `project` with its complete `scenes` and made with `tools`: the floor plans as
+    /// `sessions` show the views, 3D with the Umbau-Filter `renovation_filter`, the
+    /// Override-Regeln with the ID aliases of the project.
     fn build_preview(
         &mut self,
-        engine: &dyn GeometryEngine,
+        tools: &SceneTools,
+        profiler: &Profiler,
+        project: &OpenProject,
+        scenes: &ProjectScenes,
         sessions: &ViewSessions,
         renovation_filter: Option<&str>,
-        id_aliases: &[project_kernel::IdAlias],
-        sources: &ComponentSources,
-        scenes: &ProjectScenes,
-        profiler: &Profiler,
     ) {
         let undecided: Vec<usize> = (0..self.decisions.len())
             .filter(|&index| self.decisions[index].is_none())
@@ -604,16 +616,14 @@ impl OpenSet {
             .expect("an open set is checked")
             .clone();
         let after = self.meshes.scenes(
-            &StatePainter {
-                engine,
-                sources,
-                views: sessions.plans(&after, id_aliases),
-                renovation: RenovationDisplay::of(&after, renovation_filter),
-                view: None,
+            &tools.painter(
                 profiler,
-            },
+                sessions.plans(&after, &project.id_aliases),
+                RenovationDisplay::of(&after, renovation_filter),
+            ),
             &after,
-            &profiler.derived(&after),
+            &profiler.derived(&after, Some((&project.snapshot, &project.derived))),
+            Asked::Everything,
             Progress::none(),
         );
         proposed.mark_hosts([&after, scenes]);
@@ -627,11 +637,14 @@ impl OpenSet {
                     let hidden = hidden.contains(id).then_some(AiProposed::Hidden);
                     deleted(id).or(hidden)
                 });
+                preview.parts.extend(gone.parts);
                 preview.meshes.extend(gone.meshes);
                 preview.walls.extend(gone.walls);
                 preview.cut_polygons.extend(gone.cut_polygons);
                 preview.outlines.extend(gone.outlines);
                 preview.lines.extend(gone.lines);
+                let gone_keys = gone.plan_keys.into_iter().flatten();
+                preview.plan_keys.get_or_insert_default().extend(gone_keys);
             }
             preview
         };
@@ -663,6 +676,15 @@ impl OpenSet {
             all_storeys_scene: {
                 let mut meshes = marked(&after.all_storeys.meshes, &|id| proposed.in_model(id));
                 meshes.extend(marked(&scenes.all_storeys.meshes, &deleted));
+                let of_model = |scene: &AllStoreysScene, mark: &dyn Fn(&str) -> bool| {
+                    let parts = scene.parts.iter();
+                    parts
+                        .filter(|part| mark(&part.entity_id))
+                        .cloned()
+                        .collect::<Vec<_>>()
+                };
+                let mut parts = of_model(&after.all_storeys, &|id| proposed.in_model(id).is_some());
+                parts.extend(of_model(&scenes.all_storeys, &|id| deleted(id).is_some()));
                 let mut surfaces = after.all_storeys.surfaces.clone();
                 for surface in &scenes.all_storeys.surfaces {
                     if !surfaces.contains(surface) {
@@ -670,12 +692,25 @@ impl OpenSet {
                     }
                 }
                 AllStoreysScene {
+                    parts,
                     meshes,
                     surfaces,
                     ..AllStoreysScene::default()
                 }
             },
         };
+        // A view may show components 3D does not, with a Layer Combination or Umbau-Filter of
+        // its own.
+        let views = self.preview.view_scenes.iter().map(|view| &view.scene);
+        let of_plans = self.preview.scenes.iter().chain(views);
+        let in_model = &self.preview.all_storeys_scene.meshes;
+        self.preview_geometry = Arc::new(SceneGeometry::from_scenes(
+            in_model
+                .iter()
+                .chain(of_plans.clone().flat_map(|scene| &scene.meshes)),
+            of_plans.flat_map(|scene| scene.plan_keys.iter().flatten()),
+            [&after.geometry, &scenes.geometry],
+        ));
     }
 }
 
@@ -821,6 +856,7 @@ fn components_in(scene: &StoreyScene) -> impl Iterator<Item = &str> {
 /// `scene` with only the components `mark` gives a mark, its walls and meshes marked.
 fn only(scene: &StoreyScene, mark: &dyn Fn(&str) -> Option<AiProposed>) -> StoreyScene {
     let mut scene = scene.clone();
+    scene.parts.retain(|part| mark(&part.entity_id).is_some());
     scene.meshes = marked(&scene.meshes, mark);
     scene.walls.retain_mut(|wall| {
         wall.proposed = mark(&wall.entity_id);
@@ -833,6 +869,9 @@ fn only(scene: &StoreyScene, mark: &dyn Fn(&str) -> Option<AiProposed>) -> Store
         .outlines
         .retain(|outline| mark(&outline.entity_id).is_some());
     scene.lines.retain(|line| mark(&line.entity_id).is_some());
+    if let Some(keys) = &mut scene.plan_keys {
+        keys.retain(|key| mark(&key.entity_id).is_some());
+    }
     scene
 }
 

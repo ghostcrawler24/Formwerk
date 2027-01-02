@@ -6,7 +6,7 @@
  * stringers and handrail, its faces named and coloured like those of the core.
  */
 
-import type { SceneMesh, SceneStair, StoreyScene } from "../BackendClient";
+import type { SceneStair, StoreyScene } from "../BackendClient";
 import {
   StairLayoutError,
   stairLayout,
@@ -14,9 +14,10 @@ import {
   type StairLayout,
   type StairShape,
 } from "../../plan/StairLayout";
+import type { MockMesh } from "./Meshes";
 import type { MockProjectState } from "./MockProject";
 import type { MockPlanDisplay } from "./ModelViewOptions";
-import { mockSlabMesh } from "./Scene";
+import { mockSlabMesh, withMeshKey } from "./Scene";
 import { handrailAxes } from "./StairHandrail";
 import { stairPlan } from "./StairPlan";
 import { shapeOf, stairStorey, stairsOf, type MockStair } from "./Stairs";
@@ -55,7 +56,7 @@ function laidOut(
 export function stairParts(
   state: MockProjectState,
   storeyId: string,
-): { stairs: SceneStair[]; meshes: SceneMesh[] } {
+): { stairs: SceneStair[]; meshes: MockMesh[] } {
   const found = laidOut(state, storeyId);
   return {
     stairs: found.map(({ stair: { id }, shape: { walkingLine, ...shape } }) => ({
@@ -77,7 +78,7 @@ function stairMesh(
   state: MockProjectState,
   { id, values }: MockStair,
   layout: StairLayout,
-): SceneMesh {
+): MockMesh {
   const surfaceOf = (part: string): string | null => {
     const material = state.attributes.buildingMaterial.find(
       (entry) => entry.id === values[`${part}.materialRef`],
@@ -128,7 +129,7 @@ function stairMesh(
     const surfaceId = name.startsWith("landing") ? surfaceOf("landing") : surfaces[name];
     return { name, start, count: own.length, surfaceId };
   });
-  return {
+  return withMeshKey({
     entityId: id,
     positions,
     normals,
@@ -137,7 +138,7 @@ function stairMesh(
     surfaceId: surfaces.tread,
     wireframe: false,
     groups,
-  };
+  });
 }
 
 /**

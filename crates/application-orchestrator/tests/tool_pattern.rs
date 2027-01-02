@@ -15,7 +15,7 @@ use serde_json::json;
 mod drawn_kinds;
 mod support;
 use drawn_kinds::{component_in_fixtures, drawn_kinds};
-use support::{FakeEngine, UserDataFolder, fixture_project, orchestrator_with};
+use support::{FakeEngine, UserDataFolder, fixture_project, geometry_of, orchestrator_with};
 
 /// What the orchestrator gives of a component of a kind.
 struct Shown {
@@ -33,12 +33,20 @@ fn shown(kind: &ComponentKind) -> Shown {
     let user_data = UserDataFolder::new();
     let mut orchestrator = orchestrator_with(FakeEngine::new(), &user_data);
     let state = orchestrator.open_project(project.path()).unwrap();
+    let store = orchestrator.mesh_store();
     let faces = state
         .all_storeys_scene
         .meshes
         .iter()
         .filter(|mesh| mesh.entity_id == id)
-        .map(|mesh| mesh.groups.iter().map(|group| group.name.clone()).collect())
+        .map(|mesh| {
+            let geometry = geometry_of(&store, mesh);
+            geometry
+                .groups
+                .iter()
+                .map(|group| group.name.clone())
+                .collect()
+        })
         .collect();
 
     let call = json!({ "name": "describe_type", "arguments": { "name": kind.record_text() } });

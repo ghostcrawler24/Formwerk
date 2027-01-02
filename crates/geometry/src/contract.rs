@@ -14,6 +14,11 @@
 //! a union and a difference keep the names of both solids, a trim those of the faces it
 //! keeps and the name of its cut face, whose normals are the plane's. The expected values
 //! are worked out by hand for each solid, those of plane faces from their corners.
+//!
+//! Its model edges come as segments of two ends, every end lies on a triangle, and together
+//! they are as long as the edges of the solid without those between faces that meet at less
+//! than [`CREASE_ANGLE`] (where the arch of the arched profile runs on into its jambs), so
+//! none is missing and none runs across a face.
 
 use crate::{DisplayMesh, FaceNames, GeometryEngine, Placement, Plane, Profile, Segment, Solid};
 
@@ -24,6 +29,8 @@ const COORDINATE_TOLERANCE: f64 = 1e-5;
 const VOLUME_TOLERANCE: f64 = 1e-5;
 /// Allowed relative deviation of the area of a plane face.
 const AREA_TOLERANCE: f64 = 1e-5;
+/// Allowed relative deviation of the length of all straight edges together.
+const EDGE_LENGTH_TOLERANCE: f64 = 1e-5;
 /// Allowed deviation of a normal's length from 1.
 const NORMAL_TOLERANCE: f64 = 1e-5;
 
@@ -31,6 +38,10 @@ const NORMAL_TOLERANCE: f64 = 1e-5;
 /// (metres). An engine triangulates an arc at least this finely, so a mesh of a profile
 /// with arcs may miss its bounding box and its volume by this much.
 pub const CHORD_TOLERANCE: f64 = 0.001;
+
+/// Smallest angle (degrees) between the normals of two faces at their common edge for the edge
+/// to belong to [`DisplayMesh::edges`]: below it the faces run on into each other.
+pub const CREASE_ANGLE: f64 = 1.0;
 
 /// Tessellates every contract solid with the engine and panics with the first property a
 /// mesh violates.
@@ -49,6 +60,7 @@ pub fn assert_fulfilled_by(engine: &dyn GeometryEngine) {
         assert_bounding_box(&mesh, &expected);
         assert_volume(&mesh, &expected);
         assert_groups(&mesh, &expected);
+        assert_edges(&mesh, &expected);
     }
 }
 
@@ -66,6 +78,10 @@ struct ContractSolid {
     volume_tolerance: f64,
     /// The groups of the display mesh in their order.
     groups: Vec<ExpectedGroup>,
+    /// Length of all model edges together.
+    edge_length: f64,
+    /// Allowed absolute deviation of that length.
+    edge_length_tolerance: f64,
 }
 
 impl ContractSolid {
@@ -76,6 +92,7 @@ impl ContractSolid {
         [min, max]: [[f64; 3]; 2],
         volume: f64,
         groups: Vec<ExpectedGroup>,
+        edge_length: f64,
     ) -> Self {
         Self {
             entity_id,
@@ -86,6 +103,8 @@ impl ContractSolid {
             volume,
             volume_tolerance: VOLUME_TOLERANCE * volume,
             groups,
+            edge_length,
+            edge_length_tolerance: EDGE_LENGTH_TOLERANCE * edge_length,
         }
     }
 }
@@ -229,6 +248,12 @@ fn cuboid(min: [f64; 3], max: [f64; 3], names: FaceNames) -> (Solid, Vec<Expecte
     let vector = [0.0, 0.0, max[2] - min[2]];
     let groups = prism_groups(min[2], &corners, vector, &names);
     (prism(min[2], &corners, vector, names), groups)
+}
+
+/// Length of the twelve edges of a box or parallelepiped with the edges `a`, `b` and `c` at
+/// one corner.
+fn box_edge_length(a: f64, b: f64, c: f64) -> f64 {
+    4.0 * (a + b + c)
 }
 
 fn contract_solids() -> Vec<ContractSolid> {
@@ -490,6 +515,7 @@ fn contract_solids() -> Vec<ContractSolid> {
             [[0.0, -0.12, 0.0], [4.0, 0.12, 2.8]],
             4.0 * 0.24 * 2.8,
             prism_groups(0.0, &wall, [0.0, 0.0, 2.8], &wall_names),
+            box_edge_length(4.0, 0.24, 2.8),
         ),
         ContractSolid::plane(
             "extrude-clockwise-profile",
@@ -497,6 +523,7 @@ fn contract_solids() -> Vec<ContractSolid> {
             [[0.92, 0.94, 0.5], [4.08, 5.06, 3.5]],
             5.0 * 0.2 * 3.0,
             prism_groups(0.5, &clockwise, [0.0, 0.0, 3.0], &numbered),
+            box_edge_length(5.0, 0.2, 3.0),
         ),
         ContractSolid::plane(
             "extrude-oblique",
@@ -504,6 +531,7 @@ fn contract_solids() -> Vec<ContractSolid> {
             [[0.0, -0.12, 0.0], [4.0, 0.42, 2.8]],
             4.0 * 0.24 * 2.8,
             prism_groups(0.0, &wall, oblique, &numbered),
+            box_edge_length(4.0, 0.24, 0.3f64.hypot(2.8)),
         ),
         ContractSolid {
             entity_id: "extrude-arcs",
@@ -514,6 +542,9 @@ fn contract_solids() -> Vec<ContractSolid> {
             volume: std::f64::consts::FRAC_PI_2 * (outer * outer - inner * inner) * height,
             volume_tolerance: CHORD_TOLERANCE * arc_lengths * height,
             groups: half_ring_groups,
+            // The outline at the bottom and the top, and the four upright edges.
+            edge_length: 2.0 * (arc_lengths + 2.0 * (outer - inner)) + 4.0 * height,
+            edge_length_tolerance: CHORD_TOLERANCE * 4.0 * pi,
         },
         ContractSolid::plane(
             "union",
@@ -521,6 +552,7 @@ fn contract_solids() -> Vec<ContractSolid> {
             [[0.0, 0.0, 0.0], [5.24, 3.0, 2.8]],
             (4.0 * 0.24 + 0.24 * 3.0) * 2.8,
             merged(first_groups, second_groups),
+            box_edge_length(4.0, 0.24, 2.8) + box_edge_length(0.24, 3.0, 2.8),
         ),
         ContractSolid::plane(
             "difference",
@@ -528,6 +560,7 @@ fn contract_solids() -> Vec<ContractSolid> {
             [[0.0, 0.0, 0.0], [4.0, 2.0, 3.0]],
             4.0 * 2.0 * 3.0 - 2.0 * 1.0 * 1.0,
             merged(kept_groups, cavity_groups),
+            box_edge_length(4.0, 2.0, 3.0) + box_edge_length(2.0, 1.0, 1.0),
         ),
         ContractSolid::plane(
             "trim-slope",
@@ -539,6 +572,8 @@ fn contract_solids() -> Vec<ContractSolid> {
             [[0.0, 0.0, 0.0], [4.0, 2.0, 3.0]],
             4.0 * 2.0 * 3.0 - 3.0 * 2.0 * 1.5 / 2.0,
             slope_groups,
+            // The five-sided outline on either side and the five edges between them.
+            2.0 * (4.0 + 1.5 + 3f64.hypot(1.5) + 1.0 + 3.0) + 5.0 * 2.0,
         ),
         ContractSolid::plane(
             "trim-corner",
@@ -550,6 +585,8 @@ fn contract_solids() -> Vec<ContractSolid> {
             [[0.0, 0.0, 0.0], [4.0, 2.0, 3.0]],
             4.0 * 2.0 * 3.0 - 1.0 / 6.0,
             chamfer_groups,
+            // 1 m less on the three edges at the corner, and the three sides of the cut.
+            box_edge_length(4.0, 2.0, 3.0) - 3.0 + 3.0 * 2f64.sqrt(),
         ),
         ContractSolid {
             entity_id: "placed-arch",
@@ -560,6 +597,10 @@ fn contract_solids() -> Vec<ContractSolid> {
             volume: arch_face * depth,
             volume_tolerance: CHORD_TOLERANCE * pi * arch_radius * depth,
             groups: arch_groups,
+            // The outline on either face and the two edges at the sill; the arch runs on into
+            // the jambs without an edge.
+            edge_length: 2.0 * (3.0 + pi * arch_radius) + 2.0 * depth,
+            edge_length_tolerance: CHORD_TOLERANCE * 2.0 * pi,
         },
     ]
 }
@@ -727,6 +768,70 @@ fn assert_groups(mesh: &DisplayMesh, expected: &ContractSolid) {
             }
         }
     }
+}
+
+/// The model edges are segments of two ends that lie on the triangles, and together they are
+/// as long as those of the solid. A chord over an arc of the angle φ is shorter than the arc
+/// by at most φ · [`CHORD_TOLERANCE`] / 3.
+fn assert_edges(mesh: &DisplayMesh, expected: &ContractSolid) {
+    let entity_id = &mesh.entity_id;
+    assert!(!mesh.edges.is_empty(), "`{entity_id}` should have edges");
+    assert_eq!(
+        mesh.edges.len() % 6,
+        0,
+        "edges of `{entity_id}` should be x, y, z of two ends per segment"
+    );
+    assert!(
+        mesh.edges.iter().all(|value| value.is_finite()),
+        "edges of `{entity_id}` should be finite"
+    );
+    let positions: Vec<[f64; 3]> = vectors(&mesh.positions).collect();
+    let triangles: Vec<[[f64; 3]; 3]> = mesh
+        .indices
+        .chunks_exact(3)
+        .map(|triangle| [0, 1, 2].map(|corner| positions[triangle[corner] as usize]))
+        .collect();
+    let ends: Vec<[f64; 3]> = vectors(&mesh.edges).collect();
+    for &end in &ends {
+        assert!(
+            triangles
+                .iter()
+                .any(|&triangle| distance_from_triangle(end, triangle) <= COORDINATE_TOLERANCE),
+            "the end {end:?} of an edge of `{entity_id}` should lie on its triangles"
+        );
+    }
+    let edge_length: f64 = ends
+        .chunks_exact(2)
+        .map(|segment| length(difference(segment[1], segment[0])))
+        .sum();
+    assert!(
+        (edge_length - expected.edge_length).abs() <= expected.edge_length_tolerance,
+        "length of the edges of `{entity_id}` is {edge_length}, of the solid's {}",
+        expected.edge_length
+    );
+}
+
+/// Distance of `point` from the nearest point of the triangle.
+fn distance_from_triangle(point: [f64; 3], [a, b, c]: [[f64; 3]; 3]) -> f64 {
+    let normal = cross(difference(b, a), difference(c, a));
+    let sides = [(a, b), (b, c), (c, a)];
+    let above_or_below = length(normal) > 0.0
+        && sides.iter().all(|&(from, to)| {
+            dot(cross(difference(to, from), difference(point, from)), normal) >= 0.0
+        });
+    if above_or_below {
+        return dot(difference(point, a), normal).abs() / length(normal);
+    }
+    sides
+        .iter()
+        .map(|&(from, to)| {
+            let side = difference(to, from);
+            let along = dot(difference(point, from), side) / dot(side, side).max(f64::MIN_POSITIVE);
+            let along = along.clamp(0.0, 1.0);
+            let nearest = [0, 1, 2].map(|axis| from[axis] + side[axis] * along);
+            length(difference(point, nearest))
+        })
+        .fold(f64::INFINITY, f64::min)
 }
 
 /// Consecutive x, y, z as vectors in `f64`.

@@ -1,0 +1,59 @@
+/* The choice from a long list (#626): a button like a list to choose from, the options over
+   everything (fixed, so that neither a dialog nor a panel cuts them off), each placed where it
+   lies in the whole list. */
+.long-select {
+  display: flex;
+  min-width: 0;
+}
+
+.long-select > button {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.long-list {
+  position: fixed;
+  z-index: 20;
+  min-width: 200px;
+  overflow-y: auto;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-l);
+  box-shadow: 0 6px 20px var(--shadow);
+}
+
+.long-list:focus {
+  outline: 1px solid var(--accent-dim);
+}
+
+.long-list-options {
+  position: relative;
+}
+
+.long-option {
+  position: absolute;
+  right: 4px;
+  left: 4px;
+  padding: 0 6px;
+  overflow: hidden;
+  border-radius: var(--radius-m);
+  color: var(--text);
+  font-size: 12px;
+  line-height: 22px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.long-option.active {
+  background: var(--panel2);
+}
+
+.long-option[aria-selected="true"] {
+  font-weight: 600;
+}

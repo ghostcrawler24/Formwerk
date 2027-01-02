@@ -65,6 +65,38 @@ async projectState() : Promise<Result<ProjectState, ErrorMessage>> {
 }
 },
 /**
+ * Tells what the App shows now (#667): `places` are the floor plans of the active tabs and what
+ * shows through them, `model` says whether a 3D view is visible. The answer to a change has
+ * these floor plans at once, and `draw_pending` computes them first. Nothing is computed here,
+ * and the state stays as it is. What shows through names its place also where
+ * `ProjectState` has no scene of its own for it. It holds until the next call; a project just
+ * opened shows the Erdgeschoss (elevation 0) or the lowest Storey. An error without an open
+ * project.
+ */
+async showPlans(places: ScenePlace[], model: boolean) : Promise<Result<null, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("show_plans", { places, model }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Computes the next piece of `ProjectState.pending` (#667): a floor plan shown, else the bodies
+ * if 3D is visible, else the floor plan nearest to those shown, else the bodies. Bodies come in
+ * short steps, and their scenes with the last one; until then the answer has the
+ * `sceneRevision` it is based on. Its `pending` is what is missing after it; with nothing
+ * missing it changes nothing. An error without an open project.
+ */
+async drawPending() : Promise<Result<DisplayChange, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("draw_pending") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
  * Creates a straight wall in the open project („Wand anlegen“) on the Storey
  * `wall.baseStorey`, with its axis from `wall.start` to `wall.end` (project coordinates in
  * metres) and the parameters `wall.parameters` of its Main Node, e.g. the
@@ -1089,9 +1121,10 @@ async createSavedView(savedView: NewSavedView) : Promise<Result<ChangeResult, Er
  * plan View (#583), or a Storey that has none yet (#579), which takes every setting but the
  * scale and the region, e.g. the Pen Set or the Umbau-Filter (#593), until the project is
  * closed; `ProjectState.views` and `storeys` name what is shown. Own values (#594) are
- * edited only where a Saved View has some of the kind.
+ * edited only where a Saved View has some of the kind. The answer is not the state of the
+ * project but what is drawn otherwise (#666): the tables, the colours and what is shown.
  */
-async changeSavedView(id: string, settings: SavedViewSetting[]) : Promise<Result<ProjectState, ErrorMessage>> {
+async changeSavedView(id: string, settings: SavedViewSetting[]) : Promise<Result<DisplayChange, ErrorMessage>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("change_saved_view", { id, settings }) };
 } catch (e) {
@@ -1160,9 +1193,10 @@ async saveAsCombination(id: string, kind: CadAttributeKind, names: string[]) : P
 },
 /**
  * „Zurücksetzen“ (#581): shows the Saved View `id` as it is
- * saved. An ID with nothing unsaved changes nothing. An error without an open project.
+ * saved. An ID with nothing unsaved changes nothing. The answer is as with
+ * `change_saved_view`. An error without an open project.
  */
-async resetSavedView(id: string) : Promise<Result<ProjectState, ErrorMessage>> {
+async resetSavedView(id: string) : Promise<Result<DisplayChange, ErrorMessage>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("reset_saved_view", { id }) };
 } catch (e) {
@@ -1816,13 +1850,14 @@ async multiplyObjects(transform: ObjectTransform) : Promise<Result<ChangeResult,
 /**
  * The Umbau-Filter of 3D (#326): chooses the Umbau-Filter `filter_id` of the project (#586; an
  * ID it does not have stands for its first entry), which hides components by their
- * `renovationStatus` (a component without it is new). The state of the project, whose 3D scene
- * lacks the hidden components, which no selection there takes; a floor plan has the one of its
- * view (`change_saved_view`, #593). The choice holds for the session through every change, until
- * the project is opened or closed; nothing is written, so there is neither a Working Change nor
- * an Undo Step. An error without an open project.
+ * `renovationStatus` (a component without it is new). The 3D scene lacks the hidden
+ * components, which no selection there takes; a floor plan has the one of its view
+ * (`change_saved_view`, #593). The answer is what 3D shows otherwise, as with
+ * `change_saved_view`. The choice holds for the session through every change, until the
+ * project is opened or closed; nothing is written, so there is neither a Working Change nor an
+ * Undo Step. An error without an open project.
  */
-async chooseRenovationFilter(filterId: string) : Promise<Result<ProjectState, ErrorMessage>> {
+async chooseRenovationFilter(filterId: string) : Promise<Result<DisplayChange, ErrorMessage>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("choose_renovation_filter", { filterId }) };
 } catch (e) {
@@ -3519,6 +3554,11 @@ cost: number }
  */
 export type AllStoreysScene = { 
 /**
+ * Every component 3D shows (#667), in the order of the project's 3D Objects, as
+ * [`StoreyScene::parts`]: complete also while bodies are missing.
+ */
+parts: ScenePart[]; 
+/**
  * One display mesh per layer of each wall, in the order of the project's 3D Objects
  * and then of the layers; the meshes of the Storeys' scenes, of all of them together. A
  * wall the engine rejects is missing here and stands in the geometry hints instead.
@@ -3916,6 +3956,11 @@ baseMeshes: SceneMesh[];
  */
 baseOutlines: SceneOutline[]; 
 /**
+ * The keys of their floor plans, as in the commit: the `geometryKey` of each names the
+ * triangles of its `baseOutlines` (#662). Optional in TypeScript; the core always sends it.
+ */
+basePlanKeys?: ScenePlanKey[] | null; 
+/**
  * Every component of the Storey that differs from the commit, by ID, in the order of
  * `changes`, the subblocks deleted with a host after it; the others are unchanged.
  */
@@ -3976,6 +4021,26 @@ title: string;
  */
 open: boolean }
 /**
+ * The pieces of the floor plan of one component, as a `StoreyScene` has them.
+ */
+export type ComponentPieces = { 
+/**
+ * See [`ScenePlanKey::pieces_key`].
+ */
+piecesKey: string; cutPolygons: SceneCutPolygon[]; outlines: SceneOutline[]; lines: SceneLine[] }
+/**
+ * What a scene says of one component beside its floor plan.
+ */
+export type ComponentRecord = { 
+/**
+ * ID of the component's 3D Object.
+ */
+entityId: string; 
+/**
+ * Its meshes, one per layer in their order; none if the engine rejects it.
+ */
+meshes: SceneMesh[]; wall?: SceneWall | null; slab?: SceneSlab | null; opening?: SceneOpening | null; stair?: SceneStair | null }
+/**
  * Input of „Ecke verschieben“ (Strecken), as the UI sends it; in metres.
  */
 export type CornerMove = { 
@@ -4034,6 +4099,46 @@ export type DiagnosticSeverity =
  * Validation Warning: the project stays valid.
  */
 "warning"
+/**
+ * What is drawn otherwise since the last answer with a state of the project, and what the views
+ * are shown with now.
+ */
+export type DisplayChange = { 
+/**
+ * The `sceneRevision` of the state with this change.
+ */
+sceneRevision: number; 
+/**
+ * The `sceneRevision` of the state it changes: a UI that has another one cannot use it and
+ * reads the whole state.
+ */
+basedOn: number; 
+/**
+ * The `sceneRevision` of the whole `ProjectState` that went out last. What the UI knows of
+ * the components is what that state has, and what every `DisplayChange` since then named.
+ */
+knownSince: number; 
+/**
+ * The floor plans drawn otherwise, in the order of `ProjectState`; all others are as before.
+ */
+scenes: SceneDisplay[]; 
+/**
+ * Those that are no longer there: what shows through is the floor plan of its own Storey
+ * again.
+ */
+gone: ScenePlace[]; 
+/**
+ * The 3D scene, if it is shown otherwise.
+ */
+model?: ModelDisplay | null; 
+/**
+ * As `ProjectState.pending`, after this change; left out when nothing is missing any more.
+ */
+pending?: PendingScenes | null; 
+/**
+ * As in `ProjectState`, like the fields below: a Layer Combination can have other joins.
+ */
+geometryHints: GeometryHint[]; storeys: ProjectStorey[]; views: ProjectView[]; savedViews: ProjectSavedView[]; renovationFilter: string }
 /**
  * The style a view is drawn in (#593).
  */
@@ -4518,6 +4623,12 @@ deletedMeshes: SceneMesh[];
  */
 deletedOutlines: SceneOutline[]; 
 /**
+ * The keys of its floor plan, as in the common state: the `geometryKey` of each names the
+ * triangles of its `deletedOutlines` (#662). Optional in TypeScript; the core always sends
+ * it.
+ */
+deletedPlanKeys?: ScenePlanKey[] | null; 
+/**
  * Every component of the Storey that differs from the common state, by ID.
  */
 marks: MergeMark[] }
@@ -4628,6 +4739,31 @@ export type ModelCommit = {
  * ID of the commit; for Git the SHA-1 in hexadecimal, as `git log` shows it.
  */
 commitId: string }
+/**
+ * The 3D scene of all Storeys as it is shown now: an `AllStoreysScene` whose components are named
+ * by ID.
+ */
+export type ModelDisplay = { 
+/**
+ * The IDs of the components with meshes, in their order.
+ */
+shown: string[]; 
+/**
+ * As [`AllStoreysScene::parts`].
+ */
+parts: ScenePart[]; surfaces: SceneSurface[]; 
+/**
+ * The IDs of `planHiddenSlabs`.
+ */
+planHiddenSlabs: string[]; 
+/**
+ * The IDs of `planHiddenOpenings`.
+ */
+planHiddenOpenings: string[]; 
+/**
+ * The data of these components that the UI does not have, or has otherwise.
+ */
+records: ComponentRecord[] }
 /**
  * An object that has another ID now: an own new one of the local `main` that moved up from its
  * Main ID to the next free number on a Pull, e.g. from `wall-016` to `wall-017` (#463), or one
@@ -5244,6 +5380,27 @@ export type ParameterState = { state: "missing" } | { state: "set"; value: JsonV
  */
 export type ParameterValue = number | string | boolean | ParameterSetting[][]
 /**
+ * What of the scenes of a state is not computed yet (#667).
+ */
+export type PendingScenes = { 
+/**
+ * The floor plans without their pieces, in the order of `ProjectState`. Each stands in the state
+ * all the same, with its walls, slabs, openings, stairs and `parts`, but without meshes and
+ * tables.
+ */
+plans: ScenePlace[]; 
+/**
+ * Whether bodies are missing: the meshes and geometry hints there are are those of the bodies
+ * built so far.
+ */
+model: boolean; 
+/**
+ * How many bodies are missing, 0 without `model`: it falls with every step of
+ * [`crate::Orchestrator::draw_pending`] that builds bodies, also where nothing is drawn otherwise
+ * yet.
+ */
+bodies: number }
+/**
  * An action that reports its progress, as the UI knows it.
  */
 export type ProgressAction = 
@@ -5389,6 +5546,13 @@ export type ProjectSettings = { parameters: ParameterDefinition[]; values: Objec
  */
 export type ProjectState = { 
 /**
+ * Which drawing of the project this is (#666): it is higher after every change and every
+ * other setting of a view, and the same while neither came, also when the state is only
+ * read again. It never goes back in a session, also not with another project. An answer
+ * with a part of the state, e.g. a [`crate::DisplayChange`], says by it what it fits to.
+ */
+sceneRevision: number; 
+/**
  * The project folder.
  */
 folder: string; 
@@ -5434,6 +5598,11 @@ scenesBelow?: SceneBelow[];
  * The scene of all Storeys together, for the 3D view.
  */
 allStoreysScene: AllStoreysScene; 
+/**
+ * What of the scenes is not computed yet (#667): [`crate::Orchestrator::draw_pending`] brings it
+ * piece by piece. Left out when nothing is missing.
+ */
+pending?: PendingScenes | null; 
 /**
  * Name of the Undo Step that Rückgängig takes back next, e.g. „Wand anlegen“; `null`
  * if there is none.
@@ -5532,7 +5701,18 @@ savedViews?: ProjectSavedView[];
 /**
  * The project's View Overrides (#591) by record path.
  */
-viewOverrides?: ProjectViewOverride[] }
+viewOverrides?: ProjectViewOverride[]; 
+/**
+ * What changed in the project folder since the last commit of the current branch (#629), as
+ * [`crate::Orchestrator::working_changes`] gives it; left out if that cannot be told
+ * ([`Self::working_changes_failure`]).
+ */
+workingChanges?: WorkingChanges | null; 
+/**
+ * Why the Working Changes cannot be told, e.g. without a Git repository, as the message for
+ * the panel „Git“; left out otherwise. The project and its changes hold all the same.
+ */
+workingChangesFailure?: string | null }
 /**
  * A Storey of the open project.
  */
@@ -5827,6 +6007,37 @@ hatchOrientation: SceneHatchOrientation }
  */
 export type SceneDash = { dash: number; gap: number }
 /**
+ * A floor plan as it is drawn now: a `StoreyScene` whose components are named by keys. Its lists
+ * are those of the components shown, in their order.
+ */
+export type SceneDisplay = { place: ScenePlace; 
+/**
+ * ID of the Storey drawn, as [`StoreyScene::storey_id`].
+ */
+storeyId: string; 
+/**
+ * The components the floor plan draws, in their order: `piecesKey` names their cut polygons,
+ * outlines and lines.
+ */
+planKeys: ScenePlanKey[]; 
+/**
+ * The IDs of all components shown, in their order, if some of them have no floor plan because
+ * the engine rejects them; left out, those of `planKeys` are all.
+ */
+shown?: string[] | null; 
+/**
+ * As [`StoreyScene::parts`].
+ */
+parts: ScenePart[]; surfaces: SceneSurface[]; hatchPatterns: SceneHatchPattern[]; pens: ScenePen[]; lineTypes: SceneLineType[]; penSetId: string | null; appearances?: SceneAppearance[] | null; 
+/**
+ * The data of components shown that the UI does not have, or has otherwise.
+ */
+records: ComponentRecord[]; 
+/**
+ * The pieces `planKeys` names that the UI does not have.
+ */
+pieces: ComponentPieces[] }
+/**
  * The glow of a Surface (`emission`, #188): a colour and its strength; with a strength of
  * 0 it does not glow.
  */
@@ -5839,30 +6050,6 @@ color: string;
  * Strength, at least 0.
  */
 strength: number }
-/**
- * The triangles of a [`SceneMesh`] on the faces of one name, with their Surface.
- */
-export type SceneFaceGroup = { 
-/**
- * Name of the faces: a side of the wall (`left`, `right`, `start`, `end`, `top`,
- * `bottom`) or of the slab (`top`, `bottom`, `edge-<n>`, `cutout-<k>-edge-<n>`), or a face
- * inside it (`boundary-<n>` between layer n and n + 1, `notch`, `slope-divider`).
- */
-name: string; 
-/**
- * Position of the group's first index in `indices`.
- */
-start: number; 
-/**
- * Number of the group's indices, three per triangle.
- */
-count: number; 
-/**
- * ID of the Surface the faces show (see the Storey's `surfaces`): the one
- * `parameters.sideSurfaces` gives their side (#187, #478), else the one of all sides, else
- * that of the layer's Building Material; `null` for none.
- */
-surfaceId: string | null }
 /**
  * One family of parallel lines of a Hatch Pattern.
  */
@@ -5986,9 +6173,8 @@ dashes: SceneDash[];
  */
 scale: LineTypeScale }
 /**
- * Display mesh of one layer of a 3D Object as number sequences, in project coordinates
- * (metres) with Z up. Every face has its own vertices; triangles run counter-clockwise
- * seen from outside. A 3D Object has one mesh per layer.
+ * Display mesh of one layer of a 3D Object: names its geometry, which `meshes(keys)` gives
+ * (#623), and carries what does not depend on it. A 3D Object has one mesh per layer.
  */
 export type SceneMesh = { 
 /**
@@ -5996,17 +6182,13 @@ export type SceneMesh = {
  */
 entityId: string; 
 /**
- * Vertex positions as consecutive x, y, z.
+ * The Mesh Key (#618): names the geometry of this 3D Object and layer
+ * ([`MeshGeometry`](super::MeshGeometry)), the triangles with the Surfaces of their faces
+ * and the model edges. The same key is the same geometry, in every scene; what the Layer
+ * or the AI Access say now (`wireframe`, `locked`, `aiAccess`) and `proposed` leave it as
+ * it is.
  */
-positions: number[]; 
-/**
- * Unit normal per vertex as consecutive x, y, z.
- */
-normals: number[]; 
-/**
- * Every three indices into the vertices form one triangle.
- */
-indices: number[]; 
+meshKey: string; 
 /**
  * Index of the layer the mesh shows, counted from 0 at the wall's left face (seen from
  * the start to the end of its axis).
@@ -6036,13 +6218,7 @@ aiAccess?: AiAccess;
 /**
  * Only in the preview of an open AI Change Set (#223), as [`SceneWall::proposed`].
  */
-proposed?: AiProposed | null; 
-/**
- * The triangles by the name of the faces they lie on (ADR 0007), each group with the
- * Surface it shows, like the groups of a three.js `BufferGeometry`: ranges of `indices`
- * one after the other that together hold every triangle once.
- */
-groups: SceneFaceGroup[] }
+proposed?: AiProposed | null }
 /**
  * A window or door of a Storey's scene (#331): where it sits in its wall, as the tools work
  * with it, e.g. to refuse a window over another one.
@@ -6146,6 +6322,22 @@ pen: number;
  */
 kind: OutlineKind }
 /**
+ * A component a floor plan shows, whether its body is built yet or not (#667).
+ */
+export type ScenePart = { 
+/**
+ * ID of the component's 3D Object.
+ */
+entityId: string; 
+/**
+ * Whether its Layer is locked (#171).
+ */
+locked: boolean; 
+/**
+ * Whether the AI may change it (#225).
+ */
+aiAccess: AiAccess }
+/**
  * A pen of the Pen Set.
  */
 export type ScenePen = { 
@@ -6161,6 +6353,56 @@ color: string;
  * Width in millimetres on paper; the floor plan draws it at the scale 1:100.
  */
 width: number }
+/**
+ * Which floor plan of a `ProjectState` a scene is.
+ */
+export type ScenePlace = 
+/**
+ * That of the Storey with this ID, in `scenes`.
+ */
+{ kind: "storey"; id: string } | 
+/**
+ * What shows through the floor plan of the Storey with this ID, in `scenesBelow`.
+ */
+{ kind: "belowStorey"; id: string } | 
+/**
+ * That of the open Saved View with this ID, in `viewScenes`.
+ */
+{ kind: "view"; id: string } | 
+/**
+ * What shows through that one, its `sceneBelow`.
+ */
+{ kind: "belowView"; id: string }
+/**
+ * The Plan Key of a component in the floor plan of a Storey (#624).
+ */
+export type ScenePlanKey = { 
+/**
+ * ID of the component's 3D Object.
+ */
+entityId: string; 
+/**
+ * The same key means the same floor plan of the component, in every scene, form and
+ * Darstellung (#666, ADR 0024) together: its cut polygons, outlines and lines, the entries of
+ * the Hatch Patterns, pens and Line Types they name, and the colour and the fill the scene
+ * gives it in `appearances`. It changes with any of them and with nothing else; no two
+ * components share one.
+ */
+planKey: string; 
+/**
+ * The same key means the same `cutPolygons`, `outlines` and `lines` of the component,
+ * whatever the pens, Hatch Patterns and Line Types they name look like (#666): a
+ * [`DisplayChange`](crate::DisplayChange) names pieces the UI has already by it. Optional in
+ * TypeScript, like `geometryKey`.
+ */
+piecesKey?: string | null; 
+/**
+ * The Plan-Geometrie-Schlüssel (#662, ADR 0024): the same key means the same form, whatever
+ * pens, Hatch Patterns, Line Types and colours draw it. `BackendClient.meshes` gives under it
+ * the triangles of the component's `cutPolygons` and `outlines`. Optional in TypeScript, for
+ * a scene that names none; the core always sends it.
+ */
+geometryKey?: string | null }
 /**
  * The reveal of a [`SceneOpening`] (#343), with the values of `parameters.reveal`.
  */
@@ -6429,6 +6671,11 @@ thickness: number;
  */
 height: number; 
 /**
+ * Height of the floor of the wall (metres, project coordinates): the z of its axis, where its
+ * body stands, known from the parameters before the body is built (#667).
+ */
+floor: number; 
+/**
  * Where the axis, the reference line, lies in the body: its distance from the left long
  * face across the axis (metres), from 0 to `thickness`, looking from the start to the
  * end point of the axis. The Project Kernel resolves every Reference Side to it.
@@ -6583,6 +6830,12 @@ export type StoreyScene = {
  */
 storeyId: string; 
 /**
+ * Every component the floor plan shows (#667), in the order it draws them: to select them, for
+ * their locks and the lists, also where the floor plan or the bodies are not computed yet. A
+ * component the engine is known to reject is missing, like its meshes, except a window or door.
+ */
+parts: ScenePart[]; 
+/**
  * One display mesh per layer of each wall of the Storey with typed wall parameters,
  * in the order of the project's 3D Objects and then of the layers. A wall the engine
  * rejects is missing here and stands in the geometry hints instead.
@@ -6669,7 +6922,13 @@ openings?: SceneOpening[] | null;
  * `outlines`. Optional in TypeScript, so that a scene without it has no stairs; the core
  * always sends it.
  */
-stairs?: SceneStair[] | null }
+stairs?: SceneStair[] | null; 
+/**
+ * The Plan Key of each component the floor plan shows (#624), in the order it draws them,
+ * also of one without pieces, e.g. a wall above the cut plane. Optional in TypeScript, so
+ * that a scene without it is drawn anew each time; the core always sends it.
+ */
+planKeys?: ScenePlanKey[] | null }
 /**
  * An entry Formwerk supplies, from which a new entry can start.
  */

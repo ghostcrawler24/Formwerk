@@ -34,7 +34,7 @@ use serde::{Deserialize, Serialize};
 use crate::plan_views::{OpenView, PlanDisplay, PlanViews};
 use crate::projects::kernel_error;
 use crate::{
-    CadAttributeKind, ChangeResult, ChangeStatus, Orchestrator, OrchestratorError,
+    CadAttributeKind, ChangeResult, ChangeStatus, DisplayChange, Orchestrator, OrchestratorError,
     ParameterSetting, ProjectState,
 };
 
@@ -778,6 +778,7 @@ impl Orchestrator {
             return self.project_state();
         }
         self.view_sessions.open.push(id.to_string());
+        self.later_drawing.show_view(id);
         self.redraw()
     }
 
@@ -814,7 +815,10 @@ impl Orchestrator {
         self.view_sessions.unsaved.remove(id);
         self.view_sessions.open.retain(|open| open != id);
         if let Some(project) = &mut self.open_project {
-            project.scenes.per_view.retain(|scene| scene.view_id != id);
+            let scenes = &mut project.scenes;
+            scenes.per_view.retain(|scene| scene.view_id != id);
+            let pending = scenes.pending.take();
+            scenes.pending = pending.and_then(|pending| pending.without_view(id));
         }
         self.redraw_ai_preview();
         self.project_state()
@@ -829,13 +833,13 @@ impl Orchestrator {
     /// (#583), or a Storey that has none yet (#579), which takes every setting but the scale and
     /// the region, e.g. the Pen Set or the Umbau-Filter (#593), in place of the standards until
     /// the project is closed; those two are up to its tab. Own values (#594) are edited only
-    /// where a Saved View has some. An error means there is no open project, `id` is none of them
-    /// or a value is one it cannot have.
+    /// where a Saved View has some. The answer has only what is drawn otherwise (#666). An error
+    /// means there is no open project, `id` is none of them or a value is one it cannot have.
     pub fn change_saved_view(
         &mut self,
         id: &str,
         settings: &[SavedViewSetting],
-    ) -> Result<ProjectState, OrchestratorError> {
+    ) -> Result<DisplayChange, OrchestratorError> {
         let snapshot = &self.current_project()?.snapshot;
         let refused = |error| kernel_error(snapshot.root(), error);
         let saved = saved_settings(snapshot, id).map_err(refused)?;
@@ -859,7 +863,7 @@ impl Orchestrator {
         for setting in applied.settings {
             self.view_sessions.set(id, &saved, setting);
         }
-        self.redraw()
+        self.redraw_display()
     }
 
     /// „Saved View speichern“ (#581): writes what was set of the Saved View `id` into its record,
@@ -876,11 +880,12 @@ impl Orchestrator {
 
     /// „Zurücksetzen“ (#581): the Saved View `id` is shown as it is saved, a floor plan View
     /// with the standards. An ID without anything unsaved, also one that is gone, changes
-    /// nothing. An error means there is no open project.
-    pub fn reset_saved_view(&mut self, id: &str) -> Result<ProjectState, OrchestratorError> {
+    /// nothing. The answer is as with [`Self::change_saved_view`]. An error means there is no open
+    /// project.
+    pub fn reset_saved_view(&mut self, id: &str) -> Result<DisplayChange, OrchestratorError> {
         match self.view_sessions.unsaved.remove(id) {
-            Some(_) => self.redraw(),
-            None => self.project_state(),
+            Some(_) => self.redraw_display(),
+            None => self.unchanged_display(),
         }
     }
 }

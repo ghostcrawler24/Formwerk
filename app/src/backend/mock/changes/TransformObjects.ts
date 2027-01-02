@@ -1,7 +1,6 @@
 import type {
   ObjectTransform,
   ProjectState,
-  SceneMesh,
   SceneSlab,
   SceneWall,
   Transformation,
@@ -15,6 +14,7 @@ import {
   transformWording,
 } from "../../../plan/Transformation";
 import { withoutConnections } from "../Connections";
+import type { MockMesh } from "../Meshes";
 import {
   changedTo,
   entityIdsOf,
@@ -29,7 +29,7 @@ import {
 } from "../MockProject";
 import { rebuiltMesh } from "../Scene";
 import { slabMesh, slabsOf, transformedSlab } from "../Slabs";
-import { wallParameters } from "../WallParameters";
+import { wallParameters, withOffsetsOf } from "../WallParameters";
 
 /**
  * The name of the Undo Step of `transform` and why it is not done, like the orchestrator's:
@@ -251,7 +251,7 @@ function withCopies(
     ...project,
     scenes: project.scenes.map((scene) => {
       const walls: SceneWall[] = [];
-      const meshes: SceneMesh[] = [];
+      const meshes: MockMesh[] = [];
       const slabs: SceneSlab[] = [];
       for (const { step, renamed } of rounds) {
         for (const slab of slabsOf(scene)) {
@@ -297,8 +297,18 @@ function withCopies(
       };
     }),
   };
+  const parameters = rounds.reduce(
+    (before, { step, renamed }) =>
+      withOffsetsOf(
+        before,
+        [...renamed].flatMap(([id, copy]) => (slabIds.has(id) ? [] : [[copy, id] as const])),
+        state.parameters,
+        step.kind === "raise" ? step.difference : 0,
+      ),
+    state.parameters,
+  );
   return changedTo(
-    { ...state, project: changed },
+    { ...state, project: changed, parameters },
     { numbers: { wall: wallNumber, slab: slabNumber } },
   );
 }
@@ -317,10 +327,10 @@ function transformedWall(wall: SceneWall, transformation: Transformation): Scene
 
 /** The display mesh `mesh` of `wall` gone through `transformation`. */
 function transformedMesh(
-  mesh: SceneMesh,
+  mesh: MockMesh,
   wall: SceneWall,
   transformation: Transformation,
-): SceneMesh {
+): MockMesh {
   if (transformation.kind === "mirror") {
     return rebuiltMesh(mesh, transformedWall(wall, transformation));
   }

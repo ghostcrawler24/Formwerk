@@ -722,6 +722,8 @@ export class MockAi {
       cutPolygons: keep(preview.cutPolygons),
       outlines: keep(preview.outlines),
       lines: keep(preview.lines),
+      planKeys: keep(preview.planKeys ?? []),
+      parts: keep(preview.parts),
     });
     this.#openSet = {
       ...set,
@@ -738,6 +740,7 @@ export class MockAi {
             }),
         allStoreysScene: {
           ...set.preview.allStoreysScene,
+          parts: keep(set.preview.allStoreysScene.parts),
           meshes: keep(set.preview.allStoreysScene.meshes),
         },
       },

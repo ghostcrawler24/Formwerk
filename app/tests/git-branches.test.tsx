@@ -493,7 +493,7 @@ test("the mock lets an open AI Change Set lapse only once the switch is made, as
           openSet: {
             order: "Lege eine Wand an",
             entries: [],
-            preview: { scenes: [scene], allStoreysScene: { meshes: [], surfaces: [] } },
+            preview: { scenes: [scene], allStoreysScene: { parts: [], meshes: [], surfaces: [] } },
           },
         },
       ],

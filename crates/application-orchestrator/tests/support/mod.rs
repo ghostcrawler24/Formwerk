@@ -13,16 +13,17 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, Once};
 
 use application_orchestrator::{
-    CadAttributeKind, ChangeResult, ChangeStatus, NewWall, Orchestrator, ParameterSetting,
-    ProjectState, SavedViewSetting, WorkingChange, WorkingChanges,
+    CadAttributeKind, ChangeResult, ChangeStatus, MeshGeometry, MeshStore, NewWall, Orchestrator,
+    OrchestratorError, ParameterSetting, ProjectState, SavedViewSetting, SceneMesh, WorkingChange,
+    WorkingChanges,
 };
 use geometry::{DisplayMesh, FaceGroup, GeometryEngine, GeometryError, Solid};
 use git2::{
     ConfigLevel, ErrorCode, ObjectType, Repository, TreeEntry, TreeWalkMode, TreeWalkResult,
 };
 use project_kernel::{
-    IdRandom, IdScheme, ProjectRecord, ProjectSnapshot, ValidationReport, ValidationSeverity,
-    branch_code_of, has_old_freeforms, load_project, migrate_views_in_folder,
+    DerivedModel, IdRandom, IdScheme, ProjectRecord, ProjectSnapshot, ValidationReport,
+    ValidationSeverity, branch_code_of, has_old_freeforms, load_project, migrate_views_in_folder,
     summarize_project_change, validate_project, with_migrated_freeforms,
 };
 use version_control::VersionControl;
@@ -32,6 +33,7 @@ use version_control_git::GitVersionControl;
 mod project_fixture;
 pub use project_fixture::ProjectFixture;
 
+pub mod display_ui;
 pub mod parity;
 pub mod unreadable_branch;
 
@@ -71,12 +73,55 @@ pub fn orchestrator_over(
     orchestrator
 }
 
+/// The settings of the views with the whole state of the project after them. The operations
+/// themselves answer with what is drawn otherwise only (#666); what the UI makes of that is in
+/// `display_change.rs`.
+pub trait WholeState {
+    /// [`Orchestrator::change_saved_view`].
+    fn show_view(
+        &mut self,
+        id: &str,
+        settings: &[SavedViewSetting],
+    ) -> Result<ProjectState, OrchestratorError>;
+
+    /// [`Orchestrator::reset_saved_view`].
+    fn show_view_as_saved(&mut self, id: &str) -> Result<ProjectState, OrchestratorError>;
+
+    /// [`Orchestrator::choose_renovation_filter`].
+    fn show_in_model(&mut self, filter_id: &str) -> Result<ProjectState, OrchestratorError>;
+}
+
+impl WholeState for Orchestrator {
+    fn show_view(
+        &mut self,
+        id: &str,
+        settings: &[SavedViewSetting],
+    ) -> Result<ProjectState, OrchestratorError> {
+        self.change_saved_view(id, settings)?;
+        self.project_state()
+    }
+
+    fn show_view_as_saved(&mut self, id: &str) -> Result<ProjectState, OrchestratorError> {
+        self.reset_saved_view(id)?;
+        self.project_state()
+    }
+
+    fn show_in_model(&mut self, filter_id: &str) -> Result<ProjectState, OrchestratorError> {
+        self.choose_renovation_filter(filter_id)?;
+        self.project_state()
+    }
+}
+
 /// The open state `snapshot` with its validation `report` is what a fresh load of its folder
 /// gives (#499): the same records with their texts in the same order, what the kernel reads
-/// from them, the Project Index, the ID-Schema of the branch that is checked out, and the
-/// diagnostics.
+/// from them, the Project Index, the ID-Schema of the branch that is checked out, the
+/// diagnostics, and the derived model `derived` of the state before and the change (#631).
 #[track_caller]
-pub fn assert_as_on_disk(snapshot: &ProjectSnapshot, report: &ValidationReport) {
+pub fn assert_as_on_disk(
+    snapshot: &ProjectSnapshot,
+    report: &ValidationReport,
+    derived: &DerivedModel,
+) {
     let loaded = load_with_id_scheme(snapshot.root());
 
     let paths = |snapshot: &ProjectSnapshot| {
@@ -92,6 +137,7 @@ pub fn assert_as_on_disk(snapshot: &ProjectSnapshot, report: &ValidationReport) 
     assert_eq!(snapshot.index(), loaded.index(), "the Project Index");
     assert_eq!(scheme_view(snapshot), scheme_view(&loaded), "the ID-Schema");
     assert_eq!(report, &validate_project(&loaded), "the diagnostics");
+    assert!(derived == &DerivedModel::of(&loaded), "the derived model");
 }
 
 /// The Working Changes `changes` of the project in `folder` are what the kernel gives for the
@@ -333,7 +379,17 @@ impl GeometryEngine for FakeEngine {
                 .collect(),
             indices: [0, 1, 2].repeat(groups.len()),
             groups,
+            // The three sides of the triangle.
+            edges: [start, end, end, top, top, start]
+                .concat()
+                .iter()
+                .map(|&value| value as f32)
+                .collect(),
         })
+    }
+
+    fn geometry_version(&self) -> u32 {
+        1
     }
 }
 
@@ -630,6 +686,49 @@ pub fn assert_accepted(result: &ChangeResult) {
         result.message
     );
     assert_eq!(result.message, None);
+}
+
+/// The geometry of `mesh` in `store`, the Mesh-Store of the orchestrator that answered it: a
+/// scene only names it (#623).
+#[track_caller]
+pub fn geometry_of(store: &MeshStore, mesh: &SceneMesh) -> Arc<MeshGeometry> {
+    let mut found = store.meshes(std::slice::from_ref(&mesh.mesh_key));
+    let (_, geometry) = found
+        .meshes
+        .pop()
+        .unwrap_or_else(|| panic!("no geometry of {}", mesh.entity_id));
+    geometry
+}
+
+/// `state` to compare with that of another orchestrator: without its `scene_revision`, as each
+/// counts its own drawings (#666).
+pub fn without_revision(state: ProjectState) -> ProjectState {
+    ProjectState {
+        scene_revision: 0,
+        ..state
+    }
+}
+
+/// The display mesh of `entity_id` in the scenes of `state`.
+#[track_caller]
+pub fn mesh_of<'a>(state: &'a ProjectState, entity_id: &str) -> &'a SceneMesh {
+    state
+        .scenes
+        .iter()
+        .flat_map(|scene| &scene.meshes)
+        .find(|mesh| mesh.entity_id == entity_id)
+        .unwrap_or_else(|| panic!("no mesh of {entity_id}"))
+}
+
+/// The vertex positions of the mesh of `entity_id` in `state`, which `orchestrator` answered.
+#[track_caller]
+pub fn positions_of(
+    orchestrator: &Orchestrator,
+    state: &ProjectState,
+    entity_id: &str,
+) -> Vec<f32> {
+    let geometry = geometry_of(&orchestrator.mesh_store(), mesh_of(state, entity_id));
+    geometry.positions.clone()
 }
 
 /// Each scene of `state` as its Storey's ID and the IDs of its meshes, in order.

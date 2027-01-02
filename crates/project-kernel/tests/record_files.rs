@@ -2,6 +2,7 @@
 //! state in memory, without loading it, also when a file changed just before or after a look.
 
 use std::fs::{self, File};
+use std::thread::sleep;
 use std::time::{Duration, SystemTime};
 
 use project_kernel::{ProjectSnapshot, RecordFiles, load_project};
@@ -44,6 +45,9 @@ fn lower_wall(fixture: &ProjectFixture) -> String {
 }
 
 const LONG_AGO: Duration = Duration::from_secs(3600);
+
+/// After this time without a change a file that was read need not be read again.
+const SETTLING: Duration = Duration::from_millis(3200);
 
 #[test]
 fn a_changed_a_new_and_a_deleted_file_are_noticed_and_the_text_of_before_is_the_state_again() {
@@ -120,22 +124,19 @@ fn other_files_and_the_skipped_folders_change_nothing() {
     assert!(files.hold(&snapshot));
 }
 
-/// A tool that sets the time of change back hides its edit from the look, not from
-/// [`RecordFiles::forget`].
 #[test]
 fn after_forgetting_every_file_is_read() {
     let fixture = ProjectFixture::new();
     let snapshot = loaded(&fixture, LONG_AGO);
+    sleep(SETTLING);
     let mut files = RecordFiles::default();
     assert!(files.hold(&snapshot));
-    let time = changed(&fixture, WALL);
-    lower_wall(&fixture);
-    set_changed(&fixture, WALL, time);
-    assert!(files.hold(&snapshot), "a settled file is not read again");
+    assert_eq!(files.load(&snapshot).unwrap().files_read(), 0);
 
     files.forget();
 
-    assert!(!files.hold(&snapshot));
+    let read = files.load(&snapshot).unwrap().files_read();
+    assert_eq!(read, snapshot.record_count());
 }
 
 #[test]

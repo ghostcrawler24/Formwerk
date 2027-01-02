@@ -2,7 +2,8 @@
  * The evaluation of the measuring script (#493): from the profile lines of the core
  * (`crates/application-orchestrator/src/profile.rs`) and the `performance.measure` entries of
  * the webview (`app/src/profile.ts`) to the table of the stages t1–t9 of
- * `Documentation/software-architektur/performance.md`. Pure, without files or processes.
+ * `Documentation/software-architektur/performance.md`, and for the moves of a wall from the
+ * command to the frame (#616). Pure, without files or processes.
  *
  * Nothing is estimated: what a run did not leave shows as „fehlt“, and what cannot be told
  * apart stands in one row that says so.
@@ -35,11 +36,15 @@ export interface MeasuredRun {
   readonly build: string;
   /** What the app wrote to stderr. */
   readonly log: string;
-  /** Opening the project, the tab 3D and drawing a wall, as far as the run came. */
+  /**
+   * Opening the project, the tab 3D, drawing a wall and moving one several times, as far as the
+   * run came.
+   */
   readonly phases: {
     readonly open?: MeasuredPhase;
     readonly model?: MeasuredPhase;
     readonly change?: MeasuredPhase;
+    readonly moves?: readonly MeasuredPhase[];
   };
   /** Why the run ended early; `null` if it was measured to its end. */
   readonly failure: string | null;
@@ -52,6 +57,9 @@ export interface MeasuredRun {
  * what is measured.
  */
 export const FENCE_COMMAND = "recent_projects";
+
+/** How often a run moves the wall. */
+export const MOVES = 10;
 
 const PREFIX = `${PROFILE_PREFIX} `;
 const MISSING = "fehlt";
@@ -122,7 +130,10 @@ function phaseData(run: MeasuredRun, name: "open" | "change"): PhaseData {
   const opened = actions.findIndex(({ action }) => action === "open_project");
   const changed = actions.findIndex(({ action }) => action === "create_wall");
   const at = name === "open" ? opened : changed;
-  const end = name === "open" && changed >= 0 ? changed : actions.length;
+  // The wall is taken back before the moves; what follows that is not its follow-up.
+  const undone = actions.findIndex(({ action }, index) => index > changed && action === "undo");
+  const end =
+    name === "open" && changed >= 0 ? changed : changed >= 0 && undone >= 0 ? undone : actions.length;
   const phase = run.phases[name];
   const command = name === "open" ? "openProject" : "createWall";
   return {
@@ -229,6 +240,80 @@ const OPEN_ROWS = rowsOf("open", [
 ]);
 const CHANGE_ROWS = rowsOf("change", []);
 
+/** Each move of a wall in `run`, with the actions of the core up to its Rückgängig. */
+function movesData(run: MeasuredRun): PhaseData[] {
+  const actions = coreActions(run.log);
+  const sent = actions.flatMap(({ action }, index) => (action === "move_objects" ? [index] : []));
+  return (run.phases.moves ?? []).map((phase, move) => {
+    const at = sent[move];
+    const undone = actions.findIndex(
+      ({ action }, index) => at !== undefined && index > at && action === "undo",
+    );
+    return {
+      phase,
+      receive: phase.measures.find(
+        (measure) => measure.name === PROFILE_MEASURES.receiveState && measure.command === "moveObjects",
+      ),
+      core: at === undefined ? undefined : actions[at],
+      after: at === undefined ? [] : actions.slice(at + 1, undone < 0 ? actions.length : undone),
+    };
+  });
+}
+
+/** The way from sending the command to the frame with the moved wall. */
+function commandToFrame({ phase }: PhaseData): Sample | undefined {
+  const found = phase?.measures.find(
+    (measure) => measure.name === PROFILE_MEASURES.commandToFrame && measure.command === "moveObjects",
+  );
+  return found === undefined ? undefined : { value: found.ms };
+}
+
+/** The bytes of all answers of `meshes` after the move; missing while there is no such call. */
+function meshesSize({ after }: PhaseData): Sample | undefined {
+  const calls = after.filter(({ action }) => action === "meshes");
+  return calls.length === 0 || calls.some(({ answerBytes }) => answerBytes === null)
+    ? undefined
+    : { value: sum(calls.map(({ answerBytes }) => answerBytes!)), count: calls.length };
+}
+
+/** A row of the moves: a value of each move, not of each run. */
+interface MoveRow {
+  readonly label: string;
+  readonly of: (data: PhaseData) => Sample | undefined;
+  readonly format?: (value: number) => string;
+}
+
+const MOVE_ROWS: readonly MoveRow[] = [
+  { label: "Senden bis gezeichnet", of: commandToFrame },
+  { label: "Backend gesamt", of: ({ core }) => (core === undefined ? undefined : { value: core.ms }) },
+  { label: "t5 + t6 JSON, IPC und Parsen", of: transfer },
+  {
+    label: "t8 `setScene` Grundriss",
+    of: ({ phase }) => setScene(phase, PROFILE_MEASURES.setScenePlan),
+  },
+  { label: "Folgeaufrufe im Backend danach", of: followUps },
+  { label: "Größe der Antwort (Zustand)", of: ({ core }) => answerSize(core), format: sizeText },
+  { label: "Größe der Antworten von `meshes()`", of: meshesSize, format: sizeText },
+];
+
+/** The mean of `row` over all moves of `runs`, with the range and how often it ran. */
+function moveCell(row: MoveRow, runs: readonly MeasuredRun[]): string {
+  const samples = runs.flatMap((run) => movesData(run).flatMap((move) => row.of(move) ?? []));
+  if (samples.length === 0) {
+    return MISSING;
+  }
+  const format = row.format ?? timeText;
+  const values = samples.map(({ value }) => value);
+  const range = `(${format(Math.min(...values))} – ${format(Math.max(...values))})`;
+  return `${format(sum(values) / values.length)} ${range}${countsText(samples)} · ${samples.length} Verschiebungen`;
+}
+
+/** How often the samples ran, e.g. „ · 3×“; empty if that is not counted. */
+function countsText(samples: readonly Sample[]): string {
+  const counts = unique(samples.map(({ count }) => count)).filter((count) => count !== undefined);
+  return counts.length === 0 ? "" : ` · ${counts.sort((a, b) => a - b).join("/")}×`;
+}
+
 /** The tables of `runs` in Markdown: one per project, a row per stage, a column per build. */
 export function measurementTable(runs: readonly MeasuredRun[]): string {
   return unique(runs.map(({ project }) => project))
@@ -242,8 +327,12 @@ function projectTable(project: string, runs: readonly MeasuredRun[]): string {
   );
   const line = (cells: readonly string[]) => `| ${cells.join(" | ")} |`;
   // A phase that left nothing in any column is one row that says so, not a page of them.
-  const section = (title: string, rows: readonly Row[]) => {
-    const values = rows.map((row) => columns.map((column) => cell(row, column)));
+  const section = <Of extends { readonly label: string }>(
+    title: string,
+    rows: readonly Of[],
+    text: (row: Of, column: readonly MeasuredRun[]) => string,
+  ) => {
+    const values = rows.map((row) => columns.map((column) => text(row, column)));
     return values.every((cells) => cells.every((text) => text === MISSING))
       ? [line([`**${title}** (alle Stufen)`, ...columns.map(() => MISSING)])]
       : [
@@ -258,8 +347,9 @@ function projectTable(project: string, runs: readonly MeasuredRun[]): string {
     line(["---", ...columns.map(() => "---")]),
     line(["Ergebnis", ...columns.map(outcome)]),
     ...(runs.some(({ notes }) => notes?.length) ? [line(["Hinweis", ...columns.map(notesOf)])] : []),
-    ...section("Öffnen", OPEN_ROWS),
-    ...section("Wand anlegen", CHANGE_ROWS),
+    ...section("Öffnen", OPEN_ROWS, cell),
+    ...section("Wand anlegen", CHANGE_ROWS, cell),
+    ...section("Wand verschieben", MOVE_ROWS, moveCell),
   ].join("\n");
 }
 
@@ -301,19 +391,18 @@ function cell(row: Row, runs: readonly MeasuredRun[]): string {
   const values = samples.map(({ value }) => value).sort((a, b) => a - b);
   const range =
     values.length === 1 ? "" : ` (${format(values[0]!)} – ${format(values[values.length - 1]!)})`;
-  const counts = unique(samples.map(({ count }) => count)).filter((count) => count !== undefined);
-  const count = counts.length === 0 ? "" : ` · ${counts.join("/")}×`;
   const of = samples.length === runs.length ? "" : ` · ${samples.length} von ${runs.length} Läufen`;
-  return `${format(median(values))}${range}${count}${of}`;
+  return `${format(median(values))}${range}${countsText(samples)}${of}`;
 }
 
 /** The median of `sorted`, which is not empty. */
-function median(sorted: readonly number[]): number {
+export function median(sorted: readonly number[]): number {
   const middle = sorted.length / 2;
   return (sorted[Math.ceil(middle) - 1]! + sorted[Math.floor(middle)]!) / 2;
 }
 
-function timeText(ms: number): string {
+/** `ms` for a cell, in seconds from one on. */
+export function timeText(ms: number): string {
   if (Math.abs(ms) >= 1000) {
     return `${decimal(ms / 1000, 1)} s`;
   }

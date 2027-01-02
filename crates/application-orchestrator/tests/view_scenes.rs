@@ -13,7 +13,7 @@ use git2::{Repository, StatusOptions};
 
 mod support;
 use support::{
-    FakeEngine, ProjectFixture, UserDataFolder, assert_accepted, combination,
+    FakeEngine, ProjectFixture, UserDataFolder, WholeState, assert_accepted, combination,
     hide_machine_git_configuration, orchestrator_with, pen_set, set_test_author, wall_from,
 };
 
@@ -34,7 +34,7 @@ fn two_open_saved_views_of_a_storey_are_drawn_with_their_own_pen_sets_and_write_
     orchestrator.open_saved_view(UMBAU).unwrap();
     orchestrator.open_saved_view(OVERVIEW).unwrap();
     let chosen = orchestrator
-        .change_saved_view(UMBAU, &[pen_set("pen-set-003")])
+        .show_view(UMBAU, &[pen_set("pen-set-003")])
         .unwrap();
 
     assert_eq!(
@@ -64,7 +64,7 @@ fn a_saved_pen_set_is_there_again_after_opening_the_project_and_the_standard_lea
     let folder = ProjectFixture::empty_folder("Musterhaus");
     let mut orchestrator = with_saved_views(&FakeEngine::new(), &user_data, &folder);
     orchestrator
-        .change_saved_view(UMBAU, &[pen_set("pen-set-003")])
+        .show_view(UMBAU, &[pen_set("pen-set-003")])
         .unwrap();
 
     let saved = orchestrator.save_saved_view(UMBAU).unwrap();
@@ -88,7 +88,7 @@ fn a_saved_pen_set_is_there_again_after_opening_the_project_and_the_standard_lea
     assert_eq!(drawn(&opened), [(UMBAU, "pen-set-003")]);
 
     orchestrator
-        .change_saved_view(
+        .show_view(
             UMBAU,
             &[SavedViewSetting::Combination {
                 kind: CadAttributeKind::PenSet,
@@ -145,7 +145,7 @@ fn a_changed_pen_set_changes_every_open_view_that_refers_to_it() {
     }
     for id in [UMBAU, OVERVIEW] {
         orchestrator
-            .change_saved_view(id, &[pen_set("pen-set-003")])
+            .show_view(id, &[pen_set("pen-set-003")])
             .unwrap();
     }
     let built = engine.built_walls().len();
@@ -222,11 +222,9 @@ fn filter_options_and_rules_act_in_a_saved_view_as_in_the_floor_plan() {
 
     let mut set = |setting: SavedViewSetting| {
         orchestrator
-            .change_saved_view("view-001", std::slice::from_ref(&setting))
+            .show_view("view-001", std::slice::from_ref(&setting))
             .unwrap();
-        orchestrator
-            .change_saved_view(OVERVIEW, &[setting])
-            .unwrap()
+        orchestrator.show_view(OVERVIEW, &[setting]).unwrap()
     };
     let ruled = set(SavedViewSetting::OverrideRules { ids: vec![rule] });
     let without_hatches = set(combination(
@@ -267,7 +265,7 @@ fn a_closed_saved_view_loses_its_scene_and_what_is_unsaved() {
         [(OVERVIEW, "pen-set-001"), (UMBAU, "pen-set-001")]
     );
     orchestrator
-        .change_saved_view(UMBAU, &[pen_set("pen-set-003")])
+        .show_view(UMBAU, &[pen_set("pen-set-003")])
         .unwrap();
 
     let closed = orchestrator.close_saved_view(UMBAU).unwrap();
@@ -328,9 +326,7 @@ fn an_open_saved_view_closes_with_its_storey_and_an_unsaved_pen_set_goes_with_it
         .unwrap();
     assert_accepted(&created);
     let own = created.state.pen_sets.last().unwrap().id.clone();
-    let chosen = orchestrator
-        .change_saved_view(UMBAU, &[pen_set(&own)])
-        .unwrap();
+    let chosen = orchestrator.show_view(UMBAU, &[pen_set(&own)]).unwrap();
     assert_eq!(chosen.view_scenes[1].scene.pen_set_id, Some(own.clone()));
 
     let deleted = orchestrator
@@ -366,7 +362,7 @@ fn an_unknown_saved_view_an_unknown_pen_set_and_a_closed_project_are_errors() {
         orchestrator.open_saved_view("saved-view-009").unwrap_err(),
         // All or none: the scale does not hold either.
         orchestrator
-            .change_saved_view(
+            .show_view(
                 UMBAU,
                 &[
                     SavedViewSetting::Scale { value: 20.0 },

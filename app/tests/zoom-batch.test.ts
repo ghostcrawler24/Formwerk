@@ -4,8 +4,8 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { mockStoreyScene } from "../src/backend/MockBackendClient";
 import { Viewport, viewportContent, type ViewportOptions } from "../src/viewport";
 
-// Zoomen im Grundriss gebündelt (#505): die Kamera höchstens einmal je Frame, der Grundriss
-// einmal 150 ms nach dem letzten Zoom-Ereignis.
+// Zoomen im Grundriss gebündelt (#505): die Kamera höchstens einmal je Frame, und mit ihr die Breite
+// der Linien, ohne etwas zu bauen (#660).
 
 const scene = mockStoreyScene("eg", [
   { entityId: "wall-001", start: { x: 0, y: 0 }, end: { x: 4, y: 0 } },
@@ -28,7 +28,7 @@ afterEach(() => {
 
 /**
  * A viewport of 800 × 600 px (see `planSupport`) with the plan of one wall, every line thin,
- * so that a line is 1 px at the scale the plan was drawn at.
+ * so that a line is 1 px at the scale the plan is drawn at.
  */
 function openPlan(options: Omit<ViewportOptions, "renderer"> = {}) {
   const host = document.createElement("div");
@@ -38,42 +38,32 @@ function openPlan(options: Omit<ViewportOptions, "renderer"> = {}) {
   viewport.setLineWeight("thin");
   viewport.setScene(scene);
   const content = () => viewportContent(host)!;
-  /** The scale the plan shown was built at. */
-  const builtAt = () => 1 / content().plan!.lines[0].width;
-  return { viewport, host, content, builtAt };
+  /** The scale the plan is drawn at. */
+  const drawnAt = () => 1 / content().plan!.lines[0].width;
+  return { viewport, host, content, drawnAt };
 }
 
 const wheel = (host: HTMLElement) =>
   fireEvent.wheel(host, { deltaY: -100, clientX: 600, clientY: 200 });
 
-test("mehrere Mausrad-Ereignisse in einem Frame bewegen die Kamera einmal, der Grundriss baut erst 150 ms nach dem letzten einmal neu", () => {
+test("mehrere Mausrad-Ereignisse in einem Frame bewegen die Kamera einmal, und die Linien sind im selben Frame so breit wie beim neuen Maßstab", () => {
   // Jede Bewegung der Kamera meldet die Ansicht einmal.
   const camera = vi.fn();
-  const { host, content, builtAt } = openPlan({ onView: camera });
+  const { host, content, drawnAt } = openPlan({ onView: camera });
   camera.mockClear();
-  const plan = content().plan;
 
   wheel(host);
   wheel(host);
   wheel(host);
   expect(camera).not.toHaveBeenCalled();
+  expect(drawnAt()).toBeCloseTo(50, 9);
   vi.advanceTimersToNextFrame();
   expect(camera).toHaveBeenCalledTimes(1);
+  expect(content().pixelsPerMetre).toBeGreaterThan(50);
+  expect(drawnAt()).toBeCloseTo(content().pixelsPerMetre, 9);
 
-  // Ein weiteres Ereignis startet die 150 ms neu.
-  vi.advanceTimersByTime(100);
-  wheel(host);
-  vi.advanceTimersByTime(149);
-  expect(camera).toHaveBeenCalledTimes(2);
-  expect(content().plan).toBe(plan);
-  expect(builtAt()).toBeCloseTo(50, 9);
-
-  vi.advanceTimersByTime(1);
-  const rebuilt = content().plan;
-  expect(rebuilt).not.toBe(plan);
-  expect(builtAt()).toBeCloseTo(content().pixelsPerMetre, 9);
-  vi.advanceTimersByTime(1000);
-  expect(content().plan).toBe(rebuilt);
+  // Danach kommt nichts mehr nach.
+  expect(vi.getTimerCount()).toBe(0);
 });
 
 test("der Maßstab ist direkt nach dem Ereignis abfragbar, und der Punkt unter dem Zeiger bleibt auch ohne Frame dazwischen stehen", () => {
@@ -100,45 +90,29 @@ test("der Maßstab ist direkt nach dem Ereignis abfragbar, und der Punkt unter d
   });
 });
 
-test("ein neuer Zustand während des Wartens baut sofort neu, danach nicht noch einmal", () => {
-  const { viewport, host, content, builtAt } = openPlan();
-
-  wheel(host);
-  viewport.setScene(scene);
-  const rebuilt = content().plan;
-  expect(builtAt()).toBeCloseTo(content().pixelsPerMetre, 9);
-
-  vi.advanceTimersByTime(1000);
-  expect(content().plan).toBe(rebuilt);
-});
-
-test("eine gekoppelte Ansicht, deren Maßstab gesetzt wird, baut ebenso erst danach neu", () => {
-  const { viewport, content, builtAt } = openPlan();
+test("eine gekoppelte Ansicht, deren Maßstab gesetzt wird, folgt ebenso mit dem nächsten Frame", () => {
+  const { viewport, content, drawnAt } = openPlan();
 
   viewport.setView({ centre: { x: 0, y: 0 }, pixelsPerMetre: 80 });
   viewport.setView({ centre: { x: 0, y: 0 }, pixelsPerMetre: 100 });
   expect(content().pixelsPerMetre).toBe(100);
-  expect(builtAt()).toBeCloseTo(50, 9);
+  expect(drawnAt()).toBeCloseTo(50, 9);
 
-  vi.advanceTimersByTime(150);
-  expect(builtAt()).toBeCloseTo(100, 9);
+  vi.advanceTimersToNextFrame();
+  expect(drawnAt()).toBeCloseTo(100, 9);
 });
 
-test("ein Sprung zu einem Bauteil während des Wartens baut sofort im neuen Maßstab, danach nicht noch einmal", () => {
-  const { viewport, host, content, builtAt } = openPlan();
+test("ein Sprung zu einem Bauteil vor dem nächsten Frame zeichnet sofort im neuen Maßstab", () => {
+  const { viewport, host, content, drawnAt } = openPlan();
 
   wheel(host);
   // Ein Punkt weit weg gehört dazu: die Ansicht muss herauszoomen.
   viewport.reveal(["wall-001"], [{ x: 400, y: 300 }]);
-  const rebuilt = content().plan;
   expect(content().pixelsPerMetre).toBeLessThan(50);
-  expect(builtAt()).toBeCloseTo(content().pixelsPerMetre, 9);
-
-  vi.advanceTimersByTime(1000);
-  expect(content().plan).toBe(rebuilt);
+  expect(drawnAt()).toBeCloseTo(content().pixelsPerMetre, 9);
 });
 
-test("ein geschlossener Viewport baut nicht mehr nach", () => {
+test("ein geschlossener Viewport zeichnet nicht mehr nach", () => {
   const { viewport, host } = openPlan();
 
   wheel(host);

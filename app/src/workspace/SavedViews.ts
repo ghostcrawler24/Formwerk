@@ -39,6 +39,38 @@ export function savedViewStorey(
   return project.storeys.find(({ id }) => id === view?.storeyId);
 }
 
+/**
+ * What the project has of its Views, i.e. all of its state that says which views there are and how
+ * they are shown, without anything drawn: for `useProject`, so that no change of a component
+ * renders what only lists them.
+ */
+export type ProjectViews = Pick<
+  ProjectState,
+  | "storeys"
+  | "views"
+  | "savedViews"
+  | "idAliases"
+  | "movedIds"
+  | "penSets"
+  | "layerCombinations"
+  | "renovationFilters"
+  | "modelViewOptions"
+  | "overrideRules"
+>;
+
+export const projectViews = (project: ProjectState): ProjectViews => ({
+  storeys: project.storeys,
+  views: project.views,
+  savedViews: project.savedViews,
+  idAliases: project.idAliases,
+  movedIds: project.movedIds,
+  penSets: project.penSets,
+  layerCombinations: project.layerCombinations,
+  renovationFilters: project.renovationFilters,
+  modelViewOptions: project.modelViewOptions,
+  overrideRules: project.overrideRules,
+});
+
 /** What a floor plan View is shown with where nothing was chosen for it. */
 const STANDARD_SETTINGS: SavedViewSettings = { scale: DEFAULT_PAPER_SCALE, combinations: [] };
 

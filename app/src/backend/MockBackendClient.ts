@@ -19,7 +19,6 @@ import type {
   AiRates,
   AiUsage,
   AvailableUpdate,
-  BackendClient,
   BackendProgress,
   CadAttributeEdit,
   CadAttributeKind,
@@ -29,6 +28,8 @@ import type {
   CompareBase,
   CompareModelScene,
   CompareScene,
+  CoreClient,
+  DisplayChange,
   NewSavedView,
   SavedViewSetting,
   Note,
@@ -37,6 +38,7 @@ import type {
   CornerMove,
   Criterion,
   ErrorMessage,
+  FoundMeshes,
   ModelCommit,
   NewSlab,
   NewSlabCutout,
@@ -135,6 +137,10 @@ import {
   type MockIdNumbers,
   type MockProjectState,
 } from "./mock/MockProject";
+import type { ScenePlace } from "./bindings";
+import { MockSentState } from "./mock/DisplayChange";
+import { meshesFromBytes } from "./MeshBytes";
+import { MockMeshes } from "./mock/Meshes";
 import { branchMissing } from "./mock/Branches";
 import { MockIdRandom } from "./mock/Ids";
 import { emptyRemote, REMOTE_UNREACHABLE, type MockRemote } from "./mock/Remote";
@@ -150,7 +156,7 @@ import {
 import { AliasedIds, MockGithub, type MockGithubIssue, type MockGithubState } from "./mock/Github";
 import { MOCK_PROJECT_SETTINGS_PARAMETERS, projectSettingValues } from "./mock/ProjectSettings";
 import { MOCK_RENOVATION_STATUS, renovationStatusError } from "./mock/RenovationStatus";
-import { newProject } from "./mock/Scene";
+import { newProject, withPlanKeys } from "./mock/Scene";
 import {
   MOCK_DESCRIPTION,
   MOCK_WALL_PARAMETERS,
@@ -329,6 +335,11 @@ export interface MockBackendState {
    * (`installUpdate`, #530) works, or fails with the message `installError`.
    */
   update?: { available: AvailableUpdate; installError?: string } | { error: string };
+  /**
+   * Whether the mock puts off the floor plans the app does not show and all bodies until
+   * `drawPending`, like the desktop app (#667); left out, every answer has all of it.
+   */
+  defersDrawing?: boolean;
 }
 
 /** Longest list of recently used projects, as in the core. */
@@ -408,7 +419,7 @@ const MOCK_PRESET_TOOLS: Readonly<
 };
 
 /**
- * {@link BackendClient} without Rust, for UI tests and for the UI in the browser
+ * {@link CoreClient} without Rust, for UI tests and for the UI in the browser
  * (`npm run dev`). It keeps its data in memory and answers like the core would, with the
  * core's messages. Tests pass the state they need and watch calls with `vi.spyOn`.
  *
@@ -416,7 +427,7 @@ const MOCK_PRESET_TOOLS: Readonly<
  * is a module of its own in `mock/changes/`, and this class applies it with the name of its
  * Undo Step and the reason it was not done, like the orchestrator.
  */
-export class MockBackendClient implements BackendClient {
+export class MockBackendClient implements CoreClient {
   #recentProjects: RecentProject[];
   /** The branches each view stands on, by project folder and View ID (#585). */
   readonly #viewBranches = new Map<string, Map<string, Set<string>>>();
@@ -440,6 +451,8 @@ export class MockBackendClient implements BackendClient {
   #intoMain: { source: string; answers: MockAnswers; rejected: number } | null = null;
   /** Runs between the merge commit of „In main mergen“ and its Push; see {@link beforeMergePush}. */
   #beforeMergePush: (() => void) | null = null;
+  /** What the UI has of the open project (#666); its `sceneRevision` outlasts closing it. */
+  readonly #sent: MockSentState;
   /** The IDs given out, like `id-counters.json`; they outlast closing the project. */
   readonly #counters: MockIdCounters = {
     walls: new Map(),
@@ -476,6 +489,7 @@ export class MockBackendClient implements BackendClient {
   readonly #progressListeners = new Set<(progress: BackendProgress) => void>();
 
   constructor(state: MockBackendState = {}) {
+    this.#sent = new MockSentState(state.defersDrawing);
     this.#recentProjects = state.recentProjects?.map((project) => ({ ...project })) ?? [];
     this.#folders = new Map(Object.entries(state.folders ?? {}));
     this.#folderDialog = state.folderDialog ?? (() => null);
@@ -492,6 +506,11 @@ export class MockBackendClient implements BackendClient {
 
   recentProjects(): Promise<RecentProject[]> {
     return Promise.resolve(this.#recentProjects.map((project) => ({ ...project })));
+  }
+
+  // Through the binary format of the core, so its reader is part of every UI test (#620).
+  async meshes(keys: readonly string[]): Promise<FoundMeshes> {
+    return meshesFromBytes((this.#project?.state.meshes ?? new MockMeshes()).bytes(keys));
   }
 
   // No build behind the mock, so no number that would have to follow the crate's.
@@ -622,6 +641,18 @@ export class MockBackendClient implements BackendClient {
 
   projectState(): Promise<Result<ProjectState, ErrorMessage>> {
     return this.#query((project) => project.answer());
+  }
+
+  /** What the app shows (#667), see {@link MockBackendState.defersDrawing}. */
+  showPlans(places: ScenePlace[], model: boolean): Promise<Result<null, ErrorMessage>> {
+    return this.#query(() => {
+      this.#sent.show({ places, model });
+      return null;
+    });
+  }
+
+  drawPending(): Promise<Result<DisplayChange, ErrorMessage>> {
+    return this.#query((project) => project.drawPending());
   }
 
   /** „Wand anlegen“, see {@link createWall}; drawn in the Saved View `savedView`, if any (#593). */
@@ -1800,10 +1831,10 @@ export class MockBackendClient implements BackendClient {
   changeSavedView(
     id: string,
     settings: SavedViewSetting[],
-  ): Promise<Result<ProjectState, ErrorMessage>> {
+  ): Promise<Result<DisplayChange, ErrorMessage>> {
     return this.#query((project) => {
       const refusal = project.viewSessions.set(project.state, id, settings);
-      return refusal === null ? project.answer() : failure(refusal);
+      return refusal === null ? project.displayChange() : failure(refusal);
     });
   }
 
@@ -1872,10 +1903,10 @@ export class MockBackendClient implements BackendClient {
   }
 
   /** „Zurücksetzen“ of a Saved View (#581). */
-  resetSavedView(id: string): Promise<Result<ProjectState, ErrorMessage>> {
+  resetSavedView(id: string): Promise<Result<DisplayChange, ErrorMessage>> {
     return this.#query((project) => {
       project.viewSessions.reset(id);
-      return project.answer();
+      return project.displayChange();
     });
   }
 
@@ -1883,7 +1914,11 @@ export class MockBackendClient implements BackendClient {
   openSavedView(id: string): Promise<Result<ProjectState, ErrorMessage>> {
     return this.#query((project) => {
       const refusal = project.viewSessions.open(project.state.project, id);
-      return refusal === null ? project.answer() : failure(refusal);
+      if (refusal !== null) {
+        return failure(refusal);
+      }
+      this.#sent.showView(id);
+      return project.answer();
     });
   }
 
@@ -2319,10 +2354,10 @@ export class MockBackendClient implements BackendClient {
    * Like the core (#326): the Umbau-Filter of 3D, for the session only: its scene lacks the
    * components it hides, and no selection there takes them; no Working Change, no Undo Step.
    */
-  chooseRenovationFilter(filterId: string): Promise<Result<ProjectState, ErrorMessage>> {
+  chooseRenovationFilter(filterId: string): Promise<Result<DisplayChange, ErrorMessage>> {
     return this.#query((project) => {
       project.chooseRenovationFilter(filterId);
-      return project.answer();
+      return project.displayChange();
     });
   }
 
@@ -2511,9 +2546,33 @@ export class MockBackendClient implements BackendClient {
     this.#github.openIssue(address, issue);
   }
 
-  /** The open AI Change Set (#223): see {@link MockAi}. */
+  /**
+   * The open AI Change Set (#223): see {@link MockAi}. From then on `meshes` also answers with the
+   * geometry of its preview (#622), whose scenes name the triangles of their floor plans (#664).
+   */
   aiOpenSet(): Promise<AiOpenSet | null> {
-    return Promise.resolve(this.#ai.openSet());
+    const openSet = this.#ai.openSet();
+    const project = this.#project;
+    if (openSet === null || project === null) {
+      return Promise.resolve(openSet);
+    }
+    const { meshes } = project.state;
+    const { scenes, viewScenes, allStoreysScene } = openSet.preview;
+    return Promise.resolve({
+      ...openSet,
+      preview: {
+        scenes: scenes.map((scene) => withPlanKeys(meshes.named(scene), meshes)),
+        ...(viewScenes === undefined
+          ? {}
+          : {
+              viewScenes: viewScenes.map((view) => ({
+                ...view,
+                scene: withPlanKeys(meshes.named(view.scene), meshes),
+              })),
+            }),
+        allStoreysScene: meshes.named(allStoreysScene),
+      },
+    });
   }
 
   /**
@@ -2750,9 +2809,11 @@ export class MockBackendClient implements BackendClient {
   ): Promise<Result<ProjectState, ErrorMessage>> {
     this.#ai.discardSet();
     this.#clipboard = null;
+    this.#sent.opens();
     this.#project = new MockProject(project.folder, this.#folders, {
       attributes,
       counters: this.#counters,
+      sent: this.#sent,
       idRandom: this.#idRandom,
     });
     const entry: RecentProject = {

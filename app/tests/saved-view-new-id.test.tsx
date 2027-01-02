@@ -177,6 +177,21 @@ function withMoved(state: ProjectState, from: string, to: string): ProjectState 
   };
 }
 
+/**
+ * Before the next setting of a view the project became `merged`: the answer does not fit to the
+ * state the UI has (#666), which reads that one.
+ */
+function mergesMeanwhile(backend: MockBackendClient, merged: ProjectState): void {
+  const change = backend.changeSavedView.bind(backend);
+  vi.spyOn(backend, "changeSavedView").mockImplementationOnce(async (id, settings) => {
+    const answer = await change(id, settings);
+    vi.spyOn(backend, "projectState").mockResolvedValueOnce({ status: "ok", data: merged });
+    return answer.status === "ok"
+      ? { status: "ok", data: { ...answer.data, basedOn: answer.data.basedOn + 1 } }
+      : answer;
+  });
+}
+
 test("a Saved View whose ID a merge moved stays open and shown, and selected in the Navigator with its settings", async () => {
   const backend = await openDach(false);
   await showLeftPanels();
@@ -186,11 +201,7 @@ test("a Saved View whose ID a merge moved stays open and shown, and selected in 
   within(navigator).getByRole("region", { name: "Einstellungen" });
   const state = await ok(backend.projectState());
   const id = state.savedViews?.find(({ name }) => name === "Dach")?.id ?? "";
-  // The next answer is the state after the merge.
-  vi.spyOn(backend, "changeSavedView").mockResolvedValueOnce({
-    status: "ok",
-    data: withMoved(state, id, "saved-view-009"),
-  });
+  mergesMeanwhile(backend, withMoved(state, id, "saved-view-009"));
 
   fireEvent.change(paperScale(), { target: { value: "20" } });
 
@@ -209,10 +220,7 @@ test("the View chosen in the Navigator stays chosen when a merge moves the ID of
   expect(overrides).toHaveTextContent("3D hat keine View Overrides.");
   const state = await ok(backend.projectState());
   const id = state.savedViews?.find(({ name }) => name === "Dach")?.id ?? "";
-  vi.spyOn(backend, "changeSavedView").mockResolvedValueOnce({
-    status: "ok",
-    data: withMoved(state, id, "saved-view-009"),
-  });
+  mergesMeanwhile(backend, withMoved(state, id, "saved-view-009"));
 
   fireEvent.change(paperScale(), { target: { value: "20" } });
 

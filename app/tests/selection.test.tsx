@@ -1,9 +1,10 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 
 import { App } from "../src/App";
 import type { ProjectState } from "../src/backend/BackendClient";
 import { BackendProvider } from "../src/backend/BackendContext";
+import { IDLE } from "../src/backend/BackendGuard";
 import {
   MOCK_EMPTY_PLAN,
   MockBackendClient,
@@ -11,7 +12,10 @@ import {
   mockWallMesh,
   withMockPlan,
 } from "../src/backend/MockBackendClient";
+import { partsOf } from "../src/backend/mock/Scene";
 import { viewportContent } from "../src/viewport";
+import { ProjectProvider } from "../src/project/ProjectContext";
+import { ProjectStore } from "../src/project/ProjectStore";
 import { Workspace } from "../src/workspace/Workspace";
 import { findToolButton } from "./shellButtons";
 import { type Metres, clientPoint } from "./planSupport";
@@ -42,12 +46,20 @@ function musterhaus(walls = [WALL_001, WALL_002]): ProjectState {
   project.scenes = [
     withMockPlan({
       storeyId: "storey-ground",
+      parts: partsOf({ meshes: walls }),
       meshes: walls,
       walls: [],
       surfaces: [],
       ...MOCK_EMPTY_PLAN,
     }),
-    { storeyId: "storey-upper", meshes: [], walls: [], surfaces: [], ...MOCK_EMPTY_PLAN },
+    {
+      storeyId: "storey-upper",
+      parts: [],
+      meshes: [],
+      walls: [],
+      surfaces: [],
+      ...MOCK_EMPTY_PLAN,
+    },
   ];
   return project;
 }
@@ -304,32 +316,29 @@ test("after a change of the project only the IDs still in the scene stay selecte
   // The workspace gets the state of the project after a change from the app; selecting
   // changes nothing, so the test hands it over itself.
   const backend = musterhausBackend();
-  const workspace = (project: ProjectState) => (
+  const store = new ProjectStore(musterhaus(), { holds: () => true }, IDLE);
+  render(
     <BackendProvider backend={backend}>
-      <Workspace
-        project={project}
-        onChanged={() => {}}
-        onClosed={() => {}}
-        onOpened={() => {}}
-      />
-    </BackendProvider>
+      <ProjectProvider store={store}>
+        <Workspace onChanged={() => {}} onClosed={() => {}} onOpened={() => {}} />
+      </ProjectProvider>
+    </BackendProvider>,
   );
-  const { rerender } = render(workspace(musterhaus()));
   const plan = screen.getByRole("img", { name: "Grundriss Erdgeschoss" });
   const statusbar = screen.getByRole("contentinfo");
   fireEvent.click(plan, clientPoint(plan, ON_WALL_001, PLAN_CENTRE));
 
   // A new wall-003 leaves the selection as it is.
   const wall003 = mockWallMesh("wall-003", { x: 0, y: 6 }, { x: 4, y: 6 });
-  rerender(workspace(musterhaus([WALL_001, WALL_002, wall003])));
+  act(() => store.take(musterhaus([WALL_001, WALL_002, wall003])));
   expect(viewportContent(plan)?.highlightedIds).toEqual(["wall-001"]);
   expect(statusbar).toHaveTextContent("wall-001");
 
   // Without wall-001 nothing is selected, also once it is back.
-  rerender(workspace(musterhaus([WALL_002, wall003])));
+  act(() => store.take(musterhaus([WALL_002, wall003])));
   expect(statusbar).not.toHaveTextContent("wall-001");
   expect(statusbar).toHaveTextContent("Bereit.");
-  rerender(workspace(musterhaus([WALL_001, WALL_002, wall003])));
+  act(() => store.take(musterhaus([WALL_001, WALL_002, wall003])));
   expect(viewportContent(plan)?.highlightedIds).toEqual([]);
   expect(statusbar).toHaveTextContent("Bereit.");
 });

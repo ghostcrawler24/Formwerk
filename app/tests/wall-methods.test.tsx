@@ -32,6 +32,7 @@ function musterhausBackend(): MockBackendClient {
   project.storeys.push({ id: "storey-upper", name: "Obergeschoss", elevation: 2.8, height: 3 });
   project.scenes.push({
     storeyId: "storey-upper",
+    parts: [],
     meshes: [],
     walls: [],
     surfaces: [],

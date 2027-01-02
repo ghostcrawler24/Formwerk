@@ -1,15 +1,24 @@
 /* Bauteil-Liste (#224): die Bauteile nach Geschoss (oder Auswahl) mit den Subblöcken
    eingerückt unter ihrem Host. */
 .component-list {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
+  position: relative;
+  box-sizing: border-box;
+  height: 100%;
+  overflow-y: auto;
+  /* The rows come and go as it scrolls (#626): the browser must not move it for them. */
+  overflow-anchor: none;
   padding: 4px 8px 12px;
   font-size: 12px;
 }
 
 .component-list-placement {
-  align-self: flex-end;
+  display: block;
+  margin-left: auto;
+}
+
+/* A line of the list, as high as measured: the margins of its content count. */
+.component-list-measured {
+  display: flow-root;
 }
 
 .component-list-placement[aria-pressed="true"] {
@@ -18,7 +27,7 @@
 }
 
 .component-list-heading {
-  margin: 4px 0 2px;
+  margin: 10px 0 2px;
   font-size: 11px;
   font-weight: 600;
   color: var(--dim);

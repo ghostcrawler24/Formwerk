@@ -1,0 +1,18 @@
+/* The hint in the middle of a view that is not drawn yet (#667). It comes only after a
+   moment, as most are there at once, and lets every click through. */
+.view-pending {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  margin: 0;
+  color: var(--muted);
+  pointer-events: none;
+  animation: view-pending 200ms 200ms backwards;
+}
+
+@keyframes view-pending {
+  from {
+    opacity: 0;
+  }
+}

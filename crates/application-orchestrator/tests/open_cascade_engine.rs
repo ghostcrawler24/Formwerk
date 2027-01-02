@@ -14,8 +14,8 @@ use git2::Repository;
 
 mod support;
 use support::{
-    ProjectFixture, UserDataFolder, fixture_project, hide_machine_git_configuration, history,
-    orchestrator_with, set_test_author,
+    ProjectFixture, UserDataFolder, fixture_project, geometry_of, hide_machine_git_configuration,
+    history, orchestrator_with, set_test_author,
 };
 
 #[test]
@@ -40,9 +40,10 @@ fn a_new_wall_appears_in_the_scene_of_the_ground_storey_as_a_box_of_opencascade(
     };
     assert_eq!(mesh.entity_id, "wall-001");
     // A straight wall is a box: 6 faces with 4 vertices and 2 triangles each.
-    assert_eq!(mesh.positions.len(), 24 * 3, "24 vertices");
-    assert_eq!(mesh.normals.len(), 24 * 3, "one normal per vertex");
-    assert_eq!(mesh.indices.len(), 12 * 3, "12 triangles");
+    let geometry = geometry_of(&orchestrator.mesh_store(), mesh);
+    assert_eq!(geometry.positions.len(), 24 * 3, "24 vertices");
+    assert_eq!(geometry.normals.len(), 24 * 3, "one normal per vertex");
+    assert_eq!(geometry.indices.len(), 12 * 3, "12 triangles");
 }
 
 #[test]
@@ -81,7 +82,8 @@ fn after_a_model_commit_and_reopening_from_the_recent_projects_the_wall_is_in_th
         );
     };
     assert_eq!(mesh.entity_id, "wall-001");
-    assert_eq!(mesh.indices.len(), 12 * 3, "a box of 12 triangles");
+    let geometry = geometry_of(&orchestrator.mesh_store(), mesh);
+    assert_eq!(geometry.indices.len(), 12 * 3, "a box of 12 triangles");
     assert_eq!(
         history(&Repository::open(folder.path()).unwrap()),
         ["Erste Wand\n"]

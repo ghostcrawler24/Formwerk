@@ -2,10 +2,10 @@
 //! move on to the Project Kernel, keeps it as the Undo Step „Verschieben“ and reloads the
 //! scenes.
 
-use application_orchestrator::{ChangeStatus, ProjectState, SceneMesh};
+use application_orchestrator::ChangeStatus;
 
 mod support;
-use support::{FakeEngine, UserDataFolder, orchestrator_with};
+use support::{FakeEngine, UserDataFolder, mesh_of, orchestrator_with, positions_of};
 
 #[test]
 fn a_moved_wall_moves_in_the_scene_of_its_storey_and_rueckgaengig_brings_it_back() {
@@ -17,7 +17,7 @@ fn a_moved_wall_moves_in_the_scene_of_its_storey_and_rueckgaengig_brings_it_back
     let built_on_opening = engine.built_walls();
     // wall-003 runs on the ground Storey from (4, 0) to (4, 3).
     assert_eq!(
-        mesh_of(&opened, "wall-003").positions,
+        positions_of(&orchestrator, &opened, "wall-003"),
         [4.0, 0.0, 0.0, 4.0, 3.0, 0.0, 4.0, 3.0, 2.8]
     );
 
@@ -28,7 +28,7 @@ fn a_moved_wall_moves_in_the_scene_of_its_storey_and_rueckgaengig_brings_it_back
     assert_eq!(moved.status, ChangeStatus::Accepted, "{:?}", moved.message);
     assert_eq!(moved.state.undo.as_deref(), Some("Verschieben"));
     assert_eq!(
-        mesh_of(&moved.state, "wall-003").positions,
+        positions_of(&orchestrator, &moved.state, "wall-003"),
         [5.5, -0.25, 0.0, 5.5, 2.75, 0.0, 5.5, 2.75, 2.8]
     );
     assert_eq!(
@@ -72,14 +72,4 @@ fn a_blocked_move_names_the_kernels_errors_and_is_no_undo_step() {
         "{message}"
     );
     assert_eq!(blocked.state, opened);
-}
-
-/// The display mesh of `entity_id` in the scenes of `state`.
-fn mesh_of<'a>(state: &'a ProjectState, entity_id: &str) -> &'a SceneMesh {
-    state
-        .scenes
-        .iter()
-        .flat_map(|scene| &scene.meshes)
-        .find(|mesh| mesh.entity_id == entity_id)
-        .unwrap_or_else(|| panic!("no mesh of {entity_id}"))
 }

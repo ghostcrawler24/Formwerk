@@ -20,7 +20,7 @@ use serde_json::{Value, json};
 
 mod support;
 use support::{
-    FakeEngine, ProjectFixture, UserDataFolder, assert_accepted, combination,
+    FakeEngine, ProjectFixture, UserDataFolder, WholeState, assert_accepted, combination,
     hide_machine_git_configuration, orchestrator_with, set_test_author,
 };
 
@@ -114,7 +114,7 @@ fn create_stair(orchestrator: &mut Orchestrator, y: f64, status: &str) -> Projec
 
 /// Shows the view `id` with `setting`.
 fn show(orchestrator: &mut Orchestrator, id: &str, setting: SavedViewSetting) -> ProjectState {
-    orchestrator.change_saved_view(id, &[setting]).unwrap()
+    orchestrator.show_view(id, &[setting]).unwrap()
 }
 
 /// A new CAD Attribute of `kind`; its ID.

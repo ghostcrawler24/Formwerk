@@ -14,7 +14,7 @@ use git2::{Repository, StatusOptions};
 
 mod support;
 use support::{
-    ProjectFixture, UserDataFolder, assert_accepted, hide_machine_git_configuration,
+    ProjectFixture, UserDataFolder, WholeState, assert_accepted, hide_machine_git_configuration,
     set_test_author,
 };
 
@@ -123,7 +123,7 @@ fn a_changed_setting_is_shown_but_writes_nothing_until_it_is_saved_as_one_undo_s
     let undo_steps = orchestrator.project_state().unwrap().undo_steps;
 
     let changed = orchestrator
-        .change_saved_view("saved-view-001", &[scale(20.0)])
+        .show_view("saved-view-001", &[scale(20.0)])
         .unwrap();
 
     assert_eq!(settings(&changed), (50.0, 20.0, true));
@@ -159,7 +159,7 @@ fn resetting_shows_the_saved_settings_again_and_so_does_choosing_them() {
     let mut orchestrator = with_saved_view(&user_data, &folder);
     let mut change = |value| {
         let state = orchestrator
-            .change_saved_view("saved-view-001", &[scale(value)])
+            .show_view("saved-view-001", &[scale(value)])
             .unwrap();
         settings(&state)
     };
@@ -167,12 +167,12 @@ fn resetting_shows_the_saved_settings_again_and_so_does_choosing_them() {
     assert_eq!(change(50.0), (50.0, 50.0, false));
     assert_eq!(change(10.0), (50.0, 10.0, true));
 
-    let reset = orchestrator.reset_saved_view("saved-view-001").unwrap();
+    let reset = orchestrator.show_view_as_saved("saved-view-001").unwrap();
 
     assert_eq!(settings(&reset), (50.0, 50.0, false));
     assert_eq!(changed_files(folder.path()), NONE);
     // The tab of a Saved View that is gone is closed too.
-    orchestrator.reset_saved_view("saved-view-009").unwrap();
+    orchestrator.show_view_as_saved("saved-view-009").unwrap();
 }
 
 #[test]
@@ -181,11 +181,11 @@ fn what_is_unsaved_stays_through_changes_from_elsewhere_and_goes_with_its_saved_
     let folder = ProjectFixture::empty_folder("Musterhaus");
     let mut orchestrator = with_saved_view(&user_data, &folder);
     orchestrator
-        .change_saved_view("saved-view-001", &[scale(20.0)])
+        .show_view("saved-view-001", &[scale(20.0)])
         .unwrap();
     orchestrator.save_saved_view("saved-view-001").unwrap();
     orchestrator
-        .change_saved_view("saved-view-001", &[scale(10.0)])
+        .show_view("saved-view-001", &[scale(10.0)])
         .unwrap();
 
     // Rückgängig changes what is saved below it; what was set still shows.
@@ -199,7 +199,7 @@ fn what_is_unsaved_stays_through_changes_from_elsewhere_and_goes_with_its_saved_
 
     // The saved value becomes the one set: nothing is unsaved any more, also after Rückgängig.
     orchestrator
-        .change_saved_view("saved-view-001", &[scale(20.0)])
+        .show_view("saved-view-001", &[scale(20.0)])
         .unwrap();
     orchestrator.save_saved_view("saved-view-001").unwrap();
     let undone = orchestrator.undo().unwrap();
@@ -210,7 +210,7 @@ fn what_is_unsaved_stays_through_changes_from_elsewhere_and_goes_with_its_saved_
         .create_saved_view(&saved_view("view-001", "Zweite", 100.0))
         .unwrap();
     orchestrator
-        .change_saved_view("saved-view-002", &[scale(5.0)])
+        .show_view("saved-view-002", &[scale(5.0)])
         .unwrap();
     assert_eq!(orchestrator.undo().unwrap().state.saved_views.len(), 1);
     let redone = orchestrator.redo().unwrap().state;
@@ -225,11 +225,11 @@ fn a_file_changed_by_a_checkout_keeps_the_unsaved_setting_and_a_closed_project_f
     let mut orchestrator = with_saved_view(&user_data, &folder);
     orchestrator.create_branch("variante", Some("VA")).unwrap();
     orchestrator
-        .change_saved_view("saved-view-001", &[scale(20.0)])
+        .show_view("saved-view-001", &[scale(20.0)])
         .unwrap();
     orchestrator.save_saved_view("saved-view-001").unwrap();
     orchestrator
-        .change_saved_view("saved-view-001", &[scale(10.0)])
+        .show_view("saved-view-001", &[scale(10.0)])
         .unwrap();
 
     let switched = orchestrator
@@ -248,7 +248,7 @@ fn an_unknown_saved_view_a_scale_of_0_and_nothing_to_save_are_errors_and_change_
     let folder = ProjectFixture::empty_folder("Musterhaus");
     let mut closed = support::orchestrator(&user_data);
     assert!(matches!(
-        closed.change_saved_view("saved-view-001", &[scale(20.0)]),
+        closed.show_view("saved-view-001", &[scale(20.0)]),
         Err(OrchestratorError::NoOpenProject)
     ));
     assert!(matches!(
@@ -256,17 +256,17 @@ fn an_unknown_saved_view_a_scale_of_0_and_nothing_to_save_are_errors_and_change_
         Err(OrchestratorError::NoOpenProject)
     ));
     assert!(matches!(
-        closed.reset_saved_view("saved-view-001"),
+        closed.show_view_as_saved("saved-view-001"),
         Err(OrchestratorError::NoOpenProject)
     ));
     let mut orchestrator = with_saved_view(&user_data, &folder);
 
     let errors = [
         orchestrator
-            .change_saved_view("saved-view-009", &[scale(20.0)])
+            .show_view("saved-view-009", &[scale(20.0)])
             .unwrap_err(),
         orchestrator
-            .change_saved_view("saved-view-001", &[scale(20.0), scale(0.0)])
+            .show_view("saved-view-001", &[scale(20.0), scale(0.0)])
             .unwrap_err(),
         orchestrator.save_saved_view("saved-view-001").unwrap_err(),
     ]
@@ -291,7 +291,7 @@ fn renaming_a_saved_view_is_one_undo_step_and_keeps_what_is_unsaved() {
     let folder = ProjectFixture::empty_folder("Musterhaus");
     let mut orchestrator = with_saved_view(&user_data, &folder);
     orchestrator
-        .change_saved_view("saved-view-001", &[scale(20.0)])
+        .show_view("saved-view-001", &[scale(20.0)])
         .unwrap();
 
     let renamed = orchestrator
@@ -325,7 +325,7 @@ fn a_duplicate_has_its_own_id_and_name_and_the_saved_settings_and_undo_takes_it_
     let folder = ProjectFixture::empty_folder("Musterhaus");
     let mut orchestrator = with_saved_view(&user_data, &folder);
     orchestrator
-        .change_saved_view("saved-view-001", &[scale(20.0)])
+        .show_view("saved-view-001", &[scale(20.0)])
         .unwrap();
 
     let duplicated = orchestrator.duplicate_saved_view("saved-view-001").unwrap();
@@ -363,7 +363,7 @@ fn deleting_a_saved_view_forgets_what_is_unsaved_and_undo_brings_it_back_as_save
     let folder = ProjectFixture::empty_folder("Musterhaus");
     let mut orchestrator = with_saved_view(&user_data, &folder);
     orchestrator
-        .change_saved_view("saved-view-001", &[scale(20.0)])
+        .show_view("saved-view-001", &[scale(20.0)])
         .unwrap();
 
     let deleted = orchestrator.delete_saved_view("saved-view-001").unwrap();
@@ -420,9 +420,7 @@ fn a_saved_view_with_another_id_after_a_merge_stays_open_with_what_is_unsaved_of
     let on_branch = orchestrator.switch_branch("variante", None).unwrap();
     assert_eq!(on_branch.saved_views[1].id, branch_id, "not updated yet");
     orchestrator.open_saved_view(&branch_id).unwrap();
-    orchestrator
-        .change_saved_view(&branch_id, &[scale(10.0)])
-        .unwrap();
+    orchestrator.show_view(&branch_id, &[scale(10.0)]).unwrap();
     orchestrator.remember_view_branch(&branch_id, "main");
 
     let on_branches = |orchestrator: &Orchestrator| -> Vec<String> {
@@ -469,12 +467,10 @@ fn what_a_switch_would_lose_is_unsaved_in_a_saved_view_the_other_state_lacks() {
         orchestrator.unsaved_lost_at_commit(&commit_id).unwrap()
     };
     orchestrator
-        .change_saved_view("saved-view-001", &[scale(20.0)])
+        .show_view("saved-view-001", &[scale(20.0)])
         .unwrap();
     assert_eq!(lost_on_main(&mut orchestrator), NONE);
-    orchestrator
-        .change_saved_view(&branch_id, &[scale(10.0)])
-        .unwrap();
+    orchestrator.show_view(&branch_id, &[scale(10.0)]).unwrap();
     assert_eq!(
         lost_on_main(&mut orchestrator),
         std::slice::from_ref(&branch_id)
@@ -484,9 +480,7 @@ fn what_a_switch_would_lose_is_unsaved_in_a_saved_view_the_other_state_lacks() {
     assert_eq!(settings(&on_main), (50.0, 20.0, true));
     merge_all(&mut orchestrator, "variante");
     orchestrator.switch_branch("variante", None).unwrap();
-    orchestrator
-        .change_saved_view(&branch_id, &[scale(10.0)])
-        .unwrap();
+    orchestrator.show_view(&branch_id, &[scale(10.0)]).unwrap();
 
     assert_eq!(
         lost_on_main(&mut orchestrator),
@@ -561,7 +555,7 @@ fn a_region_is_unsaved_until_it_is_saved_and_the_same_after_the_project_is_opene
     let region = region_of(2.5, -1.25, 7.5);
 
     let taken = orchestrator
-        .change_saved_view(
+        .show_view(
             "saved-view-001",
             &[SavedViewSetting::Region { value: region }],
         )
@@ -587,15 +581,11 @@ fn a_region_is_unsaved_until_it_is_saved_and_the_same_after_the_project_is_opene
     // Another one taken and reset; then the whole View again, saved and undone.
     let set = |value| [SavedViewSetting::Region { value }];
     let other = region_of(0.0, 0.0, 3.0);
-    let changed = again
-        .change_saved_view("saved-view-001", &set(other))
-        .unwrap();
+    let changed = again.show_view("saved-view-001", &set(other)).unwrap();
     assert_eq!(regions(&changed), (region, other, true));
-    let reset = again.reset_saved_view("saved-view-001").unwrap();
+    let reset = again.show_view_as_saved("saved-view-001").unwrap();
     assert_eq!(regions(&reset), (region, region, false));
-    again
-        .change_saved_view("saved-view-001", &set(None))
-        .unwrap();
+    again.show_view("saved-view-001", &set(None)).unwrap();
     let whole = again.save_saved_view("saved-view-001").unwrap();
     assert_eq!(regions(&whole.state), (None, None, false));
     let undone = again.undo().unwrap();
@@ -633,11 +623,9 @@ fn a_width_of_0_is_refused_a_validation_error_in_a_file_and_a_floor_plan_view_ha
 
     let errors = [
         orchestrator
-            .change_saved_view("saved-view-001", &set(0.0))
+            .show_view("saved-view-001", &set(0.0))
             .unwrap_err(),
-        orchestrator
-            .change_saved_view("view-001", &set(4.0))
-            .unwrap_err(),
+        orchestrator.show_view("view-001", &set(4.0)).unwrap_err(),
     ]
     .map(|error| error.to_string());
 
