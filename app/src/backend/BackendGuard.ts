@@ -11,7 +11,7 @@ import type {
   Result,
 } from "./BackendClient";
 import type { ScenePlace } from "./bindings";
-import { LastState, placedScenes, placeName, samePending } from "./DisplayChange";
+import { LastState, placeName, samePending } from "./DisplayChange";
 import { MeshStore } from "./MeshStore";
 import type { ShownPlans } from "./ShownPlans";
 import { SUBJECTS, subjectsOf, type Subject } from "./Subjects";
@@ -126,17 +126,12 @@ const SAME_MODEL: ReadonlySet<Method> = new Set<Method>([
 interface DrawingSteps {
   /** Whether the state was read anew for the last step. */
   readAnew: boolean;
-  /** How many steps in a row left the same pending. */
+  /** How many steps in a row left exactly the same pending. */
   without: number;
 }
 
-/** How many components the scenes of `state` show, one maybe several times. */
-function partCount(state: ProjectState): number {
-  return [state.allStoreysScene, ...placedScenes(state).map(({ scene }) => scene)].reduce(
-    (count, { parts }) => count + parts.length,
-    0,
-  );
-}
+/** After how many steps in a row that drew nothing the rest waits for the next reason to draw it. */
+const STEPS_WITHOUT = 3;
 
 /** A long action on its way. */
 interface Running {
@@ -589,7 +584,7 @@ export class BackendGuard implements BackendActivity {
   async #drawNext(steps: DrawingSteps): Promise<boolean> {
     const isOpen = () =>
       this.#last.shown !== null &&
-      (this.#last.shown.pending != null || this.#last.shown === this.#undelivered);
+      (this.#last.pending !== null || this.#last.shown === this.#undelivered);
     if (!isOpen()) {
       return false;
     }
@@ -603,6 +598,7 @@ export class BackendGuard implements BackendActivity {
     if (before === this.#undelivered) {
       return this.#handOn(before);
     }
+    const missing = this.#last.pending;
     const answer = await this.#backend.drawPending().catch(() => null);
     if (answer?.status !== "ok") {
       return false;
@@ -610,14 +606,13 @@ export class BackendGuard implements BackendActivity {
     let state = this.#last.after(answer.data);
     if (state !== null) {
       steps.readAnew = false;
-      // Bodies come without their scenes until the last one is built. Each step builds one at
-      // least, so after more steps than there are components there is no progress.
-      steps.without = samePending(before, state) ? steps.without + 1 : 0;
-      if (steps.without > partCount(before)) {
+      steps.without = samePending(missing, this.#last.pending) ? steps.without + 1 : 0;
+      if (steps.without === STEPS_WITHOUT) {
         steps.without = 0;
         return false;
       }
       if (state === before) {
+        // Some bodies more, whose scenes come with the last of them.
         return true;
       }
     } else {
@@ -791,7 +786,9 @@ export class BackendGuard implements BackendActivity {
         display === null &&
         (this.#states[other] !== before ||
           held.state!.sceneRevision < (this.#last.shown?.sceneRevision ?? 0));
-      const shown = display !== null || crossed ? held.state : this.#last.take(held.state!, name in CHANGES || SAME_MODEL.has(name));
+      const continues = name in CHANGES || SAME_MODEL.has(name);
+      const shown =
+        display !== null || crossed ? held.state : this.#last.take(held.state!, continues);
       this.#states[own] += 1;
       // Noted now, not with the state: it may never be shown, and the next one has its changes.
       changedBy(answer).forEach((subject) => this.#outdated.add(subject));

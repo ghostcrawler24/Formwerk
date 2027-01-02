@@ -220,7 +220,7 @@ test("nur der Nutzer hält die 3D-Kamera fest, nicht ein gezeigtes Bauteil", () 
   };
   const first = { meshes: meshes.slice(0, 1), surfaces: [] };
   const all = { meshes, surfaces: [] };
-  const reveal = { entityIds: ["wall-001"] };
+  const reveal = { entityIds: ["wall-001"], signal: 1 };
   const shown = (byUser: boolean) => {
     const view = (scene: typeof all, pending: boolean, revealed: typeof reveal | null) => (
       <ModelViewportView

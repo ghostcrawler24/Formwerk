@@ -16,6 +16,8 @@ const BODIES_PER_STEP = 2;
 export class MockDeferredScenes {
   /** What the app shows; `null` until it says so. */
   #shown: ShownPlans | null = null;
+  /** The Saved Views opened since. */
+  #opened: ScenePlace[] = [];
   /** Each floor plan as it was drawn last, without its meshes, by its place. */
   readonly #plans = new Map<string, string>();
   /** The Mesh Keys of the bodies that are built, and of those built since without their scenes. */
@@ -25,6 +27,7 @@ export class MockDeferredScenes {
   /** Another project is opened: nothing of it is drawn, nor does the app say what it shows. */
   opens(): void {
     this.#shown = null;
+    this.#opened = [];
     this.#plans.clear();
     this.#bodies.clear();
     this.#building.clear();
@@ -32,12 +35,12 @@ export class MockDeferredScenes {
 
   show(shown: ShownPlans): void {
     this.#shown = shown;
+    this.#opened = [];
   }
 
   /** The Saved View `id` is opened and so shown, beside what is shown until the app says more. */
   showView(id: string): void {
-    const { places = [], model = false } = this.#shown ?? {};
-    this.#shown = { places: [...places, { kind: "view", id }, { kind: "belowView", id }], model };
+    this.#opened.push({ kind: "view", id }, { kind: "belowView", id });
   }
 
   /** The answer with the complete state `full`: the floor plans shown are drawn for it. */
@@ -85,7 +88,7 @@ export class MockDeferredScenes {
             { kind: "belowStorey", id: first.id } as const,
           ]);
     // What shows through may be the floor plan of the Storey below itself.
-    return places.flatMap((place): ScenePlace[] => {
+    return [...places, ...this.#opened].flatMap((place): ScenePlace[] => {
       const { kind, id } = place;
       if (kind === "belowStorey") {
         return [placeBelow(full, id, null) ?? place];
@@ -99,18 +102,24 @@ export class MockDeferredScenes {
 
   /** Builds some of the missing bodies; they count once all are there. */
   #build(full: ProjectState): void {
-    const missing = new Map<string, string[]>();
-    for (const { entityId, meshKey } of meshesOf(full)) {
-      if (!this.#bodies.has(meshKey) && !this.#building.has(meshKey)) {
-        missing.set(entityId, [...(missing.get(entityId) ?? []), meshKey]);
-      }
-    }
+    const missing = this.#missing(full);
     const now = [...missing.values()].slice(0, BODIES_PER_STEP);
     now.flat().forEach((key) => this.#building.add(key));
     if (now.length === missing.size) {
       this.#building.forEach((key) => this.#bodies.add(key));
       this.#building.clear();
     }
+  }
+
+  /** The Mesh Keys of the bodies of `full` still to build, by component. */
+  #missing(full: ProjectState): Map<string, string[]> {
+    const missing = new Map<string, string[]>();
+    for (const { entityId, meshKey } of meshesOf(full)) {
+      if (!this.#bodies.has(meshKey) && !this.#building.has(meshKey)) {
+        missing.set(entityId, [...(missing.get(entityId) ?? []), meshKey]);
+      }
+    }
+    return missing;
   }
 
   /** `full` with what of it is drawn, and what is pending. */
@@ -122,6 +131,7 @@ export class MockDeferredScenes {
     const pending: PendingScenes = {
       plans,
       model: meshesOf(full).some(({ meshKey }) => !this.#bodies.has(meshKey)),
+      bodies: this.#missing(full).size,
     };
     if (plans.length === 0 && !pending.model) {
       return full;

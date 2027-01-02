@@ -58,10 +58,13 @@ export class MockSentState {
     return state;
   }
 
-  /** `state` goes out next; its `sceneRevision` is a new one if anything in it is. */
+  /**
+   * `state` goes out next; its `sceneRevision` is a new one if anything in it is, but for the
+   * number of the missing bodies.
+   */
   #goesOut(state: ProjectState): void {
     state.sceneRevision = this.#revision;
-    if (!same(this.#state, state)) {
+    if (!same(withoutBodies(this.#state), withoutBodies(state))) {
       this.#revision += 1;
       state.sceneRevision = this.#revision;
     }
@@ -187,6 +190,10 @@ function shownIn(scene: StoreyScene): string[] {
   }
   return shown;
 }
+
+/** `state` without the number of the bodies it lacks. */
+const withoutBodies = (state: ProjectState | null): ProjectState | null =>
+  state?.pending == null ? state : { ...state, pending: { ...state.pending, bodies: 0 } };
 
 /** Whether both are the same as JSON, whatever the order of their fields. */
 function same(one: unknown, other: unknown): boolean {

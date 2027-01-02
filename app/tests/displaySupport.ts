@@ -31,6 +31,7 @@ export function complete(state: ProjectState): ProjectState {
       scene: of(scene),
       sceneBelow: sceneBelow == null ? undefined : of(sceneBelow),
     })),
+    savedViews: state.savedViews ?? [],
     scenesBelow: state.scenesBelow?.map(({ storeyId, scene }) => ({ storeyId, scene: of(scene) })),
   };
 }

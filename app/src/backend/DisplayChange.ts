@@ -3,6 +3,7 @@ import type {
   ComponentPieces,
   ComponentRecord,
   DisplayChange,
+  PendingScenes,
   SceneDisplay,
   ScenePlace,
 } from "./bindings";
@@ -189,6 +190,11 @@ export class LastState {
     return this.#shown;
   }
 
+  /** What the last state lacks now, also after a step that drew nothing; `null` if nothing. */
+  get pending(): PendingScenes | null {
+    return this.#state?.pending ?? null;
+  }
+
   /**
    * The whole state `state` came; what the views show of it. If it `continues` the last one, as
    * after a change, 3D keeps the old bodies of what it builds anew (#667). Any other state, e.g. of
@@ -236,8 +242,9 @@ export class LastState {
     if (before === null || change.basedOn !== before.sceneRevision) {
       return null;
     }
-    if (change.sceneRevision === change.basedOn && samePending(before, change)) {
+    if (change.sceneRevision === change.basedOn && samePlaces(before.pending, change.pending)) {
       // Only some bodies more, whose scenes come with the last of them (#667).
+      this.#state = { ...before, pending: change.pending };
       return this.#shown;
     }
     if (change.knownSince === before.sceneRevision) {
@@ -258,17 +265,23 @@ export class LastState {
   }
 }
 
-/** Whether the same is missing in both. */
-export function samePending(
-  before: Pick<ProjectState, "pending">,
-  after: Pick<ProjectState, "pending">,
+/** Whether floor plans and bodies are missing in both, whatever the number of the bodies. */
+function samePlaces(
+  before: PendingScenes | null | undefined,
+  after: PendingScenes | null | undefined,
 ): boolean {
-  const [was, is] = [before.pending ?? null, after.pending ?? null];
-  return was === null || is === null
-    ? was === is
-    : was.model === is.model &&
-        was.plans.length === is.plans.length &&
-        was.plans.every((place, index) => placeName(place) === placeName(is.plans[index]!));
+  return (
+    before != null &&
+    after != null &&
+    before.model === after.model &&
+    before.plans.length === after.plans.length &&
+    before.plans.every((place, index) => placeName(place) === placeName(after.plans[index]!))
+  );
+}
+
+/** Whether exactly the same is missing in both: then nothing was drawn between them. */
+export function samePending(before: PendingScenes | null, after: PendingScenes | null): boolean {
+  return samePlaces(before, after) && before?.bodies === after?.bodies;
 }
 
 function applied(
