@@ -134,6 +134,36 @@ export function undrawnNumbers(
 }
 
 /**
+ * Gives the copies `renamed` of the walls and slabs of `source` in `parameters` the values of
+ * their originals, like the kernel, which copies the whole record; each as `changed` makes them
+ * for its copy, `undefined` for one without values of its own.
+ */
+export function copyBlockValues(
+  source: MockCopySource,
+  renamed: ReadonlyMap<string, string>,
+  parameters: Map<string, MockWallParameters>,
+  changed: (
+    own: MockWallParameters | undefined,
+    kind: "wall" | "slab",
+  ) => MockWallParameters | undefined = (own) => own,
+): void {
+  for (const scene of source.project.scenes) {
+    const blocks = [
+      ...scene.walls.map(({ entityId }) => [entityId, "wall"] as const),
+      ...slabsOf(scene).map(({ entityId }) => [entityId, "slab"] as const),
+    ];
+    for (const [id, kind] of blocks) {
+      const copy = renamed.get(id);
+      const values =
+        copy === undefined ? undefined : changed(source.parameters.get(id), kind);
+      if (copy !== undefined && values !== undefined) {
+        parameters.set(copy, values);
+      }
+    }
+  }
+}
+
+/**
  * The copies of the components of `source` no scene draws, with the IDs `renamed`; their own
  * parameters, e.g. the description of a promoted detail, go to `parameters`.
  */
