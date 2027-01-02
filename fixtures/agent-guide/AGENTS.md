@@ -4638,6 +4638,9 @@ Dateien vorher (geänderte und gelöschte, vollständig):
     "door": 1,
     "door-type": 1,
     "line-type": 4,
+    "model-view-options": 2,
+    "renovation-filter": 10,
+    "view": 1,
     "window": 2,
     "window-type": 1
   }
@@ -4691,7 +4694,10 @@ Dateien nachher (neue und geänderte, vollständig):
     "door": 1,
     "door-type": 1,
     "line-type": 4,
+    "model-view-options": 2,
     "part": 1,
+    "renovation-filter": 10,
+    "view": 1,
     "window": 2,
     "window-type": 1
   }
@@ -5119,7 +5125,10 @@ Dateien vorher (geänderte und gelöschte, vollständig):
   "recordSchemaVersion": 1,
   "type": "idCounters",
   "counters": {
-    "line-type": 4
+    "line-type": 4,
+    "model-view-options": 2,
+    "renovation-filter": 10,
+    "view": 1
   }
 }
 ```
@@ -5184,7 +5193,10 @@ Dateien nachher (neue und geänderte, vollständig):
   "type": "idCounters",
   "counters": {
     "line-type": 4,
-    "part": 1
+    "model-view-options": 2,
+    "part": 1,
+    "renovation-filter": 10,
+    "view": 1
   }
 }
 ```

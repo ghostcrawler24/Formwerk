@@ -7223,7 +7223,8 @@ fn a_detail_is_found_by_the_layer_and_the_status_of_its_window() {
                     { "field": "type", "operator": "is", "value": "part" },
                     { "field": field, "operator": "is", "value": value }
                 ],
-                "storey-ground"
+                "storey-ground",
+                null
             ]),
         )
     };
