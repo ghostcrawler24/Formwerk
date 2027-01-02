@@ -28,7 +28,8 @@ use serde_json::Value;
 
 use crate::progress::Progress;
 use crate::projects::kernel_error;
-use crate::scene::{OverrideDisplay, ProjectScenes, RenovationDisplay};
+use crate::scene::{Asked, MeshCache, OverrideDisplay, ProjectScenes, RenovationDisplay};
+use crate::state_scene::StatePainter;
 use crate::{OpenProject, Orchestrator, OrchestratorError, ProjectState};
 
 /// The Pen Set a view chose.
@@ -191,14 +192,21 @@ impl PlanViews {
         self
     }
 
-    /// What the Layer Combinations of the views to draw say of the Layers, each once.
-    pub(crate) fn layers(&self) -> Vec<&LayerStates> {
-        let displays = self
-            .storeys
-            .values()
-            .chain(self.open.iter().map(|view| &view.display));
+    /// What the Layer Combinations of the views to draw say of the Layers, each once; with
+    /// `only_storey` that of the floor plan of the Storey with this ID alone.
+    pub(crate) fn layers(&self, only_storey: Option<&str>) -> Vec<&LayerStates> {
+        let displays: Vec<&PlanDisplay> = match only_storey {
+            Some(storey_id) => vec![self.of_storey(storey_id)],
+            None => {
+                let open = self.open.iter().map(|view| &view.display);
+                self.storeys.values().chain(open).collect()
+            }
+        };
         let mut layers: Vec<&LayerStates> = Vec::new();
-        for states in displays.filter_map(|display| display.layers.as_ref()) {
+        for states in displays
+            .into_iter()
+            .filter_map(|display| display.layers.as_ref())
+        {
             if !layers.contains(&states) {
                 layers.push(states);
             }
@@ -223,17 +231,43 @@ impl Orchestrator {
         self.project_state()
     }
 
-    /// The scenes of `project` drawn with what the session chose.
+    /// The scenes of `project` drawn with what the session chose, as far as they are computed now
+    /// (#667).
     pub(crate) fn drawn(&mut self, project: &OpenProject) -> ProjectScenes {
+        let now = self.later_drawing.plans_now(&project.snapshot);
+        self.drawn_as_asked(project, Asked::now(now.as_deref()))
+    }
+
+    /// The scenes of `project` as [`Self::drawn`], of which what is `asked` is computed.
+    pub(crate) fn drawn_as_asked(
+        &mut self,
+        project: &OpenProject,
+        asked: Asked<'_>,
+    ) -> ProjectScenes {
+        self.with_painter(project, |meshes, painter| {
+            let progress = Progress::none();
+            meshes.scenes(
+                painter,
+                &project.snapshot,
+                &project.derived,
+                asked,
+                progress,
+            )
+        })
+    }
+
+    /// What `draw` gives with the bodies and floor plans of the open project in memory and the
+    /// painter that draws `project` with what the session chose.
+    pub(crate) fn with_painter<T>(
+        &mut self,
+        project: &OpenProject,
+        draw: impl FnOnce(&mut MeshCache, &StatePainter<'_>) -> T,
+    ) -> T {
         let snapshot = &project.snapshot;
         let views = self.view_sessions.plans(snapshot, &project.id_aliases);
         let renovation = RenovationDisplay::of(snapshot, self.renovation_filter.as_deref());
-        self.mesh_cache.scenes(
-            &self.scene_tools.painter(&self.profiler, views, renovation),
-            snapshot,
-            &project.derived,
-            Progress::none(),
-        )
+        let painter = self.scene_tools.painter(&self.profiler, views, renovation);
+        draw(&mut self.mesh_cache, &painter)
     }
 
     /// What the floor plan of each Storey of the open project is drawn with, for the same

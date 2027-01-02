@@ -11,6 +11,7 @@ use std::cell::RefCell;
 use std::collections::hash_map::Entry;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 use geometry::CUT_PLANE_HEIGHT;
 use project_kernel::{
@@ -21,16 +22,19 @@ use project_kernel::{
 use super::appearance::{
     Looks, NO_LOOKS, OverrideDisplay, RenovationDisplay, component_appearances, scene_appearances,
 };
+use super::display_change::ScenePlace;
 use super::mesh_store::{KeptMesh, SceneGeometry};
+use super::pending::{Asked, PendingScenes, storey_below};
 use super::plan::PlanAttributes;
 use super::plan_cache::PlanCache;
 use super::source::ComponentSource;
 use super::types::{
-    AllStoreysScene, GeometryHint, SceneBelow, SceneMesh, SceneSurface, StoreyScene, ViewScene,
+    AllStoreysScene, GeometryHint, SceneBelow, SceneMesh, ScenePart, SceneSurface, StoreyScene,
+    ViewScene,
 };
 use super::visibility::ShownComponents;
 use crate::AiAccess;
-use crate::plan_views::{OpenView, PlanDisplay};
+use crate::plan_views::{OpenView, PlanDisplay, PlanViews};
 use crate::profile::Stage;
 use crate::progress::Progress;
 use crate::state_scene::StatePainter;
@@ -51,6 +55,8 @@ pub(crate) struct ProjectScenes {
     /// The components the engine rejected, in the order of the project's walls and then of
     /// the other components.
     pub(crate) geometry_hints: Vec<GeometryHint>,
+    /// What of them is not computed yet (#667); `None` if nothing is missing.
+    pub(crate) pending: Option<PendingScenes>,
     /// The geometry of the meshes and the triangles of the floor plans of all these scenes, for the
     /// Mesh-Store once they go out.
     pub(crate) geometry: Arc<SceneGeometry>,
@@ -60,12 +66,125 @@ pub(crate) struct ProjectScenes {
 /// lowest Storey and where it is drawn as in its own floor plan.
 type ShownBelow<'s> = Option<(&'s Storey, PlanDisplay)>;
 
-/// What shows through the floor plans to draw.
-struct AllShownBelow<'s> {
-    /// Through that of each Storey, in the order of the project's Storeys.
-    storeys: Vec<ShownBelow<'s>>,
-    /// Through each open Saved View, in the order they were opened.
-    open: Vec<ShownBelow<'s>>,
+/// The floor plans of the scenes, each with what shows through it.
+struct ScenePlans<'s> {
+    /// That of each Storey, in the order of the project's Storeys.
+    storeys: Vec<(&'s Storey, ShownBelow<'s>)>,
+    /// That of each open Saved View with the Storey it shows, in the order they were opened.
+    open: Vec<(&'s OpenView, &'s Storey, ShownBelow<'s>)>,
+    /// Those drawn in any case; of the others only those whose pieces are all in memory. `None`
+    /// for all of them.
+    now: Option<HashSet<ScenePlace>>,
+    /// Whether they are not all there are, but that of one Storey alone.
+    is_part: bool,
+}
+
+impl<'s> ScenePlans<'s> {
+    /// Those of a project with `storeys` drawn as `views` say, where `below` says what shows
+    /// through the floor plan of a Storey drawn with a display.
+    fn of(
+        asked: Asked<'_>,
+        storeys: &'s [Storey],
+        views: &'s PlanViews,
+        below: impl Fn(&'s Storey, &PlanDisplay) -> ShownBelow<'s>,
+    ) -> Self {
+        if let Some(only) = asked.only_storey() {
+            let storey = storeys.iter().filter(|storey| storey.id() == only);
+            return Self {
+                storeys: storey.map(|storey| (storey, None)).collect(),
+                open: Vec::new(),
+                now: None,
+                is_part: true,
+            };
+        }
+        let mut plans = Self {
+            storeys: storeys
+                .iter()
+                .map(|storey| (storey, below(storey, views.of_storey(storey.id()))))
+                .collect(),
+            open: views
+                .open
+                .iter()
+                .filter_map(|view| {
+                    let mut storeys = storeys.iter();
+                    let storey = storeys.find(|storey| storey.id() == view.storey_id)?;
+                    Some((view, storey, below(storey, &view.display)))
+                })
+                .collect(),
+            now: None,
+            is_part: false,
+        };
+        plans.now = match asked {
+            Asked::Plans(places) => {
+                let places = places.iter().filter_map(|place| {
+                    place.with_scene(
+                        storeys,
+                        |id| plans.storey_of_view(id),
+                        |place| plans.has(place),
+                    )
+                });
+                Some(places.collect())
+            }
+            Asked::Everything | Asked::Storey(_) => None,
+        };
+        plans
+    }
+
+    /// Whether `place` has a scene of its own.
+    fn has(&self, place: &ScenePlace) -> bool {
+        let of_storey = |id: &str| self.storeys.iter().find(|(storey, _)| storey.id() == id);
+        let of_view = |id: &str| self.open.iter().find(|(view, ..)| view.id == id);
+        match place {
+            ScenePlace::Storey(id) => of_storey(id).is_some(),
+            ScenePlace::BelowStorey(id) => of_storey(id).is_some_and(|(_, below)| below.is_some()),
+            ScenePlace::View(id) => of_view(id).is_some(),
+            ScenePlace::BelowView(id) => of_view(id).is_some_and(|(.., below)| below.is_some()),
+        }
+    }
+
+    fn storey_of_view(&self, view_id: &str) -> Option<&str> {
+        let mut open = self.open.iter();
+        open.find(|(view, ..)| view.id == view_id)
+            .map(|(_, storey, _)| storey.id())
+    }
+
+    /// What each of them is drawn with.
+    fn displays(&self, views: &'s PlanViews) -> Vec<&PlanDisplay> {
+        let storeys = self.storeys.iter();
+        let below = storeys.clone().map(|(_, below)| below);
+        storeys
+            .map(|(storey, _)| views.of_storey(storey.id()))
+            .chain(self.open.iter().map(|(view, ..)| &view.display))
+            .chain(
+                below
+                    .chain(self.open.iter().map(|(.., below)| below))
+                    .flatten()
+                    .map(|(_, display)| display),
+            )
+            .collect()
+    }
+}
+
+/// How long bodies may be built.
+#[derive(Clone, Copy)]
+enum BodyTime {
+    /// Until all are there.
+    Unlimited,
+    /// Not at all: those missing come later.
+    None,
+    /// Until this moment, but one in any case.
+    Until(Instant),
+}
+
+impl BodyTime {
+    /// Whether another body may be built, after `any` or none of them.
+    fn is_left(self, any: bool) -> bool {
+        match self {
+            Self::Unlimited => true,
+            Self::None => false,
+            Self::Until(end) => !any || Instant::now() < end,
+        }
+    }
 }
 
 /// The display meshes of each component, or the hint why it has none, by its cache key.
@@ -396,13 +515,50 @@ impl MeshCache {
     /// (#386). `profiler` measures what is built by the engine and put together. All these come
     /// with the painter. The components done are reported to `progress`: from 0 to all that are
     /// shown.
+    ///
+    /// Only what is `asked` is computed (#667); what of the scenes is missing then, they name as
+    /// `pending`. Nothing in memory is forgotten for not being asked.
     pub(crate) fn scenes(
         &mut self,
         painter: &StatePainter<'_>,
         snapshot: &ProjectSnapshot,
         derived: &Arc<DerivedModel>,
+        asked: Asked<'_>,
         progress: Progress<'_>,
     ) -> ProjectScenes {
+        let time = match asked {
+            Asked::Everything | Asked::Storey(_) => BodyTime::Unlimited,
+            Asked::Plans(_) => BodyTime::None,
+        };
+        self.draw(painter, snapshot, derived, asked, time, progress)
+            .expect("the scenes are put together unless the time for the bodies ran out")
+    }
+
+    /// Builds bodies that [`Self::scenes`] left out for the same state, for about `time` and at
+    /// least one. The scenes come with the last of them, the floor plans as far as they are in
+    /// memory; `None` while bodies are missing.
+    pub(crate) fn build_bodies(
+        &mut self,
+        painter: &StatePainter<'_>,
+        snapshot: &ProjectSnapshot,
+        derived: &Arc<DerivedModel>,
+        time: Duration,
+    ) -> Option<ProjectScenes> {
+        let time = BodyTime::Until(Instant::now() + time);
+        let asked = Asked::Plans(&[]);
+        self.draw(painter, snapshot, derived, asked, time, Progress::none())
+    }
+
+    /// [`Self::scenes`] with the bodies there is `time` for; `None` if it ran out.
+    fn draw(
+        &mut self,
+        painter: &StatePainter<'_>,
+        snapshot: &ProjectSnapshot,
+        derived: &Arc<DerivedModel>,
+        asked: Asked<'_>,
+        time: BodyTime,
+        progress: Progress<'_>,
+    ) -> Option<ProjectScenes> {
         let &StatePainter {
             engine,
             ref views,
@@ -413,42 +569,14 @@ impl MeshCache {
             ..
         } = painter;
         let storeys = snapshot.storeys();
-        let shown_below = |storey: &Storey, display: &PlanDisplay| {
+        let plans = ScenePlans::of(asked, storeys, views, |storey, display| {
             let below = storey_below(storeys, storey)?;
             Some((below, views.below(display, below, snapshot)?))
-        };
-        let below = AllShownBelow {
-            storeys: storeys
-                .iter()
-                .map(|storey| shown_below(storey, views.of_storey(storey.id())))
-                .collect(),
-            open: views
-                .open
-                .iter()
-                .map(|view| {
-                    let storey = storeys
-                        .iter()
-                        .find(|storey| storey.id() == view.storey_id)?;
-                    shown_below(storey, &view.display)
-                })
-                .collect(),
-        };
-        let displays: Vec<&PlanDisplay> = storeys
-            .iter()
-            .map(|storey| views.of_storey(storey.id()))
-            .chain(views.open.iter().map(|view| &view.display))
-            .chain(
-                below
-                    .storeys
-                    .iter()
-                    .chain(&below.open)
-                    .flatten()
-                    .map(|(_, display)| display),
-            )
-            .collect();
+        });
+        let displays = plans.displays(views);
         // What the Layer Combinations of the views show, beside the state itself.
-        self.layer(painter, snapshot, derived);
-        let layers_drawn = views.layers();
+        let layers_drawn = views.layers(asked.only_storey());
+        self.layer(painter, snapshot, derived, &layers_drawn);
         let looks = PlanLooks::of(snapshot, &displays);
         let layered: Vec<(&LayerStates, DrawnState<'_>)> = self
             .layered
@@ -492,13 +620,16 @@ impl MeshCache {
                 snapshot,
                 derived,
                 view,
-                Some(renovation),
+                asked.only_storey().is_none().then_some(renovation),
                 &of_own,
                 &looks,
             ),
             layered,
         };
-        let components = states.to_build();
+        let mut components = states.to_build();
+        if let Some(only) = asked.only_storey() {
+            components.retain(|component| component.base_storey() == only);
+        }
 
         // Also what nothing shows at the moment, as far as it was built before (#666).
         let current_keys: HashSet<&str> = states
@@ -522,10 +653,13 @@ impl MeshCache {
         });
         let geometry_version = engine.geometry_version();
         progress.report(0, components.len());
+        let (mut built_any, mut missing) = (false, false);
         for (index, component) in components.iter().enumerate() {
             match self.built.entry(component.cache_key().to_string()) {
                 Entry::Occupied(_) => profiler.cache_hit(),
+                Entry::Vacant(_) if !time.is_left(built_any) => missing = true,
                 Entry::Vacant(entry) => {
+                    built_any = true;
                     let built = profiler.time(Stage::Occt, || component.bodies(engine));
                     entry.insert(built.map(|meshes| {
                         KeptMesh::of_component(
@@ -539,6 +673,9 @@ impl MeshCache {
             }
             progress.report(index + 1, components.len());
         }
+        if missing && matches!(time, BodyTime::Until(_)) {
+            return None;
+        }
 
         let scenes = profiler.time_only(Stage::State, || {
             put_together(
@@ -548,7 +685,7 @@ impl MeshCache {
                 &states,
                 &components,
                 &looks,
-                &below,
+                &plans,
             )
         });
         let keys: Vec<(LayerStates, HashSet<String>)> = states
@@ -567,25 +704,26 @@ impl MeshCache {
                 layered.keys = keys;
             }
         }
-        scenes
+        Some(scenes)
     }
 
-    /// Makes the states the Layer Combinations of the views of `painter` need of `snapshot`,
-    /// whose derived model is `derived`, as far as they are not known yet. Of the others only
-    /// those stay that a view shows of which no scene is asked for now. After a change of the
-    /// project the state of a view is derived from the one the same Layers made before it, a new
-    /// one from `snapshot`, so only the components that are otherwise there (#631): what is cut
+    /// Makes the states the Layer Combinations `drawn` of the views of `painter` need of
+    /// `snapshot`, whose derived model is `derived`, as far as they are not known yet. Of the
+    /// others only those stay that a view shows of which no scene is asked for now. After a change
+    /// of the project the state of a view is derived from the one the same Layers made before it, a
+    /// new one from `snapshot`, so only the components that are otherwise there (#631): what is cut
     /// against each other may differ in every view.
     fn layer(
         &mut self,
         painter: &StatePainter<'_>,
         snapshot: &ProjectSnapshot,
         derived: &Arc<DerivedModel>,
+        drawn: &[&LayerStates],
     ) {
         let (mut known, mut before): (Vec<_>, Vec<_>) = std::mem::take(&mut self.layered)
             .into_iter()
             .partition(|layered| Arc::ptr_eq(&layered.base, derived));
-        for layers in painter.views.layers() {
+        for &layers in drawn {
             let layered = match known.iter().position(|layered| layered.layers == *layers) {
                 Some(index) => known.swap_remove(index),
                 None => LayeredState {
@@ -611,7 +749,10 @@ impl MeshCache {
             };
             self.layered.push(layered);
         }
-        known.retain(|layered| painter.views.kept.contains(&layered.layers));
+        let of_views = painter.views.layers(None);
+        known.retain(|LayeredState { layers, .. }| {
+            painter.views.kept.contains(layers) || of_views.contains(&layers)
+        });
         self.layered.append(&mut known);
     }
 
@@ -627,9 +768,9 @@ impl MeshCache {
 /// The scenes and geometry hints of the `states` from the `bodies` in memory of their
 /// `components` and the pieces of the floor plans kept in `plans`, for which this is the next
 /// state: those no floor plan draws any more leave the memory, except those of a component that
-/// none shows at the moment. The floor plans as the views of `painter` say, with the `looks` of the
-/// Override-Regeln and View Overrides, and for each open Saved View what it shows of the Storey
-/// `below`.
+/// none shows at the moment. The floor plans `scene_plans` as the views of `painter` say, with the
+/// `looks` of the Override-Regeln and View Overrides; one to come later stands there without its
+/// pieces. A component whose body is not built yet is drawn: only the engine can reject it.
 fn put_together(
     bodies: &Bodies,
     plans: &mut PlanCache,
@@ -637,17 +778,20 @@ fn put_together(
     states: &DrawnStates<'_>,
     components: &[&dyn ComponentSource],
     looks: &PlanLooks<'_>,
-    below: &AllShownBelow<'_>,
+    scene_plans: &ScenePlans<'_>,
 ) -> ProjectScenes {
     let views = &painter.views;
     let own = &states.own;
     let snapshot = own.snapshot;
     let storeys = snapshot.storeys();
     let cut_plane = |storey: &Storey| storey.elevation() + CUT_PLANE_HEIGHT;
-    let built = |component: &dyn ComponentSource| &bodies[component.cache_key()];
+    let built = |component: &dyn ComponentSource| bodies.get(component.cache_key());
+    let rejected =
+        |component: &dyn ComponentSource| built(component).is_some_and(|built| built.is_err());
     plans.begin_state();
     let plans = RefCell::new(plans);
     let plan_geometry = RefCell::new(Vec::new());
+    let pending_plans = RefCell::new(Vec::new());
     // From the Layers as they are now, not from the cache (#171, #172); the locks as the
     // project has them, whatever a view shows (#599).
     let locked = objects_on_locked_layers(snapshot);
@@ -656,7 +800,7 @@ fn put_together(
         components
             .iter()
             .filter_map(|component| {
-                let meshes = built(*component).as_ref().ok()?;
+                let meshes = built(*component)?.as_ref().ok()?;
                 Some((component.entity_id(), meshes))
             })
             .flat_map(|(id, meshes)| {
@@ -672,7 +816,7 @@ fn put_together(
     let kept_of = |components: &[&dyn ComponentSource]| -> Vec<&KeptMesh> {
         components
             .iter()
-            .filter_map(|component| built(*component).as_ref().ok())
+            .filter_map(|component| built(*component)?.as_ref().ok())
             .flatten()
             .collect()
     };
@@ -704,8 +848,8 @@ fn put_together(
             !states.of(display).in_plan(display, component.entity_id())
         })
     };
-    // The scene of a Storey, its floor plan drawn with `display`.
-    let scene_of = |storey: &Storey, display: &PlanDisplay| {
+    // The scene of a Storey for `place`, its floor plan drawn with `display`.
+    let scene_of = |place: ScenePlace, storey: &Storey, display: &PlanDisplay| {
         let state = states.of(display);
         let snapshot = state.snapshot;
         let of_storey: Vec<&dyn ComponentSource> = state
@@ -714,9 +858,22 @@ fn put_together(
             .filter(|component| state.in_plan(display, component.entity_id()))
             .collect();
         let body_of = |component| state.body_in_plan(display, component);
+        let parts = of_storey
+            .iter()
+            .filter(|component| {
+                // A window or door is there by its hole in the wall too.
+                !rejected(body_of(**component)) || component.scene_opening().is_some()
+            })
+            .map(|component| {
+                let entity_id = component.entity_id();
+                ScenePart {
+                    entity_id: entity_id.to_string(),
+                    locked: locked.contains(entity_id),
+                    ai_access: AiAccess::locked_if(locked_for_ai.contains(entity_id)),
+                }
+            })
+            .collect();
         let bodies: Vec<&dyn ComponentSource> = of_storey.iter().copied().map(body_of).collect();
-        let meshes = meshes_of(state, &bodies);
-        let used_surfaces = surfaces_of(&kept_of(&bodies), &surfaces);
         let walls = of_storey
             .iter()
             .filter_map(|component| component.scene_wall())
@@ -727,7 +884,7 @@ fn put_together(
         let stairs = of_storey.iter().copied().filter_map(stair_of).collect();
         let drawn: Vec<&dyn ComponentSource> = of_storey
             .into_iter()
-            .filter(|component| built(body_of(*component)).is_ok())
+            .filter(|component| !rejected(body_of(*component)))
             .collect();
         let pen_set = display.pen_set(snapshot);
         let appearances = component_appearances(
@@ -737,21 +894,40 @@ fn put_together(
             looks.by(&display.overrides),
             &drawn,
         );
-        let plan = PlanAttributes::of(snapshot, pen_set.values)
+        let attributes = PlanAttributes::of(snapshot, pen_set.values)
             .with_options(display.options.clone())
             .with_style(display.style)
-            .with_closed_openings(state.closed_in_plan(display))
-            .plan(
-                &drawn,
-                cut_plane(storey),
-                &appearances,
-                &mut plans.borrow_mut(),
-                painter.mesh_store,
-                painter.profiler,
-            );
+            .with_closed_openings(state.closed_in_plan(display));
+        let cut_z = cut_plane(storey);
+        let mut plans = plans.borrow_mut();
+        let now = scene_plans.now.as_ref();
+        if now.is_some_and(|now| !now.contains(&place))
+            && !attributes.has_plan_in(&mut plans, &drawn, cut_z, &appearances)
+        {
+            pending_plans.borrow_mut().push(place);
+            return StoreyScene {
+                pen_set_id: pen_set.id.map(str::to_string),
+                parts,
+                walls,
+                slabs: Some(slabs),
+                openings: Some(openings),
+                stairs: Some(stairs),
+                plan_keys: Some(Vec::new()),
+                ..StoreyScene::empty(storey.id())
+            };
+        }
+        let plan = attributes.plan(
+            &drawn,
+            cut_z,
+            &appearances,
+            &mut plans,
+            painter.mesh_store,
+            painter.profiler,
+        );
         plan_geometry.borrow_mut().extend(plan.geometry);
         StoreyScene {
             pen_set_id: pen_set.id.map(str::to_string),
+            parts,
             cut_polygons: plan.cut_polygons,
             outlines: plan.outlines,
             hatch_patterns: plan.hatch_patterns,
@@ -759,32 +935,27 @@ fn put_together(
             lines: plan.lines,
             line_types: plan.line_types,
             storey_id: storey.id().to_string(),
-            surfaces: used_surfaces,
+            surfaces: surfaces_of(&kept_of(&bodies), &surfaces),
             walls,
             slabs: Some(slabs),
             openings: Some(openings),
             stairs: Some(stairs),
             appearances: scene_appearances(&appearances),
             plan_keys: Some(plan.plan_keys),
-            meshes,
+            meshes: meshes_of(state, &bodies),
         }
     };
-    let scene_below = |below: &ShownBelow<'_>| {
+    let scene_below = |place: ScenePlace, below: &ShownBelow<'_>| {
         below
             .as_ref()
-            .map(|(storey, display)| scene_of(storey, display))
+            .map(|(storey, display)| scene_of(place, storey, display))
     };
-    let view_scene = |(view, below): (&OpenView, &ShownBelow<'_>)| {
-        let storey = storeys
-            .iter()
-            .find(|storey| storey.id() == view.storey_id)?;
-        Some(ViewScene {
-            view_id: view.id.clone(),
-            scene: scene_of(storey, &view.display),
-            scene_below: scene_below(below),
-        })
+    let view_scene = |(view, storey, below): &(&OpenView, &Storey, ShownBelow<'_>)| ViewScene {
+        view_id: view.id.clone(),
+        scene: scene_of(ScenePlace::View(view.id.clone()), storey, &view.display),
+        scene_below: scene_below(ScenePlace::BelowView(view.id.clone()), below),
     };
-    let hint_of = |component: &dyn ComponentSource| built(component).as_ref().err().cloned();
+    let hint_of = |component: &dyn ComponentSource| built(component)?.as_ref().err().cloned();
     let mut geometry_hints: Vec<GeometryHint> = own.components().filter_map(hint_of).collect();
     // Then those that only a view with a Layer Combination or a closed hole has.
     for hint in components.iter().copied().filter_map(hint_of) {
@@ -795,40 +966,30 @@ fn put_together(
             geometry_hints.push(hint);
         }
     }
-    let scenes = ProjectScenes {
-        revision: states.revision,
-        per_storey: storeys
-            .iter()
-            .map(|storey| scene_of(storey, views.of_storey(storey.id())))
-            .collect(),
-        per_view: views
-            .open
-            .iter()
-            .zip(&below.open)
-            .filter_map(view_scene)
-            .collect(),
-        below: storeys
-            .iter()
-            .zip(&below.storeys)
-            .filter_map(|(storey, below)| {
-                Some(SceneBelow {
-                    storey_id: storey.id().to_string(),
-                    scene: scene_below(below)?,
-                })
+    // In the order of `ProjectState`, which is that of the pending ones too.
+    let per_storey = scene_plans
+        .storeys
+        .iter()
+        .map(|(storey, _)| {
+            let place = ScenePlace::Storey(storey.id().to_string());
+            scene_of(place, storey, views.of_storey(storey.id()))
+        })
+        .collect();
+    let per_view = scene_plans.open.iter().map(view_scene).collect();
+    let below = scene_plans
+        .storeys
+        .iter()
+        .filter_map(|(storey, below)| {
+            let storey_id = storey.id().to_string();
+            Some(SceneBelow {
+                scene: scene_below(ScenePlace::BelowStorey(storey_id.clone()), below)?,
+                storey_id,
             })
-            .collect(),
-        all_storeys: AllStoreysScene {
-            surfaces: surfaces_of(&kept_of(&model_bodies), &surfaces),
-            plan_hidden_slabs: only_in_model().filter_map(slab_of).collect(),
-            plan_hidden_openings: only_in_model().filter_map(opening_of).collect(),
-            meshes: all_meshes,
-        },
-        geometry_hints,
-        geometry: Arc::new(SceneGeometry::of(
-            &kept_of(components),
-            plan_geometry.take(),
-        )),
-    };
+        })
+        .collect();
+    let bodies_missing = components
+        .iter()
+        .any(|component| built(*component).is_none());
     let on_storeys = states.all().flat_map(DrawnState::all_components);
     plans
         .borrow_mut()
@@ -838,22 +999,32 @@ fn put_together(
                 .find(|storey| storey.id() == component.base_storey())?;
             Some((component.cache_key(), cut_plane(storey)))
         }));
-    scenes
-}
-
-/// The Storey of `storeys` directly below `storey` by elevation, whatever their order; `None` for
-/// the lowest.
-fn storey_below<'s>(storeys: &'s [Storey], storey: &Storey) -> Option<&'s Storey> {
-    storeys
-        .iter()
-        .filter(|other| other.elevation() < storey.elevation())
-        .reduce(|highest, other| {
-            if other.elevation() > highest.elevation() {
-                other
-            } else {
-                highest
-            }
-        })
+    let geometry = if scene_plans.is_part {
+        // With what was drawn of the state before, so that its other Storeys stay with it.
+        let kept: Vec<&KeptMesh> = bodies.values().flatten().flatten().collect();
+        SceneGeometry::of(&kept, plans.borrow().geometry().collect())
+    } else {
+        SceneGeometry::of(&kept_of(components), plan_geometry.take())
+    };
+    ProjectScenes {
+        revision: states.revision,
+        per_storey,
+        per_view,
+        below,
+        all_storeys: AllStoreysScene {
+            surfaces: surfaces_of(&kept_of(&model_bodies), &surfaces),
+            plan_hidden_slabs: only_in_model().filter_map(slab_of).collect(),
+            plan_hidden_openings: only_in_model().filter_map(opening_of).collect(),
+            meshes: all_meshes,
+        },
+        geometry_hints,
+        pending: PendingScenes {
+            plans: pending_plans.take(),
+            model: bodies_missing,
+        }
+        .if_any(),
+        geometry: Arc::new(geometry),
+    }
 }
 
 /// The Surfaces among `surfaces` that `meshes` and their groups name, each once, in the

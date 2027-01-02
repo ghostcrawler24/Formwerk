@@ -778,6 +778,7 @@ impl Orchestrator {
             return self.project_state();
         }
         self.view_sessions.open.push(id.to_string());
+        self.later_drawing.show_view(id);
         self.redraw()
     }
 
@@ -814,7 +815,10 @@ impl Orchestrator {
         self.view_sessions.unsaved.remove(id);
         self.view_sessions.open.retain(|open| open != id);
         if let Some(project) = &mut self.open_project {
-            project.scenes.per_view.retain(|scene| scene.view_id != id);
+            let scenes = &mut project.scenes;
+            scenes.per_view.retain(|scene| scene.view_id != id);
+            let pending = scenes.pending.take();
+            scenes.pending = pending.and_then(|pending| pending.without_view(id));
         }
         self.redraw_ai_preview();
         self.project_state()

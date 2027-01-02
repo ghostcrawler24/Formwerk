@@ -21,7 +21,7 @@
 //! `plan.rs` (the floor plan of a Storey from the pieces of its components), `plan_cache.rs`
 //! (those pieces in memory, and the Plan Key of each component), `plan_geometry.rs` (their
 //! polygons as triangles, #662), `display_change.rs` (what another Darstellung of a view changes
-//! in the scenes, #666).
+//! in the scenes, #666), `pending.rs` (what of them is computed now and what comes later, #667).
 //!
 //! Only changed components are built again (ADR 0004): the meshes stay in memory under the
 //! cache key of the component, for a wall the kernel's, and only a component with a key the
@@ -33,6 +33,7 @@ mod mesh_bytes;
 mod mesh_cache;
 mod mesh_store;
 mod opening;
+mod pending;
 mod plan;
 mod plan_cache;
 mod plan_geometry;
@@ -52,6 +53,8 @@ pub use mesh_bytes::MeshBytesError;
 pub(crate) use mesh_cache::{MeshCache, ProjectScenes};
 pub(crate) use mesh_store::SceneGeometry;
 pub use mesh_store::{ComponentMesh, FoundMeshes, MeshGeometry, MeshStore};
+pub(crate) use pending::Asked;
+pub use pending::PendingScenes;
 pub use plan::PlanAttributes;
 pub use plan_geometry::{PlanGeometry, PlanPolygon};
 pub(crate) use source::ComponentSources;
@@ -61,9 +64,9 @@ pub use types::{
     OpeningKind, OutlineKind, Protrusion, SceneAppearance, SceneBelow, SceneCorner,
     SceneCutPolygon, SceneDash, SceneEmission, SceneFaceGroup, SceneHatchLine,
     SceneHatchOrientation, SceneHatchPattern, SceneLine, SceneLineType, SceneMesh, SceneOpening,
-    SceneOutline, ScenePen, ScenePlanKey, SceneReveal, SceneSlab, SceneSlope, SceneSlopeDivider,
-    SceneStair, SceneSurface, SceneWall, StoreyScene, ViewScene, WallConnections, WallEnd,
-    WallEndRef,
+    SceneOutline, ScenePart, ScenePen, ScenePlanKey, SceneReveal, SceneSlab, SceneSlope,
+    SceneSlopeDivider, SceneStair, SceneSurface, SceneWall, StoreyScene, ViewScene,
+    WallConnections, WallEnd, WallEndRef,
 };
 pub use types::{SceneStairRise, SceneStairShape, SceneStairSpiral};
 

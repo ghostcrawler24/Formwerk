@@ -15,8 +15,9 @@ use crate::history::{Direction, History};
 use crate::saved_views::{ProjectSavedView, ViewSessions};
 use crate::view_overrides::view_overrides_of;
 use crate::{
-    AllStoreysScene, GeometryHint, MovedId, OpenProject, OrchestratorError, ProjectUnits,
-    ProjectViewOverride, SavedViewSettings, SceneBelow, StoreyScene, ViewScene, WorkingChanges,
+    AllStoreysScene, GeometryHint, MovedId, OpenProject, OrchestratorError, PendingScenes,
+    ProjectUnits, ProjectViewOverride, SavedViewSettings, SceneBelow, StoreyScene, ViewScene,
+    WorkingChanges,
 };
 
 /// State of the open project after every operation.
@@ -57,6 +58,11 @@ pub struct ProjectState {
     pub scenes_below: Vec<SceneBelow>,
     /// The scene of all Storeys together, for the 3D view.
     pub all_storeys_scene: AllStoreysScene,
+    /// What of the scenes is not computed yet (#667): [`crate::Orchestrator::draw_pending`] brings it
+    /// piece by piece. Left out when nothing is missing.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[specta(optional)]
+    pub pending: Option<PendingScenes>,
     /// Name of the Undo Step that Rückgängig takes back next, e.g. „Wand anlegen“; `null`
     /// if there is none.
     pub undo: Option<String>,
@@ -316,6 +322,7 @@ impl ProjectState {
             view_scenes: project.scenes.per_view.clone(),
             scenes_below: project.scenes.below.clone(),
             all_storeys_scene: project.scenes.all_storeys.clone(),
+            pending: project.scenes.pending.clone(),
             undo: history.next_name(Direction::Undo).map(String::from),
             undo_steps: history.names(Direction::Undo),
             redo: history.next_name(Direction::Redo).map(String::from),

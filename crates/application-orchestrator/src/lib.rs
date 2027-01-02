@@ -29,6 +29,7 @@
 //! Access ändern“, on the path of `changes.rs`). `scene/` builds the scene of each Storey and
 //! of all Storeys together whenever a project is loaded, with the display meshes in
 //! memory, from the components each Component Kind gives it ([`ComponentSource`]);
+//! `pending_scenes.rs` has what the App does not show computed later,
 //! `history.rs` keeps the Undo Steps of the open project, `plan_views.rs` what
 //! each floor plan is drawn with, one scene per open Saved View, `renovation_filter.rs` the
 //! Umbau-Filter of 3D,
@@ -63,7 +64,7 @@ use crate::id_migration::PendingMigration;
 use crate::profile::Profiler;
 use crate::progress::{Progress, ProgressListener};
 use crate::saved_views::ViewSessions;
-use crate::scene::{ComponentSources, MeshCache, ProjectScenes, RenovationDisplay};
+use crate::scene::{Asked, ComponentSources, MeshCache, ProjectScenes, RenovationDisplay};
 use crate::state_scene::SceneTools;
 
 mod agent_guide;
@@ -106,6 +107,7 @@ mod opening_rehost;
 mod opening_type_values;
 mod parameter_names;
 mod parameters;
+mod pending_scenes;
 mod plan_views;
 mod profile;
 mod progress;
@@ -222,6 +224,7 @@ pub use scene::{FoundMeshes, MeshBytesError, MeshGeometry, MeshStore, PlanGeomet
 pub use scene::{LineKind, SceneLine};
 pub use scene::{LineTypeKind, LineTypeScale, SceneDash, SceneLineType};
 pub use scene::{OpeningKind, Protrusion, SceneCorner, SceneOpening, SceneReveal};
+pub use scene::{PendingScenes, ScenePart};
 pub use scene::{SceneStairRise, SceneStairShape, SceneStairSpiral};
 pub use slab_creation::{NewSlab, OutlinePoint};
 pub use slab_cutout::NewSlabCutout;
@@ -256,6 +259,8 @@ pub struct Orchestrator {
     open_project: Option<OpenProject>,
     /// Display meshes of the open project's components under their cache key.
     mesh_cache: MeshCache,
+    /// What of the scenes is computed later than the answer (#667, `pending_scenes.rs`).
+    later_drawing: pending_scenes::LaterDrawing,
     /// What the UI knows of the components drawn since the last whole state that went out, for the
     /// answers that only have what is drawn otherwise (#666, `display_change.rs`); `None` right
     /// after a whole state. Behind a cell, because giving the state only reads the orchestrator.
@@ -387,6 +392,7 @@ impl Orchestrator {
             user_data_folder: user_data_folder.into(),
             open_project: None,
             mesh_cache: MeshCache::default(),
+            later_drawing: Default::default(),
             known_components: RefCell::default(),
             history: History::default(),
             renovation_filter: None,
@@ -456,7 +462,7 @@ impl Orchestrator {
     /// The project of the state `checked`, with the scene of each Storey, its floor plan as
     /// its View is shown, and of each open Saved View, the views settled with it; only
     /// components with a new cache key go to the engine. With `action`, the components done are
-    /// reported as its progress (#502).
+    /// reported as its progress (#502), unless the bodies come later (#667).
     fn load_checked(
         &mut self,
         checked: CheckedSnapshot,
@@ -477,6 +483,8 @@ impl Orchestrator {
         let derived = self.profiler.derived(&snapshot, before);
         let renovation = RenovationDisplay::of(&snapshot, self.renovation_filter.as_deref());
         let views = self.view_sessions.plans(&snapshot, &id_aliases);
+        let now = self.later_drawing.plans_now(&snapshot);
+        let action = action.filter(|_| now.is_none());
         OpenProject {
             agent_guide_failure,
             id_migration_pending,
@@ -489,6 +497,7 @@ impl Orchestrator {
                 &self.scene_tools.painter(&self.profiler, views, renovation),
                 &snapshot,
                 &derived,
+                Asked::now(now.as_deref()),
                 Progress::of(self.progress_listener.as_ref(), action),
             ),
             derived,

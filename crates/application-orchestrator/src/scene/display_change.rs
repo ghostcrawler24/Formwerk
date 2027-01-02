@@ -6,17 +6,17 @@
 
 use std::collections::{HashMap, HashSet};
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use super::mesh_cache::ProjectScenes;
 use super::types::{
     AllStoreysScene, SceneAppearance, SceneCutPolygon, SceneHatchPattern, SceneLine, SceneLineType,
-    SceneMesh, SceneOpening, SceneOutline, ScenePen, ScenePlanKey, SceneSlab, SceneStair,
-    SceneSurface, SceneWall, StoreyScene,
+    SceneMesh, SceneOpening, SceneOutline, ScenePart, ScenePen, ScenePlanKey, SceneSlab,
+    SceneStair, SceneSurface, SceneWall, StoreyScene,
 };
 
 /// Which floor plan of a `ProjectState` a scene is.
-#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, specta::Type)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase", tag = "kind", content = "id")]
 pub enum ScenePlace {
     /// That of the Storey with this ID, in `scenes`.
@@ -45,6 +45,8 @@ pub struct SceneDisplay {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[specta(optional)]
     pub shown: Option<Vec<String>>,
+    /// As [`StoreyScene::parts`].
+    pub parts: Vec<ScenePart>,
     pub surfaces: Vec<SceneSurface>,
     pub hatch_patterns: Vec<SceneHatchPattern>,
     pub pens: Vec<ScenePen>,
@@ -109,6 +111,7 @@ pub struct ModelDisplay {
 }
 
 /// The floor plans and the 3D scene that are drawn otherwise than before.
+#[derive(Default)]
 pub(crate) struct ChangedScenes {
     pub(crate) scenes: Vec<SceneDisplay>,
     /// The floor plans that are no longer there.
@@ -158,6 +161,9 @@ impl KnownComponents {
         before: &ProjectScenes,
         after: &ProjectScenes,
     ) -> ChangedScenes {
+        if std::ptr::eq(before, after) {
+            return ChangedScenes::default();
+        }
         let mut was: HashMap<ScenePlace, &StoreyScene> = placed(before).collect();
         let scenes = placed(after)
             .filter_map(|(place, scene)| {
@@ -182,6 +188,7 @@ impl KnownComponents {
         // No field is forgotten here: one the UI does not get would stay as it was.
         let StoreyScene {
             storey_id,
+            parts,
             meshes: _,
             walls: _,
             surfaces,
@@ -203,6 +210,7 @@ impl KnownComponents {
             storey_id: storey_id.clone(),
             plan_keys: plan_keys_of(scene).to_vec(),
             shown: shown_in(scene),
+            parts: parts.clone(),
             surfaces: surfaces.clone(),
             hatch_patterns: hatch_patterns.clone(),
             pens: pens.clone(),
@@ -317,6 +325,15 @@ impl ScenePlace {
     }
 }
 
+impl ProjectScenes {
+    /// The floor plan `place`; `None` if it has no scene of its own.
+    pub(crate) fn at(&self, place: &ScenePlace) -> Option<&StoreyScene> {
+        placed(self)
+            .find(|(other, _)| other == place)
+            .map(|(_, scene)| scene)
+    }
+}
+
 /// The records of components while they are put together, in the order they are first named.
 #[derive(Default)]
 struct Records {
@@ -371,6 +388,7 @@ fn plan_keys_of(scene: &StoreyScene) -> &[ScenePlanKey] {
 fn drawn_the_same(before: &StoreyScene, after: &StoreyScene) -> bool {
     let StoreyScene {
         storey_id,
+        parts,
         meshes,
         walls,
         surfaces,
@@ -394,6 +412,7 @@ fn drawn_the_same(before: &StoreyScene, after: &StoreyScene) -> bool {
         && *hatch_patterns == after.hatch_patterns
         && *line_types == after.line_types
         && *storey_id == after.storey_id
+        && *parts == after.parts
         && *walls == after.walls
         && *slabs == after.slabs
         && *openings == after.openings
@@ -424,8 +443,9 @@ fn records_of(scene: &StoreyScene) -> Vec<ComponentRecord> {
 }
 
 /// The IDs of the components of `scene` in an order all its lists have, if some of them have no
-/// floor plan; `None` if those of its Plan Keys are all. One without stands behind the one before
-/// it in the list that names it: the lists of two kinds have no order between them.
+/// floor plan or it is pending; `None` if those of its Plan Keys are all. One without stands
+/// behind the one before it in the list that names it: the lists of two kinds have no order
+/// between them.
 fn shown_in(scene: &StoreyScene) -> Option<Vec<String>> {
     let mut shown: Vec<String> = ids(plan_keys_of(scene), |key| &key.entity_id);
     let planned = shown.len();

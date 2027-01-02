@@ -107,6 +107,7 @@ impl Orchestrator {
         self.history.clear();
         self.renovation_filter = None;
         self.view_sessions.clear();
+        self.later_drawing.forget_shown();
         self.clipboard = None;
     }
 

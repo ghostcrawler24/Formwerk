@@ -14,7 +14,9 @@ use project_kernel::{DerivedModel, MergeSide, ProjectSnapshot};
 use crate::plan_views::PlanViews;
 use crate::profile::Profiler;
 use crate::progress::Progress;
-use crate::scene::{ComponentSources, MeshCache, MeshStore, ProjectScenes, RenovationDisplay};
+use crate::scene::{
+    Asked, ComponentSources, MeshCache, MeshStore, ProjectScenes, RenovationDisplay,
+};
 use crate::{
     AllStoreysScene, Orchestrator, OrchestratorError, SceneMesh, SceneOutline, ScenePlanKey,
     StoreyScene,
@@ -138,13 +140,14 @@ impl SceneTools {
 }
 
 impl StatePainter<'_> {
-    /// The scenes of the state `snapshot`, its display meshes from `states` under `key`, from
-    /// now on in the Mesh-Store.
+    /// What is `asked` of the scenes of the state `snapshot`, its display meshes from `states`
+    /// under `key`, from now on in the Mesh-Store.
     fn scenes(
         &self,
         states: &mut KeptStates,
         key: StateKey,
         snapshot: &ProjectSnapshot,
+        asked: Asked<'_>,
     ) -> ProjectScenes {
         let of_commit = matches!(key, StateKey::Commit(_) | StateKey::MigratedCommit(_));
         let state = states.of(key.clone());
@@ -157,13 +160,14 @@ impl StatePainter<'_> {
         }
         let scenes = state
             .meshes
-            .scenes(self, snapshot, &derived, Progress::none());
+            .scenes(self, snapshot, &derived, asked, Progress::none());
         self.mesh_store.state_goes_out(&key, &scenes.geometry);
         scenes
     }
 
     /// The floor plan of the Storey `storey_id` in the state `snapshot`, its display meshes
-    /// from `states` under `key`; `None` if the state has no such Storey.
+    /// from `states` under `key`; `None` if the state has no such Storey. Of the others nothing is
+    /// computed (#667).
     pub(crate) fn storey(
         &self,
         states: &mut KeptStates,
@@ -171,10 +175,8 @@ impl StatePainter<'_> {
         snapshot: &ProjectSnapshot,
         storey_id: &str,
     ) -> Option<StoreyScene> {
-        self.scenes(states, key, snapshot)
-            .per_storey
-            .into_iter()
-            .find(|scene| scene.storey_id == storey_id)
+        let scenes = self.scenes(states, key, snapshot, Asked::Storey(storey_id));
+        scenes.per_storey.into_iter().next()
     }
 
     /// The 3D view of the state `snapshot`: all its Storeys, its display meshes from `states`
@@ -185,7 +187,8 @@ impl StatePainter<'_> {
         key: StateKey,
         snapshot: &ProjectSnapshot,
     ) -> AllStoreysScene {
-        self.scenes(states, key, snapshot).all_storeys
+        self.scenes(states, key, snapshot, Asked::Everything)
+            .all_storeys
     }
 }
 
@@ -218,10 +221,12 @@ impl<M: SceneMark> StatePlan<M> {
     /// floor plan of the same Storey in the base state.
     pub(crate) fn marked(scene: StoreyScene, base: &StoreyScene, marks: Vec<M>) -> Self {
         let on_storey = |id: &str| {
-            scene.meshes.iter().any(|mesh| mesh.entity_id == id)
-                || scene.walls.iter().any(|wall| wall.entity_id == id)
-                || base.meshes.iter().any(|mesh| mesh.entity_id == id)
-                || base.walls.iter().any(|wall| wall.entity_id == id)
+            // By the parts, not the meshes: the floor plan of the open project may wait for its
+            // bodies (#667).
+            [&scene, base].into_iter().any(|scene| {
+                scene.parts.iter().any(|part| part.entity_id == id)
+                    || scene.walls.iter().any(|wall| wall.entity_id == id)
+            })
         };
         let marks: Vec<M> = marks
             .into_iter()

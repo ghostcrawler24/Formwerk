@@ -37,7 +37,7 @@ use super::provenance::{OrderRecord, lapsed_entries, log_failure, result_entries
 use crate::profile::Profiler;
 use crate::progress::Progress;
 use crate::saved_views::ViewSessions;
-use crate::scene::{MeshCache, ProjectScenes, RenovationDisplay, SceneGeometry};
+use crate::scene::{Asked, MeshCache, ProjectScenes, RenovationDisplay, SceneGeometry};
 use crate::state_scene::SceneTools;
 use crate::{
     AllStoreysScene, ChangeEntry, ChangeResult, ChangeStatus, OpenProject, Orchestrator,
@@ -461,6 +461,11 @@ impl Orchestrator {
     /// last checked: what a view shows of the project it shows of the preview (#593). Nothing
     /// without an open set or an open project.
     pub(crate) fn redraw_ai_preview(&mut self) {
+        if self.ai.open_set.is_none() {
+            return;
+        }
+        // What the entries delete or hide is drawn as the project has it, on every Storey (#667).
+        let complete = self.complete_scenes();
         let Some(project) = self.open_project.as_ref() else {
             return;
         };
@@ -471,6 +476,7 @@ impl Orchestrator {
             &self.scene_tools,
             &self.profiler,
             project,
+            complete.as_ref().unwrap_or(&project.scenes),
             &self.view_sessions,
             self.renovation_filter.as_deref(),
         );
@@ -586,18 +592,18 @@ impl OpenSet {
     }
 
     /// Builds the preview of the valid ones of the undecided entries, checked on the open
-    /// project `project` and made with `tools`: the floor plans as `sessions` show the views, 3D
-    /// with the Umbau-Filter `renovation_filter`, the Override-Regeln with the ID aliases of the
-    /// project.
+    /// project `project` with its complete `scenes` and made with `tools`: the floor plans as
+    /// `sessions` show the views, 3D with the Umbau-Filter `renovation_filter`, the
+    /// Override-Regeln with the ID aliases of the project.
     fn build_preview(
         &mut self,
         tools: &SceneTools,
         profiler: &Profiler,
         project: &OpenProject,
+        scenes: &ProjectScenes,
         sessions: &ViewSessions,
         renovation_filter: Option<&str>,
     ) {
-        let scenes = &project.scenes;
         let undecided: Vec<usize> = (0..self.decisions.len())
             .filter(|&index| self.decisions[index].is_none())
             .collect();
@@ -615,6 +621,7 @@ impl OpenSet {
             ),
             &after,
             &profiler.derived(&after, Some((&project.snapshot, &project.derived))),
+            Asked::Everything,
             Progress::none(),
         );
         proposed.mark_hosts([&after, scenes]);
@@ -628,6 +635,7 @@ impl OpenSet {
                     let hidden = hidden.contains(id).then_some(AiProposed::Hidden);
                     deleted(id).or(hidden)
                 });
+                preview.parts.extend(gone.parts);
                 preview.meshes.extend(gone.meshes);
                 preview.walls.extend(gone.walls);
                 preview.cut_polygons.extend(gone.cut_polygons);
@@ -836,6 +844,7 @@ fn components_in(scene: &StoreyScene) -> impl Iterator<Item = &str> {
 /// `scene` with only the components `mark` gives a mark, its walls and meshes marked.
 fn only(scene: &StoreyScene, mark: &dyn Fn(&str) -> Option<AiProposed>) -> StoreyScene {
     let mut scene = scene.clone();
+    scene.parts.retain(|part| mark(&part.entity_id).is_some());
     scene.meshes = marked(&scene.meshes, mark);
     scene.walls.retain_mut(|wall| {
         wall.proposed = mark(&wall.entity_id);

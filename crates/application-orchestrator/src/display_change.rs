@@ -6,6 +6,7 @@
 //! The UI puts it into the state it has (`app/src/backend/DisplayChange.ts`), which then is the
 //! one [`Orchestrator::project_state`] gives. Whether it is the state the change was made for, the
 //! UI sees by the `sceneRevision` (`based_on`, `known_since`), e.g. while a Pull answers beside.
+//! What of the scenes was not computed yet comes as such a change too (#667, `pending_scenes.rs`).
 
 use serde::Serialize;
 
@@ -13,8 +14,8 @@ use crate::profile::Stage;
 use crate::scene::{KnownComponents, ProjectScenes};
 use crate::state::{renovation_filter_of, storeys_of, views_of};
 use crate::{
-    GeometryHint, ModelDisplay, Orchestrator, OrchestratorError, ProjectSavedView, ProjectStorey,
-    ProjectView, SceneDisplay, ScenePlace,
+    GeometryHint, ModelDisplay, Orchestrator, OrchestratorError, PendingScenes, ProjectSavedView,
+    ProjectStorey, ProjectView, SceneDisplay, ScenePlace,
 };
 
 /// What is drawn otherwise since the last answer with a state of the project, and what the views
@@ -39,6 +40,10 @@ pub struct DisplayChange {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[specta(optional)]
     pub model: Option<ModelDisplay>,
+    /// As `ProjectState.pending`, after this change; left out when nothing is missing any more.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[specta(optional)]
+    pub pending: Option<PendingScenes>,
     /// As in `ProjectState`, like the fields below: a Layer Combination can have other joins.
     pub geometry_hints: Vec<GeometryHint>,
     pub storeys: Vec<ProjectStorey>,
@@ -65,7 +70,10 @@ impl Orchestrator {
 
     /// What of the open project is drawn otherwise than in the scenes `before`, those that went
     /// out last. An error means there is no open project.
-    fn display_change(&self, before: &ProjectScenes) -> Result<DisplayChange, OrchestratorError> {
+    pub(crate) fn display_change(
+        &self,
+        before: &ProjectScenes,
+    ) -> Result<DisplayChange, OrchestratorError> {
         let project = self.current_project()?;
         self.scene_tools
             .mesh_store
@@ -81,6 +89,7 @@ impl Orchestrator {
                 scenes: changed.scenes,
                 gone: changed.gone,
                 model: changed.model,
+                pending: project.scenes.pending.clone(),
                 geometry_hints: project.scenes.geometry_hints.clone(),
                 storeys: storeys_of(project, &self.view_sessions),
                 views: views_of(project, &self.view_sessions),

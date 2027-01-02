@@ -82,6 +82,49 @@ impl PlanCache {
         self.before.clear();
     }
 
+    /// Whether the pieces [`Self::plan_of`] gives are in memory; they stay there then, like those
+    /// drawn.
+    pub(super) fn has(
+        &mut self,
+        component: &dyn ComponentSource,
+        cut_z: f64,
+        cut_areas: CutAreas,
+        attributes: &PlanAttributes,
+    ) -> bool {
+        let key = (component.cache_key().to_string(), cut_z.to_bits());
+        self.index_of(&key, cut_areas, attributes).is_some()
+    }
+
+    /// Where the pieces with `attributes` and `cut_areas` stand in `kept` under `key`, from now on
+    /// if they are of the state before; `None` if they are not in memory.
+    fn index_of(
+        &mut self,
+        key: &(String, u64),
+        cut_areas: CutAreas,
+        attributes: &PlanAttributes,
+    ) -> Option<usize> {
+        let position = |plans: &Vec<KeptPlan>| {
+            plans
+                .iter()
+                .position(|plan| plan.cut_areas == cut_areas && plan.holds_with(attributes))
+        };
+        if let Some(index) = self.kept.get(key).and_then(position) {
+            return Some(index);
+        }
+        let before = self.before.get_mut(key)?;
+        // In their order: the first are those shown last.
+        let plan = before.remove(position(before)?);
+        let kept = self.kept.entry(key.clone()).or_default();
+        kept.push(plan);
+        Some(kept.len() - 1)
+    }
+
+    /// The triangles of all pieces in memory, by their Plan-Geometrie-Schlüssel.
+    pub(super) fn geometry(&self) -> impl Iterator<Item = (String, Arc<PlanGeometry>)> {
+        let plans = self.kept.values().flatten();
+        plans.map(|plan| (plan.geometry_key.clone(), Arc::clone(&plan.geometry)))
+    }
+
     /// The pieces of `component` with the cut plane at the height `cut_z`, with `attributes` and
     /// the cut areas `cut_areas`: those kept, or made now, with the triangles another form or
     /// `known` has under the same key or cut now, which `profiler` counts.
@@ -95,29 +138,18 @@ impl PlanCache {
         profiler: &Profiler,
     ) -> &KeptPlan {
         let key = (component.cache_key().to_string(), cut_z.to_bits());
-        let position = |plans: &[KeptPlan]| {
-            plans
-                .iter()
-                .position(|plan| plan.cut_areas == cut_areas && plan.holds_with(attributes))
-        };
-        let mut before = self.before.get_mut(&key);
+        let in_memory = self.index_of(&key, cut_areas, attributes);
+        let before = self.before.get(&key);
         let kept = self.kept.entry(key).or_default();
-        let index = position(kept).unwrap_or_else(|| {
-            let as_before = before.as_mut().and_then(|before| {
-                let index = position(before)?;
-                // In their order: the first are those shown last.
-                Some(before.remove(index))
-            });
-            let plan = as_before.unwrap_or_else(|| {
-                let triangles = |geometry_key: &str| {
-                    kept.iter()
-                        .chain(before.iter().flat_map(|before| before.iter()))
-                        .find(|plan| plan.geometry_key == geometry_key)
-                        .map(|plan| Arc::clone(&plan.geometry))
-                        .or_else(|| known.plan_geometry(geometry_key))
-                };
-                KeptPlan::of(component, cut_z, cut_areas, attributes, triangles, profiler)
-            });
+        let index = in_memory.unwrap_or_else(|| {
+            let triangles = |geometry_key: &str| {
+                kept.iter()
+                    .chain(before.into_iter().flatten())
+                    .find(|plan| plan.geometry_key == geometry_key)
+                    .map(|plan| Arc::clone(&plan.geometry))
+                    .or_else(|| known.plan_geometry(geometry_key))
+            };
+            let plan = KeptPlan::of(component, cut_z, cut_areas, attributes, triangles, profiler);
             kept.push(plan);
             kept.len() - 1
         });
@@ -156,6 +188,7 @@ impl KeptPlan {
         known: impl FnOnce(&str) -> Option<Arc<PlanGeometry>>,
         profiler: &Profiler,
     ) -> Self {
+        profiler.planned();
         let (mut pieces, answers) =
             attributes.answers_to(|attributes| component.plan_pieces(cut_z, attributes));
         let line_count = pieces.lines.len();

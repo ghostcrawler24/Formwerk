@@ -334,12 +334,13 @@ struct LastTwo {
 
 impl LastTwo {
     /// `scene` goes out. With the same meshes and triangles as the newest one (a blocked change,
-    /// another Pen Set, a Layer locked) it is no further state, so the one before stays.
+    /// another Pen Set, a Layer locked) it is no further state, so the one before stays; nor with
+    /// more than those, as what was pending comes piece by piece and a merge Storey by Storey
+    /// (#667): it takes the place of the newest one.
     fn goes_out(&mut self, scene: &Arc<SceneGeometry>) {
-        let same = Arc::ptr_eq(&self.newest, scene)
-            || (self.newest.has_all_of(scene) && scene.has_all_of(&self.newest));
-        if !same {
-            self.before = std::mem::replace(&mut self.newest, Arc::clone(scene));
+        let newest = std::mem::replace(&mut self.newest, Arc::clone(scene));
+        if !Arc::ptr_eq(&newest, scene) && !scene.has_all_of(&newest) {
+            self.before = newest;
         }
     }
 

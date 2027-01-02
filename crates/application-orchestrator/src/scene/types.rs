@@ -17,6 +17,10 @@ use crate::{AiAccess, OutlinePoint, WallSide};
 pub struct StoreyScene {
     /// ID of the Storey.
     pub storey_id: String,
+    /// Every component the floor plan shows (#667), in the order it draws them: to select them, for
+    /// their locks and the lists, also where the floor plan or the bodies are not computed yet. A
+    /// component the engine is known to reject is missing, like its meshes, except a window or door.
+    pub parts: Vec<ScenePart>,
     /// One display mesh per layer of each wall of the Storey with typed wall parameters,
     /// in the order of the project's 3D Objects and then of the layers. A wall the engine
     /// rejects is missing here and stands in the geometry hints instead.
@@ -88,6 +92,43 @@ pub struct StoreyScene {
     /// that a scene without it is drawn anew each time; the core always sends it.
     #[specta(optional)]
     pub plan_keys: Option<Vec<ScenePlanKey>>,
+}
+
+impl StoreyScene {
+    /// The scene of the Storey `storey_id` with nothing on it.
+    pub(crate) fn empty(storey_id: &str) -> Self {
+        Self {
+            storey_id: storey_id.to_string(),
+            parts: Vec::new(),
+            meshes: Vec::new(),
+            walls: Vec::new(),
+            surfaces: Vec::new(),
+            cut_polygons: Vec::new(),
+            outlines: Vec::new(),
+            hatch_patterns: Vec::new(),
+            pens: Vec::new(),
+            lines: Vec::new(),
+            line_types: Vec::new(),
+            pen_set_id: None,
+            slabs: None,
+            appearances: None,
+            openings: None,
+            stairs: None,
+            plan_keys: None,
+        }
+    }
+}
+
+/// A component a floor plan shows, whether its body is built yet or not (#667).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct ScenePart {
+    /// ID of the component's 3D Object.
+    pub entity_id: String,
+    /// Whether its Layer is locked (#171).
+    pub locked: bool,
+    /// Whether the AI may change it (#225).
+    pub ai_access: AiAccess,
 }
 
 /// The Plan Key of a component in the floor plan of a Storey (#624).

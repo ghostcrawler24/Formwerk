@@ -84,6 +84,7 @@ pub struct ActionProfile {
     stages: [StageRuns; Stage::ALL.len()],
     cache_hits: u32,
     triangulated: u32,
+    planned: u32,
     files_read: usize,
     derived_components: usize,
     layer_states: u32,
@@ -98,6 +99,7 @@ impl ActionProfile {
             stages: Default::default(),
             cache_hits: 0,
             triangulated: 0,
+            planned: 0,
             files_read: 0,
             derived_components: 0,
             layer_states: 0,
@@ -143,6 +145,12 @@ impl ActionProfile {
     /// had them for this form (#662).
     pub fn triangulated(&self) -> u32 {
         self.triangulated
+    }
+
+    /// How many components had the pieces of their floor plan made, because they were not in memory
+    /// in this form (#624); not in the log.
+    pub fn planned(&self) -> u32 {
+        self.planned
     }
 
     /// How many files of Project Records the runs of [`Stage::Load`] read: before a change only
@@ -331,6 +339,13 @@ impl Profiler {
     pub(crate) fn triangulated(&self) {
         if let Some(profile) = self.running.borrow_mut().as_mut() {
             profile.triangulated += 1;
+        }
+    }
+
+    /// The pieces of the floor plan of a component were made.
+    pub(crate) fn planned(&self) {
+        if let Some(profile) = self.running.borrow_mut().as_mut() {
+            profile.planned += 1;
         }
     }
 

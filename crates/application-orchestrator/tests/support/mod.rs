@@ -33,6 +33,7 @@ use version_control_git::GitVersionControl;
 mod project_fixture;
 pub use project_fixture::ProjectFixture;
 
+pub mod display_ui;
 pub mod parity;
 pub mod unreadable_branch;
 

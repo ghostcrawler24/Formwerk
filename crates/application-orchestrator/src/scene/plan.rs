@@ -249,6 +249,23 @@ impl PlanAttributes {
         display
     }
 
+    /// Whether `cache` has the pieces of all `components` that [`Self::plan`] draws; those it has
+    /// stay in it.
+    pub(super) fn has_plan_in(
+        &self,
+        cache: &mut PlanCache,
+        components: &[&dyn ComponentSource],
+        cut_z: f64,
+        appearances: &BTreeMap<String, Appearance>,
+    ) -> bool {
+        let mut all = true;
+        for component in components {
+            let cut_areas = self.cut_areas(appearances.get(component.entity_id()));
+            all &= cache.has(*component, cut_z, cut_areas, self);
+        }
+        all
+    }
+
     /// The floor plan of `components` with the cut plane at the height `cut_z`: their
     /// pieces in their order, kept in `cache` or made now, drawn with the pen and, if the project
     /// has it, the Line Type `appearances` give their component, the Hatch Patterns, pens and
