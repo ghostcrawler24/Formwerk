@@ -233,7 +233,7 @@ Viewport ──(Ziehen mit der linken Taste)──► onDrag(Ecken; beim Loslass
 |---|---|---|---|---|
 | Unterlage | `--dim`, 50 % | keine | 1 | unter allem |
 | überlagerte Branches | Farbe des Branches, 85 % | keine | 1 für alle zusammen | über der Unterlage, unter der Szene |
-| Approval-Vorschau | `--accent`, Gelöschtes `--dim` und gestrichelt | keine | 1 | über der Szene und ihrer Auswahl |
+| Approval-Vorschau | `--accent`, Gelöschtes `--dim` und gestrichelt | keine | 1 | über der Szene und ihrer Auswahl, unter Werkzeug-Vorschau, Bezugslinien und Griffen |
 | Marken eines Merge | Diff-Farben, Gelöschtes gestrichelt | 35 %, Gelöschtes keine | höchstens 2 | darüber |
 | Vergleich, aus der Basis | Farbe für Gelöschtes | nur Gelöschtes, 25 % | höchstens 2 | darüber |
 

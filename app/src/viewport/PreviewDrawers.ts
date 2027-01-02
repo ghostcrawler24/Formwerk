@@ -106,7 +106,7 @@ interface PreviewEntry<K extends PreviewShape["kind"]> {
 
 /**
  * The render order of what {@link overScene} draws: after every part of the floor plan, the
- * tint and lines of a highlighted component too (up to 1.75).
+ * tint and lines of a highlighted component (up to 1.75) and what a comparison draws (1.9) too.
  */
 const OVER_SCENE_ORDER = 3;
 

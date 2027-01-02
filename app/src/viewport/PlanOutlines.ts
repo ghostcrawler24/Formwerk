@@ -94,15 +94,11 @@ export class PlanOutlines {
   #shown = new Map<string, Shown>();
 
   /**
-   * Draws at the render order `order`, over everything of the scene and its highlight with
-   * `overScene`, with what the plan of the view shares.
+   * Draws at the render order `order`, with what the plan of the view shares. The order is that of
+   * the meshes: one of the group would go before the order of everything outside it.
    */
   constructor(
-    { name, order, overScene = false }: {
-      readonly name: string;
-      readonly order: number;
-      readonly overScene?: boolean;
-    },
+    { name, order }: { readonly name: string; readonly order: number },
     { origin, materials, planGeometryOf }: {
       readonly origin: PlanOrigin;
       readonly materials: OutlineMaterials;
@@ -111,7 +107,6 @@ export class PlanOutlines {
   ) {
     const layer = origin.layer(name);
     this.group = layer.group;
-    this.group.renderOrder = overScene ? order : 0;
     this.#origin = origin;
     this.#materials = materials;
     this.#planGeometryOf = planGeometryOf ?? (() => undefined);

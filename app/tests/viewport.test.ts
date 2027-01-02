@@ -1195,6 +1195,44 @@ test("every part of every kind of preview is drawn after the floor plan, its hig
   expect(Math.min(...preview)).toBeGreaterThan(plan);
 });
 
+test("the preview, the reference lines and their handles are drawn after a comparison, marks and the preview of the AI too (#664)", () => {
+  const { viewport, host } = openViewport();
+  viewport.setScene(mockStoreyScene("storey-ground", [wall001]));
+  viewport.setHighlighted(new Set(["wall-001"]));
+  viewport.setPreview([
+    { kind: "line", start: { x: 0, y: 2 }, end: { x: 4, y: 2 } },
+    {
+      kind: "area",
+      points: [
+        { x: 0, y: 1 },
+        { x: 4, y: 1 },
+        { x: 4, y: 3 },
+      ],
+    },
+  ]);
+  const { outlines } = outlinesOf(wall001);
+  const beside = ["proposed", "marks", "comparison"];
+  viewport.setProposed({ meshes: [], outlines, walls: [{ entityId: "wall-001", proposed: "created" }] });
+  viewport.setMarks(marks(PALETTE));
+  viewport.setComparison({
+    colours: PALETTE,
+    changedAsOverlay: true,
+    marks: [{ entityId: "wall-001", change: "deleted" }],
+    baseOutlines: outlines,
+  });
+
+  const order = drawOrder(viewportScene(host)!).map((object) =>
+    layerOf(object, ["planBuffers", "referenceLines", "preview", ...beside]),
+  );
+  for (const name of beside) {
+    expect(order.indexOf(name), name).toBeGreaterThan(order.lastIndexOf("planBuffers"));
+  }
+  const last = Math.max(...beside.map((name) => order.lastIndexOf(name)));
+  for (const name of ["referenceLines", "preview"]) {
+    expect(order.indexOf(name), name).toBeGreaterThan(last);
+  }
+});
+
 /*
  * The materials of the marks of a merge and of the Compare Mode (#558): new colours and the end
  * of the view leave none behind, in the 3D view and in the floor plan.

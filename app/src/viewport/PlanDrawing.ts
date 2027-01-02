@@ -11,8 +11,11 @@ import type { ViewportKeep, ViewportOptions } from "./ViewportTypes";
 const UNDERLAY_ORDER = -0.5;
 /** The overlaid branches (#392) are drawn over the underlay, still before the scene. */
 const OVERLAY_ORDER = -0.4;
-/** What a proposal, a merge and a comparison draw lies over the scene. */
-const OVER_SCENE = { order: 2, overScene: true } as const;
+/**
+ * What a proposal, a merge and a comparison draw lies over the scene with its highlight (up to
+ * 1.75) and below the preview of a tool, the reference lines and their handles (from 2 on).
+ */
+const OVER_SCENE_ORDER = 1.9;
 
 /** The colours of the page a drawing is made with. */
 export type DrawingColours = ConstructorParameters<typeof PlanShapes>[2];
@@ -56,9 +59,9 @@ export class PlanDrawing {
     this.layers = {
       underlay: new PlanOutlines({ name: "underlay", order: UNDERLAY_ORDER }, shared),
       overlays: new PlanOutlines({ name: "overlays", order: OVERLAY_ORDER }, shared),
-      proposed: new PlanOutlines({ name: "proposed", ...OVER_SCENE }, shared),
-      marks: new PlanOutlines({ name: "marks", ...OVER_SCENE }, shared),
-      comparison: new PlanOutlines({ name: "comparison", ...OVER_SCENE }, shared),
+      proposed: new PlanOutlines({ name: "proposed", order: OVER_SCENE_ORDER }, shared),
+      marks: new PlanOutlines({ name: "marks", order: OVER_SCENE_ORDER }, shared),
+      comparison: new PlanOutlines({ name: "comparison", order: OVER_SCENE_ORDER }, shared),
     };
     this.preview.name = "preview";
     this.referenceLines.name = "referenceLines";
