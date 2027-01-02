@@ -3,6 +3,7 @@ import { isMockUsedWith } from "./Attributes";
 import { MOCK_DOOR_PARAMETERS } from "./Doors";
 import type { MockProjectState } from "./MockProject";
 import { MOCK_WINDOW_PARAMETERS } from "./Openings";
+import { partParameters } from "./PartDetails";
 import { MOCK_SLAB_PARAMETERS } from "./SlabParameters";
 import { MOCK_STAIR_PARAMETERS } from "./StairParameters";
 import { MOCK_WALL_PARAMETERS } from "./WallParameters";
@@ -30,7 +31,8 @@ export function toolParameterList(
   state: MockProjectState,
   tool: string,
 ): ParameterDefinition[] | null {
-  const list = TOOL_PARAMETERS[tool];
+  // A promoted detail has those of every detail (#647).
+  const list = tool === "part" ? partParameters() : TOOL_PARAMETERS[tool];
   if (list === undefined) {
     return null;
   }

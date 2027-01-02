@@ -28,7 +28,7 @@ import {
 } from "./MockProject";
 import { lookErrors } from "./OverrideRuleChecks";
 import { stairsOf, stairStorey } from "./Stairs";
-import { undrawnAmong } from "./Undrawn";
+import { blockOf, undrawnAmong } from "./Undrawn";
 import { views } from "./Views";
 
 /** The ID prefix of a View Override and its counter. */
@@ -40,10 +40,10 @@ export function viewOverrides(project: ProjectState): readonly ProjectViewOverri
 }
 
 /** `project` with the View Overrides `overrides`, by path like the kernel. */
-export function withViewOverrides(
-  project: ProjectState,
+export function withViewOverrides<Project extends ProjectState>(
+  project: Project,
   overrides: readonly ProjectViewOverride[],
-): ProjectState {
+): Project {
   const sorted = [...overrides].sort((left, right) => {
     const [first, second] = [viewOverrideRecordPath(left), viewOverrideRecordPath(right)];
     return first < second ? -1 : first > second ? 1 : 0;
@@ -109,11 +109,12 @@ function componentIds(state: MockProjectState): Set<string> {
   ]);
 }
 
-/** The Storey of each component of `state`; a window or door is in the scene of its wall. */
+/** The Storey of each component of `state`; a Subblock is on that of its topmost Block. */
 function storeysOf(state: MockProjectState): Map<string, string> {
   const storeys = new Map<string, string>();
-  for (const { id, storeyId } of undrawnAmong(state.components)) {
-    if (typeof storeyId === "string") {
+  for (const { id } of undrawnAmong(state.components)) {
+    const { storeyId } = blockOf(state, id);
+    if (storeyId !== null) {
       storeys.set(id, storeyId);
     }
   }
@@ -278,10 +279,10 @@ function sameOverrides(left: ProjectState, right: ProjectState): boolean {
 }
 
 /** `project` without those of its View Overrides whose component or View `isGone` says went. */
-export function withoutOverrides(
-  project: ProjectState,
+export function withoutOverrides<Project extends ProjectState>(
+  project: Project,
   isGone: (override: ProjectViewOverride) => boolean,
-): ProjectState {
+): Project {
   const before = viewOverrides(project);
   const kept = before.filter((override) => !isGone(override));
   return kept.length === before.length ? project : { ...project, viewOverrides: kept };

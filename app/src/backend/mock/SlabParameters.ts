@@ -11,7 +11,6 @@ import type {
   ParameterSetting,
   ParameterValue,
   ProjectDiagnostic,
-  ProjectState,
   SceneSlab,
 } from "../BackendClient";
 import { roundCoordinate } from "../../plan/WallPlan";
@@ -25,6 +24,7 @@ import {
 } from "./Attributes";
 import { conditionError } from "./Conditions";
 import { firstSolidLineType } from "./Contour";
+import type { MockContent } from "./Meshes";
 import type { MockChange, MockProjectState } from "./MockProject";
 import { blockedBy, changedTo, invalid, noChange } from "./MockProject";
 import { newParameters } from "./PresetFallbacks";
@@ -578,7 +578,7 @@ export function withSlabValues(
   { project, attributes }: MockProjectState,
   entityIds: readonly string[],
   after: ReadonlyMap<string, MockSlabParameters>,
-): ProjectState {
+): MockContent {
   return {
     ...project,
     scenes: project.scenes.map((scene) => {

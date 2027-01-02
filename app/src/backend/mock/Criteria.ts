@@ -5,6 +5,7 @@
 
 import type { Criterion } from "../BackendClient";
 import { PLANE_TOLERANCE } from "../../plan/Plane";
+import { OPENING_DETAILS } from "../OpeningDetails";
 import { MOCK_RENOVATION_STATUSES } from "./RenovationStatus";
 
 /** What a criterion compares of a component, by field. */
@@ -26,8 +27,18 @@ const CRITERION_OPERATORS: Record<string, readonly string[] | undefined> = {
   doorType: ["is", "isNot"],
   typeRef: ["is", "isNot"],
   host: ["is", "isNot"],
+  block: ["is", "isNot"],
   id: ["is", "isNot", "contains"],
+  part: ["is", "isNot"],
 };
+
+/** The names of the details of windows and doors. */
+const DETAIL_NAMES = OPENING_DETAILS.map(({ name }) => name);
+
+/** `names` as a choice in the core's words: „a, b or c“. */
+function oneOf(names: readonly string[]): string {
+  return names.join(", ").replace(/, ([^,]*)$/, " or $1");
+}
 
 /** Why `criterion` is invalid, in the core's words; `null` if it is valid. */
 export function criterionProblem({ field, operator, value }: Criterion): string | null {
@@ -50,9 +61,12 @@ export function criterionProblem({ field, operator, value }: Criterion): string 
   if (field === "renovationStatus") {
     return typeof value === "string" && MOCK_RENOVATION_STATUSES.some((s) => s.value === value)
       ? null
-      : `the value of "${field}" needs to be ${MOCK_RENOVATION_STATUSES.map((s) => s.value)
-          .join(", ")
-          .replace(/, ([^,]*)$/, " or $1")}, not ${shown}`;
+      : `the value of "${field}" needs to be ${oneOf(MOCK_RENOVATION_STATUSES.map((s) => s.value))}, not ${shown}`;
+  }
+  if (field === "part") {
+    return typeof value === "string" && DETAIL_NAMES.includes(value)
+      ? null
+      : `the value of "${field}" needs to be ${oneOf(DETAIL_NAMES)}, not ${shown}`;
   }
   if (
     field === "layer" ||
@@ -61,7 +75,8 @@ export function criterionProblem({ field, operator, value }: Criterion): string 
     field === "windowType" ||
     field === "doorType" ||
     field === "typeRef" ||
-    field === "host"
+    field === "host" ||
+    field === "block"
   ) {
     return typeof value === "string" || value === null
       ? null
@@ -112,7 +127,7 @@ export function criterionHolds(
 }
 
 /**
- * `criterion` with the ID the components have: `id` and `host` name one by its ID, and either
+ * `criterion` with the ID the components have: `id`, `host` and `block` name one by its ID, and either
  * form of `aliases` finds it (#461), also in a branch that still has the Branch ID in its
  * records; `known` are the IDs of the components.
  */
@@ -123,7 +138,7 @@ export function withRecordId(
 ): Criterion {
   const { field, operator, value } = criterion;
   const alias =
-    (field === "id" || field === "host") && operator !== "contains"
+    ["id", "host", "block"].includes(field) && operator !== "contains"
       ? aliases.find(({ earlier, current }) => earlier === value || current === value)
       : undefined;
   const id =

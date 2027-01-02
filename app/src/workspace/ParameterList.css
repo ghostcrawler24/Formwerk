@@ -156,6 +156,19 @@
   border-left: 2px solid var(--accent);
 }
 
+/* A value from the type of a window or door (#648), which says so beside its field. */
+.parameter-inherited {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+}
+
+.parameter-origin {
+  color: var(--dim);
+  font-size: 11px;
+}
+
 .parameter-type-actions {
   display: flex;
   gap: 2px;

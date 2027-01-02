@@ -2,7 +2,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { afterEach, expect, test, vi } from "vitest";
 
 import { App } from "../src/App";
-import type { ProjectState, WorkingChanges } from "../src/backend/BackendClient";
+import type { ProjectState, WorkingChange, WorkingChanges } from "../src/backend/BackendClient";
 import { MockBackendClient, mockProject, mockStoreyScene } from "../src/backend/MockBackendClient";
 import { viewportContent } from "../src/viewport";
 import { clientPoint, type Metres } from "./planSupport";
@@ -51,6 +51,32 @@ function musterhausBackend(): MockBackendClient {
   });
 }
 
+/** What a state says of its Working Changes (#629). */
+type OfWorkingChanges = Pick<ProjectState, "workingChanges" | "workingChangesFailure">;
+
+/** From now on each state `backend` opens or gives anew says `changes` of its Working Changes. */
+function stateWith(backend: MockBackendClient, changes: OfWorkingChanges): void {
+  const { openProject, projectState } = backend;
+  const said = (answer: Awaited<ReturnType<typeof projectState>>) =>
+    answer.status === "ok"
+      ? {
+          ...answer,
+          data: {
+            ...answer.data,
+            workingChanges: undefined,
+            workingChangesFailure: undefined,
+            ...changes,
+          },
+        }
+      : answer;
+  vi.spyOn(backend, "openProject").mockImplementation(async (...args) =>
+    said(await openProject.apply(backend, args)),
+  );
+  vi.spyOn(backend, "projectState").mockImplementation(async () =>
+    said(await projectState.apply(backend)),
+  );
+}
+
 /** Opens Musterhaus from the start screen; returns the plan of the Erdgeschoss. */
 async function openPlan(backend: MockBackendClient): Promise<HTMLElement> {
   render(<App backend={backend} />);
@@ -84,7 +110,6 @@ const WORKING_CHANGES: WorkingChanges = {
       name: "Wand",
       operation: "updated",
       hostId: null,
-      deletedSubblocks: [],
       parameters: [
         {
           path: "parameters.height",
@@ -109,7 +134,6 @@ const WORKING_CHANGES: WorkingChanges = {
       name: "Fenster",
       operation: "created",
       hostId: "wall-001",
-      deletedSubblocks: [],
       parameters: [],
       validation: "error",
     },
@@ -119,7 +143,6 @@ const WORKING_CHANGES: WorkingChanges = {
       name: "Wand",
       operation: "deleted",
       hostId: null,
-      deletedSubblocks: ["window-004"],
       parameters: [],
       validation: "valid",
     },
@@ -166,14 +189,14 @@ test("a panel alone in its tab shows no head but keeps its name; panels sharing 
 
 test("the Working Changes list each component with its parameters before → after and the check, and a click selects it in the view", async () => {
   const backend = musterhausBackend();
-  vi.spyOn(backend, "workingChanges").mockResolvedValue({ status: "ok", data: WORKING_CHANGES });
+  stateWith(backend, { workingChanges: WORKING_CHANGES });
   const plan = await openPlan(backend);
 
   await waitFor(async () =>
     expect(await entryTitles()).toEqual([
       "Wand wall-001",
       "Fenster window-001 in wall-001",
-      "Wand wall-003 mit window-004",
+      "Wand wall-003",
     ]),
   );
   const list = await workingChangesList();
@@ -219,7 +242,6 @@ const PLACEMENT_CHANGES: WorkingChanges = {
       name: "Wand",
       operation: "updated",
       hostId: null,
-      deletedSubblocks: [],
       parameters: [
         {
           path: "references.connections.end",
@@ -287,7 +309,6 @@ const PLACEMENT_CHANGES: WorkingChanges = {
       name: "Wand",
       operation: "updated",
       hostId: null,
-      deletedSubblocks: [],
       parameters: [
         {
           path: "placement.axis",
@@ -316,7 +337,7 @@ const PLACEMENT_CHANGES: WorkingChanges = {
 
 test("the axis in metres with two decimals, the connections as text and other values shortened, never as JSON (#375)", async () => {
   const backend = musterhausBackend();
-  vi.spyOn(backend, "workingChanges").mockResolvedValue({ status: "ok", data: PLACEMENT_CHANGES });
+  stateWith(backend, { workingChanges: PLACEMENT_CHANGES });
   await openPlan(backend);
   await waitFor(async () => expect(await entryTitles()).toEqual(["Wand wall-001", "Wand wall-002"]));
   const list = await workingChangesList();
@@ -361,9 +382,8 @@ test("the Working Changes load anew after a change, Rückgängig and Wiederholen
 
 test("a Saved View stands in the Working Changes by its name", async () => {
   const backend = musterhausBackend();
-  vi.spyOn(backend, "workingChanges").mockResolvedValue({
-    status: "ok",
-    data: {
+  stateWith(backend, {
+    workingChanges: {
       entries: [
         {
           entityId: "saved-view-001",
@@ -371,7 +391,6 @@ test("a Saved View stands in the Working Changes by its name", async () => {
           name: "Saved View Umbau 1:50",
           operation: "created",
           hostId: null,
-          deletedSubblocks: [],
           parameters: [],
           validation: "valid",
         },
@@ -385,9 +404,8 @@ test("a Saved View stands in the Working Changes by its name", async () => {
 
 test("a CAD Attribute stands in the Working Changes by its name with its field, and a click selects nothing", async () => {
   const backend = musterhausBackend();
-  vi.spyOn(backend, "workingChanges").mockResolvedValue({
-    status: "ok",
-    data: {
+  stateWith(backend, {
+    workingChanges: {
       entries: [
         {
           entityId: "layer-001",
@@ -395,7 +413,6 @@ test("a CAD Attribute stands in the Working Changes by its name with its field, 
           name: "Layer Wand",
           operation: "updated",
           hostId: null,
-          deletedSubblocks: [],
           parameters: [
             {
               path: "locked",
@@ -413,7 +430,6 @@ test("a CAD Attribute stands in the Working Changes by its name with its field, 
           name: "Stift 3 von Stiftset Standard",
           operation: "updated",
           hostId: null,
-          deletedSubblocks: [],
           parameters: [
             {
               path: "color",
@@ -446,7 +462,7 @@ test("a CAD Attribute stands in the Working Changes by its name with its field, 
 
 test("„Changes“ shows the number of entries and folds the list in and out", async () => {
   const backend = musterhausBackend();
-  vi.spyOn(backend, "workingChanges").mockResolvedValue({ status: "ok", data: WORKING_CHANGES });
+  stateWith(backend, { workingChanges: WORKING_CHANGES });
   await openPlan(backend);
   const panel = screen.getByRole("region", { name: "Git" });
 
@@ -551,10 +567,7 @@ test("while the project has an error the button stays disabled, and the reason i
 
 test("the button takes why no commit can be made from the Working Changes of the core", async () => {
   const backend = musterhausBackend();
-  vi.spyOn(backend, "workingChanges").mockResolvedValue({
-    status: "ok",
-    data: { entries: [], commitBlocked: "Der Kern sagt nein." },
-  });
+  stateWith(backend, { workingChanges: { entries: [], commitBlocked: "Der Kern sagt nein." } });
   await openPlan(backend);
   const { title, commit } = commitForm();
 
@@ -602,7 +615,7 @@ test("„Aktualisieren“ in the head of the history loads the Working Changes, 
   await within(screen.getByRole("region", { name: "Git" })).findByRole("button", {
     name: /^Aktueller Branch: /,
   });
-  const workingChanges = vi.spyOn(backend, "workingChanges");
+  const projectState = vi.spyOn(backend, "projectState");
   const branches = vi.spyOn(backend, "branches");
   const history = vi.spyOn(backend, "history");
 
@@ -611,11 +624,9 @@ test("„Aktualisieren“ in the head of the history loads the Working Changes, 
   await waitFor(() => {
     expect(history).toHaveBeenCalled();
     expect(branches).toHaveBeenCalled();
-    expect(workingChanges).toHaveBeenCalled();
   });
-  // The part above and the history show the same answer (#500).
   await settled();
-  expect(workingChanges).toHaveBeenCalledTimes(1);
+  expect(projectState).toHaveBeenCalledTimes(1);
 });
 
 /** Lets every request that is under way be answered, and what follows it be asked for. */
@@ -628,7 +639,7 @@ function markedInHistory(): boolean {
   return within(historySection()).queryByText("Working Changes") !== null;
 }
 
-test("the core is asked for the Working Changes once per step, for the list and the history (#500)", async () => {
+test("the list and the history show the Working Changes that come with the state, and nobody asks the core for them (#629)", async () => {
   const backend = new MockBackendClient({
     recentProjects: [{ folder: FOLDER, name: "Musterhaus", lastOpened: "2026-10-18T09:30:00Z" }],
     folders: {
@@ -651,8 +662,10 @@ test("the core is asked for the Working Changes once per step, for the list and 
   });
   const asked = vi.spyOn(backend, "workingChanges");
   const plan = await openPlan(backend);
+  await within(screen.getByRole("region", { name: "Git" })).findByText(
+    "Keine Working Changes seit dem letzten Commit.",
+  );
   await settled();
-  expect(asked).toHaveBeenCalledTimes(1);
   expect(markedInHistory()).toBe(false);
 
   // A change: both parts show the answer of the new state.
@@ -660,10 +673,8 @@ test("the core is asked for the Working Changes once per step, for the list and 
   fireEvent.keyDown(document.body, { key: "Delete" });
   await waitFor(async () => expect(await entryTitles()).toEqual(["Wand wall-002"]));
   await waitFor(() => expect(markedInHistory()).toBe(true));
-  await settled();
-  expect(asked).toHaveBeenCalledTimes(2);
 
-  // A Model Commit, which gives no new project state.
+  // A Model Commit, which changes nothing in the model.
   const { title, commit } = commitForm();
   fireEvent.change(title, { target: { value: "Wand weg" } });
   fireEvent.click(commit);
@@ -671,16 +682,32 @@ test("the core is asked for the Working Changes once per step, for the list and 
     "Keine Working Changes seit dem letzten Commit.",
   );
   await waitFor(() => expect(markedInHistory()).toBe(false));
-  await settled();
-  expect(asked).toHaveBeenCalledTimes(3);
 
-  // Edited by hand in the folder: „Aktualisieren“ asks again, although nothing else is new.
-  asked.mockResolvedValue({ status: "ok", data: WORKING_CHANGES });
+  // Edited by hand in the folder: the state read anew has it, although nothing else is new.
+  stateWith(backend, { workingChanges: WORKING_CHANGES });
   fireEvent.click(within(historySection()).getByRole("button", { name: "Aktualisieren" }));
   await workingChangesList();
   await waitFor(() => expect(markedInHistory()).toBe(true));
   await settled();
-  expect(asked).toHaveBeenCalledTimes(4);
+  expect(asked).not.toHaveBeenCalled();
+});
+
+test("without the Working Changes the panel says why, and the project can be changed all the same (#629)", async () => {
+  const backend = musterhausBackend();
+  const message = "Der letzte Commit in „C:\\Projekte\\Musterhaus“ ließ sich nicht lesen.";
+  stateWith(backend, { workingChangesFailure: message });
+  const plan = await openPlan(backend);
+  const panel = screen.getByRole("region", { name: "Git" });
+
+  expect(await within(panel).findByText(message)).toBeVisible();
+  expect(within(panel).queryByRole("list", { name: "Working Changes" })).toBeNull();
+  expect(markedInHistory()).toBe(false);
+
+  // The next state has them again.
+  fireEvent.click(plan, clientPoint(plan, ON_WALL_002, CENTRE));
+  fireEvent.keyDown(document.body, { key: "Delete" });
+  await waitFor(async () => expect(await entryTitles()).toEqual(["Wand wall-002"]));
+  expect(within(panel).queryByText(message)).toBeNull();
 });
 
 test("„Neuer Branch…“ in the head of the history opens the dialog „Neuer Branch“", async () => {
@@ -720,4 +747,68 @@ test("dragging the separator makes the history higher or lower, and the height s
       name: "Höhe des Verlaufs",
     }),
   ).toHaveAttribute("aria-valuenow", String(before + 40));
+});
+
+/** A deletion as the core gives it, `hostId` for what sat in another component. */
+function deletion(entityId: string, name: string, hostId: string | null): WorkingChange {
+  return {
+    entityId,
+    entityKind: "object3d",
+    name,
+    operation: "deleted",
+    hostId,
+    parameters: [],
+    validation: "valid",
+  };
+}
+
+/** The titles of the rows of `list`, each with those nested under it. */
+function nestedTitles(list: HTMLElement): unknown[] {
+  return [...list.children].map((item) => {
+    const nested = item.querySelector<HTMLElement>(":scope > ul.git-changes-subblocks");
+    return [
+      item.querySelector(".git-change-title")?.textContent,
+      ...(nested === null ? [] : nestedTitles(nested)),
+    ];
+  });
+}
+
+test("each level deleted with a wall is a row of its own, indented under its host (#641)", async () => {
+  const backend = musterhausBackend();
+  const entries: WorkingChange[] = [
+    { ...deletion("wall-002", "Wand", null), operation: "updated" },
+    // In the order of the core, by the paths of the records.
+    deletion("freeform-001", "Freiform", "window-001"),
+    deletion("freeform-002", "Freiform", "freeform-001"),
+    deletion("wall-001", "Wand", null),
+    deletion("window-001", "Fenster", "wall-001"),
+    // Its wall is still there.
+    deletion("window-002", "Fenster", "wall-002"),
+  ];
+  stateWith(backend, { workingChanges: { entries } });
+  await openPlan(backend);
+  const list = await workingChangesList();
+
+  await waitFor(() =>
+    expect(nestedTitles(list)).toEqual([
+      ["Wand wall-002"],
+      [
+        "Wand wall-001",
+        [
+          "Fenster window-001 in wall-001",
+          [
+            "Freiform freeform-001 in window-001",
+            ["Freiform freeform-002 in freeform-001"],
+          ],
+        ],
+      ],
+      ["Fenster window-002 in wall-002"],
+    ]),
+  );
+  const levels = within(list)
+    .getAllByRole("listitem")
+    .map((item) => item.getAttribute("aria-level"));
+  expect(levels).toEqual(["1", "1", "2", "3", "4", "1"]);
+  // The head counts every one.
+  expect(screen.getByRole("button", { name: /^Changes/ })).toHaveTextContent("6");
 });

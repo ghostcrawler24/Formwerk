@@ -1,0 +1,6 @@
+{
+  "change": {
+    "type": "demotePart",
+    "entityId": "part-001"
+  }
+}

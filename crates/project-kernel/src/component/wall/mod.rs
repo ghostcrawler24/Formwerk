@@ -13,8 +13,10 @@ use std::collections::BTreeMap;
 
 use serde_json::Value;
 
-use super::cache_inputs::{CacheInput, met_inputs, record_inputs, storey_output_inputs};
-use super::opening::inputs::hosted_inputs;
+use super::cache_inputs::{
+    CacheInput, hosted_ids, hosted_inputs, met_inputs, record_inputs, storey_output_inputs,
+};
+use super::opening::inputs::{leg_ids, leg_inputs};
 use super::thickness::{thickness_criteria, validate_thickness};
 use super::{ComponentModule, CriteriaValues};
 use crate::component_kind::ComponentKind;
@@ -179,7 +181,8 @@ impl ComponentModule for Wall {
         inputs
     }
 
-    /// Its shape, the slabs it is cut against and the openings it hosts (#331).
+    /// Its shape, the slabs it is cut against, the openings it hosts (#331) and the second legs of
+    /// corner windows in it (#440).
     fn cache_inputs(
         &self,
         snapshot: &ProjectSnapshot,
@@ -188,10 +191,23 @@ impl ComponentModule for Wall {
     ) -> Vec<CacheInput> {
         let mut inputs = self.shape_inputs(snapshot, json);
         inputs.extend(met_inputs(snapshot, partners));
+        inputs.extend(hosted_inputs(snapshot, json));
         if let Some(id) = string_field(json, "id") {
-            inputs.extend(hosted_inputs(snapshot, id));
+            inputs.extend(leg_inputs(snapshot, id));
         }
         inputs
+    }
+
+    /// The openings it hosts, the corner windows whose second leg lies in it, both with what in
+    /// them changes their shape, and the walls it may cross in a third.
+    fn searched_components(&self, snapshot: &ProjectSnapshot, json: &Value) -> Option<Vec<String>> {
+        let id = string_field(json, "id")?;
+        let mut found = hosted_ids(snapshot, id);
+        found.push(String::new());
+        found.extend(leg_ids(snapshot, id));
+        found.push(String::new());
+        found.extend(inputs::crossing_ids(snapshot, json));
+        Some(found)
     }
 
     /// Its z and height follow its Storeys too.

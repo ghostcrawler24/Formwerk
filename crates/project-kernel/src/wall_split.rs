@@ -13,15 +13,13 @@
 //! An opening may reach beyond its half (ADR 0018); one that no longer touches it is a
 //! Validation Error that blocks it.
 
-use std::collections::BTreeSet;
-
 use serde_json::Value;
 
 use crate::connection::{RecordEdits, WallEnd, WallEndRef};
 use crate::id_counters::IdAssignment;
 use crate::numerical_interpretation::{json_number, round_coordinate};
-use crate::representation::{block_folder_path, block_record_path};
-use crate::{ChangedRecord, Object3d, ProjectKernelError, ProjectRecord, ProjectSnapshot};
+use crate::representation::block_record_path;
+use crate::{ChangedRecord, ProjectKernelError, ProjectSnapshot};
 
 /// A target closer than this to the line through the axis, in metres, makes no corner, so the
 /// split is no change. The UI takes it for the target of „Wand teilen“ only as the least of
@@ -130,9 +128,8 @@ pub(crate) fn split_wall(
 
     edits.dissolve_detached_tees([wall_id.as_str(), new_id.as_str()]);
 
-    let moved_files = move_openings_beyond(snapshot, &mut edits, wall_id, *distance, &new_id);
+    move_openings_beyond(snapshot, &mut edits, wall_id, *distance, &new_id);
     let mut records = edits.into_changed_records();
-    records.extend(moved_files);
     records.extend(ids.changed_record());
     Ok((vec![new_id], records))
 }
@@ -145,8 +142,8 @@ pub(crate) fn move_openings_beyond(
     wall_id: &str,
     distance: f64,
     new_id: &str,
-) -> Vec<ChangedRecord> {
-    move_openings_into_parts(snapshot, edits, wall_id, &[(distance, new_id)])
+) {
+    move_openings_into_parts(snapshot, edits, wall_id, &[(distance, new_id)]);
 }
 
 /// Gives the windows and doors of the wall `wall_id` to the new walls of `parts`, each
@@ -154,87 +151,41 @@ pub(crate) fn move_openings_beyond(
 /// begins, in increasing order: an opening whose centre lies at the distance of a part or
 /// beyond, up to the next one, goes into it. `references.hostRef` names it,
 /// `parameters.opening.centerDistanceAlongHost` counts from where the part begins, rounded to
-/// 1e-9 m, and the record goes into its folder under the same file name; everything else in
-/// it stays. What sits in such an opening through `references.hostRef`, at any depth, goes
-/// into that folder as well, unchanged, since every Subblock of a Block lies flat in its folder.
-/// Returns their old records, deleted. An opening before the first part or without a readable
-/// centre stays where it is, and validation reports it as before.
+/// 1e-9 m, and the record goes into its folder with those of all that sits in the opening (see
+/// [`RecordEdits::move_into_folder_of`]); everything else in it stays. What has no place along
+/// the wall, e.g. a Freiform in it, stays with the part that keeps the ID of the wall, as does
+/// an opening before the first part or without a readable centre, which validation reports as
+/// before.
 pub(crate) fn move_openings_into_parts(
     snapshot: &ProjectSnapshot,
     edits: &mut RecordEdits,
     wall_id: &str,
     parts: &[(f64, &str)],
-) -> Vec<ChangedRecord> {
-    let mut deleted = Vec::new();
-    let mut relocate = |object: &Object3d, json: Value, new_id: &str| {
-        let path = object.record_path();
-        let file_name = path.file_name().map_or_else(
-            || format!("{}.json", object.id()),
-            |name| name.to_string_lossy().into_owned(),
-        );
-        edits.add(object.id(), block_folder_path(new_id, &file_name), json);
-        deleted.push(ChangedRecord::new(snapshot, path, None));
-    };
-    let record_of = |object: &Object3d| {
-        snapshot
-            .record(object.record_path())
-            .and_then(ProjectRecord::json)
-            .cloned()
-    };
-
-    // The wall and what has moved; whatever sits in one of the moved goes along, into the
-    // same part.
-    let mut moved = BTreeSet::from([wall_id]);
-    let mut level: Vec<(&str, &str)> = Vec::new();
+) {
+    const CENTER: &str = "/parameters/opening/centerDistanceAlongHost";
     for object in snapshot.objects_hosted_by([wall_id]) {
-        let Some(mut opening) = record_of(object) else {
+        let center = edits
+            .object(object.id())
+            .and_then(|json| json.pointer(CENTER))
+            .and_then(Value::as_f64);
+        let Some((center, (distance, new_id))) = center.and_then(|center| {
+            parts
+                .iter()
+                .rev()
+                .find(|(distance, _)| center >= *distance)
+                .map(|part| (center, *part))
+        }) else {
             continue;
         };
-        let Some((center, (distance, new_id))) = opening
-            .pointer("/parameters/opening/centerDistanceAlongHost")
-            .and_then(Value::as_f64)
-            .and_then(|center| {
-                parts
-                    .iter()
-                    .rev()
-                    .find(|(distance, _)| center >= *distance)
-                    .map(|part| (center, *part))
-            })
-        else {
+        let Some(opening) = edits.object_mut(object.id()) else {
             continue;
         };
         if let Some(host) = opening.pointer_mut("/references/hostRef") {
             *host = Value::from(new_id);
         }
-        if let Some(center_distance) =
-            opening.pointer_mut("/parameters/opening/centerDistanceAlongHost")
-        {
+        if let Some(center_distance) = opening.pointer_mut(CENTER) {
             *center_distance = json_number(round_coordinate(center - distance));
         }
-        relocate(object, opening, new_id);
-        moved.insert(object.id());
-        level.push((object.id(), new_id));
+        edits.move_into_folder_of(object, new_id);
     }
-    while !level.is_empty() {
-        let hosted = snapshot
-            .objects_hosted_by(level.iter().map(|(id, _)| *id))
-            .filter(|object| !moved.contains(object.id()))
-            .filter_map(|object| {
-                let host = object.host_reference()?;
-                let (_, new_id) = level.iter().find(|(id, _)| *id == host)?;
-                Some((object, *new_id))
-            })
-            .collect::<Vec<_>>();
-        level = hosted
-            .iter()
-            .map(|(object, new_id)| (object.id(), *new_id))
-            .collect();
-        for (object, new_id) in hosted {
-            if let Some(json) = record_of(object) {
-                relocate(object, json, new_id);
-            }
-            moved.insert(object.id());
-        }
-    }
-    deleted
 }

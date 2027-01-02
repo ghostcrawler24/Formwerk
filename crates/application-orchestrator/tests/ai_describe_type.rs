@@ -427,6 +427,7 @@ fn an_unknown_name_gives_the_list_of_the_known_ones() {
         "`wall`",
         "`freeform`",
         "`genericObject`",
+        "`part`",
         "`stair`",
         "`layer`",
         "`buildingMaterial`",

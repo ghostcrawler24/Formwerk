@@ -19,3 +19,6 @@ app/**/*.json text eol=lf
 app/**/*.css  text eol=lf
 app/**/*.html text eol=lf
 app/**/*.md   text eol=lf
+
+# Golden File der Mesh-Daten (#619): Bytes, keine Zeilen.
+app/tests/parity/*.bin binary

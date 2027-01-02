@@ -230,7 +230,7 @@ fn a_file_over_256_kb_is_refused_and_a_missing_file_is_told() {
 #[test]
 fn a_path_that_misses_a_known_component_names_where_it_lies() {
     let user_data = UserDataFolder::new();
-    // window-001 is a Subblock: it lies in the folder of its host wall-001.
+    // window-001 is a Subblock: it lies in the folder of its topmost Block wall-001.
     let script = format!(
         "[{}, {}, {{ \"text\": \"Fertig.\" }}]",
         read("objects/window-001/object.json"),
@@ -263,7 +263,7 @@ fn a_path_that_misses_a_known_component_names_where_it_lies() {
         .find(|tool| tool.name == "read_project_file")
         .unwrap();
     assert!(
-        tool.description.contains("objects/<Host-ID>/<ID>.json"),
+        tool.description.contains("objects/<Block-ID>/<ID>.json"),
         "{}",
         tool.description
     );

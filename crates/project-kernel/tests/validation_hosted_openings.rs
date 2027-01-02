@@ -234,7 +234,7 @@ fn hosted_openings_require_an_existing_wall_block_host() {
                 ValidationSeverity::Error,
                 Some(Path::new("objects/wall-001/door-non-block-host.json")),
                 Some("door-non-block-host"),
-                "subblock door-non-block-host references host window-host-subblock, but it is not a Block",
+                "door subblock door-non-block-host requires a wall host, got window host window-host-subblock",
             ),
             (
                 ValidationSeverity::Error,

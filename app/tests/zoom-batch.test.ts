@@ -3,6 +3,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 import { mockStoreyScene } from "../src/backend/MockBackendClient";
 import { Viewport, viewportContent, type ViewportOptions } from "../src/viewport";
+import { showingMocks } from "./meshSupport";
 
 // Zoomen im Grundriss gebündelt (#505): die Kamera höchstens einmal je Frame, der Grundriss
 // einmal 150 ms nach dem letzten Zoom-Ereignis.
@@ -30,10 +31,12 @@ afterEach(() => {
  * A viewport of 800 × 600 px (see `planSupport`) with the plan of one wall, every line thin,
  * so that a line is 1 px at the scale the plan was drawn at.
  */
-function openPlan(options: Omit<ViewportOptions, "renderer"> = {}) {
+function openPlan(options: Omit<ViewportOptions, "renderer" | "geometryOf"> = {}) {
   const host = document.createElement("div");
   document.body.append(host);
-  const viewport = new Viewport(host, { ...options, renderer: "none" });
+  const viewport = showingMocks(
+    (geometryOf) => new Viewport(host, { ...options, renderer: "none", geometryOf }),
+  );
   opened.push({ viewport, host });
   viewport.setLineWeight("thin");
   viewport.setScene(scene);

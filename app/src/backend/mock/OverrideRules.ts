@@ -11,6 +11,7 @@ import type { MockAttributeEntry, MockAttributes } from "./Attributes";
 import { drawnComponentProperties } from "./ComponentProperties";
 import { criterionHolds, withRecordId } from "./Criteria";
 import type { MockProjectState } from "./MockProject";
+import { withInherited } from "./OpeningSettings";
 import { undrawnProperties } from "./Undrawn";
 import { viewOverrideLooks } from "./ViewOverrides";
 
@@ -91,7 +92,7 @@ function ruleLooks(
   }
   const components = [
     ...drawnComponentProperties(state, aliases),
-    ...undrawnProperties(state.components, aliases),
+    ...undrawnProperties(withInherited(state), aliases),
   ];
   const known = new Set(components.map(({ entityId }) => entityId));
   for (const { criteria, look } of rules) {

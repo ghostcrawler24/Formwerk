@@ -6,7 +6,8 @@
 //! circular-arc edges, fused or cut, trimmed by subtracting a box in front of a plane, a
 //! placed solid built with its points and directions moved into place) →
 //! triangulation → conversion into flat sequences (ADR 0006), its triangles grouped by the
-//! names of the solid's faces they lie on (ADR 0007, `names`).
+//! names of the solid's faces they lie on (ADR 0007, `names`). The model edges come from the
+//! topology of the shape, as the chords the triangulation splits them into.
 //! [`OpenCascadeEngine::tessellate_timed`] reports how long each of these steps took.
 //!
 //! opencascade-rs does not catch OpenCascade's C++ exceptions. An exception such as
@@ -34,6 +35,7 @@ use glam::DVec3;
 use opencascade::mesh::{Mesh, Mesher};
 use opencascade::primitives::{Edge, Face, Shape, Wire};
 
+use geometry::contract::CREASE_ANGLE;
 use geometry::{
     DisplayMesh, GeometryEngine, GeometryError, Placement, Plane, Profile, Segment, Solid,
 };
@@ -62,6 +64,10 @@ impl OpenCascadeEngine {
     /// `f32` display mesh stays finite.
     pub const MAX_EXTENT: f64 = 1e6;
 
+    /// [`GeometryEngine::geometry_version`] of this engine: raise it with every change to the
+    /// triangulation or to the edges of a display mesh.
+    pub const GEOMETRY_VERSION: u32 = 1;
+
     /// Builds the display mesh of a solid like [`GeometryEngine::tessellate`] and reports
     /// how long each step took; for the measurement command (`examples/measure.rs`).
     pub fn tessellate_timed(
@@ -83,8 +89,11 @@ impl OpenCascadeEngine {
         let solid_built = Instant::now();
         let mesher = Mesher::try_new(&shape, Self::LINEAR_DEFLECTION).map_err(engine_error)?;
         let triangulated = Instant::now();
+        let edges = mesher
+            .crease_edges(CREASE_ANGLE.to_radians())
+            .map_err(engine_error)?;
         let mesh = mesher.mesh().map_err(engine_error)?;
-        let display_mesh = display_mesh(entity_id, solid, &mesh)?;
+        let display_mesh = display_mesh(entity_id, solid, &mesh, &edges)?;
         let converted = Instant::now();
 
         let timings = StepTimings {
@@ -101,6 +110,10 @@ impl GeometryEngine for OpenCascadeEngine {
         self.tessellate_timed(solid, entity_id)
             .map(|(mesh, _)| mesh)
     }
+
+    fn geometry_version(&self) -> u32 {
+        Self::GEOMETRY_VERSION
+    }
 }
 
 /// Time [`OpenCascadeEngine::tessellate_timed`] spent on each step for one solid.
@@ -112,8 +125,8 @@ pub struct StepTimings {
     /// OpenCascade's triangulation of the shape (`BRepMesh_IncrementalMesh`).
     pub triangulation: Duration,
     /// Reading the triangulation out of OpenCascade (opencascade-rs `Mesher::mesh`),
-    /// converting it into the flat `f32`/`u32` sequences of the display mesh and grouping
-    /// its triangles by name.
+    /// converting it into the flat `f32`/`u32` sequences of the display mesh, grouping
+    /// its triangles by name and reading the model edges.
     pub conversion: Duration,
 }
 
@@ -250,13 +263,19 @@ fn wire(profile: &Profile, placement: &Placement) -> Wire {
 }
 
 /// Converts the OpenCascade mesh of `solid` into flat `f32`/`u32` sequences, the triangles
-/// grouped by the names of the solid's faces.
+/// grouped by the names of the solid's faces, with the model edges `edges` (two ends per
+/// segment).
 ///
 /// Normals come from the triangle winding instead of `Mesh::normals`: opencascade-rs
 /// reports the surface normal without the face orientation, so it points inwards on
 /// reversed faces. Each vertex gets the area-weighted mean of its triangles' normals:
 /// exact on planar faces, whose vertices are their own, and smooth on curved ones.
-fn display_mesh(entity_id: &str, solid: &Solid, mesh: &Mesh) -> Result<DisplayMesh, GeometryError> {
+fn display_mesh(
+    entity_id: &str,
+    solid: &Solid,
+    mesh: &Mesh,
+    edges: &[[DVec3; 2]],
+) -> Result<DisplayMesh, GeometryError> {
     let engine_error = |message: &str| GeometryError::Engine {
         entity_id: entity_id.to_string(),
         message: message.to_string(),
@@ -289,6 +308,7 @@ fn display_mesh(entity_id: &str, solid: &Solid, mesh: &Mesh) -> Result<DisplayMe
         normals: flatten(&normals),
         indices,
         groups,
+        edges: flatten(edges.as_flattened()),
     })
 }
 

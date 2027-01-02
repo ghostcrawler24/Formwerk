@@ -52,7 +52,7 @@ pub struct CompareScene {
     /// Their outlines in the floor plan, as in the commit.
     pub base_outlines: Vec<SceneOutline>,
     /// Every component of the Storey that differs from the commit, by ID, in the order of
-    /// `changes`, the subblocks deleted with a host after it; the others are unchanged.
+    /// `changes`; the others are unchanged.
     pub marks: Vec<CompareMark>,
 }
 
@@ -88,7 +88,7 @@ pub struct CompareModelScene {
     /// The display meshes of what was deleted and of what was changed, as in the commit.
     pub base_meshes: Vec<SceneMesh>,
     /// Every component shown in either state that differs from the commit, by ID, in the
-    /// order of `changes`, the subblocks deleted with a host after it.
+    /// order of `changes`.
     pub marks: Vec<CompareMark>,
 }
 
@@ -267,19 +267,13 @@ impl Orchestrator {
             .entries()
             .iter()
             .filter(|entry| matches!(entry.entity_kind(), EntityKind::Object3d))
-            .flat_map(|entry| {
-                let change = match entry.operation() {
+            .map(|entry| CompareMark {
+                entity_id: entry.entity_id().to_string(),
+                change: match entry.operation() {
                     project_kernel::ChangeOperation::Created => CompareMarkChange::Added,
                     project_kernel::ChangeOperation::Updated => CompareMarkChange::Changed,
                     project_kernel::ChangeOperation::Deleted => CompareMarkChange::Deleted,
-                };
-                // A deleted host stands for the subblocks deleted with it (#354).
-                std::iter::once(entry.entity_id())
-                    .chain(entry.deleted_subblocks().iter().map(String::as_str))
-                    .map(move |entity_id| CompareMark {
-                        entity_id: entity_id.to_string(),
-                        change,
-                    })
+                },
             })
             .collect();
         Ok(Compared {
@@ -328,5 +322,6 @@ fn empty_scene(storey_id: &str) -> StoreyScene {
         appearances: None,
         openings: None,
         stairs: None,
+        plan_keys: None,
     }
 }

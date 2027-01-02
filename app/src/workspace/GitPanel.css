@@ -151,6 +151,11 @@
   font-size: 12px;
 }
 
+/* What was deleted with a component, under it (#641). */
+.git-changes-subblocks {
+  padding-left: 14px;
+}
+
 /* One line per component: arrow, title, check, letter. */
 .git-change-row {
   display: flex;

@@ -4,6 +4,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import { App } from "../src/App";
 import { MockBackendClient, mockProject, mockStoreyScene } from "../src/backend/MockBackendClient";
 import { viewportContent } from "../src/viewport";
+import { geometriesOf } from "./meshSupport";
 import { findToolButton } from "./shellButtons";
 import { type Metres, clientPoint } from "./planSupport";
 
@@ -146,9 +147,10 @@ test("a click on the selection and one more click move the selection by the offs
   const state = await backend.projectState();
   const moved = state.status === "ok" ? state.data.scenes[0].meshes[0] : undefined;
   expect(moved?.entityId).toBe("wall-001");
-  expect(moved?.positions.slice(0, 2)).toEqual([
-    expect.closeTo(0.525, 9),
-    expect.closeTo(-0.739, 9),
+  const [{ positions }] = await geometriesOf(backend, [moved!]);
+  expect([...positions.slice(0, 2)]).toEqual([
+    expect.closeTo(0.525, 6),
+    expect.closeTo(-0.739, 6),
   ]);
 });
 

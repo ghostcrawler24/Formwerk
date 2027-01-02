@@ -1528,6 +1528,56 @@
       ]
     },
     {
+      "id": "rahmen-foerdern",
+      "milestone": "M7",
+      "category": "bearbeiten",
+      "text": "Gib dem Rahmen des Fensters in der Südwand eine eigene ID und sag mir seine Host-Kette.",
+      "mode": "approval",
+      "records": {
+        "objects/wall-001/window-001.json": {
+          "id": "window-001",
+          "recordSchemaVersion": 1,
+          "type": "window",
+          "role": "subblock",
+          "name": "Fenster Süd",
+          "layerRef": "layer-001",
+          "references": { "hostRef": "wall-001" },
+          "placement": { "coordinateFrame": "host" },
+          "parameters": {
+            "opening": { "centerDistanceAlongHost": 2.0, "width": 1.2, "height": 1.2 },
+            "sillHeight": 0.9,
+            "frame": { "width": 0.08 }
+          }
+        }
+      },
+      "expect": [
+        {
+          "criteria": [
+            { "field": "part", "operator": "is", "value": "frame" },
+            { "field": "host", "operator": "is", "value": "window-001" }
+          ],
+          "count": 1
+        },
+        { "criteria": [{ "field": "type", "operator": "is", "value": "part" }], "count": 1 },
+        { "answerContains": ["window-001", "Fenster Süd"] },
+        { "answerContains": ["wall-001", "Aussenwand Süd"] }
+      ],
+      "solution": [
+        {
+          "toolCalls": [
+            {
+              "name": "propose_change",
+              "arguments": {
+                "change": { "type": "promotePart", "entityId": "window-001", "part": "frame" }
+              }
+            }
+          ]
+        },
+        { "toolCalls": [{ "name": "read_component", "arguments": { "id": "part-001" } }] },
+        { "text": "Der Rahmen heisst jetzt #part-001: #wall-001 › #window-001 › #part-001." }
+      ]
+    },
+    {
       "id": "saved-view-umbau",
       "milestone": "M24",
       "category": "format",

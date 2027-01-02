@@ -8,9 +8,11 @@
 //! round, with its checks in `shape.rs` (#439).
 
 pub(crate) mod corner;
+pub(crate) mod details;
 pub(in crate::component) mod fields;
 pub(crate) mod height;
 pub(in crate::component) mod inputs;
+pub(crate) mod mirror;
 pub(in crate::component) mod module;
 mod protrusion;
 mod quantities;
@@ -34,8 +36,7 @@ use super::wall::{plan_piece, wall_faces};
 use crate::component_kind::{ComponentKind, ComponentRole};
 use crate::derived_outputs::BoundingBox;
 use crate::numerical_interpretation::{
-    json_number, number_field, resolved_wall_height, round_coordinate, wall_axis, wall_axis_arc,
-    wall_axis_length,
+    number_field, resolved_wall_height, wall_axis, wall_axis_arc, wall_axis_length,
 };
 use crate::object_parameters::ParameterGroup;
 use crate::plan_area::PlanPart;
@@ -123,18 +124,6 @@ impl OpeningPlacement {
     }
 }
 
-/// The opening `json` once its host wall `host` is mirrored: its centre counts from the new
-/// start of the wall, the length of the axis minus the old distance, rounded to 1e-9 m.
-/// `None` without a readable centre or axis, for validation to report.
-pub(super) fn mirrored_in_host(json: &Value, host: &Value) -> Option<Value> {
-    let length = wall_axis_length(host)?;
-    let centre = "/parameters/opening/centerDistanceAlongHost";
-    let old = json.pointer(centre)?.as_f64()?;
-    let mut mirrored = json.clone();
-    *mirrored.pointer_mut(centre)? = json_number(round_coordinate(length - old));
-    Some(mirrored)
-}
-
 /// The check of `record`, an opening of the kind `kind` whose height above the floor of its
 /// wall is `parameters.<vertical_offset>`: a Subblock of a wall, in the coordinate frame
 /// `host`, with its opening declared, of a width and height greater than zero, touching the
@@ -162,10 +151,6 @@ pub(super) fn validate(
     let Some(host) = snapshot.last_object(host_ref) else {
         return diagnostics;
     };
-    if host.role() != ComponentRole::Block.record_text() {
-        return diagnostics;
-    }
-
     if host.kind() != &ComponentKind::Wall {
         diagnostics.push(error(format!(
             "{object_type} subblock {id} requires a wall host, got {} host {host_ref}",
@@ -383,7 +368,7 @@ fn overlap_errors(
                 continue;
             };
             let other_kind = ComponentKind::of_record(other);
-            if !other_kind.is_subblock()
+            if !other_kind.is_opening()
                 || string_field(other, "role") != Some(ComponentRole::Subblock.record_text())
                 || object_host_reference(other) != Some(wall_id)
                 || other_record.relative_path() == record.relative_path()

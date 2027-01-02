@@ -96,6 +96,10 @@ fn the_selection_names_the_tasks_of_a_milestone_or_exactly_the_given_ids() {
     let by_m5_2 = select(tasks(), Some("M5.2"), None).unwrap();
     assert_eq!(ids(&by_m5_2.tasks), ["decke-oberflaechen"]);
 
+    // And M7 (#650): the frame of a window gets an ID, and the AI names its chain of hosts.
+    let by_m7 = select(tasks(), Some("M7"), None).unwrap();
+    assert_eq!(ids(&by_m7.tasks), ["rahmen-foerdern"]);
+
     // The order of the catalog counts, not the order of the ids, and spaces do not.
     let by_ids = select(tasks(), None, Some(" wand-teilen, raum-4x5 ")).unwrap();
     assert_eq!(ids(&by_ids.tasks), ["raum-4x5", "wand-teilen"]);

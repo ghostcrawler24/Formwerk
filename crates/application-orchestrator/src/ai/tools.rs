@@ -5,10 +5,10 @@
 use std::collections::HashSet;
 
 use ai_provider::AiTool;
-use project_kernel::{Object3d, ProjectSnapshot};
+use project_kernel::{Object3d, OpeningDetail, ProjectSnapshot, opening_details};
 use serde_json::{Map, Value, json};
 
-use super::context::{key_values, overview};
+use super::context::{host_chain, key_values, overview};
 use super::docs::describe;
 use super::ids::path_with_record_ids;
 use super::project_files::{MAX_FILE_BYTES, READ_PLACES, read_file, shown};
@@ -74,7 +74,8 @@ fn read_component_tool() -> AiTool {
                       bei Fenster und Tür mit Typ auch, welche Werte aus dem Typ kommen \
                       (fromType) und welche es überschreibt (overridden). keyValues nennt \
                       Kennwerte, die kein Parameter sind, z. B. die Höhen der Ober- und \
-                      Unterkante einer Decke (top, bottom)."
+                      Unterkante einer Decke (top, bottom); hostChain bei einem Subblock seine \
+                      Hosts vom direkten bis zum obersten Block."
             .to_string(),
         input_schema: json!({
             "type": "object",
@@ -99,7 +100,7 @@ fn describe_type_tool() -> AiTool {
                       eine Attributart (z. B. layer, assembly), project, storeys, view, \
                       savedView, viewOverride oder einen Befehl von propose_change (z. B. \
                       createWall), ids (Main ID, Branch ID, branchId); oder schlägt einen \
-                      Begriff nach (z. B. Subblock, Bezugsseite). Ein unbekannter Name liefert die Liste der \
+                      Begriff nach (z. B. Block, Subblock, hostRef, Bezugsseite). Ein unbekannter Name liefert die Liste der \
                       bekannten."
             .to_string(),
         input_schema: json!({
@@ -126,10 +127,10 @@ fn read_project_file_tool() -> AiTool {
              (auch mit Änderungen, die noch nicht gesichert sind, und mit deinen gültigen \
              Einträgen). Erlaubt sind {}; höchstens \
              {} KB je Datei. Ein Block liegt in objects/<ID>/object.json, ein Subblock (z. B. \
-             ein Fenster) im Ordner seines Hosts in objects/<Host-ID>/<ID>.json, eine View in \
-             views/<ID>/view.json, ein View Override in views/<View-ID>/overrides/<ID>.json, \
-             eine Saved View in saved-views/<ID>.json. Ändert nichts \
-             am Projekt.",
+             ein Fenster) im Ordner seines obersten Blocks (der letzte in hostChain) in \
+             objects/<Block-ID>/<ID>.json, eine View in views/<ID>/view.json, ein View Override \
+             in views/<View-ID>/overrides/<ID>.json, eine Saved View in saved-views/<ID>.json. \
+             Ändert nichts am Projekt.",
             READ_PLACES.describe(),
             MAX_FILE_BYTES / 1024
         ),
@@ -150,24 +151,32 @@ fn read_project_file_tool() -> AiTool {
 /// The tool „Nach Kriterien auswählen“ (#229): the operation of *Suchen & Auswählen*. It
 /// only reads; the app selects the hits in the active view when the order ends.
 fn select_by_criteria_tool() -> AiTool {
+    let details: Vec<&str> = opening_details().iter().map(OpeningDetail::name).collect();
+    let (last, others) = details.split_last().expect("windows have details");
+    let details = format!("{} oder {last}", others.join(", "));
     AiTool {
         name: SELECT_BY_CRITERIA.to_string(),
-        description: "Wählt die Bauteile aus, auf die alle Kriterien zutreffen (ohne Kriterien: \
+        description: format!(
+            "Wählt die Bauteile aus, auf die alle Kriterien zutreffen (ohne Kriterien: \
                       alle), in der aktiven View des Nutzers und gibt ihre IDs zurück. Markiert \
                       nur, was es im Projekt gibt; Treffer, die nur vorgeschlagen sind, \
                       nennt die Antwort unter proposed. Bauteile \
                       auf ausgeblendeten oder gesperrten Layern fehlen. Ändert nichts am Projekt. \
                       Felder: type (Bauteilart: wall, slab, window, door, freeform für eine \
-                      Freiform, genericObject für ein Objekt, stair für eine Treppe), layer \
-                      (Layer-ID), assembly \
+                      Freiform, genericObject für ein Objekt, part für ein gefördertes Detail eines \
+                      Fensters oder einer Tür, stair für eine Treppe), layer (Layer-ID), assembly \
                       (Assembly-ID, null für keine), buildingMaterial (Building-Material-ID), \
-                      storey (ID des Base Storey; bei Fenstern und Türen das der Wand), height \
+                      storey (ID des Base Storey; bei einem Subblock, z. B. einem Fenster, das \
+                      seines obersten Blocks), height \
                       und thickness (Gesamtdicke, beide in Metern), name, renovationStatus \
                       (existing, demolish oder new), function (Funktion einer Decke, z. B. \
                       floor), windowType und doorType (ID des Fenster- bzw. Türtyps), typeRef \
-                      (ID eines Fenster- oder Türtyps, null für ohne Typ), host (ID der Wand, \
-                      in der ein Fenster oder eine Tür steht), id (ID des Bauteils, die Main ID \
-                      oder die Branch ID, die es vorher hatte), connectedTo (ID einer Wand: die \
+                      (ID eines Fenster- oder Türtyps, null für ohne Typ), host (ID des Bauteils, \
+                      in dem ein Subblock direkt sitzt, z. B. der Wand eines Fensters; null: \
+                      ohne Host), block (ID des obersten Blocks: der Block selbst und alles, was \
+                      auf irgendeiner Ebene in ihm sitzt), id (ID des Bauteils, die Main ID \
+                      oder die Branch ID, die es vorher hatte), part (welches geförderte Detail \
+                      ein part ist: {details}), connectedTo (ID einer Wand: die \
                       Wände, die mit ihr an einer Ecke oder einem T-Anschluss verbunden sind; \
                       null: ohne Verbindung), insideArea (ganz in einem Bereich des Grundrisses) \
                       und touchesArea (ganz oder teilweise darin, auch nur am Rand berührt). Ein \
@@ -176,13 +185,14 @@ fn select_by_criteria_tool() -> AiTool {
                       Aussparungen, bei der Treppe ihre Läufe und Podeste. Vergleiche: is und isNot; für \
                       height und thickness auch lessThan und greaterThan; für name und id auch \
                       contains (ohne Groß-/Kleinschreibung). \
-                      Der Wert ist Text für type, storey, name, renovationStatus, function und id, \
+                      Der Wert ist Text für type, storey, name, renovationStatus, function, id und \
+                      part, \
                       eine ID für layer, assembly, buildingMaterial, windowType, doorType, \
-                      typeRef, host und connectedTo, eine Zahl für height und thickness, für \
+                      typeRef, host, block und connectedTo, eine Zahl für height und thickness, für \
                       insideArea und touchesArea eine Liste von Punkten [x, y] in Metern: zwei \
                       gegenüberliegende Ecken eines Rechtecks, z. B. [[0, 0], [5, 4]], oder die \
                       Ecken eines Polygons der Reihe nach."
-            .to_string(),
+        ),
         input_schema: json!({
             "type": "object",
             "properties": {
@@ -252,8 +262,8 @@ fn deleted_by_proposal(
 /// „Bauteil lesen“: the ID, type and parameters of the component `arguments.id` as JSON,
 /// and the line „Bauteil … gelesen“. The parameters of a window or door with a type are the
 /// values as they resolve with it; `fromType` names the keys whose value comes from the type,
-/// `overridden` those whose value of the type it overrides (Story 43), and `keyValues` the
-/// Kennwerte of the overview that are no parameter.
+/// `overridden` those whose value of the type it overrides (Story 43), `keyValues` the
+/// Kennwerte of the overview that are no parameter, and `hostChain` the hosts of a Subblock.
 fn read_component(
     project: &AiProjectReader<'_>,
     arguments: &Value,
@@ -294,6 +304,13 @@ fn read_component(
     if !from_type.is_empty() || !overridden.is_empty() {
         content["fromType"] = json!(from_type);
         content["overridden"] = json!(overridden);
+    }
+    let hosts = snapshot
+        .first_object(id)
+        .map(|object| host_chain(snapshot, object))
+        .unwrap_or_default();
+    if !hosts.is_empty() {
+        content["hostChain"] = json!(hosts);
     }
     // What the overview says of it beyond its parameters, e.g. the top and bottom of a slab.
     let further: Map<String, Value> = snapshot

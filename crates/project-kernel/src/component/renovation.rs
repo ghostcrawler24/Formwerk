@@ -14,6 +14,7 @@
 
 use serde_json::Value;
 
+use crate::host_chain::{attribute_holder, hosted_in};
 use crate::object_parameters::{
     ParameterDefinition, ParameterGroup, ParameterKind, ParameterOption, ParameterSetting,
     ParameterValue,
@@ -69,10 +70,10 @@ pub(crate) fn status(json: &Value) -> Option<&str> {
 }
 
 /// IDs of the 3D Objects of `snapshot` whose Renovation Status is one of `statuses` (a
-/// component without the field is new), and of every 3D Object that sits in one of them
-/// through `references.hostRef`, at any depth, whatever its own status: a window goes with
-/// its wall. The Umbau-Filter of the floor plan leaves them out of every scene and out of
-/// every selection (#326); it reads, it never writes.
+/// component without the field is new, a promoted detail has that of its host), and of every
+/// 3D Object that sits in one of them through `references.hostRef`, at any depth, whatever its
+/// own status: a window goes with its wall. The Umbau-Filter of the floor plan leaves them out
+/// of every scene and out of every selection (#326); it reads, it never writes.
 pub fn objects_with_renovation_status(
     snapshot: &ProjectSnapshot,
     statuses: &[&str],
@@ -80,26 +81,20 @@ pub fn objects_with_renovation_status(
     let mut found: std::collections::BTreeSet<String> = snapshot
         .object_records()
         .filter_map(|record| record.json())
-        .filter(|json| status(json).is_some_and(|status| statuses.contains(&status)))
+        .filter(|json| {
+            attribute_holder(snapshot, json)
+                .and_then(status)
+                .is_some_and(|status| statuses.contains(&status))
+        })
         .filter_map(|json| json.get("id").and_then(Value::as_str).map(str::to_string))
         .collect();
-    loop {
-        let hosted = snapshot
-            .objects()
-            .iter()
-            .filter(|object| !found.contains(object.id()))
-            .filter(|object| {
-                object
-                    .host_reference()
-                    .is_some_and(|host| found.contains(host))
-            })
-            .map(|object| object.id().to_string())
-            .collect::<Vec<_>>();
-        if hosted.is_empty() {
-            return found;
-        }
-        found.extend(hosted);
-    }
+    let hosted = hosted_in(snapshot, found.iter().map(String::as_str));
+    let hosted: Vec<String> = hosted
+        .into_iter()
+        .map(|object| object.id().to_string())
+        .collect();
+    found.extend(hosted);
+    found
 }
 
 /// The Renovation Status in `json`, the record of a component, as a parameter value.
@@ -202,13 +197,14 @@ pub const PLAN_COLORS: [(&str, &str); 3] = [
 ];
 
 /// The Renovation Status of the 3D Object `entity_id` of `snapshot` as the floor plan colours
-/// it (#327): the field of its record, new without one, for an unreadable record and for a
-/// value that is none of the three.
+/// it (#327): the field of its record, for a promoted detail that of its host, new without one,
+/// for an unreadable record and for a value that is none of the three.
 pub fn plan_status<'s>(snapshot: &'s ProjectSnapshot, entity_id: &str) -> &'s str {
     snapshot
         .first_object(entity_id)
         .and_then(|object| snapshot.record(object.record_path()))
         .and_then(ProjectRecord::json)
+        .and_then(|json| attribute_holder(snapshot, json))
         .and_then(status)
         .filter(|status| STATUSES.iter().any(|(known, _)| known == status))
         .unwrap_or(NEW)

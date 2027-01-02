@@ -313,3 +313,19 @@ fn every_tool_of_the_toolbar_has_its_help() {
         assert!(result.starts_with("# "), "{label}: {result}");
     }
 }
+
+#[test]
+fn nesting_and_promotion_have_their_help() {
+    for (query, heading) in [
+        ("Detail fördern", "# Detail fördern\n"),
+        ("Wie fördere ich den Rahmen?", "# Detail fördern\n"),
+        ("Detail zurücknehmen", "# Detail zurücknehmen\n"),
+        (
+            "In Block aufnehmen",
+            "# In Block aufnehmen und aus Block lösen\n",
+        ),
+    ] {
+        let result = help(query);
+        assert!(result.starts_with(heading), "{query}: {result}");
+    }
+}

@@ -220,7 +220,7 @@ pub(super) fn errors(
         };
         let other_kind = ComponentKind::of_record(other);
         let other_id = string_field(other, "id").unwrap_or("<unknown>");
-        if !other_kind.is_subblock()
+        if !other_kind.is_opening()
             || string_field(other, "role") != Some(ComponentRole::Subblock.record_text())
             || other_record.relative_path() == record.relative_path()
         {

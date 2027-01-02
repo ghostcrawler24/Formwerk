@@ -58,7 +58,7 @@ fn run_summarize(mut args: env::ArgsOs, program_name: &OsString) -> ExitCode {
         }
     };
 
-    let summary = summarize_project_change(&before, &after);
+    let summary = summarize_project_change(&before, &after).folded();
     println!("Change Summary");
     for entry in summary.entries() {
         print_change_entry(entry);

@@ -1,0 +1,17 @@
+{
+  "id": "part-001",
+  "recordSchemaVersion": 1,
+  "type": "part",
+  "role": "subblock",
+  "name": "Rahmen",
+  "references": {
+    "hostRef": "window-001"
+  },
+  "parameters": {
+    "part": "frame",
+    "hostPosition": 6,
+    "frame": {
+      "depth": 0.07
+    }
+  }
+}

@@ -19,7 +19,9 @@ use serde_json::Value;
 
 use crate::cad_attributes::CadAttributeKind;
 use crate::component::description::{self, DESCRIPTION};
+use crate::component::opening::details::refuse_type_of_part;
 use crate::component::renovation::{self, RENOVATION_STATUS};
+use crate::component::types::TYPE_REF;
 use crate::component::{ComponentModule, component_module};
 use crate::component_kind::ComponentKind;
 use crate::numerical_interpretation::json_number;
@@ -277,9 +279,12 @@ pub fn check_tool_setting(
 /// to one component and so is never a preset, picked up by the Pipette or given by the
 /// Spritze, without the Base Storey (#324), since a new component stands on the active
 /// Storey, and without computed values (`read_only`, #333), e.g. the frame size of a window.
-/// `None` for a tool without a list of its own kind, e.g. a freeform.
+/// `None` for a tool without a list of its own kind, e.g. a freeform, and for a kind no tool
+/// draws because it is part of its host (a promoted detail).
 pub fn preset_parameter_list(tool: &str) -> Option<Vec<ParameterDefinition>> {
-    let mut list = component_module(&ComponentKind::from_record_text(tool))?.parameter_list()?;
+    let module = component_module(&ComponentKind::from_record_text(tool))
+        .filter(|module| !module.inherits_from_host())?;
+    let mut list = module.parameter_list()?;
     list.retain(|parameter| parameter.key != BASE_STOREY && !parameter.read_only);
     list.push(renovation::definition());
     Some(list)
@@ -378,10 +383,23 @@ pub fn surfaces_by_side(tool: &str, settings: &[ParameterSetting]) -> Vec<Parame
 }
 
 /// The parameter list of the tool `tool`, by the type of its components, e.g. `wall`: the
-/// list of its kind, then the Renovation Status and the description, which every kind has;
-/// `None` for a tool of no known kind.
+/// list of its kind, then the Renovation Status and the description, which every kind has, but
+/// for the Renovation Status of a kind that has it from its host; `None` for a tool of no known
+/// kind. Which of them one component has says [`object_parameter_list`].
 pub fn parameter_list(tool: &str) -> Option<Vec<ParameterDefinition>> {
-    component_module(&ComponentKind::from_record_text(tool)).map(element_list)
+    let module = component_module(&ComponentKind::from_record_text(tool))?;
+    Some(element_list(module, module.parameter_list()))
+}
+
+/// The parameter list of the component `entity_id`: that of its kind ([`parameter_list`]), of a
+/// promoted detail (`part`) only the parameters of that detail (#643). An ID that is no 3D
+/// Object, or whose component is of no known kind or has no readable record, is a
+/// [`ProjectKernelError::InvalidChange`].
+pub fn object_parameter_list(
+    snapshot: &ProjectSnapshot,
+    entity_id: &str,
+) -> Result<Vec<ParameterDefinition>, ProjectKernelError> {
+    component(snapshot, entity_id).map(|(_, list, _)| list)
 }
 
 /// Where the value of the parameter `key` of [`parameter_list`] of the tool `tool` stands in
@@ -398,11 +416,17 @@ pub fn parameter_record_path(tool: &str, key: &str) -> Option<String> {
     module.record_path(key)
 }
 
-/// The parameter list of a component of `module`: that of its kind, if it has one, then the
-/// Renovation Status and the description, fields of the element (ADR 0020).
-fn element_list(module: &dyn ComponentModule) -> Vec<ParameterDefinition> {
-    let mut list = module.parameter_list().unwrap_or_default();
-    list.push(renovation::definition());
+/// The parameter list of a component of `module`: `own`, that of its kind, if it has one, then
+/// the Renovation Status, if it has one of its own, and the description, fields of the element
+/// (ADR 0020).
+fn element_list(
+    module: &dyn ComponentModule,
+    own: Option<Vec<ParameterDefinition>>,
+) -> Vec<ParameterDefinition> {
+    let mut list = own.unwrap_or_default();
+    if !module.inherits_from_host() {
+        list.push(renovation::definition());
+    }
     list.push(description::definition());
     list
 }
@@ -436,13 +460,13 @@ pub(crate) fn component<'s>(
     let no_list =
         || ProjectKernelError::invalid_change(format!("{entity_id} has no parameter list"));
     let module = component_module(object.kind()).ok_or_else(no_list)?;
-    let list = element_list(module);
     let json = snapshot
         .record(object.record_path())
         .and_then(|record| record.json())
         .ok_or_else(|| {
             ProjectKernelError::invalid_change(format!("{entity_id} has no readable record"))
         })?;
+    let list = element_list(module, module.parameter_list_of(json));
     Ok((module, list, json))
 }
 
@@ -486,6 +510,9 @@ pub(crate) fn change_object_parameters(
     for id in entity_ids {
         let (module, list, _) = component(snapshot, id)?;
         for setting in settings {
+            if setting.key == TYPE_REF {
+                refuse_type_of_part(snapshot, id)?;
+            }
             check_setting(
                 &list,
                 setting,
@@ -517,7 +544,15 @@ pub(crate) fn change_object_parameters(
             })
             .cloned()
             .collect::<Vec<_>>();
-        records.extend(module.write(snapshot, &ids, &own)?);
+        for record in module.write(snapshot, &ids, &own)? {
+            // A window and its promoted detail chosen together change the same records.
+            if !records
+                .iter()
+                .any(|known: &ChangedRecord| known.path() == record.path())
+            {
+                records.push(record);
+            }
+        }
     }
     let records = description::write(snapshot, entity_ids, settings, records)?;
     renovation::write(snapshot, entity_ids, settings, records)

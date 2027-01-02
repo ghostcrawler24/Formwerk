@@ -68,9 +68,9 @@ export type HitBody =
       readonly kind: "mesh";
       readonly entityId: string;
       /** Vertex positions as consecutive x, y, z. */
-      readonly positions: readonly number[];
+      readonly positions: ArrayLike<number>;
       /** Every three indices into the vertices form one triangle. */
-      readonly indices: readonly number[];
+      readonly indices: ArrayLike<number>;
     };
 
 /** A stair in plan with the hotspots a click can hit (#610): its Walking Line and its edges. */
@@ -201,7 +201,7 @@ function bodiesAt(bodies: readonly HitBody[], point: Point): string[] {
 function shapeOf(body: HitBody): string {
   return body.kind === "polygon"
     ? `p${body.points.join(";")}`
-    : `m${body.positions.join(",")}|${body.indices.join(",")}`;
+    : `m${Array.from(body.positions).join(",")}|${Array.from(body.indices).join(",")}`;
 }
 
 /** 0, the height of the polygon `body`, if `point` lies in it or on its edge; else `null`. */

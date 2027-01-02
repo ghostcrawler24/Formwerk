@@ -175,3 +175,29 @@ fn a_parameter_key_with_parts_is_known_and_a_full_stop_after_the_reference_is_no
     assert!(context.contains("Referenziert"), "{context}");
     assert!(!context.contains("Unbekannte Referenzen"), "{context}");
 }
+
+/// A promoted detail has the parameters of its detail and no other (#643).
+#[test]
+fn a_parameter_of_another_detail_is_unknown_at_a_promoted_one() {
+    let user_data = UserDataFolder::new();
+    let provider = answering();
+    let project = support::fixture_project("valid-part");
+    let mut orchestrator = orchestrator_with(FakeEngine::new(), &user_data);
+    orchestrator.open_project(project.path()).unwrap();
+    orchestrator.add_ai_provider("fake", "Fake", provider.clone());
+
+    let context = context_of(
+        &Mutex::new(orchestrator),
+        &provider,
+        "Mach #part-001.frame.width breiter, nicht #part-001.glazing.thickness",
+    );
+
+    let (known, unknown) = context
+        .split_once("Unbekannte Referenzen")
+        .expect("an unknown reference");
+    let (_, referenced) = known.split_once("Referenziert").expect("a referenced part");
+    assert!(referenced.contains("\"frame.width\""), "{referenced}");
+    assert!(!referenced.contains("glazing."), "{referenced}");
+    assert!(unknown.contains("#part-001.glazing.thickness"), "{unknown}");
+    assert!(!unknown.contains("frame.width"), "{unknown}");
+}

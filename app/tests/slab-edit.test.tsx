@@ -11,6 +11,7 @@ import {
   viewportContent,
   type PreviewShape,
 } from "../src/viewport";
+import { showingMocks } from "./meshSupport";
 import { clientPoint, type Metres } from "./planSupport";
 import { findToolButton } from "./shellButtons";
 
@@ -234,7 +235,9 @@ test("in 3D a click on the body of a slab picks it", () => {
   const onPick = vi.fn();
   const host = document.createElement("div");
   document.body.append(host);
-  const viewport = new ModelViewport(host, { onPick, renderer: "none" });
+  const viewport = showingMocks(
+    (geometryOf) => new ModelViewport(host, { onPick, renderer: "none", geometryOf }),
+  );
   try {
     viewport.setScene({
       meshes: [

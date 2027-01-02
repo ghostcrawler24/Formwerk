@@ -3,11 +3,11 @@
 //! Step „Schnittpunkt“ and reloads the scenes.
 
 use application_orchestrator::{
-    ChangeStatus, ProjectState, SceneMesh, SceneWall, WallConnections, WallEnd, WallEndRef,
+    ChangeStatus, ProjectState, SceneWall, WallConnections, WallEnd, WallEndRef,
 };
 
 mod support;
-use support::{FakeEngine, UserDataFolder, orchestrator_with};
+use support::{FakeEngine, UserDataFolder, orchestrator_with, positions_of};
 
 fn ids(ids: &[&str]) -> Vec<String> {
     ids.iter().map(|id| id.to_string()).collect()
@@ -39,11 +39,11 @@ fn joined_walls_end_in_their_corner_connected_and_rueckgaengig_takes_it_back() {
     );
     assert_eq!(joined.state.undo.as_deref(), Some("Schnittpunkt"));
     assert_eq!(
-        mesh_of(&joined.state, "wall-001").positions,
+        positions_of(&orchestrator, &joined.state, "wall-001"),
         [0.0, 0.0, 0.0, 4.5, 0.0, 0.0, 4.5, 0.0, 2.8]
     );
     assert_eq!(
-        mesh_of(&joined.state, "wall-003").positions,
+        positions_of(&orchestrator, &joined.state, "wall-003"),
         [4.5, 0.0, 0.0, 4.5, 3.5, 0.0, 4.5, 3.5, 2.8]
     );
     let end_of = |wall_id: &str, end| WallEndRef {
@@ -116,16 +116,6 @@ fn a_join_after_which_a_window_reaches_beyond_its_wall_goes_through() {
             .collect::<Vec<_>>(),
         [Some("narrowDoor")]
     );
-}
-
-/// The display mesh of `entity_id` in the scenes of `state`.
-fn mesh_of<'a>(state: &'a ProjectState, entity_id: &str) -> &'a SceneMesh {
-    state
-        .scenes
-        .iter()
-        .flat_map(|scene| &scene.meshes)
-        .find(|mesh| mesh.entity_id == entity_id)
-        .unwrap_or_else(|| panic!("{entity_id} has no mesh"))
 }
 
 /// The wall data of `entity_id` in the scenes of `state`.

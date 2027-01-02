@@ -18,20 +18,34 @@
 //! locks (Wiederherstellen, CAD-Attribute ergänzen, Attribute ändern), and a 3D Object whose record changes in nothing but
 //! `references.connections`: the AI may delete a wall connected to a locked one. Reading a
 //! locked 3D Object, and a warning at it, stay possible.
+//!
+//! The AI neither puts a component into a locked 3D Object nor takes one out of it („In Block
+//! aufnehmen“, „Aus Block lösen“, #642), though the record of that one stays: what sits in it is
+//! part of it. The user takes out of a host on a locked Layer.
+//!
+//! A promoted detail (`part`, ADR 0022) is part of its window or door: the locks of its host
+//! hold for it, and it is the host that is named, asked for and allowed once.
 
+use std::borrow::Cow;
 use std::collections::BTreeSet;
+use std::path::Path;
 
 use serde_json::Value;
 
 use crate::change_description::ChangeDescription;
 use crate::connection::RecordEdits;
+use crate::host_chain::attribute_holder;
 use crate::layer_lock::{
-    article_and_type, locked_layer_message, only_connections_change, record_json,
+    article_and_type, locked_layer_message, locked_layer_message_of, only_connections_change,
+    receiving_host, record_json,
 };
-use crate::representation::{EntityKind, string_field};
+use crate::representation::{EntityKind, object_json, string_field};
 use crate::validation::ValidationDiagnostic;
 use crate::view_override::target_of;
-use crate::{ChangeEntry, ChangedRecord, ProjectKernelError, ProjectRecord, ProjectSnapshot};
+use crate::writing::format_project_record;
+use crate::{
+    ChangeEntry, ChangedRecord, Object3d, ProjectKernelError, ProjectRecord, ProjectSnapshot,
+};
 
 /// The field of AI Access in the record of a 3D Object.
 const FIELD: &str = "aiAccess";
@@ -81,14 +95,34 @@ impl LockedForAi {
     }
 }
 
-/// IDs of the 3D Objects of `snapshot` whose AI Access is `locked`.
+/// IDs of the 3D Objects of `snapshot` whose AI Access is `locked`, their promoted details
+/// among them.
 pub fn objects_locked_for_ai(snapshot: &ProjectSnapshot) -> BTreeSet<String> {
     snapshot
         .object_records()
         .filter_map(ProjectRecord::json)
-        .filter(|json| is_locked(json))
+        .filter(|json| is_locked(json) || attribute_holder(snapshot, json).is_some_and(is_locked))
         .filter_map(|json| string_field(json, "id").map(str::to_string))
         .collect()
+}
+
+/// The text of `record` as an input of a wall, a slab, a stair or an opening (their cache keys):
+/// without the AI Access, which shapes no component, as „AI Access ändern“ writes the record when
+/// it frees it. So neither locking nor freeing a component the kernel wrote builds it anew (#618).
+pub(crate) fn text_without_ai_access(record: &ProjectRecord) -> Cow<'_, str> {
+    match record.json() {
+        Some(json) if json.get(FIELD).is_some() => Cow::Owned(without_ai_access(json)),
+        _ => Cow::Borrowed(record.text()),
+    }
+}
+
+/// The text of the record `json` without the AI Access, as the kernel writes it.
+pub(crate) fn without_ai_access(json: &Value) -> String {
+    let mut json = json.clone();
+    if let Some(json) = json.as_object_mut() {
+        json.shift_remove(FIELD);
+    }
+    format_project_record(&json)
 }
 
 /// „AI Access ändern“: the records of the 3D Objects `entity_ids` with `access`, a 3D Object
@@ -136,9 +170,10 @@ pub(crate) fn change_ai_access(
 
 /// For a change of the AI: every 3D Object among the Change Entries `entries` of the change
 /// with the description `change` from `before` to `after`, or whose View Override is among
-/// them, that is locked for the AI and not among `allowed_once`, each once with the error that
-/// names it, in the order of the entries. Empty for a change the locks leave alone (see the
-/// module).
+/// them, that is locked for the AI and not among `allowed_once`, with the error that names it,
+/// in the order of the entries, and last the host the change puts components into and those it
+/// takes them out of (#642), if they are locked; for a promoted detail its host, each 3D Object
+/// once. Empty for a change the locks leave alone (see the module).
 pub(crate) fn locked_for_ai(
     change: &ChangeDescription,
     before: &ProjectSnapshot,
@@ -149,51 +184,115 @@ pub(crate) fn locked_for_ai(
     if change.exempt_from_locks() {
         return Vec::new();
     }
-    let mut found = BTreeSet::new();
-    entries
-        .iter()
-        .filter_map(|entry| {
-            let paths = entry.record_paths();
-            let old = record_json(before, paths.before());
-            let new = record_json(after, paths.after());
-            let path = paths.after().or(paths.before())?;
-            let (id, old, new) = match entry.entity_kind() {
-                EntityKind::Object3d if only_connections_change(old, new) => return None,
-                EntityKind::Object3d => (entry.entity_id(), old, new),
-                EntityKind::ViewOverride => {
-                    let id = new.or(old).and_then(target_of)?;
-                    (id, object_json(before, id), object_json(after, id))
-                }
-                _ => return None,
-            };
-            let object = new.or(old)?;
-            if allowed_once.iter().any(|allowed| allowed == id) {
-                return None;
+    let mut locked = Vec::<(LockedForAi, ValidationDiagnostic)>::new();
+    let mut check = |entity_id: &str, path: &Path, states: States<'_>, layer: Option<String>| {
+        let own_lock = states.iter().any(|(_, json)| json.is_some_and(is_locked));
+        let holders =
+            states.map(|(snapshot, json)| json.and_then(|json| attribute_holder(snapshot, json)));
+        // Itself, but for a promoted detail without a lock of its own its host.
+        let [before, after] = if own_lock {
+            states.map(|(_, json)| json)
+        } else {
+            holders
+        };
+        let Some(holder) = after.or(before) else {
+            return;
+        };
+        let id = string_field(holder, "id").unwrap_or(entity_id);
+        let is_known = |known: &str| known == id || known == entity_id;
+        if allowed_once.iter().any(|allowed| is_known(allowed))
+            || locked.iter().any(|(known, _)| known.entity_id == id)
+        {
+            return;
+        }
+        let ai_access = own_lock || holders.into_iter().flatten().any(is_locked);
+        let Some((lock, message)) = lock_of(id, holder, layer, ai_access) else {
+            return;
+        };
+        let path = states
+            .iter()
+            .rev()
+            .find_map(|(snapshot, _)| snapshot.first_object(id))
+            .map_or(path, |object| object.record_path());
+        locked.push((
+            LockedForAi::new(id, lock),
+            ValidationDiagnostic::entity_error_at(path, id, message),
+        ));
+    };
+    for entry in entries.iter() {
+        let paths = entry.record_paths();
+        let old = record_json(before, paths.before());
+        let new = record_json(after, paths.after());
+        let Some(path) = paths.after().or(paths.before()) else {
+            continue;
+        };
+        let (id, old, new) = match entry.entity_kind() {
+            EntityKind::Object3d if only_connections_change(old, new) => continue,
+            EntityKind::Object3d => (entry.entity_id(), old, new),
+            EntityKind::ViewOverride => {
+                let Some(id) = new.or(old).and_then(target_of) else {
+                    continue;
+                };
+                (id, object_json(before, id), object_json(after, id))
             }
-            let (lock, message) = if let Some(message) =
-                locked_layer_message(id, (before, old), (after, new))
-            {
-                (AiLock::Layer, message)
-            } else if old.is_some_and(is_locked) || new.is_some_and(is_locked) {
-                let message = format!("{} {id} ist für die KI gesperrt", article_and_type(object));
-                (AiLock::AiAccess, message)
-            } else {
-                return None;
-            };
-            // A component deleted with its View Override is among the entries twice.
-            found.insert(id.to_string()).then(|| {
-                (
-                    LockedForAi::new(id, lock),
-                    ValidationDiagnostic::entity_error_at(path, id, message),
-                )
-            })
+            _ => continue,
+        };
+        let layer = locked_layer_message(id, (before, old), (after, new));
+        check(id, path, [(before, old), (after, new)], layer);
+    }
+    let hosts = receiving_host(change, before, entries)
+        .into_iter()
+        .chain(hosts_left(change, before, after));
+    for host in hosts {
+        let Some(json) = object_json(before, host.id()) else {
+            continue;
+        };
+        let layer = locked_layer_message_of(before, host.id(), json);
+        check(
+            host.id(),
+            host.record_path(),
+            [(before, Some(json)); 2],
+            layer,
+        );
+    }
+    locked
+}
+
+/// The 3D Objects of `before` that `change` takes components out of, so that they sit in
+/// another host in `after` or in none: what sits in a host is part of it (ADR 0022).
+fn hosts_left<'s>(
+    change: &ChangeDescription,
+    before: &'s ProjectSnapshot,
+    after: &ProjectSnapshot,
+) -> Vec<&'s Object3d> {
+    change
+        .moved()
+        .iter()
+        .filter_map(|id| {
+            let host = before.first_object(id)?.host_reference()?;
+            let now = after.first_object(id)?.host_reference();
+            before.first_object(host).filter(|_| now != Some(host))
         })
         .collect()
 }
 
-/// The JSON of the record of the 3D Object `id` in `snapshot`.
-fn object_json<'s>(snapshot: &'s ProjectSnapshot, id: &str) -> Option<&'s Value> {
-    record_json(snapshot, Some(snapshot.first_object(id)?.record_path()))
+/// A 3D Object in the project before and after a change, each with its record there.
+type States<'s> = [(&'s ProjectSnapshot, Option<&'s Value>); 2];
+
+/// What locks the 3D Object `id` with the record `object` for the AI, with the message that
+/// says so: `layer`, the message about its locked Layer, before its own AI Access, which is
+/// locked if `ai_access`; `None` if neither does.
+fn lock_of(
+    id: &str,
+    object: &Value,
+    layer: Option<String>,
+    ai_access: bool,
+) -> Option<(AiLock, String)> {
+    let by_layer = layer.map(|message| (AiLock::Layer, message));
+    by_layer.or_else(|| {
+        let message = format!("{} {id} ist für die KI gesperrt", article_and_type(object));
+        ai_access.then_some((AiLock::AiAccess, message))
+    })
 }
 
 /// The error for a record of a 3D Object whose `aiAccess` is neither `free` nor `locked`.

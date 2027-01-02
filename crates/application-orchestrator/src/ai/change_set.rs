@@ -18,8 +18,9 @@ use std::path::PathBuf;
 
 use ai_provider::{AiToolCall, AiToolResult};
 use project_kernel::{
-    ChangeOutcome, ChangeSource, EntityKind, IdRandom, LockedForAi, ProjectChange, ProjectSnapshot,
-    ValidationReport, ValidationSeverity, check_change, saved_view_of, validate_project,
+    ChangeOutcome, ChangeSource, EntityKind, HostChain, IdRandom, LockedForAi, ProjectChange,
+    ProjectSnapshot, ValidationReport, ValidationSeverity, check_change_with_report,
+    promoted_details, saved_view_of,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -97,11 +98,18 @@ pub struct AiEntryChange {
     pub parameters: Vec<ParameterChange>,
 }
 
+/// The project a set is checked on.
+struct Base {
+    snapshot: ProjectSnapshot,
+    /// The validation of the open project it is, maybe with another ID-Schema.
+    known: ValidationReport,
+}
+
 /// An AI Change Set: its entries in the order the AI proposed them.
 #[derive(Default)]
 pub(crate) struct ChangeSet {
     /// The project when the first entry came, on which the set is checked.
-    base: Option<ProjectSnapshot>,
+    base: Option<Base>,
     entries: Vec<SetEntry>,
     /// The state after the valid entries, on which the next entry is checked.
     state: Option<CheckedState>,
@@ -162,7 +170,10 @@ pub(crate) struct SetEntry {
     /// user that names them.
     omitted: Option<String>,
     /// The earlier entries it depends on, by index: entries that create a component it
-    /// changes or puts something into (host before Subblock).
+    /// changes or puts something into (host before Subblock), or another Project Entity it
+    /// needs (a View before its Saved View), or change the host of one whose
+    /// host it changes again, promote or take back the detail it takes back or promotes again,
+    /// or take something out of the `part` it takes back.
     pub(crate) depends_on: Vec<usize>,
     /// The random parts of the Branch IDs it created when checked, in their order; every
     /// later check and applying it take them again.
@@ -180,6 +191,11 @@ pub(crate) enum EntryCheck {
         changes: Vec<AiEntryChange>,
         /// The Validation Warnings it adds.
         warnings: Vec<String>,
+        /// The IDs of what its Project Entities need after it ([`needs_of`]), e.g. the hosts of a
+        /// component up to the topmost Block.
+        needs: BTreeSet<String>,
+        /// What changes its host; in a box, which keeps the check result small.
+        moves: Box<Moves>,
     },
     /// Invalid or blocked, with the kernel's message: the AI may repair it once.
     Invalid { message: String },
@@ -192,6 +208,28 @@ pub(crate) enum EntryCheck {
     },
 }
 
+/// What an entry moves between hosts.
+#[derive(Clone, Default)]
+pub(crate) struct Moves {
+    /// Its components that sit in another host after it than before, or in one only before or
+    /// after, and the details it promotes or takes back.
+    moved: BTreeSet<Moved>,
+    /// The IDs of the components something sat directly in before it and no longer does.
+    left: BTreeSet<String>,
+}
+
+/// Something that is at another place after an entry than before.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+enum Moved {
+    /// The component with this ID.
+    Component(String),
+    /// The detail of this name of the window or door with this ID: in a `part` or not.
+    Detail {
+        opening: String,
+        detail: &'static str,
+    },
+}
+
 /// A project state in the set with its validation.
 struct CheckedState {
     snapshot: ProjectSnapshot,
@@ -199,9 +237,11 @@ struct CheckedState {
 }
 
 impl CheckedState {
-    fn of(snapshot: ProjectSnapshot, profiler: &Profiler) -> Self {
+    /// The state `snapshot`, validated from the validation `known` of another state of the
+    /// project (#632).
+    fn of(snapshot: ProjectSnapshot, known: &ValidationReport, profiler: &Profiler) -> Self {
         Self {
-            report: profiler.time(Stage::Validate, || validate_project(&snapshot)),
+            report: profiler.time(Stage::Validate, || known.after(&snapshot)),
             snapshot,
         }
     }
@@ -230,17 +270,19 @@ impl ChangeSet {
         self.entries.iter().filter(|entry| entry.repaired).count() as u32
     }
 
-    /// Checks the entries `which` again in their order on `base`, each on the state after
-    /// the valid ones before it (Approval, #223: the open entries on the project as it is
-    /// now); the other entries keep their check. Their dependencies stay as the AI proposed
-    /// them; an entry valid only now (e.g. allowed once, #226) gets its dependencies then.
+    /// Checks the entries `which` again in their order on `base`, the open project with the
+    /// validation `known`, each on the state after the valid ones before it (Approval, #223: the
+    /// open entries on the project as it is now); the other entries keep their check. Their
+    /// dependencies stay as the AI proposed them; an entry valid only now (e.g. allowed once,
+    /// #226) gets its dependencies then.
     pub(crate) fn recheck_on(
         &mut self,
         base: ProjectSnapshot,
+        known: &ValidationReport,
         which: &[usize],
         profiler: &Profiler,
     ) {
-        self.set_base(base);
+        self.set_base(base, known);
         self.state = None;
         let allowed = self.allowed_once.clone();
         let was_valid: Vec<bool> = self.entries.iter().map(SetEntry::is_valid).collect();
@@ -310,11 +352,12 @@ impl ChangeSet {
             Err(message) => return result(message, true),
         };
         if self.base.is_none() {
-            let base = orchestrator
-                .current_project()
-                .and_then(|project| orchestrator.with_id_scheme(project.snapshot.clone()));
+            let base = orchestrator.current_project().and_then(|project| {
+                let snapshot = orchestrator.with_id_scheme(project.snapshot.clone())?;
+                Ok((snapshot, &project.report))
+            });
             match base {
-                Ok(base) => self.set_base(base),
+                Ok((snapshot, report)) => self.set_base(snapshot, report),
                 Err(error) => return result(error.to_string(), true),
             }
         }
@@ -592,19 +635,19 @@ impl ChangeSet {
             .collect()
     }
 
-    /// Makes `base` the project the set is checked on; in a branch its new IDs come from a
+    /// Makes `base`, the open project with the validation `known`, the project the set is
+    /// checked on; in a branch its new IDs come from a
     /// source that gives each entry its random parts again.
-    fn set_base(&mut self, base: ProjectSnapshot) {
-        match crate::id_scheme::replaying(base.id_scheme()) {
-            Some((scheme, random)) => {
-                self.base = Some(base.with_id_scheme(scheme));
-                self.random = Some(random);
-            }
-            None => {
-                self.base = Some(base);
-                self.random = None;
-            }
-        }
+    fn set_base(&mut self, base: ProjectSnapshot, known: &ValidationReport) {
+        let (snapshot, random) = match crate::id_scheme::replaying(base.id_scheme()) {
+            Some((scheme, random)) => (base.with_id_scheme(scheme), Some(random)),
+            None => (base, None),
+        };
+        self.base = Some(Base {
+            snapshot,
+            known: known.clone(),
+        });
+        self.random = random;
     }
 
     /// Checks `proposal` as the entry `index` (the next one for a new entry) on the state
@@ -636,9 +679,10 @@ impl ChangeSet {
         if self.state.is_none() {
             let base = self
                 .base
-                .clone()
+                .as_ref()
                 .expect("the base comes with the first entry");
-            self.state = Some(CheckedState::of(base, profiler));
+            let state = CheckedState::of(base.snapshot.clone(), &base.known, profiler);
+            self.state = Some(state);
         }
         self.state.as_ref().expect("the state was just set")
     }
@@ -667,7 +711,9 @@ impl ChangeSet {
     }
 
     /// Sets [`SetEntry::depends_on`] of every entry: an earlier valid entry it depends on
-    /// created one of the components among its Change Entries, or the host of one of them.
+    /// created one of the Project Entities among its Change Entries, or one they need, e.g. a
+    /// host at any level, or changed the host of one whose host it changes again, or promoted or took back
+    /// the same detail, or emptied the `part` it takes back, which needs that.
     fn find_dependencies(&mut self) {
         let all: Vec<usize> = (0..self.entries.len()).collect();
         self.find_dependencies_of(&all);
@@ -688,36 +734,42 @@ impl ChangeSet {
                 EntryCheck::Invalid { .. } | EntryCheck::Locked { .. } => BTreeSet::new(),
             })
             .collect();
-        let hosts = self
-            .state
-            .as_ref()
-            .map(|state| host_references(&state.snapshot))
-            .unwrap_or_default();
+        let moves: Vec<Moves> = self
+            .entries
+            .iter()
+            .map(|entry| match &entry.check {
+                EntryCheck::Valid { moves, .. } => Moves::clone(moves),
+                EntryCheck::Invalid { .. } | EntryCheck::Locked { .. } => Moves::default(),
+            })
+            .collect();
         for &index in which {
             let entry = &mut self.entries[index];
-            let EntryCheck::Valid { entries, .. } = &entry.check else {
+            let EntryCheck::Valid {
+                entries,
+                needs,
+                moves: moves_again,
+                ..
+            } = &entry.check
+            else {
                 entry.depends_on.clear();
                 continue;
             };
             let named: BTreeSet<&str> = entries
                 .iter()
-                .flat_map(|change| {
-                    let id = change.entity_id();
-                    let needed = hosts
-                        .iter()
-                        .filter(move |(hosted, _)| hosted == id)
-                        .map(|(_, host)| host.as_str());
-                    // Of a View Override also when a later entry removed it from the state.
-                    std::iter::once(id)
-                        .chain(needed)
-                        .chain(overridden_component(change))
-                })
+                .map(|change| change.entity_id())
+                .chain(needs.iter().map(String::as_str))
                 .collect();
+            let taken_back = match &entry.change {
+                ProjectChange::DemotePart(id) => Some(id),
+                _ => None,
+            };
             entry.depends_on = (0..index)
                 .filter(|&earlier| {
                     created[earlier]
                         .iter()
                         .any(|id| named.contains(id.as_str()) && !own(entries, id))
+                        || !moves[earlier].moved.is_disjoint(&moves_again.moved)
+                        || taken_back.is_some_and(|part| moves[earlier].left.contains(part))
                 })
                 .collect();
         }
@@ -800,31 +852,108 @@ fn own(entries: &[project_kernel::ChangeEntry], id: &str) -> bool {
     })
 }
 
-/// Each Project Entity of `snapshot` that needs another one, with the ID of that: a 3D Object its
-/// host, a View its Storey, a Saved View its View, a View Override its View (its component stands in
-/// the Change Entry, [`overridden_component`]).
-fn host_references(snapshot: &ProjectSnapshot) -> Vec<(String, String)> {
-    snapshot
-        .objects()
+/// The IDs of the hosts of the 3D Objects `ids` in `snapshot`, of each up to its topmost Block.
+pub(super) fn host_references<'i>(
+    snapshot: &ProjectSnapshot,
+    ids: impl IntoIterator<Item = &'i str>,
+) -> BTreeSet<String> {
+    ids.into_iter()
+        .filter_map(|id| snapshot.first_object(id))
+        .flat_map(|object| HostChain::of(snapshot, object).hosts().to_vec())
+        .map(|host| host.id().to_string())
+        .collect()
+}
+
+/// The IDs of the Project Entities that those among `entries` need in `snapshot`: a 3D Object its
+/// hosts up to the topmost Block, a View its Storey, a Saved View its View, a View Override its
+/// View and the component it draws, also where the entry removed it.
+fn needs_of(
+    snapshot: &ProjectSnapshot,
+    entries: &[project_kernel::ChangeEntry],
+) -> BTreeSet<String> {
+    let changed: BTreeSet<&str> = entries.iter().map(|entry| entry.entity_id()).collect();
+    let mut needs = host_references(snapshot, changed.iter().copied());
+    let storeys = snapshot
+        .views()
         .iter()
-        .filter_map(|object| {
-            object
-                .host_reference()
-                .map(|host| (object.id().to_string(), host.to_string()))
+        .filter(|view| changed.contains(view.id()))
+        .filter_map(|view| view.storey_reference());
+    let views = snapshot
+        .saved_views()
+        .iter()
+        .filter(|saved_view| changed.contains(saved_view.id()))
+        .filter_map(|saved_view| saved_view.view_reference());
+    let views_of_overrides = snapshot
+        .view_overrides()
+        .iter()
+        .filter(|view_override| changed.contains(view_override.id()))
+        .map(|view_override| view_override.view_id());
+    let drawn = entries.iter().filter_map(overridden_component);
+    needs.extend(
+        storeys
+            .chain(views)
+            .chain(views_of_overrides)
+            .chain(drawn)
+            .map(str::to_string),
+    );
+    needs
+}
+
+/// The 3D Objects among `entries` that `before` and `after` have with another host, and the
+/// details only one of them has promoted.
+fn moved_between_hosts(
+    before: &ProjectSnapshot,
+    after: &ProjectSnapshot,
+    entries: &[project_kernel::ChangeEntry],
+) -> BTreeSet<Moved> {
+    entries
+        .iter()
+        .map(|entry| entry.entity_id())
+        .filter(|id| {
+            before
+                .first_object(id)
+                .zip(after.first_object(id))
+                .is_some_and(|(old, new)| old.host_reference() != new.host_reference())
         })
-        .chain(snapshot.views().iter().filter_map(|view| {
-            view.storey_reference()
-                .map(|storey| (view.id().to_string(), storey.to_string()))
-        }))
-        .chain(snapshot.saved_views().iter().filter_map(|saved_view| {
-            saved_view
-                .view_reference()
-                .map(|view| (saved_view.id().to_string(), view.to_string()))
-        }))
-        .chain(snapshot.view_overrides().iter().map(|view_override| {
-            let view = view_override.view_id();
-            (view_override.id().to_string(), view.to_string())
-        }))
+        .map(|id| Moved::Component(id.to_string()))
+        .chain(
+            promoted(before)
+                .symmetric_difference(&promoted(after))
+                .cloned(),
+        )
+        .collect()
+}
+
+/// Every promoted detail of `snapshot`, as a [`Moved::Detail`].
+fn promoted(snapshot: &ProjectSnapshot) -> BTreeSet<Moved> {
+    promoted_details(snapshot)
+        .into_iter()
+        .flat_map(|(opening, details)| {
+            details.into_iter().map(move |(detail, _)| Moved::Detail {
+                opening: opening.to_string(),
+                detail: detail.name(),
+            })
+        })
+        .collect()
+}
+
+/// The IDs of the direct hosts in `before` of the 3D Objects among `entries` that `after` has in
+/// another host, in none or not at all.
+fn left_hosts(
+    before: &ProjectSnapshot,
+    after: &ProjectSnapshot,
+    entries: &[project_kernel::ChangeEntry],
+) -> BTreeSet<String> {
+    let host_in = |snapshot: &ProjectSnapshot, id: &str| {
+        let object = snapshot.first_object(id)?;
+        object.host_reference().map(str::to_string)
+    };
+    entries
+        .iter()
+        .map(|entry| entry.entity_id())
+        .filter_map(|id| {
+            host_in(before, id).filter(|host| host_in(after, id).as_ref() != Some(host))
+        })
         .collect()
 }
 
@@ -887,7 +1016,7 @@ fn check(
     let source = ChangeSource::Ai {
         allowed_once: allowed.to_vec(),
     };
-    let checked = match check_change(snapshot, &change, &source) {
+    let checked = match check_change_with_report(snapshot, Some(report), &change, &source) {
         Ok(checked) => checked,
         Err(error) => {
             let message = error.to_string();
@@ -900,6 +1029,7 @@ fn check(
         return not_applied(change, patch, blocked(&outcome), notice);
     };
     let warnings = new_warnings(report, outcome.report());
+    let needs = needs_of(&after, outcome.entries());
     let changes = outcome
         .entries()
         .iter()
@@ -912,6 +1042,11 @@ fn check(
             entries: outcome.entries().to_vec(),
             changes,
             warnings,
+            needs,
+            moves: Box::new(Moves {
+                moved: moved_between_hosts(snapshot, &after, outcome.entries()),
+                left: left_hosts(snapshot, &after, outcome.entries()),
+            }),
         },
         notice,
         after: Some(CheckedState {

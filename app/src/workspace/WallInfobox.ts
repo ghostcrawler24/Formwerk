@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useMemo } from "react";
 
 import type {
   CadAttributeList,
@@ -8,13 +8,13 @@ import type {
   ProjectUnits,
   SceneWall,
 } from "../backend/BackendClient";
-import { useBackend } from "../backend/BackendContext";
 import { useInfobox, type InfoboxField, type LengthFormat } from "../layout/contract";
 import { roundCoordinate } from "../plan/WallPlan";
 import { useProjectFields } from "./ReadOnlyField";
 import { appearanceFields } from "./AppearanceInfobox";
 import { attributePreview, useCadAttributeLists } from "./AttributePreviews";
 import type { ChangeHandler } from "./Changes";
+import { useComponentParameters } from "./InfoboxSettings";
 import { valueOf } from "./ParameterForm";
 import type { Selection } from "./Selection";
 import type { LoadedPresets } from "./ToolPresets";
@@ -25,9 +25,9 @@ import { lengthSymbol, lengthText, parseLength, useUnits } from "./Units";
  * component selected and that one a wall of `walls`, the fields of {@link wallFields} for it, in
  * the units of the project; otherwise nothing, and nothing while `hidden` (the tool „Wand“ is on
  * and shows the next wall, see {@link useNextWallFields}). Its values come from the parameter
- * list of the wall and from `objectParameters`, loaded anew for every new scene, so the infobox
- * follows Rückgängig, Wiederholen and every other change; so do the CAD Attributes of the project
- * (`cadAttributes`), for the previews of „Aufbau“ (#186). „Aufbau“, „Dicke“ and „Höhe“ go to the
+ * list of the wall and from `objectParameters`, loaded anew whenever they may have changed, so the
+ * infobox follows Rückgängig, Wiederholen and every other change; so do the CAD Attributes of the
+ * project (`cadAttributes`), for the previews of „Aufbau“ (#186). „Aufbau“, „Dicke“ and „Höhe“ go to the
  * core as `changeObjectParameters` (the Undo Step „Einstellungen ändern“); before it the
  * infobox calls `onChange`, so an input begun on the selection stops, and the answer of the
  * backend goes to `handleChange`. „Bezugsseite“ runs `switchReferenceSide`, the run of the
@@ -48,21 +48,22 @@ export function useWallInfobox({
   switchReferenceSide: () => void;
   handleChange: ChangeHandler;
 }): void {
-  const backend = useBackend();
   const units = useUnits();
   const format = useMemo(() => infoboxLengthFormat(units), [units]);
   const [selectedId] = !hidden && selection.ids.size === 1 ? selection.ids : [];
   const wall = walls.find((candidate) => candidate.entityId === selectedId);
-  const loaded = useWallParameters(wall === undefined ? null : wall.entityId, walls);
-  const attributes = useCadAttributeLists(wall !== undefined, walls);
+  const loaded = useComponentParameters({
+    objectType: "wall",
+    entityId: wall === undefined ? null : wall.entityId,
+    onChange,
+    handleChange,
+  });
+  const attributes = useCadAttributeLists(wall !== undefined);
   const fields =
     wall === undefined || loaded === null
       ? []
       : wallFields({ thickness: wall.thickness, height: wall.height, ...loaded, attributes }, format, {
-          parameter: async (key, value) => {
-            onChange();
-            handleChange(await backend.changeObjectParameters([wall.entityId], [{ key, value }]));
-          },
+          parameter: loaded.change,
           referenceSide: switchReferenceSide,
         });
   useInfobox(useProjectFields(fields));
@@ -75,24 +76,22 @@ export function useWallInfobox({
  * changes nothing in the project and is no Undo Step. While the next wall takes the active Layer
  * `activeLayer` (#177), last the field „Layer“ with it, read only (see {@link activeLayerField}).
  * The CAD Attributes of the project, for the previews and the total thickness of an Assembly of
- * the presets, are loaded anew for every new scene (`walls`).
+ * the presets, are loaded anew whenever they may have changed.
  */
 export function useNextWallFields({
   on,
-  walls,
   presets,
   activeLayer,
   change,
 }: {
   on: boolean;
-  walls: readonly SceneWall[];
   presets: LoadedPresets | null;
   activeLayer: string | null;
   change: (key: string, value: ParameterValue | null) => Promise<void>;
 }): InfoboxField[] {
   const units = useUnits();
   const format = useMemo(() => infoboxLengthFormat(units), [units]);
-  const attributes = useCadAttributeLists(on && presets !== null, walls);
+  const attributes = useCadAttributeLists(on && presets !== null);
   if (!on || presets === null) {
     return [];
   }
@@ -138,41 +137,6 @@ function activeLayerField(presets: LoadedPresets, activeLayer: string | null): I
 interface WallParameters {
   readonly parameters: readonly ParameterDefinition[];
   readonly values: readonly ObjectParameter[];
-}
-
-/**
- * The parameter list of the wall and the values of the wall `wallId`, loaded anew whenever
- * `scene` (the walls of the view) is a new one; `null` without a wall and until loaded. While
- * the same wall is loaded anew, the values loaded before stay, so the fields do not vanish.
- */
-function useWallParameters(
-  wallId: string | null,
-  scene: readonly SceneWall[],
-): WallParameters | null {
-  const backend = useBackend();
-  const [loaded, setLoaded] = useState<(WallParameters & { wallId: string }) | null>(null);
-  useEffect(() => {
-    if (wallId === null) {
-      return;
-    }
-    let current = true;
-    void Promise.all([backend.parameterList("wall"), backend.objectParameters([wallId])]).then(
-      ([parameters, values]) => {
-        if (!current) {
-          return;
-        }
-        setLoaded(
-          parameters.status === "ok" && values.status === "ok"
-            ? { wallId, parameters: parameters.data, values: values.data }
-            : null,
-        );
-      },
-    );
-    return () => {
-      current = false;
-    };
-  }, [backend, wallId, scene]);
-  return loaded !== null && loaded.wallId === wallId ? loaded : null;
 }
 
 /**

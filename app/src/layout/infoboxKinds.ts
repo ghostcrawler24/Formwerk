@@ -36,6 +36,7 @@ const KINDS: { readonly [K in InfoboxFieldKind]: InfoboxKind<InfoboxFieldOf<K>> 
       symbol: field.format.symbol,
       readOnly: field.readOnly ?? false,
       note: field.note ?? null,
+      inherited: field.inherited ?? false,
       overridden: field.override !== undefined,
     }),
     live: (field, latest) => {
@@ -74,6 +75,7 @@ const KINDS: { readonly [K in InfoboxFieldKind]: InfoboxKind<InfoboxFieldOf<K>> 
       options: field.options,
       readOnly: field.readOnly ?? false,
       note: field.note ?? null,
+      inherited: field.inherited ?? false,
       overridden: field.override !== undefined,
     }),
     live: (field, latest) => ({
@@ -99,7 +101,13 @@ const KINDS: { readonly [K in InfoboxFieldKind]: InfoboxKind<InfoboxFieldOf<K>> 
     live: (field) => field,
   },
   links: {
-    shown: (field) => ({ kind: field.kind, id: field.id, label: field.label, links: field.links }),
+    shown: (field) => ({
+      kind: field.kind,
+      id: field.id,
+      label: field.label,
+      links: field.links,
+      wraps: field.wraps ?? false,
+    }),
     live: (field, latest) => ({
       ...field,
       onOpen: (key) => {

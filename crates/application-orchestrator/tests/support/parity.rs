@@ -52,6 +52,20 @@ pub fn call(method: &str, args: Value) -> (String, Value) {
 /// the file instead. `about` says what the file shows.
 #[track_caller]
 pub fn check_parity(folder: &str, about: &str, calls: &[(String, Value)]) {
+    check_parity_with_freeforms(folder, about, &[], calls);
+}
+
+/// Like [`check_parity`] in a project that holds the Freiformen `freeforms` from the start
+/// (#642), which no call creates: each an entry of the Bauteil-Liste with `id`, `objectType`,
+/// `layerRef` and `storeyId` or `hostId`, from which its record is written. They are in a Model
+/// Commit, and the file holds them as `components`, for the list of the mock.
+#[track_caller]
+pub fn check_parity_with_freeforms(
+    folder: &str,
+    about: &str,
+    freeforms: &[Value],
+    calls: &[(String, Value)],
+) {
     let user_data = UserDataFolder::new();
     let project = ProjectFixture::empty_folder(folder);
     let remote = ProjectFixture::empty_folder(&format!("{folder}.git"));
@@ -75,6 +89,21 @@ pub fn check_parity(folder: &str, about: &str, calls: &[(String, Value)]) {
     if start["status"] == "ok" {
         set_test_author(project.path());
     }
+    let start = if freeforms.is_empty() {
+        start
+    } else {
+        write_freeforms(&project, freeforms);
+        let mut orchestrator = orchestrator.lock().unwrap();
+        orchestrator
+            .model_commit("Freiformen", "")
+            .expect("the Freiformen should be committed");
+        answer(
+            orchestrator
+                .open_project(project.path())
+                .map(|state| state_view(&state))
+                .map_err(ErrorMessage::from),
+        )
+    };
     // The history (#362) orders commits of branches of their own by time, which Git keeps in
     // whole seconds; in a file with the history, every commit gets a second of its own, so its
     // order does not hang on how fast the calls run (#453).
@@ -97,7 +126,12 @@ pub fn check_parity(folder: &str, about: &str, calls: &[(String, Value)]) {
             step
         })
         .collect();
-    let golden = json!({ "about": about, "folder": folder, "start": start, "steps": steps });
+    let mut golden = json!({ "about": about, "folder": folder });
+    if !freeforms.is_empty() {
+        golden["components"] = json!(freeforms);
+    }
+    golden["start"] = start;
+    golden["steps"] = json!(steps);
     let text = serde_json::to_string_pretty(&golden).expect("the Golden File is JSON") + "\n";
 
     let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -119,6 +153,42 @@ pub fn check_parity(folder: &str, about: &str, calls: &[(String, Value)]) {
          Played:\n{text}",
         path.display()
     );
+}
+
+/// Writes the records of `freeforms` (see [`check_parity_with_freeforms`]) into `project`.
+fn write_freeforms(project: &ProjectFixture, freeforms: &[Value]) {
+    let host_of = |id: &str| {
+        let entry = freeforms.iter().find(|entry| entry["id"] == id)?;
+        entry["hostId"].as_str()
+    };
+    for entry in freeforms {
+        let id = entry["id"].as_str().expect("a Freiform has an ID");
+        let mut top = id;
+        while let Some(host) = host_of(top) {
+            top = host;
+        }
+        let (role, references, frame, file_name) = match host_of(id) {
+            Some(host) => ("subblock", json!({ "hostRef": host }), "host", id),
+            None => {
+                let references = json!({ "baseStorey": entry["storeyId"] });
+                ("block", references, "project", "object")
+            }
+        };
+        let record = json!({
+            "id": id,
+            "recordSchemaVersion": 1,
+            "type": entry["objectType"],
+            "role": role,
+            "layerRef": entry["layerRef"],
+            "references": references,
+            "placement": { "coordinateFrame": frame },
+            "parameters": { "size": [0.8, 0.2, 0.2] },
+        });
+        project.write(
+            &format!("objects/{top}/{file_name}.json"),
+            record.to_string(),
+        );
+    }
 }
 
 /// Waits until the clock has left the second of the newest commit of a branch in
@@ -234,7 +304,25 @@ fn play(
             .map_err(ErrorMessage::from);
     }
     // The values of components answer with those of the group „Oberflächen“, as the standard
-    // values of other fields differ between the core and the mock.
+    // values of other fields differ between the core and the mock. Those of promoted details alone
+    // answer as they are (#647).
+    if method == "objectParameters"
+        && arg::<Vec<String>>(args, 0)
+            .iter()
+            .all(|id| id.starts_with("part-"))
+    {
+        return orchestrator
+            .object_parameters(&arg::<Vec<String>>(args, 0))
+            .map(|values| serde_json::to_value(values).expect("values are JSON"))
+            .map_err(ErrorMessage::from);
+    }
+    // The details of a window or door (#647) answer as they are.
+    if method == "openingDetails" {
+        return orchestrator
+            .opening_details(&arg::<String>(args, 0))
+            .map(|details| serde_json::to_value(details).expect("details are JSON"))
+            .map_err(ErrorMessage::from);
+    }
     if method == "objectParameters" {
         return orchestrator
             .object_parameters(&arg::<Vec<String>>(args, 0))
@@ -289,6 +377,37 @@ fn play(
         return orchestrator
             .working_changes()
             .map(|changes| serde_json::to_value(changes).expect("Working Changes are JSON"))
+            .map_err(ErrorMessage::from);
+    }
+    // The Bauteil-Liste (#642) answers with where the Freiformen and promoted details are: the mock lists only what
+    // its folder gives.
+    if method == "componentList" {
+        return orchestrator
+            .component_list()
+            .map(|mut entries| {
+                entries.sort_by(|one, other| one.id.cmp(&other.id));
+                entries
+                    .into_iter()
+                    .filter(|entry| ["freeform", "part"].contains(&entry.object_type.as_str()))
+                    .map(|entry| {
+                        json!({ "id": entry.id, "hostId": entry.host_id, "storeyId": entry.storey_id })
+                    })
+                    .collect()
+            })
+            .map_err(ErrorMessage::from);
+    }
+    // „Nach Kriterien auswählen“ (#650) answers with the IDs in one order; the panel shows none.
+    if method == "selectByCriteria" {
+        return orchestrator
+            .select_by_criteria(
+                &arg::<Vec<_>>(args, 0),
+                arg::<Option<String>>(args, 1).as_deref(),
+                arg::<Option<String>>(args, 2).as_deref(),
+            )
+            .map(|mut hits| {
+                hits.sort();
+                Value::from(hits)
+            })
             .map_err(ErrorMessage::from);
     }
     // The Comment Threads (#383) answer without the keys and times of their entries, which
@@ -481,13 +600,16 @@ fn play(
         "multiplyOpening" => orchestrator.multiply_opening(&arg(args, 0)),
         "rehostOpening" => orchestrator.rehost_opening(&arg(args, 0)),
         "flipOpenings" => orchestrator.flip_openings(&arg(args, 0)),
+        "promotePart" => orchestrator.promote_part(&arg(args, 0)),
+        "demotePart" => orchestrator.demote_part(&arg::<String>(args, 0)),
+        "moveIntoBlock" => orchestrator.move_into_block(&arg(args, 0)),
         "curveWall" => orchestrator.curve_wall(&arg(args, 0)),
         "transformObjects" => orchestrator.transform_objects(&arg(args, 0)),
         "deleteObjects" => orchestrator.delete_objects(&arg::<Vec<String>>(args, 0)),
         "moveToStoreys" => orchestrator.move_to_storeys(
             &arg::<Vec<String>>(args, 0),
             &arg::<Vec<String>>(args, 1),
-            arg::<bool>(args, 2),
+            arg(args, 2),
         ),
         "pasteFromClipboard" => orchestrator.paste_from_clipboard(&arg::<String>(args, 0)),
         "takeOverFromBranch" => orchestrator
@@ -975,6 +1097,17 @@ fn scene_view(scene: &Value) -> Value {
         .is_some_and(|stairs| !stairs.is_empty())
     {
         view["stairs"] = each(&scene["stairs"], slab_view);
+    }
+    // The promoted details only where there are some, by the opening whose mesh has them (#647).
+    let parts: Vec<Value> = scene["meshes"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|mesh| mesh["parts"].is_array())
+        .map(|mesh| json!({ "entityId": mesh["entityId"], "parts": mesh["parts"] }))
+        .collect();
+    if !parts.is_empty() {
+        view["parts"] = json!(parts);
     }
     view
 }

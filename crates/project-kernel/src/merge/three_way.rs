@@ -2,6 +2,10 @@
 //! anything else (numbers, texts, lists like the axis) as one value. A missing field is a
 //! value of its own, not the same as `null` (ADR 0015).
 //!
+//! Where a component stands is one parameter, too: its host with the role, Storey and coordinate
+//! frame that go with it (`PLACE`). Value by value, a component one side took out of its host and
+//! the other put into another one would be a Block with a host.
+//!
 //! A Saved View has either a reference to a combination or values of its own (#594), in two
 //! fields: where one side has the one and the other the other, both are one value, so that the
 //! merge never gives a record with both.
@@ -12,6 +16,14 @@ use super::ParameterConflict;
 use crate::record_diff::{ParameterState, same_value};
 use crate::record_folder::SAVED_VIEWS;
 use crate::saved_view::exclusive_fields;
+
+/// The fields that say where a component stands, that of the host first (ADR 0022).
+const PLACE: [&[&str]; 4] = [
+    &["references", "hostRef"],
+    &["role"],
+    &["references", "baseStorey"],
+    &["placement", "coordinateFrame"],
+];
 
 /// The record of `target` and `incoming` merged against their common state `base` (`None`:
 /// missing): where only one side changed a parameter, its value; where both changed it to
@@ -34,14 +46,83 @@ pub(super) fn merge_decided(
     conflicts: &mut Vec<ParameterConflict>,
     takes_incoming: &dyn Fn(&str) -> bool,
 ) -> Option<Value> {
-    merge_at(
+    let known = conflicts.len();
+    let mut merged = merge_at(
         &mut Vec::new(),
         base,
         target,
         incoming,
         conflicts,
         takes_incoming,
-    )
+    )?;
+    if let (Some(target), Some(incoming)) = (target, incoming)
+        && moved_apart(base, target, incoming)
+    {
+        let host = PLACE[0];
+        let paths = PLACE.map(|field| field.join("."));
+        let of_the_record = conflicts.split_off(known);
+        conflicts.extend(
+            of_the_record
+                .into_iter()
+                .filter(|conflict| !paths.contains(&conflict.path)),
+        );
+        conflicts.push(ParameterConflict {
+            path: paths[0].clone(),
+            base: ParameterState::of(base.and_then(|base| field_of(base, host))),
+            target: ParameterState::of(field_of(target, host)),
+            incoming: ParameterState::of(field_of(incoming, host)),
+            answer: None,
+        });
+        let from = if takes_incoming(&paths[0]) {
+            incoming
+        } else {
+            target
+        };
+        for field in PLACE {
+            set_field(&mut merged, field, field_of(from, field));
+        }
+    }
+    Some(merged)
+}
+
+/// Whether both sides changed where the component stands and it has another host on each.
+fn moved_apart(base: Option<&Value>, target: &Value, incoming: &Value) -> bool {
+    let differ = |left: Option<&Value>, right: &Value, fields: &[&[&str]]| {
+        fields.iter().any(|field| {
+            !same(
+                left.and_then(|left| field_of(left, field)),
+                field_of(right, field),
+            )
+        })
+    };
+    differ(Some(target), incoming, &PLACE[..1])
+        && differ(base, target, &PLACE)
+        && differ(base, incoming, &PLACE)
+}
+
+fn field_of<'v>(json: &'v Value, field: &[&str]) -> Option<&'v Value> {
+    field.iter().try_fold(json, |json, key| json.get(key))
+}
+
+/// Gives `json` the `value` at `field`, or takes it out.
+fn set_field(json: &mut Value, field: &[&str], value: Option<&Value>) {
+    let Some((key, parents)) = field.split_last() else {
+        return;
+    };
+    let parent = parents
+        .iter()
+        .try_fold(json, |json, parent| json.get_mut(*parent));
+    let Some(parent) = parent.and_then(Value::as_object_mut) else {
+        return;
+    };
+    match value {
+        Some(value) => {
+            parent.insert((*key).to_string(), value.clone());
+        }
+        None => {
+            parent.shift_remove(*key);
+        }
+    }
 }
 
 fn merge_at(

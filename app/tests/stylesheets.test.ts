@@ -117,6 +117,10 @@ describe("the surfaces of the shell lie apart with a gap, like VS Code (#429)", 
     expect(declared("layout/Infobox.css", ".infobox:empty").display).toBe("none");
     // Its fields scroll sideways, which the surface would cut off.
     expect(declared("layout/Infobox.css", ".infobox.shell-surface")["overflow-x"]).toBe("auto");
+    // Those of a promoted detail break into rows instead (#648).
+    const rows = declared("layout/Infobox.css", ".infobox.infobox-rows");
+    expect(rows["flex-wrap"]).toBe("wrap");
+    expect(rows.height).toBe("auto");
     // The menus of the commands (e.g. „Rückgängig-Verlauf“) fold out below the row, which the
     // surface would cut off (#466).
     expect(declared("layout/Shell.css", ".shell-commandbar.shell-surface").overflow).toBe("visible");

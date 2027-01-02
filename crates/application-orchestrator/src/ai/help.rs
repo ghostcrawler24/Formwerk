@@ -31,7 +31,7 @@ macro_rules! documentation {
 
 /// The documentation the help is read from, in the order of its headings. A new file of the
 /// two folders is added here.
-const FILES: [&str; 16] = [
+const FILES: [&str; 17] = [
     documentation!("zeichenwerkzeuge/zeichenwerkzeuge-README.md"),
     documentation!("zeichenwerkzeuge/wand.md"),
     documentation!("zeichenwerkzeuge/decke.md"),
@@ -48,6 +48,7 @@ const FILES: [&str; 16] = [
     documentation!("zeichenwerkzeuge/treppe.md"),
     documentation!("zeichenwerkzeuge/zone.md"),
     documentation!("zeichenwerkzeuge/zurueckgestellt.md"),
+    documentation!("zeichenwerkzeuge/detail.md"),
 ];
 
 /// How many further headings an answer names beside the section it gives.

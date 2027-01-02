@@ -4,6 +4,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import { App } from "../src/App";
 import type { CompareModelScene } from "../src/backend/BackendClient";
 import { MockBackendClient, mockProject, mockStoreyScene } from "../src/backend/MockBackendClient";
+import type { MockMesh } from "../src/backend/mock/Meshes";
 import { modelViewportContent, viewportContent } from "../src/viewport";
 import { DEFAULT_COMPARE_COLORS } from "../src/workspace/CompareMode";
 import {
@@ -14,6 +15,7 @@ import {
   headOf,
   openThreeD,
 } from "./compareSupport";
+import { knowMeshes } from "./meshSupport";
 import { clientPoint, type Metres } from "./planSupport";
 import { findToolButton } from "./shellButtons";
 
@@ -94,14 +96,13 @@ test("the switch „Vergleich“ in the head of the 3D view colours the Working 
 });
 
 /** A comparison as the core gives it: wall-001 changed, wall-002 added, wall-009 deleted. */
-function comparison(): CompareModelScene {
+function comparison(): CompareModelScene & { baseMeshes: MockMesh[] } {
   const change = (entityId: string, operation: "updated" | "created" | "deleted") => ({
     entityId,
     entityKind: "object3d" as const,
     name: "Wand",
     operation,
     hostId: null,
-    deletedSubblocks: [],
     parameters: [],
     validation: "valid" as const,
   });
@@ -114,6 +115,7 @@ function comparison(): CompareModelScene {
     ],
     baseMeshes: ["wall-001", "wall-009"].map((entityId) => ({
       entityId,
+      meshKey: `mesh-${entityId}`,
       positions: [0, 0, 0, 1, 0, 0, 0, 1, 0],
       normals: [0, 0, 1, 0, 0, 1, 0, 0, 1],
       indices: [0, 1, 2],
@@ -133,6 +135,7 @@ function comparison(): CompareModelScene {
 test("added and the new state of changed components are blue, what the commit had is drawn from it in orange", async () => {
   const backend = musterhausBackend();
   await openPlan(backend);
+  knowMeshes(backend, comparison().baseMeshes);
   vi.spyOn(backend, "compareModelScene").mockResolvedValue({ status: "ok", data: comparison() });
   const view = await openThreeD();
 
@@ -152,6 +155,7 @@ test("added and the new state of changed components are blue, what the commit ha
 test("a row of „Änderungen“ selects its component in the 3D view and the row of a selected one is marked", async () => {
   const backend = musterhausBackend();
   await openPlan(backend);
+  knowMeshes(backend, comparison().baseMeshes);
   vi.spyOn(backend, "compareModelScene").mockResolvedValue({ status: "ok", data: comparison() });
   const view = await openThreeD();
   fireEvent.click(compareSwitch(view));

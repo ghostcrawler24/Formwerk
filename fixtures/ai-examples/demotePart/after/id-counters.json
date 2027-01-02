@@ -1,0 +1,11 @@
+{
+  "recordSchemaVersion": 1,
+  "type": "idCounters",
+  "counters": {
+    "line-type": 4,
+    "model-view-options": 2,
+    "part": 1,
+    "renovation-filter": 10,
+    "view": 1
+  }
+}

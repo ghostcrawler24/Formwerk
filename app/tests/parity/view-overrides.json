@@ -738,7 +738,6 @@
               "name": "View Override wall-001",
               "operation": "created",
               "hostId": null,
-              "deletedSubblocks": [],
               "parameters": [],
               "validation": "valid"
             }

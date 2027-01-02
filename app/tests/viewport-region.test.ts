@@ -3,6 +3,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 import { mockWallMesh } from "../src/backend/MockBackendClient";
 import { Viewport, type ViewportCamera } from "../src/viewport";
+import { showingMocks } from "./meshSupport";
 
 // Der Ausschnitt der Saved View am Viewport (#584): Mittelpunkt und Breite in Metern, ganz zu
 // sehen in jeder Fenstergröße, bis jemand zoomt oder verschiebt.
@@ -53,7 +54,9 @@ function openRegion(onView?: (view: ViewportCamera) => void): {
 } {
   const host = document.createElement("div");
   document.body.append(host);
-  const viewport = new Viewport(host, { renderer: "none", onView });
+  const viewport = showingMocks(
+    (geometryOf) => new Viewport(host, { renderer: "none", onView, geometryOf }),
+  );
   opened.push({ viewport, host });
   viewport.setScene({
     meshes: [mockWallMesh("wall-001", { x: 0, y: 0 }, { x: 4, y: 0 })],
@@ -127,7 +130,7 @@ test("the view reports what it shows for a region, e.g. to the bubbles of the co
 test("a view without a size shows no region", () => {
   size = { width: 0, height: 0 };
   const host = document.createElement("div");
-  const viewport = new Viewport(host, { renderer: "none" });
+  const viewport = new Viewport(host, { renderer: "none", geometryOf: () => undefined });
   opened.push({ viewport, host });
 
   expect(viewport.region()).toBeNull();

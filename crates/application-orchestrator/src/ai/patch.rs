@@ -18,8 +18,8 @@ use std::path::Path;
 
 use ai_provider::AiTool;
 use project_kernel::{
-    AiLock, CadAttributeKind, LockedForAi, ProjectChange, ProjectSnapshot, ProvenancePatch,
-    RecordReplacement,
+    AiLock, CadAttributeKind, ComponentKind, LockedForAi, ProjectChange, ProjectSnapshot,
+    ProvenancePatch, RecordReplacement,
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -261,6 +261,9 @@ fn no_patch(record: &RecordKind, field: &str) -> Option<&'static str> {
         }
         (RecordKind::Component(_), ["references", ..]) => {
             Some("Eine Verknüpfung ändert kein Patch")
+        }
+        (RecordKind::Component(ComponentKind::Part), ["parameters", "hostPosition", ..]) => {
+            Some("Die Stelle des Details im Host führt Formwerk nach")
         }
         (RecordKind::CadAttributes(CadAttributeKind::Layer), [_, _, "locked", ..]) => {
             Some("Die Sperre eines Layers ändert nur der Nutzer")

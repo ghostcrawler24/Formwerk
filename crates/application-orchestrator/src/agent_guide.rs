@@ -20,7 +20,7 @@ use std::path::Path;
 
 use project_kernel::{
     AGENT_SCHEMA_FOLDER, ComponentKind, MAX_DESCRIPTION_CHARACTERS, ParameterBound,
-    ParameterDefinition, ParameterKind, parameter_list, parameter_record_path,
+    ParameterDefinition, ParameterKind, component_module, parameter_list, parameter_record_path,
     project_settings_parameter_list,
 };
 use serde_json::{Map, Value, json};
@@ -31,7 +31,7 @@ use crate::ai::examples;
 
 /// The version of the Agent-Doku, a whole number, named in the head of `AGENTS.md`. Raise it
 /// with every change of what `AGENTS.md` or `schema/` say.
-pub const AGENT_GUIDE_VERSION: u32 = 19;
+pub const AGENT_GUIDE_VERSION: u32 = 21;
 
 /// The path of the guide below the project folder, as the AI reads it and earlier versions
 /// wrote it.
@@ -189,8 +189,8 @@ schreibt Formwerk.
   zählt von dort weiter, auch wenn das Bauteil mit der höheren Nummer gelöscht wurde.
 - `branch-codes.json`: der Branch Code je Branch, aus dem die Branch IDs entstehen (siehe *IDs*).
 - `objects/<ID>/object.json`: ein Bauteil (Block), auch eine Treppe (`stair`), eine Freiform
-  (`freeform`) oder ein Objekt (`genericObject`); Subblöcke (Fenster, Türen) liegen als `<ID>.json`
-  im Ordner ihres Hosts.
+  (`freeform`) oder ein Objekt (`genericObject`); Subblöcke (Fenster, Türen und was in einem
+  Bauteil sitzt) liegen als `<ID>.json` im Ordner ihres obersten Blocks.
 - `views/<ID>/view.json`: die Grundriss-View eines Geschosses mit `viewType` `floorPlan`, `name`
   und `storeyRef`. Jedes Geschoss hat genau eine: Formwerk legt sie mit dem Geschoss an und löscht
   sie mit ihm. Ältere Projekte bekommen sie beim Öffnen; fehlt sie einem Geschoss doch, legt
@@ -322,6 +322,10 @@ fn object_schema(kind: &ComponentKind) -> Value {
         if let Some(path) = parameter_record_path(name, &definition.key) {
             insert_at(properties, &path, property(&definition));
         }
+    }
+    // What a promoted detail has from its host stands nowhere in its record (ADR 0022).
+    if component_module(kind).is_some_and(|module| module.inherits_from_host()) {
+        properties.shift_remove("layerRef");
     }
     if let Some(description) = properties
         .get_mut("description")

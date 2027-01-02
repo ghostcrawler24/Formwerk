@@ -76,7 +76,7 @@ fn the_list_has_id_type_name_and_storey_of_every_component_without_changing_anyt
 }
 
 #[test]
-fn a_subblock_names_its_host_and_has_no_storey_of_its_own() {
+fn a_subblock_names_its_host_and_the_storey_of_its_topmost_block() {
     let user_data = UserDataFolder::new();
     let project = support::fixture_project("valid-wall-hosted-opening");
     let mut orchestrator = orchestrator_with(FakeEngine::new(), &user_data);
@@ -95,7 +95,7 @@ fn a_subblock_names_its_host_and_has_no_storey_of_its_own() {
         "door-001",
         "door",
         Some("Hosted Door"),
-        None,
+        Some("storey-ground"),
         Some("wall-001"),
     );
     assert_eq!(list.len(), 3);
@@ -108,6 +108,26 @@ fn a_subblock_names_its_host_and_has_no_storey_of_its_own() {
     assert!(list.iter().any(|entry| entry.id == "window-001"
         && entry.object_type == "window"
         && entry.host_id.as_deref() == Some("wall-001")));
+
+    // At any depth (#640).
+    let nested = support::fixture_project("valid-wall-nested-subblocks");
+    orchestrator.open_project(nested.path()).unwrap();
+    let list = orchestrator.component_list().unwrap();
+    let hosts: Vec<_> = (list.iter())
+        .map(|entry| {
+            assert_eq!(entry.storey_id.as_deref(), Some("storey-ground"));
+            (entry.id.as_str(), entry.host_id.as_deref())
+        })
+        .collect();
+    assert_eq!(
+        hosts,
+        [
+            ("freeform-001", Some("window-001")),
+            ("freeform-002", Some("freeform-001")),
+            ("wall-001", None),
+            ("window-001", Some("wall-001")),
+        ]
+    );
 }
 
 #[test]

@@ -416,6 +416,12 @@ export type ActionIcon =
   | "edit"
   | "all-projects"
   | "this-project"
+  // „In Block aufnehmen“ and „Aus Block lösen“ (#642).
+  | "take-into-block"
+  | "release-from-block"
+  | "promote-detail"
+  | "demote-detail"
+  | "select-host"
   // The panel *Navigator* and its button *Saved View anlegen…* (#580).
   | "navigator"
   | "new-saved-view"
@@ -474,8 +480,8 @@ export interface LengthFormat {
 /**
  * A length, shown and typed as `format` says. Enter or leaving the field commits what was
  * typed, rounded to millimetres, to `onCommit` if it is a number greater than 0 (any number
- * with `signed`) and another than `value`; anything else marks the field and commits nothing.
- * Escape drops what was typed. A field with `readOnly` only shows `value`.
+ * with `signed`, what `allows` says if given) and another than `value`; anything else marks the
+ * field and commits nothing. Escape drops what was typed. A field with `readOnly` only shows `value`.
  */
 export interface InfoboxLengthField {
   readonly kind: "length";
@@ -489,8 +495,12 @@ export interface InfoboxLengthField {
   /** Whether it cannot be changed here; `note` then says why, e.g. „Dicke aus dem Aufbau“. */
   readonly readOnly?: boolean;
   readonly note?: string;
+  /** Whether it has its value from the type of a window or door (#648): marked; `note` names it. */
+  readonly inherited?: boolean;
   /** Whether it takes 0 and less as well, e.g. „Versatz“ to the Storey. */
   readonly signed?: boolean;
+  /** Which lengths it takes, in metres, instead of `signed`: the bounds of its parameter (#652). */
+  readonly allows?: (metres: number) => boolean;
   /** For a value that overrides the type of a window or door (#345): marked, see {@link InfoboxOverride}. */
   readonly override?: InfoboxOverride;
   /**
@@ -547,6 +557,8 @@ export interface InfoboxChoiceField {
    */
   readonly readOnly?: boolean;
   readonly note?: string;
+  /** Whether it has its value from the type of a window or door (#648): marked; `note` names it. */
+  readonly inherited?: boolean;
   /** For a value that overrides the type of a window or door (#345): marked, see {@link InfoboxOverride}. */
   readonly override?: InfoboxOverride;
 }
@@ -563,6 +575,8 @@ export interface InfoboxLinksField {
   /** Name of the field, e.g. „Issues“. */
   readonly label: string;
   readonly links: readonly InfoboxLink[];
+  /** Whether the infobox breaks into rows while it shows the field, instead of scrolling (#648). */
+  readonly wraps?: boolean;
   readonly onOpen: (key: string) => void;
 }
 

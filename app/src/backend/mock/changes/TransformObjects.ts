@@ -1,7 +1,7 @@
 import type {
   ObjectTransform,
   ProjectState,
-  SceneMesh,
+  SceneOpening,
   SceneSlab,
   SceneWall,
   Transformation,
@@ -15,21 +15,23 @@ import {
   transformWording,
 } from "../../../plan/Transformation";
 import { withoutConnections } from "../Connections";
+import { copyBlockValues, idsOfCopies, undrawnCopies, type CopyIds } from "../HostedCopies";
+import type { MockMesh } from "../Meshes";
+import { mirroredWithWall } from "../MirroredOpenings";
 import {
   changedTo,
-  entityIdsOf,
-  highestNumber,
   invalid,
   noChange,
-  numberedId,
   type MockChange,
   type MockIdNumbers,
   type MockOutcome,
   type MockProjectState,
 } from "../MockProject";
+import { inRecordOrder, openingsOf, type MockWindowParameters } from "../Openings";
 import { rebuiltMesh } from "../Scene";
 import { slabMesh, slabsOf, transformedSlab } from "../Slabs";
-import { wallParameters } from "../WallParameters";
+import { listedComponents } from "../Undrawn";
+import { wallParameters, type MockWallParameters } from "../WallParameters";
 
 /**
  * The name of the Undo Step of `transform` and why it is not done, like the orchestrator's:
@@ -58,25 +60,37 @@ export function transformNames(
   return { step: transformWording(transformation).step, notDone };
 }
 
+/** What a Subblock does only with its host, in the kernel's wording. */
+const GOES = {
+  move: "moves",
+  rotate: "rotates",
+  raise: "is raised",
+  mirror: "mirrors",
+} as const;
+
 /**
  * „Transformieren“ like the kernel, „Drehen“ and „Spiegeln“: the axes and meshes of the
  * walls `entityIds` turn about the centre, x and y rounded to 1e-9 m, z stays; a connection
  * to a wall not turned dissolves, in both walls. A rotation by a multiple of 360° changes
  * nothing and is no Undo Step. „Spiegeln“ mirrors the axes at the line and swaps start and
- * end, connections included. The kernel's invalid changes the UI can send are errors in its
- * wording; the mock knows walls only by their meshes, so it has neither Subblocks nor
- * components without an axis. „Verschieben“ moves them by the offset. „Erhöhen“ goes to
+ * end, connections included, and mirrors the windows and doors of the walls (#654). The
+ * kernel's invalid changes the UI can send are errors in its wording; the mock knows walls only
+ * by their meshes, so it has no components without an axis. „Verschieben“ moves them by the
+ * offset. „Erhöhen“ goes to
  * {@link raiseObjects}. With `copies` ≥ 1 the walls stay and copies are made instead (see
- * {@link withCopies}).
+ * {@link withCopies}), with the IDs `given` where stairs are copied with them. What sits in one of the walls goes along (see {@link listedComponents}).
  */
-export function transformObjects({
-  entityIds,
-  transformation,
-  copies,
-}: ObjectTransform): MockChange {
+export function transformObjects(
+  { entityIds: selected, transformation, copies }: ObjectTransform,
+  given?: CopyIds,
+): MockChange {
   return (state, numbers) => {
+    const entityIds = listedComponents(state, selected, GOES[transformation.kind]);
+    if (typeof entityIds === "string") {
+      return invalid(entityIds);
+    }
     if (transformation.kind === "raise") {
-      return raiseObjects(state, numbers, entityIds, transformation.difference, copies);
+      return raiseObjects(state, numbers, entityIds, transformation.difference, copies, given);
     }
     const { project } = state;
     const shown = new Set(
@@ -94,13 +108,20 @@ export function transformObjects({
       if (transformation.kind === "mirror" && copies > 1) {
         return invalid("invalid change: mirroring makes at most one copy");
       }
-      return withCopies(state, numbers, entityIds, transformation, copies);
+      return withCopies(state, numbers, entityIds, transformation, copies, given);
     }
     if (isIdentity(transformation)) {
       return noChange();
     }
 
     const isTurned = (wallId: string) => entityIds.includes(wallId);
+    const parameters = new Map(state.parameters);
+    for (const id of entityIds) {
+      const values = transformedValues(state.parameters.get(id), "wall", transformation);
+      if (values !== undefined) {
+        parameters.set(id, values);
+      }
+    }
     const point = ([x, y]: readonly number[]) => transformedPoint(transformation, x, y);
     const changed: ProjectState = {
       ...project,
@@ -119,6 +140,20 @@ export function transformObjects({
         slabs: scene.slabs?.map((slab) =>
           isTurned(slab.entityId) ? transformedSlab(slab, transformation) : slab,
         ),
+        ...(transformation.kind !== "mirror" || openingsOf(scene).length === 0
+          ? {}
+          : {
+              openings: openingsOf(scene).map((opening) => {
+                if (!isTurned(opening.hostId)) {
+                  return opening;
+                }
+                const mirrored = transformedOpening(state, scene.walls, opening, transformation);
+                if (mirrored.own !== undefined) {
+                  parameters.set(opening.entityId, mirrored.own);
+                }
+                return mirrored.opening;
+              }),
+            }),
         meshes: scene.meshes.map((mesh) => {
           if (!isTurned(mesh.entityId)) {
             return mesh;
@@ -142,7 +177,7 @@ export function transformObjects({
         }),
       })),
     };
-    return changedTo({ ...state, project: changed });
+    return changedTo({ ...state, project: changed, parameters });
   };
 }
 
@@ -159,6 +194,7 @@ function raiseObjects(
   entityIds: string[],
   difference: number,
   copies: number,
+  given?: CopyIds,
 ): MockOutcome {
   const { project } = state;
   if (entityIds.length === 0) {
@@ -185,7 +221,7 @@ function raiseObjects(
     parameters.set(id, { ...values, baseOffset: roundCoordinate(offset + difference) });
   }
   if (copies !== 0) {
-    return withCopies(state, numbers, entityIds, { kind: "raise", difference }, copies);
+    return withCopies(state, numbers, entityIds, { kind: "raise", difference }, copies, given);
   }
   if (difference === 0) {
     return noChange();
@@ -220,7 +256,8 @@ function raiseObjects(
  * walls `entityIds` in the open project, round `i` with `transformation` applied `i` times,
  * each copy with the next wall ID, round by round in the order of `entityIds`. Connections
  * among the originals go over to the copies of the same round, every other one is left out.
- * The originals stay as they are.
+ * What sits in a wall, at any depth, is copied along: its windows and doors, mirrored where the
+ * wall is, and the components no scene draws. The originals stay as they are.
  */
 function withCopies(
   state: MockProjectState,
@@ -228,32 +265,38 @@ function withCopies(
   entityIds: readonly string[],
   transformation: Transformation,
   copies: number,
+  given?: CopyIds,
 ): MockOutcome {
   const { project } = state;
-  let wallNumber = highestNumber(entityIdsOf(project), "wall", numbers.wall);
-  let slabNumber = highestNumber(entityIdsOf(project), "slab", numbers.slab);
-  const slabIds = new Set(project.scenes.flatMap(slabsOf).map((slab) => slab.entityId));
-  const rounds = Array.from({ length: copies }, (_, index) => ({
+  const ids = idsOfCopies(state, state, entityIds, copies, numbers, given);
+  const rounds = ids.renamed.map((renamed, index) => ({
     step: timesOver(transformation, index + 1),
-    // Each kind of component counts its own IDs, like the kernel's prefixes.
-    renamed: new Map(
-      entityIds.map((id) => {
-        if (slabIds.has(id)) {
-          slabNumber += 1;
-          return [id, numberedId("slab", slabNumber)] as const;
-        }
-        wallNumber += 1;
-        return [id, numberedId("wall", wallNumber)] as const;
-      }),
-    ),
+    renamed,
   }));
+  const parameters = new Map(state.parameters);
+  const components = rounds.flatMap(({ renamed }) => undrawnCopies(state, renamed, parameters));
+  for (const { step, renamed } of rounds) {
+    copyBlockValues(state, renamed, parameters, (own, kind) => transformedValues(own, kind, step));
+  }
   const changed: ProjectState = {
     ...project,
     scenes: project.scenes.map((scene) => {
       const walls: SceneWall[] = [];
-      const meshes: SceneMesh[] = [];
+      const meshes: MockMesh[] = [];
       const slabs: SceneSlab[] = [];
+      const openings: SceneOpening[] = [];
       for (const { step, renamed } of rounds) {
+        for (const opening of openingsOf(scene)) {
+          const id = renamed.get(opening.entityId);
+          const hostId = renamed.get(opening.hostId);
+          if (id !== undefined && hostId !== undefined) {
+            const copy = transformedOpening(state, scene.walls, opening, step);
+            openings.push({ ...copy.opening, entityId: id, hostId });
+            if (copy.own !== undefined) {
+              parameters.set(id, copy.own);
+            }
+          }
+        }
         for (const slab of slabsOf(scene)) {
           const id = renamed.get(slab.entityId);
           if (id !== undefined) {
@@ -294,13 +337,63 @@ function withCopies(
         ...(scene.slabs === undefined || scene.slabs === null
           ? {}
           : { slabs: [...scene.slabs, ...slabs] }),
+        ...(openings.length === 0
+          ? {}
+          : { openings: inRecordOrder([...openingsOf(scene), ...openings]) }),
       };
     }),
   };
   return changedTo(
-    { ...state, project: changed },
-    { numbers: { wall: wallNumber, slab: slabNumber } },
+    {
+      ...state,
+      project: changed,
+      parameters,
+      ...(components.length === 0
+        ? {}
+        : { components: [...(state.components ?? []), ...components] }),
+    },
+    { numbers: ids.numbers },
   );
+}
+
+/**
+ * `opening` of `state` in one of `walls`, gone through `transformation` with it, and its own
+ * values, if it has some: „Spiegeln“ mirrors it, any other leaves it as it is in its wall.
+ */
+function transformedOpening(
+  state: MockProjectState,
+  walls: readonly SceneWall[],
+  opening: SceneOpening,
+  transformation: Transformation,
+): { opening: SceneOpening; own: MockWindowParameters | undefined } {
+  const wall = walls.find(({ entityId }) => entityId === opening.hostId);
+  return transformation.kind === "mirror" && wall !== undefined
+    ? mirroredWithWall(state, opening, wall)
+    : { opening, own: state.parameters.get(opening.entityId) };
+}
+
+/**
+ * The values `own` of a wall or slab gone through `transformation`, `undefined` for none:
+ * „Erhöhen“ changes the base offset, which a slab without values has only in the scene (#305);
+ * „Spiegeln“ swaps the Surfaces of start and end of a wall, as its axis turns round (#187).
+ */
+function transformedValues(
+  own: MockWallParameters | undefined,
+  kind: "wall" | "slab",
+  transformation: Transformation,
+): MockWallParameters | undefined {
+  if (transformation.kind === "raise") {
+    return own === undefined && kind === "slab"
+      ? undefined
+      : {
+          ...own,
+          baseOffset: roundCoordinate(Number(own?.baseOffset ?? 0) + transformation.difference),
+        };
+  }
+  const [start, end] = ["sideSurfaces.start", "sideSurfaces.end"];
+  return transformation.kind !== "mirror" || own === undefined || (own[start] ?? own[end]) == null
+    ? own
+    : { ...own, [start]: own[end] ?? null, [end]: own[start] ?? null };
 }
 
 /** `wall` gone through `transformation` like the kernel does it, its connections as they are. */
@@ -317,10 +410,10 @@ function transformedWall(wall: SceneWall, transformation: Transformation): Scene
 
 /** The display mesh `mesh` of `wall` gone through `transformation`. */
 function transformedMesh(
-  mesh: SceneMesh,
+  mesh: MockMesh,
   wall: SceneWall,
   transformation: Transformation,
-): SceneMesh {
+): MockMesh {
   if (transformation.kind === "mirror") {
     return rebuiltMesh(mesh, transformedWall(wall, transformation));
   }

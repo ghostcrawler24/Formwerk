@@ -436,7 +436,6 @@
               "name": "Saved View Umbau 1:50",
               "operation": "created",
               "hostId": null,
-              "deletedSubblocks": [],
               "parameters": [],
               "validation": "valid"
             },
@@ -446,7 +445,6 @@
               "name": "Saved View Detail",
               "operation": "created",
               "hostId": null,
-              "deletedSubblocks": [],
               "parameters": [],
               "validation": "valid"
             }

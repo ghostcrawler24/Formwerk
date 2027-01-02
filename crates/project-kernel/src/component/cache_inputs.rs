@@ -6,6 +6,8 @@
 //! stand the inputs several kinds have; those only one kind has stand with it, e.g. the walls
 //! connected to a wall in `wall/inputs.rs`.
 //!
+//! AI Access shapes nothing, so the texts of the records are without it (#618).
+//!
 //! The texts and their order are part of every cache key: a change to them gives every
 //! component of every project a new key, so all of them are built again.
 
@@ -15,12 +17,15 @@ use serde_json::Value;
 use super::ComponentModule;
 use super::component_module;
 use crate::ProjectSnapshot;
+use crate::ai_access::{text_without_ai_access, without_ai_access};
 use crate::cad_attributes::CadAttributeKind;
+use crate::connection::without_connections;
 use crate::derivation::assembly_layers;
+use crate::host_chain::{HostChain, hosted_where};
 use crate::intersection_group::layer_derivation_input;
 use crate::numerical_interpretation::wall_top_storey;
 use crate::representation::{
-    CadAttribute, deduplicate_preserving_order, object_host_reference, string_field,
+    CadAttribute, Object3d, deduplicate_preserving_order, object_host_reference, string_field,
 };
 use crate::side_surfaces::{all_sides_surface_id, side_surface_ids};
 
@@ -177,7 +182,10 @@ pub(crate) fn met_inputs(snapshot: &ProjectSnapshot, ids: &[String]) -> Vec<Cach
         .filter_map(|id| {
             let object = snapshot.first_object(id)?;
             let record = snapshot.record(object.record_path())?;
-            let met = CacheInput::new(id, format!("\n# meets {id}\n{}", record.text()));
+            let met = CacheInput::new(
+                id,
+                format!("\n# meets {id}\n{}", text_without_ai_access(record)),
+            );
             let shape = component_module(object.kind())?.shape_inputs(snapshot, record.json()?);
             Some(std::iter::once(met).chain(shape))
         })
@@ -185,8 +193,34 @@ pub(crate) fn met_inputs(snapshot: &ProjectSnapshot, ids: &[String]) -> Vec<Cach
         .collect()
 }
 
+/// The wall `id`, which is `role` to the component whose key this is, as far as its own values
+/// go: its Project Record's text without `references.connections`, then what the record refers
+/// to ([`record_inputs`]). What the wall is joined to is left out, since a component beside or
+/// in it does not follow all of its joints (#633); whoever follows one names it with its own
+/// input. Nothing for a wall that does not exist.
+pub(crate) fn wall_inputs(snapshot: &ProjectSnapshot, role: &str, id: &str) -> Vec<CacheInput> {
+    let Some(record) = snapshot
+        .first_object(id)
+        .and_then(|object| snapshot.record(object.record_path()))
+    else {
+        return Vec::new();
+    };
+    let text = match record.json() {
+        Some(json) => without_ai_access(&without_connections(json)),
+        None => record.text().to_string(),
+    };
+    let mut inputs = vec![CacheInput::new(id, format!("\n# {role} {id}\n{text}"))];
+    inputs.extend(
+        record
+            .json()
+            .into_iter()
+            .flat_map(|json| record_inputs(snapshot, json)),
+    );
+    inputs
+}
+
 /// What the bounding box and the quantities of any component `json` depend on: its CAD
-/// Attributes, and for one with a host the Project Record and the CAD Attributes of that.
+/// Attributes, and for one with a host those of [`host_inputs`].
 pub(crate) fn output_inputs(snapshot: &ProjectSnapshot, json: &Value) -> Vec<CacheInput> {
     let mut inputs = cad_inputs(snapshot, json);
     inputs.extend(host_inputs(snapshot, json));
@@ -202,23 +236,69 @@ pub(crate) fn storey_output_inputs(snapshot: &ProjectSnapshot, json: &Value) -> 
     inputs
 }
 
-/// The host of the component `json` with its CAD Attributes; nothing without one.
+/// Every host of the component `json` from its own up to its topmost Block (#640), each its
+/// Project Record's text and its CAD Attributes; nothing without one.
 pub(crate) fn host_inputs(snapshot: &ProjectSnapshot, json: &Value) -> Vec<CacheInput> {
-    let Some((host, record)) = object_host_reference(json)
-        .and_then(|id| snapshot.first_object(id))
-        .and_then(|host| Some((host, snapshot.record(host.record_path())?)))
-    else {
+    let Some(host) = object_host_reference(json).and_then(|id| snapshot.first_object(id)) else {
         return Vec::new();
     };
-    let mut inputs = vec![CacheInput::new(
-        host.id(),
-        format!("\n# host\n{}", record.text()),
-    )];
-    inputs.extend(
-        record
-            .json()
-            .into_iter()
-            .flat_map(|json| cad_inputs(snapshot, json)),
-    );
-    inputs
+    let above = HostChain::of(snapshot, host);
+    std::iter::once(host)
+        .chain(above.hosts().iter().copied())
+        .filter_map(|host| Some((host, snapshot.record(host.record_path())?)))
+        .flat_map(|(host, record)| {
+            let text = CacheInput::new(host.id(), format!("\n# host\n{}", record.text()));
+            let attributes = record
+                .json()
+                .into_iter()
+                .flat_map(|json| cad_inputs(snapshot, json));
+            std::iter::once(text).chain(attributes)
+        })
+        .collect()
+}
+
+/// What sits in the component `json` and changes its shape ([`shaping`]): the text of each
+/// Project Record, its values readable or not, with its [`ComponentModule::shape_inputs`], e.g.
+/// the windows and doors of a wall. Nothing for a component without any, so that its cache key
+/// stays as it was.
+pub(crate) fn hosted_inputs(snapshot: &ProjectSnapshot, json: &Value) -> Vec<CacheInput> {
+    let Some(host_id) = string_field(json, "id") else {
+        return Vec::new();
+    };
+    shaping(snapshot, host_id)
+        .into_iter()
+        .filter_map(|object| {
+            let record = snapshot.record(object.record_path())?;
+            let hosted = CacheInput::new(
+                object.id(),
+                format!(
+                    "\n# hosts {}\n{}",
+                    object.id(),
+                    text_without_ai_access(record)
+                ),
+            );
+            let shape = component_module(object.kind())?.shape_inputs(snapshot, record.json()?);
+            Some(std::iter::once(hosted).chain(shape))
+        })
+        .flatten()
+        .collect()
+}
+
+/// The IDs of the components [`hosted_inputs`] finds in the component `host_id`, in their order,
+/// for its [`ComponentModule::searched_components`]: no record of the host names them.
+pub(crate) fn hosted_ids(snapshot: &ProjectSnapshot, host_id: &str) -> Vec<String> {
+    shaping(snapshot, host_id)
+        .into_iter()
+        .map(|object| object.id().to_string())
+        .collect()
+}
+
+/// The components in `host_id` that change its shape, at any depth (#640), as their modules say
+/// ([`ComponentModule::shapes_host`]), level by level in the order of the snapshot's 3D Objects.
+/// Also one whose record says another role than its kind has, a Validation Error: its values may
+/// still be read.
+fn shaping<'s>(snapshot: &'s ProjectSnapshot, host_id: &str) -> Vec<&'s Object3d> {
+    hosted_where(snapshot, [host_id], |object| {
+        component_module(object.kind()).is_some_and(|module| module.shapes_host())
+    })
 }

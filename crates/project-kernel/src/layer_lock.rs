@@ -9,7 +9,9 @@
 //! Building Material a locked wall uses, changes no 3D Object), AI Access ändern (#225); and
 //! not blocked is a 3D Object whose
 //! record changes in nothing but `references.connections`: a wall connected to a locked one
-//! can be deleted or moved away, and the connection of the locked wall dissolves. For a
+//! can be deleted or moved away, and the connection of the locked wall dissolves. Blocked too
+//! is „In Block aufnehmen“ (#642) into a host on a locked Layer, though the record of the host
+//! stays: what sits in it is part of it (ADR 0022). For a
 //! change of the AI the check is that of `ai_access.rs`, which lets what the user allowed
 //! once through.
 
@@ -19,9 +21,11 @@ use serde_json::Value;
 
 use crate::change_description::ChangeDescription;
 use crate::component_kind::ComponentKind;
-use crate::representation::{EntityKind, string_field};
+use crate::connection::without_connections;
+use crate::host_chain::attribute_holder;
+use crate::representation::{EntityKind, object_json, string_field};
 use crate::validation::ValidationDiagnostic;
-use crate::{CadAttribute, CadAttributeKind, ChangeEntry, ProjectSnapshot};
+use crate::{CadAttribute, CadAttributeKind, ChangeEntry, Object3d, ProjectSnapshot};
 
 /// The error that blocks the change with the description `change` from the project `before`
 /// to `after`, whose Change Entries are `entries`: about the first 3D Object among them
@@ -55,6 +59,27 @@ pub(crate) fn locked_object_error(
                 message,
             ))
         })
+        .or_else(|| {
+            let host = receiving_host(change, before, entries)?;
+            let message =
+                locked_layer_message_of(before, host.id(), object_json(before, host.id())?)?;
+            Some(ValidationDiagnostic::entity_error_at(
+                host.record_path(),
+                host.id(),
+                message,
+            ))
+        })
+}
+
+/// The 3D Object of `before` that `change` puts components into, if its Change Entries
+/// `entries` say that it changes anything.
+pub(crate) fn receiving_host<'s>(
+    change: &ChangeDescription,
+    before: &'s ProjectSnapshot,
+    entries: &[ChangeEntry],
+) -> Option<&'s Object3d> {
+    let host = change.receiving_host().filter(|_| !entries.is_empty())?;
+    before.first_object(host)
 }
 
 /// The message about the 3D Object `id`, whose record is `old` in the project `before` a change
@@ -69,12 +94,24 @@ pub(crate) fn locked_layer_message(
         .and_then(|json| locked_layer(before, json))
         .or_else(|| new.and_then(|json| locked_layer(after, json)))?;
     let object = new.or(old)?;
-    Some(format!(
-        "{} {} liegt auf dem gesperrten Layer „{}“",
+    Some(on_locked_layer(id, object, layer))
+}
+
+/// The same message about the 3D Object `id` with the record `object` in `snapshot`.
+pub(crate) fn locked_layer_message_of(
+    snapshot: &ProjectSnapshot,
+    id: &str,
+    object: &Value,
+) -> Option<String> {
+    Some(on_locked_layer(id, object, locked_layer(snapshot, object)?))
+}
+
+fn on_locked_layer(id: &str, object: &Value, layer: &CadAttribute) -> String {
+    format!(
+        "{} {id} liegt auf dem gesperrten Layer „{}“",
         article_and_type(object),
-        id,
         layer.name()
-    ))
+    )
 }
 
 /// Whether a 3D Object whose record is `old` before and `new` after a change keeps it but
@@ -91,21 +128,13 @@ pub(crate) fn record_json<'s>(
     snapshot.record(path?)?.json()
 }
 
-/// The Layer of the 3D Object `object` in `snapshot`, if it is locked.
-fn locked_layer<'s>(snapshot: &'s ProjectSnapshot, object: &Value) -> Option<&'s CadAttribute> {
-    let layer = string_field(object, "layerRef")?;
+/// The Layer of the 3D Object `object` in `snapshot`, for a promoted detail that of its host, if
+/// it is locked.
+fn locked_layer<'s>(snapshot: &'s ProjectSnapshot, object: &'s Value) -> Option<&'s CadAttribute> {
+    let layer = string_field(attribute_holder(snapshot, object)?, "layerRef")?;
     snapshot
         .cad_attribute_of(CadAttributeKind::Layer, layer)
         .filter(|layer| layer.json().get("locked").and_then(Value::as_bool) == Some(true))
-}
-
-/// The record `object` without `references.connections`.
-fn without_connections(object: &Value) -> Value {
-    let mut object = object.clone();
-    if let Some(references) = object.get_mut("references").and_then(Value::as_object_mut) {
-        references.shift_remove("connections");
-    }
-    object
 }
 
 /// What the message calls the 3D Object `object`, e.g. „Die Wand“.

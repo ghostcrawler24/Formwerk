@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 
 import type { ModelBranch, StoreyScene } from "../backend/BackendClient";
 import { useBackend } from "../backend/BackendContext";
+import { useAnswerEffect, useProject } from "../project/ProjectContext";
 import type { ViewportOverlay } from "../viewport";
 import { branchColour } from "./BranchViews";
 import "./Overlays.css";
@@ -21,46 +22,62 @@ export function overlayBranches(branches: readonly ModelBranch[], own: string | 
 /**
  * The floor plans of the Storey `storeyId` on the branches `overlaid`, as the overlays of a
  * viewport, each in the colour of its branch (see {@link branchColour} with `seen`): from the
- * state of the last commit of the branch (`branchScene`, no checkout), anew with every new
- * `reload`; over the plan of a Saved View (`savedViewId`) as that is shown (#599). A branch the core gives no plan for, e.g. one without that Storey, draws nothing.
+ * state of the last commit of the branch (`branchScene`, no checkout), anew whenever that
+ * may be another one; over the plan of a Saved View (`savedViewId`) as that is shown (#599). A
+ * branch the core gives no plan for, e.g. one without that Storey, draws nothing, and the next
+ * state asks again for it alone.
  */
 export function useOverlays({
   storeyId,
   savedViewId = null,
   overlaid,
   seen,
-  reload,
 }: {
   storeyId: string;
   savedViewId?: string | null;
   overlaid: readonly string[];
   seen: readonly string[];
-  reload: unknown;
 }): readonly ViewportOverlay[] {
   const backend = useBackend();
   const [scenes, setScenes] = useState<ReadonlyMap<string, StoreyScene>>(() => new Map());
   const wanted = overlaid.join("\n");
-  useEffect(() => {
-    let current = true;
-    const branches = wanted === "" ? [] : wanted.split("\n");
-    void Promise.all(
-      branches.map(async (branch) => {
-        const result = await backend.branchScene(branch, storeyId, savedViewId);
-        return [branch, result.status === "ok" ? result.data : null] as const;
-      }),
-    ).then((answers) => {
-      if (current) {
-        setScenes(
-          new Map(
-            answers.flatMap(([branch, scene]) => (scene === null ? [] : [[branch, scene] as const])),
-          ),
-        );
-      }
-    });
-    return () => {
-      current = false;
-    };
-  }, [backend, storeyId, savedViewId, wanted, reload]);
+  // With what the Saved View is shown, also after „Speichern“ is undone.
+  const shown = useProject(
+    (project) => project.savedViews?.find(({ id }) => id === savedViewId)?.shown,
+  );
+  /** The branches the core gave no plan for. */
+  const missing = useRef<readonly string[]>([]);
+  useAnswerEffect(
+    ["repository"],
+    (failed, again) => {
+      let current = true;
+      const all = wanted === "" ? [] : wanted.split("\n");
+      const branches = again ? missing.current : all;
+      void Promise.all(
+        branches.map(async (branch) => {
+          const result = await backend.branchScene(branch, storeyId, savedViewId);
+          return [branch, result.status === "ok" ? result.data : null] as const;
+        }),
+      ).then((answers) => {
+        if (current) {
+          const found = answers.flatMap(([branch, scene]) =>
+            scene === null ? [] : [[branch, scene] as const],
+          );
+          if (!again || found.length > 0) {
+            setScenes((before) => new Map([...(again ? before : []), ...found]));
+          }
+          missing.current = answers.flatMap(([branch, scene]) => (scene === null ? [branch] : []));
+          if (missing.current.length > 0) {
+            failed();
+          }
+        }
+      });
+      return () => {
+        current = false;
+      };
+    },
+    [backend, storeyId, savedViewId, shown, wanted],
+  );
   return useMemo(
     () =>
       overlaid.flatMap((branch): ViewportOverlay[] => {

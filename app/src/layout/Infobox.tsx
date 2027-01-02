@@ -21,15 +21,28 @@ import "./Infobox.css";
  * The infobox: the fields offered with `useInfobox`, side by side, like the info box of
  * ArchiCAD, on a surface of its own (see `Shell`). Without fields it is empty and takes no
  * space (#430, see `Infobox.css`). Keys typed into a field stay there: no shortcut of a view acts
- * in it (see `leavesKeysAlone`).
+ * in it (see `leavesKeysAlone`). With a field that asks for it (`wraps`, #648) the fields break
+ * into rows instead of scrolling sideways.
  */
 export function Infobox() {
   const fields = useInfoboxFields();
+  const wraps = fields.some((field) => field.kind === "links" && field.wraps === true);
   return (
-    <div className="infobox shell-surface" role="group" aria-label="Infobox">
+    <div
+      className={wraps ? "infobox infobox-rows shell-surface" : "infobox shell-surface"}
+      role="group"
+      aria-label="Infobox"
+    >
       {fields.map((field) => {
         const View = FIELD_VIEWS[field.kind] as ComponentType<{ field: InfoboxField }>;
         const override = "override" in field ? field.override : undefined;
+        if ("inherited" in field && field.inherited === true && override === undefined) {
+          return (
+            <div key={field.id} className="infobox-inherited">
+              <View field={field} />
+            </div>
+          );
+        }
         return override === undefined ? (
           <View key={field.id} field={field} />
         ) : (
@@ -91,8 +104,9 @@ function OverriddenField({
 
 /**
  * A length as its `format` shows it. What is typed stays until Enter or leaving the field:
- * a number greater than 0 (any number with `signed`), rounded to millimetres, goes to
- * `onCommit` if it differs from the value; anything else marks the field and goes nowhere.
+ * a number greater than 0 (any number with `signed`, what `allows` says if given), rounded to
+ * millimetres, goes to `onCommit` if it differs from the value; anything else marks the field and
+ * goes nowhere.
  * After the commit, after Escape and whenever the value of the project changes, the field
  * shows that value again.
  */
@@ -111,7 +125,8 @@ function LengthField({ field }: { field: InfoboxLengthField }) {
   const text = draft ?? shownText;
   const typed = draft === null ? field.value : field.format.parse(text);
   const metres = typed === null ? null : Math.round(typed * 1000) / 1000 + 0;
-  const valid = metres !== null && (field.signed === true || metres > 0);
+  const valid =
+    metres !== null && (field.allows?.(metres) ?? (field.signed === true || metres > 0));
 
   async function commit() {
     if (draft === null || committing.current || field.readOnly === true) {
@@ -287,15 +302,21 @@ function ChoiceField({ field }: { field: InfoboxChoiceField }) {
   if (field.options.some((option) => option.preview !== undefined)) {
     const options = field.options.map((option) => ({ ...option, preview: option.preview ?? null }));
     return (
-      <label className="infobox-field">
+      <label className="infobox-field" title={field.note}>
         <span className="infobox-label">{field.label}</span>
         <PreviewSelect
           className="field-input infobox-choice"
           label={field.label}
+          describedBy={field.note === undefined ? undefined : noteId}
           value={chosen ?? field.value}
           options={known ? options : [{ value: field.value, label: "–", preview: null }, ...options]}
           onChoose={(value) => void choose(value)}
         />
+        {field.note === undefined ? null : (
+          <span id={noteId} hidden>
+            {field.note}
+          </span>
+        )}
       </label>
     );
   }

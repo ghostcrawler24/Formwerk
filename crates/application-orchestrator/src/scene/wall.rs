@@ -3,16 +3,18 @@
 //! 0004), as display meshes, cut by the slabs it meets (#316), and as pieces of the floor
 //! plan, and the data of the wall the tools work with.
 
+use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use geometry::{DisplayMesh, GeometryEngine, PlanCut, PlanLineKind, SlabBody, WallBody};
 use project_kernel::{DerivedModel, ProjectSnapshot, WallParameters};
 
+use super::mesh_store::{ComponentMesh, MeshGeometry};
 use super::plan::PlanAttributes;
 use super::source::{ComponentSource, PlanPieces};
 use super::types::{
-    GeometryHint, LineKind, OutlineKind, SceneCutPolygon, SceneFaceGroup, SceneHatchOrientation,
-    SceneLine, SceneMesh, SceneOutline, SceneWall,
+    GeometryHint, LineKind, OutlineKind, SceneCutPolygon, SceneHatchOrientation, SceneLine,
+    SceneOutline, SceneWall,
 };
 use crate::AiAccess;
 
@@ -42,6 +44,7 @@ pub(super) fn wall_sources(
             Box::new(WallSource {
                 index,
                 derived: Arc::clone(&derived),
+                closed: None,
             }) as Box<dyn ComponentSource>
         })
         .collect()
@@ -53,6 +56,15 @@ struct WallSource {
     index: usize,
     /// The derived model with the walls on a Storey of the project.
     derived: Arc<DerivedModel>,
+    /// The windows and doors whose holes it does not have, if any (#655).
+    closed: Option<ClosedOpenings>,
+}
+
+/// The windows and doors the Umbau-Filter of a view hides in a wall that it shows.
+struct ClosedOpenings {
+    ids: BTreeSet<String>,
+    /// The cache key of the wall without their holes.
+    cache_key: String,
 }
 
 impl WallSource {
@@ -60,9 +72,14 @@ impl WallSource {
         &self.derived.walls()[self.index]
     }
 
-    /// The wall, cut at its L corners with the walls of `derived`.
+    /// The wall, cut at its L corners with the walls of `derived`, whole where `closed` says so.
     fn body(&self) -> WallBody {
-        WallBody::joined(self.wall(), &self.derived)
+        let mut body = WallBody::joined(self.wall(), &self.derived);
+        if let Some(closed) = &self.closed {
+            body.openings
+                .retain(|opening| !closed.ids.contains(&opening.entity_id));
+        }
+        body
     }
 }
 
@@ -75,13 +92,38 @@ impl ComponentSource for WallSource {
         self.wall().base_storey()
     }
 
-    /// The kernel's cache key of the wall.
+    /// The kernel's cache key of the wall; without some of its holes that and which ones.
     fn cache_key(&self) -> &str {
-        self.wall().metadata().cache_key()
+        match &self.closed {
+            Some(closed) => &closed.cache_key,
+            None => self.wall().metadata().cache_key(),
+        }
+    }
+
+    /// The wall without the holes of `closed`, among them that of the second leg of a corner
+    /// window, which has the ID of the window.
+    fn with_closed_openings(&self, closed: &BTreeSet<String>) -> Option<Box<dyn ComponentSource>> {
+        let wall = self.wall();
+        let ids: BTreeSet<String> = wall
+            .openings()
+            .iter()
+            .map(|opening| opening.entity_id())
+            .filter(|id| closed.contains(*id))
+            .map(str::to_string)
+            .collect();
+        if ids.is_empty() {
+            return None;
+        }
+        let cache_key = format!("{}:closed{ids:?}", wall.metadata().cache_key());
+        Some(Box::new(Self {
+            index: self.index,
+            derived: Arc::clone(&self.derived),
+            closed: Some(ClosedOpenings { ids, cache_key }),
+        }))
     }
 
     /// One display mesh per layer, cut by the slabs the wall meets.
-    fn bodies(&self, engine: &dyn GeometryEngine) -> Result<Vec<SceneMesh>, GeometryHint> {
+    fn bodies(&self, engine: &dyn GeometryEngine) -> Result<Vec<ComponentMesh>, GeometryHint> {
         let wall = self.wall();
         self.body()
             .display_meshes_meeting(&SlabBody::meeting(wall, &self.derived), engine)
@@ -89,7 +131,7 @@ impl ComponentSource for WallSource {
                 meshes
                     .into_iter()
                     .enumerate()
-                    .map(|(index, mesh)| SceneMesh::of_layer(mesh, wall, index))
+                    .map(|(index, mesh)| ComponentMesh::of_layer(mesh, wall, index))
                     .collect()
             })
             .map_err(|error| GeometryHint {
@@ -102,7 +144,7 @@ impl ComponentSource for WallSource {
     /// cut plane; nothing above it. An area whose Building Material has no cut fill, or one
     /// with a Hatch Pattern that does not exist, has only its outline. The wall is whole where
     /// the Umbau-Filter hides a window or door (#587), also where the second leg of a corner
-    /// window is; its bodies keep the hole.
+    /// window is.
     fn plan_pieces(&self, cut_z: f64, attributes: &PlanAttributes) -> PlanPieces {
         let wall = self.wall();
         let mut pieces = PlanPieces::default();
@@ -183,49 +225,25 @@ impl From<&WallParameters> for SceneWall {
     }
 }
 
-impl SceneMesh {
-    /// The scene mesh of the display mesh of `wall`'s layer `layer_index`.
+impl ComponentMesh {
+    /// The mesh of the scene of the display mesh of `wall`'s layer `layer_index`: each group with
+    /// the Surface of its side, else the layer's.
     fn of_layer(mesh: DisplayMesh, wall: &WallParameters, layer_index: usize) -> Self {
         let surface_id = wall
             .layers()
             .get(layer_index)
             .and_then(|layer| layer.surface())
             .map(str::to_string);
+        let surface_of = |name: &str| {
+            wall.side_surface(name)
+                .or(surface_id.as_deref())
+                .map(str::to_string)
+        };
         Self {
-            groups: face_groups(&mesh, wall, surface_id.as_deref()),
-            entity_id: mesh.entity_id,
-            positions: mesh.positions,
-            normals: mesh.normals,
-            indices: mesh.indices,
-            layer_index: u32::try_from(layer_index).unwrap_or(u32::MAX),
+            geometry: MeshGeometry::of(mesh, surface_of),
             surface_id,
-            wireframe: false,
-            locked: false,
-            ai_access: AiAccess::Free,
-            proposed: None,
         }
     }
-}
-
-/// The groups of `mesh`, a layer of `wall` with the Surface `layer_surface`, each with the
-/// Surface of its side, else the layer's.
-fn face_groups(
-    mesh: &DisplayMesh,
-    wall: &WallParameters,
-    layer_surface: Option<&str>,
-) -> Vec<SceneFaceGroup> {
-    mesh.groups
-        .iter()
-        .map(|group| SceneFaceGroup {
-            name: group.name.clone(),
-            start: group.start,
-            count: group.count,
-            surface_id: wall
-                .side_surface(&group.name)
-                .or(layer_surface)
-                .map(str::to_string),
-        })
-        .collect()
 }
 
 impl SceneLine {

@@ -8,11 +8,15 @@
 //! This module names the kinds and writes the standard set of a new project; validation
 //! owns the rules for the entries and for the references to them.
 
+use std::path::Path;
+
 use serde::Serialize;
 use serde_json::{Value, json};
 
+use crate::component::component_module;
 use crate::component::slab::outline::{has_old_outline, write_old_outline};
 use crate::component::types::{StandardMaterials, all_types, standard_entries};
+use crate::component_kind::ComponentKind;
 use crate::general_material::{complete_general_material, general_entries};
 use crate::id_counters::IdAssignment;
 use crate::line_types::{complete_line_types, standard_line_types};
@@ -23,6 +27,11 @@ use crate::representation::string_field;
 use crate::validation::RECORD_SCHEMA_VERSION;
 use crate::writing::{format_project_record, format_project_record_one_line_from};
 use crate::{CadAttribute, ChangedRecord, ProjectSnapshot};
+
+/// Whether the record at `path`, relative to the project folder, is one of CAD Attributes.
+pub(crate) fn is_cad_record(path: &Path) -> bool {
+    path.starts_with("cad")
+}
 
 /// Name of the one Layer of the standard set, on which new 3D Objects of every kind go.
 const STANDARD_LAYER_NAME: &str = "Wand";
@@ -529,7 +538,10 @@ pub(crate) fn complete_cad_attributes(snapshot: &ProjectSnapshot) -> Vec<Changed
         let Some(json) = record.json() else {
             continue;
         };
-        let lacks_layer = layer.is_some() && json.get("layerRef").is_none();
+        // A promoted detail has the Layer of its host and none of its own (ADR 0022).
+        let inherits = component_module(&ComponentKind::of_record(json))
+            .is_some_and(|module| module.inherits_from_host());
+        let lacks_layer = layer.is_some() && !inherits && json.get("layerRef").is_none();
         if !lacks_layer && !has_old_outline(json) {
             continue;
         }
@@ -538,10 +550,7 @@ pub(crate) fn complete_cad_attributes(snapshot: &ProjectSnapshot) -> Vec<Changed
             continue;
         };
         let mut completed = false;
-        if let Some(layer) = layer
-            .as_deref()
-            .filter(|_| !fields.contains_key("layerRef"))
-        {
+        if let Some(layer) = layer.as_deref().filter(|_| lacks_layer) {
             let index = fields
                 .keys()
                 .position(|key| key == "references" || key == "placement")

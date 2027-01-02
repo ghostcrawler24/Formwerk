@@ -6,6 +6,7 @@ import type {
   ChangeResult,
   CommentThread,
   CompareModelScene,
+  ComponentEntry,
   CompareScene,
   Note,
   ObjectParameter,
@@ -27,6 +28,8 @@ import type {
   StoreyScene,
 } from "../src/backend/BackendClient";
 import { MockBackendClient } from "../src/backend/MockBackendClient";
+import { newProject } from "../src/backend/mock/Scene";
+import type { MockListedComponent } from "../src/backend/mock/Undrawn";
 
 /*
  * Paritäts-Seam (ADR 0001): Tests an Seam B (`crates/application-orchestrator/tests/parity.rs`)
@@ -44,6 +47,8 @@ import { MockBackendClient } from "../src/backend/MockBackendClient";
 interface GoldenFile {
   about: string;
   folder: string;
+  /** Freiformen the project holds from the start (#642), which no call creates. */
+  components?: MockListedComponent[];
   start: unknown;
   steps: GoldenStep[];
 }
@@ -73,7 +78,13 @@ type Played = (...args: unknown[]) => Promise<Result<unknown, ErrorMessage>>;
  * the project, in the view of the Golden Files.
  */
 async function played(golden: GoldenFile, backend: MockBackendClient): Promise<GoldenFile> {
-  const start = answerView(await backend.createProject(`/parity/${golden.folder}`), stateView);
+  const folder = `/parity/${golden.folder}`;
+  const start = answerView(
+    await (golden.components === undefined
+      ? backend.createProject(folder)
+      : backend.openProject(folder)),
+    stateView,
+  );
   const steps: GoldenStep[] = [];
   for (const { call, args } of golden.steps) {
     const called = (backend as unknown as Record<string, Played>)[call].bind(backend);
@@ -97,14 +108,22 @@ async function played(golden: GoldenFile, backend: MockBackendClient): Promise<G
     const view = (data: unknown) =>
       call === "modelCommit"
         ? null
+        : call === "componentList"
+          ? freeformsView(data as ComponentEntry[])
+        : call === "selectByCriteria"
+          ? [...(data as string[])].sort()
         : call === "notes"
           ? notesView(data as Note[])
           : call === "commentThreads" || call === "branchCommentThreads"
           ? commentThreadsView(data as CommentThread[])
           : call === "branchModelScene"
             ? branchModelSceneView(data as AllStoreysScene)
+          : call === "openingDetails"
+            ? data
           : call === "objectParameters"
-            ? surfacesView(data as ObjectParameter[])
+            ? (args[0] as string[]).every((id) => id.startsWith("part-"))
+              ? data
+              : surfacesView(data as ObjectParameter[])
           : call === "branchParameterList"
             ? branchParameterListView(data as ParameterDefinition[])
           : call === "branchCadAttributes"
@@ -148,9 +167,17 @@ async function played(golden: GoldenFile, backend: MockBackendClient): Promise<G
   return { ...golden, start, steps };
 }
 
-/** A mock with one empty folder for the project of `golden`. */
-function mockFor(golden: GoldenFile): MockBackendClient {
-  return new MockBackendClient({ folders: { [`/parity/${golden.folder}`]: { files: [] } } });
+/** A mock with one folder for the project of `golden`, empty but for its Freiformen (#642). */
+function mockFor({ folder: name, components }: GoldenFile): MockBackendClient {
+  const folder = `/parity/${name}`;
+  return new MockBackendClient({
+    folders: {
+      [folder]:
+        components === undefined
+          ? { files: [] }
+          : { project: newProject(folder), components },
+    },
+  });
 }
 
 /**
@@ -350,6 +377,17 @@ test("a mock that offsets a wall 1 cm too far does not answer like the core", as
 
   expect(() => expectParity(actual, golden)).toThrow(/Schritt \d+: offsetWall/);
 });
+
+/**
+ * Where the Freiformen of the Bauteil-Liste are (#642), by ID: the core lists them by their files,
+ * whose folder changes, the mock as its folder gives them.
+ */
+function freeformsView(entries: ComponentEntry[]): unknown {
+  return entries
+    .filter(({ objectType }) => objectType === "freeform" || objectType === "part")
+    .map(({ id, hostId = null, storeyId = null }) => ({ id, hostId, storeyId }))
+    .sort((a, b) => a.id.localeCompare(b.id));
+}
 
 /**
  * Whether one of `settings` says how a plan draws its components (#593), beside the Pen Set and the
@@ -669,6 +707,14 @@ function sceneView(scene: StoreyScene): unknown {
       : {}),
     // The stairs likewise (#609).
     ...((scene.stairs ?? []).length > 0 ? { stairs: (scene.stairs ?? []).map(slabView) } : {}),
+    // The promoted details likewise, by the opening whose mesh has them (#647).
+    ...(scene.meshes.some(({ parts }) => parts != null)
+      ? {
+          parts: scene.meshes.flatMap(({ entityId, parts }) =>
+            parts == null ? [] : [{ entityId, parts }],
+          ),
+        }
+      : {}),
   };
 }
 

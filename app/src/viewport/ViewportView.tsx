@@ -3,6 +3,7 @@ import { useImperativeHandle, useLayoutEffect, useRef, type Ref } from "react";
 import { DEFAULT_PAPER_SCALE } from "./PlanGeometry";
 import type { ViewportComparison } from "./Comparison";
 import type { ViewportMarks } from "./Marks";
+import type { ModelGeometry } from "./MeshTable";
 import type { ViewportProposal } from "./Proposed";
 import { Viewport } from "./Viewport";
 import type {
@@ -36,11 +37,13 @@ export interface ViewportViewProps {
   /** Names the view for screen readers, e.g. „Grundriss Erdgeschoss“. */
   label: string;
   scene: ViewportScene;
+  /** See {@link ViewportOptions.geometryOf}. */
+  geometryOf: (meshKey: string) => ModelGeometry | undefined;
   /**
    * Shown pale under the scene, e.g. the scene of the Storey below, which nothing can hit
    * (see {@link Viewport.setUnderlay}); without it, none.
    */
-  underlay?: Pick<ViewportScene, "meshes" | "outlines"> | null;
+  underlay?: Pick<ViewportScene, "meshes" | "outlines" | "planKeys"> | null;
   /**
    * Model Branches laid over the scene as thin lines in their colours, under the components,
    * which nothing can hit (see {@link Viewport.setOverlays}, #392); without it, none.
@@ -149,6 +152,7 @@ export function ViewportView({
   ref,
   label,
   scene,
+  geometryOf,
   underlay = null,
   overlays = NO_OVERLAYS,
   preview = NO_PREVIEW,
@@ -183,6 +187,7 @@ export function ViewportView({
   const shownAllSignal = useRef(showAllSignal);
   // The latest handlers, so that new functions on every render reach the same viewport.
   const handlers = useRef({
+    geometryOf,
     onPick,
     onDoublePick,
     onContextPick,
@@ -195,6 +200,7 @@ export function ViewportView({
   });
   useLayoutEffect(() => {
     handlers.current = {
+      geometryOf,
       onPick,
       onDoublePick,
       onContextPick,
@@ -213,6 +219,7 @@ export function ViewportView({
       return;
     }
     const created = new Viewport(element, {
+      geometryOf: (meshKey) => handlers.current.geometryOf(meshKey),
       onPick: (entityId, pointer, hotspots, entityIds) =>
         handlers.current.onPick?.(entityId, pointer, hotspots, entityIds),
       onDoublePick: (entityId) => handlers.current.onDoublePick?.(entityId),

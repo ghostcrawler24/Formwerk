@@ -191,6 +191,10 @@ impl GeometryEngine for TimingEngine {
         }
         Ok(mesh)
     }
+
+    fn geometry_version(&self) -> u32 {
+        OpenCascadeEngine.geometry_version()
+    }
 }
 
 fn print_timings(label: &str, timings: StepTimings) {

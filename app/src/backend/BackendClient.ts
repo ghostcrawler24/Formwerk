@@ -1,6 +1,7 @@
 import type { AiOrder, AiOrderAttachments, AiOrderEnded, CadAttributeEdit } from "./bindings";
 import type { BackendProgress, NewWall, WallChain } from "./bindings";
 import type { commands } from "./bindings";
+import type { FoundMeshes } from "./MeshBytes";
 
 export type {
   AllStoreysScene,
@@ -60,8 +61,10 @@ export type {
   Result,
   SceneCorner,
   SceneMesh,
+  SceneMeshPart,
   SceneOutline,
   SceneOpening,
+  ScenePlanKey,
   SceneReveal,
   SceneSlab,
   SceneSlope,
@@ -92,6 +95,7 @@ export type {
 } from "./bindings";
 
 export type { AiAccess, ComponentEntry } from "./bindings";
+export type { MoveIntoBlock } from "./bindings";
 // What the project has of a kind of CAD Attribute to choose for a view, the same for each kind.
 export type {
   ProjectCadAttribute as ProjectLayerCombination,
@@ -113,6 +117,7 @@ export type {
 } from "./bindings";
 export type { ProjectViewOverride } from "./bindings";
 export type { SceneStairShape, WalkingLineEdit, WalkingLineOperation } from "./bindings";
+export type { OpeningDetailEntry, PartPromotion } from "./bindings";
 export type { BranchUpstream, HistoryCommit, ModelBranch, SwitchChoice } from "./bindings";
 export type { MovedId, ProjectRemote, PullOutcome, RemotePage } from "./bindings";
 export type { MergeIntoMain } from "./bindings";
@@ -169,6 +174,7 @@ export type { AiLockAnswer, AiLockQuestion } from "./bindings";
 export type { BackendProgress, ProgressAction } from "./bindings";
 export type { AiDirective, AiDirectiveList, AiDirectiveScope, AiMemory } from "./bindings";
 export type { AiOrderUsage, AiPrice, AiPriceList, AiRates, AiUsage, AiUsageRow } from "./bindings";
+export type { FoundMeshes, MeshFaceGroup, MeshGeometry } from "./MeshBytes";
 
 /** The commands generated from Rust, each with the documentation of its Tauri command. */
 type Commands = typeof commands;
@@ -181,7 +187,8 @@ type Commands = typeof commands;
  *
  * It is the type of the commands that tauri-specta generates from Rust (`commands` in
  * `bindings.ts`) plus the events at the end of an AI order and with the progress of a long
- * action. So a method is documented once, at its Tauri command
+ * action, and {@link BackendClient.meshes}, whose raw bytes tauri-specta has no type for. So a
+ * method is documented once, at its Tauri command
  * (`app/src-tauri/src/commands.rs`, `ai_commands.rs`), from where the text goes into the
  * bindings. Implementations: {@link tauriBackendClient} in the desktop
  * app and {@link MockBackendClient} in tests and in the browser. An operation that did not
@@ -207,6 +214,14 @@ export interface BackendClient
     chain: WallChain,
     savedView?: string | null,
   ): ReturnType<Commands["createWalls"]>;
+
+  /**
+   * The geometry of the display meshes `keys` (`SceneMesh.meshKey`, #619), as the core sends it
+   * in binary form. A key it does not hold any more, e.g. of a state long replaced, is no error
+   * but stands in `missing`. It answers at once, also while a long action runs, and needs no
+   * order among the other calls. Bytes that cannot be read reject the promise.
+   */
+  meshes(keys: readonly string[]): Promise<FoundMeshes>;
 
   /**
    * Calls `listener` with the end of every order from now on (the event `aiOrderEnded`: the

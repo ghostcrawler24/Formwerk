@@ -64,13 +64,14 @@ use crate::profile::Profiler;
 use crate::progress::{Progress, ProgressListener};
 use crate::saved_views::ViewSessions;
 use crate::scene::{ComponentSources, MeshCache, ProjectScenes, RenovationDisplay};
-use crate::state_scene::StatePainter;
+use crate::state_scene::SceneTools;
 
 mod agent_guide;
 pub mod ai;
 mod ai_access;
 mod arrival_in_main;
 mod backend_thread;
+mod block_move;
 mod branch_codes;
 mod branch_view;
 mod branches;
@@ -101,10 +102,12 @@ mod opening_fit;
 mod opening_flip;
 mod opening_move;
 mod opening_multiply;
+mod opening_parts;
 mod opening_rehost;
 mod opening_type_values;
 mod parameter_names;
 mod parameters;
+mod part_promotion;
 mod plan_views;
 mod profile;
 mod progress;
@@ -144,6 +147,7 @@ mod working_changes;
 pub use agent_guide::AGENT_GUIDE_VERSION;
 pub use ai_access::AiAccess;
 pub use backend_thread::{BackendThread, JobAborted};
+pub use block_move::MoveIntoBlock;
 pub use branch_codes::BranchCodeSuggestion;
 pub use branches::{BranchUpstream, HistoryCommit, ModelBranch, SwitchChoice};
 pub use cad_attributes::{
@@ -183,6 +187,7 @@ pub use notes::Note;
 pub use opening_flip::{OpeningFlip, OpeningFlipKind};
 pub use opening_move::OpeningMove;
 pub use opening_multiply::MultiplyOpening;
+pub use opening_parts::OpeningDetailEntry;
 pub use opening_rehost::OpeningRehost;
 pub use opening_type_values::{OpeningTypeSave, OpeningTypeValue};
 pub use parameters::ValueOrigin;
@@ -190,6 +195,7 @@ pub use parameters::{
     CadAttributeKind, ObjectParameter, ParameterBound, ParameterCondition, ParameterDefinition,
     ParameterGroup, ParameterKind, ParameterOption, ParameterSetting, ParameterValue, TableGrid,
 };
+pub use part_promotion::PartPromotion;
 pub use profile::{ActionProfile, PROFILE_PREFIX, Stage, StageRuns};
 pub use progress::{BackendProgress, ProgressAction};
 pub use project_settings::{
@@ -205,19 +211,20 @@ pub use saved_views::{
     ViewCombination, ViewRegion,
 };
 pub use scene::SceneBelow;
-pub use scene::SceneFaceGroup;
 pub use scene::SceneHatchOrientation;
 pub use scene::ViewScene;
 pub use scene::{
     AllStoreysScene, GeometryHint, HatchKind, HatchScale, OutlineKind, SceneAppearance,
     SceneCutPolygon, SceneEmission, SceneHatchLine, SceneHatchPattern, SceneMesh, SceneOutline,
-    ScenePen, SceneSlab, SceneSlope, SceneSlopeDivider, SceneStair, SceneSurface, SceneWall,
-    StoreyScene, WallConnections, WallEnd, WallEndRef,
+    ScenePen, ScenePlanKey, SceneSlab, SceneSlope, SceneSlopeDivider, SceneStair, SceneSurface,
+    SceneWall, StoreyScene, WallConnections, WallEnd, WallEndRef,
 };
-pub use scene::{ComponentSource, PlanAttributes, PlanPieces};
+pub use scene::{ComponentMesh, ComponentSource, PlanAttributes, PlanPieces};
+pub use scene::{FoundMeshes, MeshBytesError, MeshGeometry, MeshStore};
 pub use scene::{LineKind, SceneLine};
 pub use scene::{LineTypeKind, LineTypeScale, SceneDash, SceneLineType};
 pub use scene::{OpeningKind, Protrusion, SceneCorner, SceneOpening, SceneReveal};
+pub use scene::{SceneFaceGroup, SceneMeshPart};
 pub use scene::{SceneStairRise, SceneStairShape, SceneStairSpiral};
 pub use slab_creation::{NewSlab, OutlinePoint};
 pub use slab_cutout::NewSlabCutout;
@@ -244,15 +251,14 @@ pub use working_changes::{
 ///
 /// It is `Send`, so the app can keep it behind a mutex.
 pub struct Orchestrator {
-    geometry_engine: Box<dyn GeometryEngine + Send>,
+    /// The geometry engine, the Component Kinds and the Mesh-Store (`state_scene.rs`).
+    scene_tools: SceneTools,
     /// Shared, so that Push and Fetch use it outside the lock (#405, `remote.rs`).
     version_control: Arc<dyn VersionControl + Send + Sync>,
     user_data_folder: PathBuf,
     open_project: Option<OpenProject>,
     /// Display meshes of the open project's components under their cache key.
     mesh_cache: MeshCache,
-    /// The Component Kinds beside the wall that the scene builds (#266).
-    component_sources: ComponentSources,
     /// Undo Steps of the open project. Kept here, not in [`OpenProject`], which every
     /// change replaces.
     history: History,
@@ -278,7 +284,8 @@ pub struct Orchestrator {
     /// The state of the last commit the Working Changes compare with (#500,
     /// `working_changes.rs`). Behind a cell, because the Working Changes only read the project.
     last_commit: RefCell<Option<working_changes::LastCommit>>,
-    /// Tells whether the project folder still holds the open state (#500); behind a cell for
+    /// What is known of the files of the project folder without reading them again: whether it
+    /// still holds the open state (#500) and which files changed since (#630); behind a cell for
     /// the same reason.
     record_files: RefCell<RecordFiles>,
     /// The account at GitHub with the sign-in that runs (#409, `github.rs`).
@@ -370,12 +377,15 @@ impl Orchestrator {
         user_data_folder: impl Into<PathBuf>,
     ) -> Self {
         Self {
-            geometry_engine,
+            scene_tools: SceneTools {
+                engine: geometry_engine,
+                sources: ComponentSources::default(),
+                mesh_store: MeshStore::default(),
+            },
             version_control: Arc::from(version_control),
             user_data_folder: user_data_folder.into(),
             open_project: None,
             mesh_cache: MeshCache::default(),
-            component_sources: ComponentSources::default(),
             history: History::default(),
             renovation_filter: None,
             view_sessions: ViewSessions::default(),
@@ -407,7 +417,14 @@ impl Orchestrator {
         &mut self,
         sources: impl Fn(&ProjectSnapshot) -> Vec<Box<dyn ComponentSource>> + Send + 'static,
     ) {
-        self.component_sources.add(sources);
+        self.scene_tools.sources.add(sources);
+    }
+
+    /// The Mesh-Store (#618): the geometry of the meshes of the scenes that went out, by their
+    /// Mesh Key. The same store for as long as the orchestrator lives, to be read also while it
+    /// is locked.
+    pub fn mesh_store(&self) -> MeshStore {
+        self.scene_tools.mesh_store.clone()
     }
 
     /// The open project, or [`OrchestratorError::NoOpenProject`] for an operation that
@@ -454,7 +471,8 @@ impl Orchestrator {
         let agent_guide_failure = same.and_then(|open| open.agent_guide_failure.clone());
         let id_migration_pending = same.and_then(|open| open.id_migration_pending.clone());
         let arrival = same.map(|open| open.arrival.clone()).unwrap_or_default();
-        let derived = self.profiler.derived(&snapshot);
+        let before = same.map(|open| (&open.snapshot, open.derived.as_ref()));
+        let derived = self.profiler.derived(&snapshot, before);
         let renovation = RenovationDisplay::of(&snapshot, self.renovation_filter.as_deref());
         let views = self.view_sessions.plans(&snapshot, &id_aliases);
         OpenProject {
@@ -466,14 +484,7 @@ impl Orchestrator {
             report,
             rechecked: RefCell::default(),
             scenes: self.mesh_cache.scenes(
-                &StatePainter {
-                    engine: self.geometry_engine.as_ref(),
-                    sources: &self.component_sources,
-                    views,
-                    renovation,
-                    view: None,
-                    profiler: &self.profiler,
-                },
+                &self.scene_tools.painter(&self.profiler, views, renovation),
                 &snapshot,
                 &derived,
                 Progress::of(self.progress_listener.as_ref(), action),

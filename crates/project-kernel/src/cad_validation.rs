@@ -24,9 +24,12 @@ use serde_json::Value;
 
 use crate::appearance::{COLOR, FILL, PEN, VISIBILITIES, VISIBILITY};
 use crate::cad_attribute_table::pen_number_definition;
+use crate::component::component_module;
 use crate::component::contour::CUT_CONTOUR_LINE_TYPE_REF;
+use crate::component::opening::details::{material_references, type_material_references};
 use crate::component::renovation::STATUSES as RENOVATION_STATUSES;
 use crate::component::types::{all_types, types_of_attribute, value_errors};
+use crate::component_kind::ComponentKind;
 use crate::criteria::{CriterionReference, check_criterion};
 use crate::hatch_orientation::{HATCH_ORIENTATION, is_hatch_orientation};
 use crate::model_view_options::{
@@ -140,10 +143,12 @@ pub(crate) fn validate_own_values(
 }
 
 /// Checks the references of the 3D Object in `record` to CAD Attributes: `layerRef`,
-/// which every 3D Object has, and `parameters.materialRef`, `parameters.assemblyRef`,
+/// which every 3D Object has but for one that has it from its host, and
+/// `parameters.materialRef`, `parameters.assemblyRef`,
 /// `parameters.cutContourPen`, `parameters.boundaryPen` (#180), the Line Types
 /// (`parameters.cutContourLineTypeRef`, #178, `parameters.boundaryLineTypeRef`, #180) and
-/// `parameters.surface` (#196) and `parameters.sideSurfaces` where they are given.
+/// `parameters.surface` (#196), `parameters.sideSurfaces` and the Building Materials of the
+/// details of a window or door (#638) where they are given.
 pub(crate) fn validate_object_cad_references(
     record: &ProjectRecord,
     json: &Value,
@@ -154,7 +159,11 @@ pub(crate) fn validate_object_cad_references(
     let error = |message: String| {
         ValidationDiagnostic::error(Some(record.relative_path().to_path_buf()), message)
     };
+    // A kind that has its Layer from its host says itself that it must have none.
+    let inherits = component_module(&ComponentKind::of_record(json))
+        .is_some_and(|module| module.inherits_from_host());
     match json.get("layerRef") {
+        _ if inherits => {}
         None => diagnostics.push(error(format!("3D Object {id} must declare layerRef"))),
         Some(layer) => match layer.as_str() {
             Some(layer) if resolves(snapshot, layer, CadAttributeKind::Layer) => {}
@@ -183,6 +192,16 @@ pub(crate) fn validate_object_cad_references(
         if !resolves(snapshot, target, kind) {
             diagnostics.push(error(format!(
                 "{object_type} {id} parameters.{field} references missing {} {target}",
+                kind.label()
+            )));
+        }
+    }
+    // The Building Materials of the frame, the leaf etc. of a window or door (#638).
+    for (key, target) in material_references(json) {
+        let kind = CadAttributeKind::BuildingMaterial;
+        if !resolves(snapshot, target, kind) {
+            diagnostics.push(error(format!(
+                "{object_type} {id} parameters.{key} references missing {} {target}",
                 kind.label()
             )));
         }
@@ -1097,6 +1116,15 @@ impl<'a> EntryCheck<'a> {
         let types = types_of_attribute(kind).expect("a component registers each kind of type");
         for message in value_errors(types, entry) {
             self.error(message);
+        }
+        for (key, target) in type_material_references(types, entry) {
+            let kind = CadAttributeKind::BuildingMaterial;
+            if !resolves(self.snapshot, target, kind) {
+                self.error(format_args!(
+                    "values.{key} references missing {} {target}",
+                    kind.label()
+                ));
+            }
         }
     }
 

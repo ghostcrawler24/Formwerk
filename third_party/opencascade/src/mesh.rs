@@ -29,6 +29,20 @@ impl Mesher {
         }
     }
 
+    /// Formwerk: The edges of the triangulated shape as segments between the nodes both faces
+    /// at an edge share, without the edges whose faces meet at less than `crease_angle`
+    /// (radians) everywhere, such as the seam of a boolean in a plane.
+    pub fn crease_edges(&self, crease_angle: f64) -> Result<Vec<[DVec3; 2]>, Error> {
+        let ends = ffi::b_rep_mesh::BRepMesh_crease_edges(self.inner.Shape(), crease_angle)
+            .map_err(|_| Error::UntriangulatedFace)?;
+
+        Ok(ends
+            .as_slice()
+            .chunks_exact(6)
+            .map(|ends| [dvec3(ends[0], ends[1], ends[2]), dvec3(ends[3], ends[4], ends[5])])
+            .collect())
+    }
+
     pub fn mesh(mut self) -> Result<Mesh, Error> {
         let mut vertices = vec![];
         let mut uvs = vec![];

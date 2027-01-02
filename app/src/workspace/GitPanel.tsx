@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { memo, useEffect, useRef, useState } from "react";
 
 import type {
   ErrorMessage,
@@ -15,6 +15,8 @@ import { useDialogFor, useLayoutContract } from "../layout/contract";
 import { Separator } from "../layout/Separator";
 import { useStoredSize } from "../layout/storedSize";
 import { SymbolButton } from "../layout/SymbolButton";
+import { useAnswerEffect, useProject } from "../project/ProjectContext";
+import { useKeptState } from "../project/useKeptState";
 import { useBranches } from "./Branches";
 import { GitBranches, NEW_BRANCH_DIALOG, SwitchChangesDialog } from "./GitBranches";
 import { GitHistory } from "./GitHistory";
@@ -30,7 +32,6 @@ import { GitWorkingChanges } from "./GitWorkingChanges";
 import { useOpenModelCommit } from "./ModelCommitDialog";
 import { MovedBand, arrivedText, movedText } from "./MovedBand";
 import type { SelectionTargets } from "./SelectionTarget";
-import { useWorkingChangesLoader } from "./WorkingChangesSource";
 import "./GitPanel.css";
 
 /** The id of the panel „Git“ in the layout contract. */
@@ -107,15 +108,16 @@ type Exchange = keyof typeof EXCHANGES;
  * (`movedInMerge`). The same band names the objects that got a Main ID when the project was
  * opened (#544, `arrivedInMain` of the state).
  *
- * `project` is the state of the open project; a new one after every change, Rückgängig and
- * Wiederholen makes the parts load anew. `targets` is where a click on a component selects it,
+ * The Working Changes come with every state of the open project (#629), also after a Model Commit;
+ * the Remote, the branches and the history load anew only when the repository may have changed
+ * (`useAnswerEffect`), so a change of the model asks the core for nothing. The panel renders only
+ * when its part of the state changed. `targets` is where a click on a component selects it,
  * `onChanged` takes the state of the project after a switch of branch, `onMergeStarted` the
  * state of a merge started from the branches (#363), `onOpenView` a branch to open a view on
  * (#385), see {@link GitBranches}, `onCompare` a commit of the history to compare with (#394),
  * see {@link GitHistory}.
  */
-export function GitPanel({
-  project,
+export const GitPanel = memo(function GitPanel({
   targets,
   onChanged,
   onMergeStarted,
@@ -123,7 +125,6 @@ export function GitPanel({
   onCompare,
   movedInMerge,
 }: {
-  project: ProjectState;
   targets: SelectionTargets;
   onChanged: (state: ProjectState) => void;
   onMergeStarted: (merge: MergeState) => void;
@@ -142,9 +143,11 @@ export function GitPanel({
     const room = panel.current?.clientHeight ?? 0;
     return room > 0 ? room - ABOVE_HISTORY_MIN_HEIGHT : Infinity;
   };
-  const remote = useRemote(project);
-  const current = useCurrentBranch(project);
-  const loadWorkingChanges = useWorkingChangesLoader(project);
+  const projectName = useProject(nameOf);
+  const arrivedInMain = useProject(arrivedInMainOf);
+  const workingChanges = useProject(workingChangesOf);
+  const remote = useRemote();
+  const current = useCurrentBranch();
   // The call to the Remote that runs, and why the last one was refused.
   const [running, setRunning] = useState<Exchange | null>(null);
   const [refusal, setRefusal] = useState<string | null>(null);
@@ -158,9 +161,10 @@ export function GitPanel({
 
   // The objects that arrived in `main` on opening (#544) stay in the state; the band can be closed.
   const [arrivalClosed, setArrivalClosed] = useState(false);
-  const arrived = arrivalClosed ? [] : (project.arrivedInMain ?? []);
+  const arrived = arrivalClosed ? [] : (arrivedInMain ?? []);
 
-  // A new state of the project makes every part load anew, as after a new branch.
+  // A new state of the project has the Working Changes of the folder as it is now, also edited by
+  // hand, and makes the other parts load anew, as after a new branch.
   async function refresh() {
     const result = await backend.projectState();
     if (result.status === "ok") {
@@ -290,7 +294,7 @@ export function GitPanel({
       <GitRemote
         remote={remote}
         busy={running !== null}
-        projectName={project.name}
+        projectName={projectName}
         onConnect={(address) => void exchange("connect", () => backend.connectRemote(address))}
         onConnectNew={(name, hidden) =>
           void exchange("connect", () => backend.connectNewGithubRepository(name, hidden))
@@ -298,7 +302,7 @@ export function GitPanel({
         onSignIn={() => void signIn()}
       />
       <div className="git-changes-part">
-        <GitWorkingChanges load={loadWorkingChanges} targets={targets} />
+        <GitWorkingChanges {...workingChanges} targets={targets} />
       </div>
       {historyOpen ? (
         <Separator
@@ -321,7 +325,6 @@ export function GitPanel({
             Verlauf
           </button>
           <GitBranches
-            project={project}
             onChanged={onChanged}
             onMergeStarted={(merge, movedUp) => {
               if (movedUp !== undefined) {
@@ -384,8 +387,7 @@ export function GitPanel({
         <SignInAgain refusal={refusal} className="git-sign-in-again" onSignIn={() => void signIn()} />
         <div className="git-section-body" hidden={!historyOpen} style={{ height }}>
           <GitHistory
-            project={project}
-            loadWorkingChanges={loadWorkingChanges}
+            hasWorkingChanges={(workingChanges.changes?.entries.length ?? 0) > 0}
             onChanged={onChanged}
             onCompare={onCompare}
             github={remote?.page?.url ?? null}
@@ -394,36 +396,48 @@ export function GitPanel({
       </section>
     </div>
   );
-}
+});
+
+const nameOf = (project: ProjectState) => project.name;
+const arrivedInMainOf = (project: ProjectState) => project.arrivedInMain;
+const workingChangesOf = (project: ProjectState) => ({
+  changes: project.workingChanges ?? null,
+  failure: project.workingChangesFailure ?? null,
+});
 
 /**
- * The Remote of the open project (#405), loaded anew with every new `project`; `undefined`
- * while it loads, `null` without one or if it cannot be read.
+ * The Remote of the open project (#405), loaded anew whenever the repository may have changed;
+ * `undefined` while it loads, `null` without one or if it cannot be read.
  */
-function useRemote(project: ProjectState): ProjectRemote | null | undefined {
+function useRemote(): ProjectRemote | null | undefined {
   const backend = useBackend();
-  const [remote, setRemote] = useState<ProjectRemote | null | undefined>(undefined);
-  useEffect(() => {
+  const [{ remote }, setRemote] = useKeptState<{ remote: ProjectRemote | null | undefined }>({
+    remote: undefined,
+  });
+  useAnswerEffect(["repository"], (failed) => {
     // Only the answer for the newest state counts.
     let current = true;
     void backend.remote().then((result) => {
       if (current) {
-        setRemote(result.status === "ok" ? result.data : null);
+        setRemote({ remote: result.status === "ok" ? result.data : null });
+        if (result.status === "error") {
+          failed();
+        }
       }
     });
     return () => {
       current = false;
     };
-  }, [backend, project]);
+  }, [backend, setRemote]);
   return remote;
 }
 
 /**
- * The current Model Branch (#406) of `project`, for the Upstream Pull needs; `undefined` while
+ * The current Model Branch (#406), for the Upstream Pull needs; `undefined` while
  * it loads, `null` if it cannot be read.
  */
-function useCurrentBranch(project: ProjectState): ModelBranch | null | undefined {
-  const { loaded } = useBranches(project);
+function useCurrentBranch(): ModelBranch | null | undefined {
+  const { loaded } = useBranches();
   switch (loaded.kind) {
     case "loading":
       return undefined;

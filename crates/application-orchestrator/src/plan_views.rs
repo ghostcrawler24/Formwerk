@@ -29,7 +29,6 @@ use serde_json::Value;
 use crate::progress::Progress;
 use crate::projects::kernel_error;
 use crate::scene::{OverrideDisplay, ProjectScenes, RenovationDisplay};
-use crate::state_scene::StatePainter;
 use crate::{OpenProject, Orchestrator, OrchestratorError, ProjectState};
 
 /// The Pen Set a view chose.
@@ -227,15 +226,10 @@ impl Orchestrator {
     /// The scenes of `project` drawn with what the session chose.
     pub(crate) fn drawn(&mut self, project: &OpenProject) -> ProjectScenes {
         let snapshot = &project.snapshot;
+        let views = self.view_sessions.plans(snapshot, &project.id_aliases);
+        let renovation = RenovationDisplay::of(snapshot, self.renovation_filter.as_deref());
         self.mesh_cache.scenes(
-            &StatePainter {
-                engine: self.geometry_engine.as_ref(),
-                sources: &self.component_sources,
-                views: self.view_sessions.plans(snapshot, &project.id_aliases),
-                renovation: RenovationDisplay::of(snapshot, self.renovation_filter.as_deref()),
-                view: None,
-                profiler: &self.profiler,
-            },
+            &self.scene_tools.painter(&self.profiler, views, renovation),
             snapshot,
             &project.derived,
             Progress::none(),

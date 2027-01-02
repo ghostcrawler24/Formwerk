@@ -6,6 +6,7 @@ import { MockBackendClient, mockProject, mockStoreyScene } from "../src/backend/
 import { viewportContent, type PreviewShape } from "../src/viewport";
 import { stairOfRectangle } from "../src/workspace/StairTool";
 import { selectInPanel } from "./branchSupport";
+import { expectAskedAgain, expectNoOldValue } from "./lateValues";
 import { clientPoint } from "./planSupport";
 import { chooseMethod, findMethodGroup, findToolButton } from "./shellButtons";
 
@@ -324,6 +325,26 @@ test("the infobox of a selected stair shows and changes its values, computed one
   );
 });
 
+test("the infobox of a stair also follows a value its scene does not have (#627)", async () => {
+  const backend = stairBackend();
+  const plan = await openStairTool(backend);
+  click(plan, -3, 0);
+  click(plan, 1, 0);
+  press("Enter");
+  await waitFor(() => expect(viewportContent(plan)?.objectIds).toEqual(["stair-001"]));
+  press("Escape");
+  click(plan, -1.1, 0.3);
+  const construction = () =>
+    within(infobox()).findByRole("combobox", { name: "Konstruktionsart" });
+  await waitFor(async () => expect(await construction()).toHaveValue("solid"));
+
+  fireEvent.change(await construction(), { target: { value: "stringer" } });
+  await waitFor(async () => expect(await construction()).toHaveValue("stringer"));
+
+  fireEvent.click(within(screen.getByRole("banner")).getByRole("button", { name: "Rückgängig" }));
+  await waitFor(async () => expect(await construction()).toHaveValue("solid"));
+});
+
 test("the infobox turns the landing of a stair into winders, marked as experimental (#611)", async () => {
   const backend = stairBackend();
   const plan = await openStairTool(backend);
@@ -482,4 +503,36 @@ test("a spiral stair takes two clicks, the Antritt and the centre, with its own 
       { key: "spiral.angle", value: 270 },
     ]),
   });
+});
+
+test("after Enter the field of a stair keeps what was typed until the new values are there, without the old one in between (#652)", async () => {
+  const backend = stairBackend();
+  const plan = await openStairTool(backend);
+  click(plan, -3, 0);
+  click(plan, 1, 0);
+  press("Enter");
+  await waitFor(() => expect(viewportContent(plan)?.objectIds).toEqual(["stair-001"]));
+  press("Escape");
+  await selectInPanel("Treppe");
+  // Only the selected stair has computed values, the tool shows the next one without.
+  await waitFor(() => expect(infobox()).toHaveTextContent(/Steigungen/));
+  const width = within(infobox()).getByRole("textbox", { name: /Laufbreite/ });
+
+  await expectNoOldValue(backend, width, "1.20", () => {
+    fireEvent.change(width, { target: { value: "1.20" } });
+    fireEvent.keyDown(width, { key: "Enter" });
+  });
+});
+
+test("the infobox of a stair, whose values the core could not give, shows them after the next state", async () => {
+  const backend = stairBackend();
+  const plan = await openStairTool(backend);
+  click(plan, -3, 0);
+  click(plan, 1, 0);
+  press("Enter");
+  await waitFor(() => expect(viewportContent(plan)?.objectIds).toEqual(["stair-001"]));
+  press("Escape");
+  fireEvent.click(await findToolButton("Auswahl"));
+
+  await expectAskedAgain(backend, "stair-001", () => selectInPanel("Treppe"), infobox, "Laufbreite");
 });

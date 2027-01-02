@@ -580,7 +580,6 @@
               "name": "Saved View Bad",
               "operation": "updated",
               "hostId": null,
-              "deletedSubblocks": [],
               "parameters": [
                 {
                   "path": "name",
@@ -602,7 +601,6 @@
               "name": "Saved View Bad Kopie",
               "operation": "created",
               "hostId": null,
-              "deletedSubblocks": [],
               "parameters": [],
               "validation": "valid"
             },
@@ -612,7 +610,6 @@
               "name": "Saved View Bad Kopie 2",
               "operation": "created",
               "hostId": null,
-              "deletedSubblocks": [],
               "parameters": [],
               "validation": "valid"
             }
@@ -816,7 +813,6 @@
               "name": "Saved View Bad Kopie",
               "operation": "created",
               "hostId": null,
-              "deletedSubblocks": [],
               "parameters": [],
               "validation": "valid"
             },
@@ -826,7 +822,6 @@
               "name": "Saved View Umbau",
               "operation": "deleted",
               "hostId": null,
-              "deletedSubblocks": [],
               "parameters": [],
               "validation": "valid"
             }

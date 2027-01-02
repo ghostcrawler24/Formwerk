@@ -17,10 +17,12 @@ use serde_json::{Map, Value};
 use crate::cad_attribute_table::USE_WITH;
 use crate::cad_attributes::{CadAttributeKind, cad_record_text, lists_use};
 use crate::component::component_module;
+use crate::component::opening::details::edit_values;
 use crate::component::renovation::STATUSES as RENOVATION_STATUSES;
 use crate::component::types::{TYPE_REF, all_types, assign, next_code_among, types_of_attribute};
 use crate::component_kind::ComponentKind;
 use crate::connection::RecordEdits;
+use crate::host_chain::attribute_holder;
 use crate::id_counters::IdAssignment;
 use crate::model_view_options;
 use crate::object_parameters::{
@@ -144,15 +146,15 @@ pub fn supplied_cad_attribute_values(kind: CadAttributeKind) -> Vec<Vec<Paramete
 /// How often each CAD Attribute entry of `snapshot` is used, by its ID: the number of 3D
 /// Objects (`layerRef`, the type of a window or door `references.typeRef` (#344),
 /// `parameters.materialRef`, the Building Materials the record names for the parts of a
-/// window, door or stair, `parameters.assemblyRef`, `parameters.cutContourLineTypeRef`,
-/// `parameters.boundaryLineTypeRef`, the Surfaces of `parameters.sideSurfaces` and
-/// `parameters.surface`) and of other entries (a Building Material's `cutHatchRef` and
-/// `surfaceRef`, the `materialRef`, `boundaryLineTypeRef` and `endLineTypeRef` of an
-/// Assembly's layers, the Building Materials of the parts of a Window or Door Type, the Line
-/// Types of an Umbau-Filter, the Criteria Set and the Line Type of an Override-Regel), of Saved
-/// Views (the combination of each kind they name, e.g. the Pen Set, as saved, #583, and what
-/// their own values name like such an entry, #594) and of View Overrides (their Line Type, #591)
-/// that reference it, each counted once. An unused entry is missing.
+/// window, door or stair (those of a promoted detail in its `part`), `parameters.assemblyRef`,
+/// `parameters.cutContourLineTypeRef`, `parameters.boundaryLineTypeRef`, the Surfaces of
+/// `parameters.sideSurfaces` and `parameters.surface`) and of other entries (a Building
+/// Material's `cutHatchRef` and `surfaceRef`, the `materialRef`, `boundaryLineTypeRef` and
+/// `endLineTypeRef` of an Assembly's layers, the Building Materials of the parts of a Window or
+/// Door Type, the Line Types of an Umbau-Filter, the Criteria Set and the Line Type of an
+/// Override-Regel), of Saved Views (the combination of each kind they name, e.g. the Pen Set, as
+/// saved, #583, and what their own values name like such an entry, #594) and of View Overrides
+/// (their Line Type, #591) that reference it, each counted once. An unused entry is missing.
 pub fn cad_attribute_usages(snapshot: &ProjectSnapshot) -> BTreeMap<String, usize> {
     let mut usages = BTreeMap::new();
     let mut count = |references: BTreeSet<&str>| {
@@ -359,12 +361,17 @@ fn layers_where<'s>(
         .map(CadAttribute::id)
 }
 
-/// IDs of the 3D Objects of `snapshot` whose `layerRef` is one of `layers`.
+/// IDs of the 3D Objects of `snapshot` whose `layerRef`, for a promoted detail that of its host,
+/// is one of `layers`.
 fn objects_on(snapshot: &ProjectSnapshot, layers: &BTreeSet<&str>) -> BTreeSet<String> {
     snapshot
         .object_records()
         .filter_map(|record| record.json())
-        .filter(|json| string_field(json, "layerRef").is_some_and(|layer| layers.contains(layer)))
+        .filter(|json| {
+            attribute_holder(snapshot, json)
+                .and_then(|holder| string_field(holder, "layerRef"))
+                .is_some_and(|layer| layers.contains(layer))
+        })
         .filter_map(|json| string_field(json, "id").map(str::to_string))
         .collect()
 }
@@ -591,9 +598,7 @@ fn give_type_values_to_components(
         .map(|object| object.id().to_string())
         .collect();
     for id in users {
-        if let Some(json) = components.object_mut(&id) {
-            assign(snapshot, types, json, None);
-        }
+        edit_values(components, &id, |json| assign(snapshot, types, json, None));
     }
 }
 

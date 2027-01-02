@@ -3833,7 +3833,6 @@
               "name": "Saved View Übersicht",
               "operation": "updated",
               "hostId": null,
-              "deletedSubblocks": [],
               "parameters": [
                 {
                   "path": "overrideRuleRefs",
@@ -5318,7 +5317,6 @@
               "name": "Wand",
               "operation": "updated",
               "hostId": null,
-              "deletedSubblocks": [],
               "parameters": [
                 {
                   "path": "parameters.height",
@@ -5342,7 +5340,6 @@
               "name": "Wand",
               "operation": "updated",
               "hostId": null,
-              "deletedSubblocks": [],
               "parameters": [
                 {
                   "path": "parameters.height",
@@ -5366,7 +5363,6 @@
               "name": "Saved View Übersicht",
               "operation": "updated",
               "hostId": null,
-              "deletedSubblocks": [],
               "parameters": [
                 {
                   "path": "overrideRuleRefs",
@@ -5430,7 +5426,6 @@
               "name": "Wand",
               "operation": "updated",
               "hostId": null,
-              "deletedSubblocks": [],
               "parameters": [
                 {
                   "path": "parameters.height",
@@ -5454,7 +5449,6 @@
               "name": "Wand",
               "operation": "updated",
               "hostId": null,
-              "deletedSubblocks": [],
               "parameters": [
                 {
                   "path": "parameters.height",
@@ -5478,7 +5472,6 @@
               "name": "Saved View Übersicht",
               "operation": "updated",
               "hostId": null,
-              "deletedSubblocks": [],
               "parameters": [
                 {
                   "path": "overrideRuleRefs",
@@ -5547,7 +5540,6 @@
               "name": "Wand",
               "operation": "updated",
               "hostId": null,
-              "deletedSubblocks": [],
               "parameters": [
                 {
                   "path": "parameters.height",
@@ -5571,7 +5563,6 @@
               "name": "Wand",
               "operation": "updated",
               "hostId": null,
-              "deletedSubblocks": [],
               "parameters": [
                 {
                   "path": "parameters.height",
@@ -5595,7 +5586,6 @@
               "name": "Saved View Übersicht",
               "operation": "updated",
               "hostId": null,
-              "deletedSubblocks": [],
               "parameters": [
                 {
                   "path": "overrideRuleRefs",

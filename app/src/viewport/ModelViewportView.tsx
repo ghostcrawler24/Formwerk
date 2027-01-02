@@ -2,10 +2,12 @@ import { useLayoutEffect, useRef } from "react";
 
 import type { ViewportModelComparison } from "./Comparison";
 import type { ViewportMarks } from "./Marks";
+import type { ModelGeometry } from "./MeshTable";
 import {
   ModelViewport,
   type ModelCamera,
   type ModelDisplayMode,
+  type ModelHit,
   type ModelScene,
 } from "./ModelViewport";
 import type { ViewportProposal } from "./Proposed";
@@ -16,12 +18,16 @@ export interface ModelViewportViewProps {
   /** Names the view for screen readers, e.g. „3D“. */
   label: string;
   scene: ModelScene;
+  /** See {@link ModelViewportOptions.geometryOf}. */
+  geometryOf: (meshKey: string) => ModelGeometry | undefined;
   /** The IDs of the components to draw highlighted, e.g. the selection; without it, none. */
   highlighted?: ReadonlySet<string>;
   /** See {@link ModelViewport.setDisplayMode}; without it, simply shaded. */
   displayMode?: ModelDisplayMode;
   /** See {@link ModelViewportOptions.onPick}. */
   onPick?: (entityId: string | null, modifiers: { readonly shift: boolean }) => void;
+  /** See {@link ModelViewportOptions.onContextPick}. */
+  onContextPick?: (hit: ModelHit | null, at: { readonly x: number; readonly y: number }) => void;
   /** See {@link ModelViewportOptions.onOpen}. */
   onOpen?: (entityId: string) => void;
   /**
@@ -66,9 +72,11 @@ const NOTHING_HIGHLIGHTED: ReadonlySet<string> = new Set();
 export function ModelViewportView({
   label,
   scene,
+  geometryOf,
   highlighted = NOTHING_HIGHLIGHTED,
   displayMode = "shaded",
   onPick,
+  onContextPick,
   onOpen,
   proposed = null,
   pointerStyle = "crosshair",
@@ -82,9 +90,9 @@ export function ModelViewportView({
   const viewport = useRef<ModelViewport | null>(null);
   const showAll = useRef(false);
   // The latest handlers, so that new functions on every render reach the same viewport.
-  const handlers = useRef({ onPick, onOpen, onCamera });
+  const handlers = useRef({ geometryOf, onPick, onContextPick, onOpen, onCamera });
   useLayoutEffect(() => {
-    handlers.current = { onPick, onOpen, onCamera };
+    handlers.current = { geometryOf, onPick, onContextPick, onOpen, onCamera };
   });
 
   useLayoutEffect(() => {
@@ -93,7 +101,9 @@ export function ModelViewportView({
       return;
     }
     const created = new ModelViewport(element, {
+      geometryOf: (meshKey) => handlers.current.geometryOf(meshKey),
       onPick: (entityId, modifiers) => handlers.current.onPick?.(entityId, modifiers),
+      onContextPick: (hit, at) => handlers.current.onContextPick?.(hit, at),
       onOpen: (entityId) => handlers.current.onOpen?.(entityId),
       onCamera: (moved) => handlers.current.onCamera?.(moved),
     });

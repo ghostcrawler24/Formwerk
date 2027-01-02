@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 
+import { useProjectEffect } from "../project/ProjectContext";
 import type { PreviewShape, ViewportDrag } from "../viewport";
 import { sessionSetting } from "./SessionSettings";
 
@@ -15,7 +16,10 @@ interface SelectablePart {
  * `openings`, also without a mesh of its own.
  */
 export interface SelectableScene {
-  readonly meshes: readonly SelectablePart[];
+  readonly meshes: readonly (SelectablePart & {
+    /** The promoted details in the mesh (#646), on the Layer of its component. */
+    readonly parts?: readonly { readonly entityId: string }[] | null;
+  })[];
   readonly openings?: readonly SelectablePart[] | null;
 }
 
@@ -144,6 +148,12 @@ export function useSelection(
     setIdsUndrawn(undrawn);
     setIds(selectableIn(ids, scene, undrawn));
   }
+  // The new components of a change ({@link Selection.selectNew}) may lie elsewhere or be hidden:
+  // then its state leaves this scene the same object, and they go here.
+  useProjectEffect(
+    () => setIds((current) => selectableIn(current, scene, undrawn)),
+    [scene, undrawn],
+  );
 
   return {
     ids,
@@ -229,6 +239,9 @@ function selectableIn(
   scene: SelectableScene,
   undrawn: readonly string[],
 ): ReadonlySet<string> {
+  if (ids.size === 0) {
+    return ids;
+  }
   const known = new Set([...partsOf(scene).map((part) => part.entityId), ...undrawn]);
   const kept = unlocked([...ids], scene).filter((id) => known.has(id));
   return kept.length === ids.size ? ids : new Set(kept);
@@ -243,14 +256,25 @@ function lockedIn(scene: SelectableScene): ReadonlySet<string> {
   );
 }
 
-/** The IDs of the components `scene` shows, each once, e.g. for Strg+A. */
+/**
+ * The IDs of the components `scene` shows, each once, e.g. for Strg+A; an opening stands for its
+ * promoted details, which are selected with it.
+ */
 export function componentIds(scene: SelectableScene): string[] {
-  return [...new Set(partsOf(scene).map((part) => part.entityId))];
+  return [
+    ...new Set([...scene.meshes, ...(scene.openings ?? [])].map((part) => part.entityId)),
+  ];
 }
 
-/** The meshes of `scene` and its openings. */
+/** The meshes of `scene`, the promoted details in them (#646) and its openings. */
 function partsOf(scene: SelectableScene): readonly SelectablePart[] {
-  return [...scene.meshes, ...(scene.openings ?? [])];
+  return [
+    ...scene.meshes.flatMap((mesh) => [
+      mesh,
+      ...(mesh.parts ?? []).map(({ entityId }) => ({ entityId, locked: mesh.locked })),
+    ]),
+    ...(scene.openings ?? []),
+  ];
 }
 
 /** Those of `ids` that are not on a locked Layer of `scene`. */

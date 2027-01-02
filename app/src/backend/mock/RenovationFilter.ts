@@ -11,6 +11,7 @@ import {
   type MockAttributes,
 } from "./Attributes";
 import type { MockProjectState } from "./MockProject";
+import { openingOf } from "./PartDetails";
 import { findStair } from "./Stairs";
 
 /** The Umbau-Filter that applies with `chosen`: that entry if the project has it, else the first. */
@@ -31,10 +32,12 @@ export function hiddenStatuses(filter: MockAttributeEntry | undefined): readonly
 
 /**
  * The Renovation Status by which the floor plan of `state` draws the component `entityId`; one
- * without the field, e.g. one no scene of the mock draws, is new.
+ * without the field, e.g. one no scene of the mock draws, is new, a promoted detail has that of
+ * its opening (ADR 0022).
  */
 export function mockRenovationStatus(state: MockProjectState, entityId: string): string {
-  const status = (state.parameters.get(entityId) ?? findStair(state, entityId)?.values)
+  const id = openingOf(state, entityId);
+  const status = (state.parameters.get(id) ?? findStair(state, id)?.values)
     ?.renovationStatus;
   return status === "demolish" || status === "existing" ? status : "new";
 }

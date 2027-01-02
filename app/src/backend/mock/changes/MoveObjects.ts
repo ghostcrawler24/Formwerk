@@ -2,14 +2,20 @@ import type { ProjectState } from "../../BackendClient";
 import { withoutConnections } from "../Connections";
 import { changedTo, invalid, type MockChange } from "../MockProject";
 import { transformedSlab } from "../Slabs";
+import { listedComponents } from "../Undrawn";
 
 /**
  * „Verschieben“ of the walls and slabs `entityIds` by `offset`: their meshes and axes (a slab's
  * outline, #306) move along x and y; z stays. A connection to a wall that stays where it is dissolves, in both walls.
+ * What sits in one of them goes along (see {@link listedComponents}).
  */
-export function moveObjects(entityIds: string[], offset: [number, number]): MockChange {
+export function moveObjects(selected: string[], offset: [number, number]): MockChange {
   return (state) => {
     const { project } = state;
+    const entityIds = listedComponents(state, selected, "moves");
+    if (typeof entityIds === "string") {
+      return invalid(entityIds);
+    }
     // The kernel's invalid changes the UI can send, in its wording. The mock knows walls only
     // by their meshes, so it has neither Subblocks nor components without an axis.
     const shown = new Set(

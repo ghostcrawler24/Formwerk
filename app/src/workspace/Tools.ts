@@ -10,7 +10,7 @@ import type {
   SceneStair,
   SceneWall,
 } from "../backend/BackendClient";
-import { useBackendActivity, useLockReason } from "../backend/BackendContext";
+import { useBackendActivity, useLockReason, useMeshStore } from "../backend/BackendContext";
 import { useAction, useInfobox, useLayoutContract } from "../layout/contract";
 import { useShortcuts, type Shortcuts } from "../shortcuts/useShortcuts";
 import type {
@@ -24,15 +24,17 @@ import { refused, type ChangeHandler } from "./Changes";
 import type { ContextMenuItem } from "./ContextMenu";
 import { useClipboardActions } from "./Clipboard";
 import { useCommentDialog } from "./CommentDialog";
-import { useUndrawnIds } from "./ComponentListSource";
+import { useDetailComponents, useNestableComponents, useUndrawnIds } from "./ComponentListSource";
 import { useOpenIssueDialog } from "./IssueDialog";
 import { useContextPick, type ViewAppearance } from "./ContextPick";
 import { drawingAid, snapRadiusAt, snapsToPoints } from "./DrawingAid";
 import { useEditActions } from "./EditActions";
 import { type EyedropperAction, useEyedropper } from "./Eyedropper";
+import { useHostPick } from "./HostPick";
 import type { InputAids } from "./InputAids";
 import { useLayerEntries } from "./LayerEntries";
 import { markedOf, touchedBy, useMarquee, useMarqueeSubjects } from "./Marquee";
+import { usePartInfobox } from "./PartInfobox";
 import type { PetPaletteEntry } from "./PetPalette";
 import { useObjectSettingsDialog, useToolPresetsDialog } from "./ObjectSettingsDialog";
 import { REFERENCE_SIDE_ACTION } from "./ReferenceSide";
@@ -44,6 +46,7 @@ import {
   type SelectableScene,
   type Selection,
 } from "./Selection";
+import { useSelectionOfHosts } from "./SelectedDetails";
 import { useSessionSetting } from "./SessionSettings";
 import {
   DEFAULT_TOOL,
@@ -275,6 +278,7 @@ export function useTools({
 }): Tools {
   const contract = useLayoutContract();
   const activity = useBackendActivity();
+  const meshStore = useMeshStore();
   // Why nothing of the project can be changed now, while a long action runs (#502).
   const locked = useLockReason();
   // The tool on, and the one laid over it, e.g. „Messen“ over „Wand“ (#164).
@@ -288,6 +292,10 @@ export function useTools({
   const [selectionMethod] = useSessionSetting(SELECTION_METHOD);
   // What the project has on the Storey without a drawing, e.g. a Freiform (#554).
   const undrawn = useUndrawnIds(storeyId, savedViewId);
+  const nestable = useNestableComponents();
+  const details = useDetailComponents();
+  // While on, the clicks name the host of „In Block aufnehmen“ (#642) and reach no tool.
+  const hostPick = useHostPick();
   const selection = useSelection(scene, selectionMethod, undrawn);
   const [marquee] = useMarquee(storeyId);
   // The track of this tab; the tools get it with the input aids.
@@ -307,12 +315,19 @@ export function useTools({
   };
   // What touches the Markierungsbereich, which Strg+A and the searches keep to.
   const marked = useMemo(
-    () => (marquee === null ? null : touchedBy(marquee.points, scene)),
-    [marquee, scene],
+    () =>
+      marquee === null
+        ? null
+        : touchedBy(marquee.points, scene, meshStore.geometry),
+    [marquee, scene, meshStore],
   );
   const within = (entityIds: readonly string[]) => markedOf(marked, entityIds);
   // What „Verschieben“, „Kopieren“ and „Ausschneiden“ take of the selection.
-  const limited = useMarqueeSubjects(selection, within, marquee);
+  const limited = useMarqueeSubjects(
+    useSelectionOfHosts(selection, { details, nestable, openings: scene.openings ?? undefined }),
+    within,
+    marquee,
+  );
   const userOrigin = useUserOriginAction({
     walls: scene.walls,
     aids: tracked,
@@ -330,7 +345,9 @@ export function useTools({
     walls: scene.walls,
     slabs: scene.slabs ?? undefined,
     openings: scene.openings ?? undefined,
+    nestable,
     stairs: scene.stairs ?? undefined,
+    details,
     aids: tracked,
     handleChange: finished,
     handleCommand: handleChange,
@@ -382,7 +399,7 @@ export function useTools({
     return keptPoints.length > 0;
   };
   /** Opens the settings dialog for the components `entityIds`, e.g. walls, slabs, windows. */
-  const openSettings = useObjectSettingsDialog(onChanged);
+  const openSettings = useObjectSettingsDialog(onChanged, selection.select);
   // The dialog „Werkzeug-Voreinstellungen“, which each tool opens for its own.
   useToolPresetsDialog();
   /** Opens the dialog „Kommentar“ for the components `entityIds` (#383). */
@@ -439,6 +456,7 @@ export function useTools({
                 back: () => endOver(),
               },
         edits,
+        details,
         eyedropper,
         hovered: hoveredId,
         clearTrack,
@@ -473,6 +491,7 @@ export function useTools({
    * with any choice, also of „Auswahl“ while it is on.
    */
   const switchTo = (next: ToolId) => {
+    hostPick.cancel();
     cancelEdit();
     userOrigin.cancel();
     clearTrack();
@@ -628,10 +647,16 @@ export function useTools({
     handleChange,
   });
   const contextPick = useContextPick({
-    cancels: [userOrigin.cancel, endOver, ...instances.map((instance) => instance.cancel)],
+    cancels: [
+      userOrigin.cancel,
+      hostPick.cancel,
+      endOver,
+      ...instances.map((instance) => instance.cancel),
+    ],
     clearTrack,
     selecting: editable,
     selection,
+    details,
     actions: contextMenu,
     openSettings,
     appearance,
@@ -682,6 +707,14 @@ export function useTools({
     handleChange,
   });
 
+  // The fields of the infobox for the selected detail promoted out of a window or door (#648).
+  usePartInfobox({
+    selection,
+    hidden: hidden.includes("window"),
+    onChange: cancelEdit,
+    handleChange,
+  });
+
   // With „Messen“ on, the walls it measures are highlighted besides the selection.
   const shownHighlighted = shown.highlighted;
   const highlighted = useMemo(
@@ -694,7 +727,7 @@ export function useTools({
 
   // Why a limited command did not start stands over the hint of the tool, not of an Edit Action.
   const limitedHint = edits.editing === undefined ? limited.hint : null;
-  const hint = locked ?? userOrigin.hint ?? limitedHint ?? shown.hint;
+  const hint = locked ?? userOrigin.hint ?? hostPick.hint ?? limitedHint ?? shown.hint;
   useEffect(() => {
     contract.setStatus("hint", hint);
     return () => contract.setStatus("hint", null);
@@ -719,7 +752,7 @@ export function useTools({
     selection,
     within,
     // While „Benutzerursprung setzen“ is on, the pointer and its click go to it alone.
-    preview: userOrigin.active ? userOrigin.preview : shown.preview,
+    preview: userOrigin.active ? userOrigin.preview : hostPick.on ? [] : shown.preview,
     keptPoints: shownKeptPoints,
     pointerField:
       field === null || !changing
@@ -740,6 +773,9 @@ export function useTools({
         userOrigin.onPointer(pointer);
         return;
       }
+      if (hostPick.on) {
+        return;
+      }
       if (pointer.kind === "click" && draws && locked === null && waits()) {
         return;
       }
@@ -750,13 +786,20 @@ export function useTools({
       }
     },
     onPick: (entityId, pointer, hotspots) => {
-      if (userOrigin.active || shownLocked) {
+      if (userOrigin.active) {
+        return;
+      }
+      if (hostPick.on) {
+        hostPick.pick(entityId);
+        return;
+      }
+      if (shownLocked) {
         return;
       }
       shown.onPick?.(entityId, pointer, hotspots);
     },
     onDoublePick: (entityId) => {
-      if (!shownLocked) {
+      if (!shownLocked && !hostPick.on) {
         shown.onDoublePick?.(entityId);
       }
     },
@@ -767,7 +810,11 @@ export function useTools({
       }
     },
     onLeave: () => setTrack(trackLeft),
-    onDrag: (drag) => shown.onDrag?.(drag),
+    onDrag: (drag) => {
+      if (!hostPick.on) {
+        shown.onDrag?.(drag);
+      }
+    },
     onContextPick: contextPick.onContextPick,
     contextMenu: contextPick.contextMenu,
   };

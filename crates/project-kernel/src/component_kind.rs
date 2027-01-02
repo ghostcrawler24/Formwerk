@@ -8,7 +8,6 @@
 
 use serde_json::Value;
 
-use crate::component::component_module;
 use crate::representation::string_field;
 
 /// The kind of a 3D Object; the known ones are the MVP object type set.
@@ -26,6 +25,8 @@ pub enum ComponentKind {
     Freeform,
     /// Object (`genericObject`), an imported mesh.
     GenericObject,
+    /// Gefördertes Detail (`part`) of a window or door (ADR 0022), e.g. its frame.
+    Part,
     /// Treppe (`stair`).
     Stair,
     /// Any other text, also an empty one for a record without `type`.
@@ -54,13 +55,14 @@ impl ComponentRole {
 impl ComponentKind {
     /// Every known kind, the MVP object type set, in the order of the enum: for whoever lists
     /// them, e.g. the documentation for the AI (#286).
-    pub const KNOWN: [ComponentKind; 7] = [
+    pub const KNOWN: [ComponentKind; 8] = [
         Self::Wall,
         Self::Slab,
         Self::Window,
         Self::Door,
         Self::Freeform,
         Self::GenericObject,
+        Self::Part,
         Self::Stair,
     ];
 
@@ -73,6 +75,7 @@ impl ComponentKind {
             "door" => Self::Door,
             "freeform" => Self::Freeform,
             "genericObject" => Self::GenericObject,
+            "part" => Self::Part,
             "stair" => Self::Stair,
             other => Self::Other(other.to_string()),
         }
@@ -93,6 +96,7 @@ impl ComponentKind {
             Self::Door => "door",
             Self::Freeform => "freeform",
             Self::GenericObject => "genericObject",
+            Self::Part => "part",
             Self::Stair => "stair",
             Self::Other(text) => text,
         }
@@ -103,9 +107,10 @@ impl ComponentKind {
         !matches!(self, Self::Other(_))
     }
 
-    /// Whether a component of the kind sits in a host, as its module says, e.g. a window.
-    pub(crate) fn is_subblock(&self) -> bool {
-        component_module(self).is_some_and(|module| module.role() == ComponentRole::Subblock)
+    /// Whether a component of the kind is an opening, which cuts its hole out of its wall: a
+    /// window or a door. No other Subblock of a wall does.
+    pub(crate) fn is_opening(&self) -> bool {
+        matches!(self, Self::Window | Self::Door)
     }
 
     /// What the UI and the chat call an object of this kind, e.g. „Wand“; `None` for a kind
@@ -177,6 +182,12 @@ impl ComponentKind {
                 with_article: "Die Freiform",
                 plural: "Freiformen",
                 genitive: "der Freiform",
+            }),
+            Self::Part => Some(&KindNames {
+                name: "Detail",
+                with_article: "Das Detail",
+                plural: "Details",
+                genitive: "des Details",
             }),
             Self::Stair => Some(&KindNames {
                 name: "Treppe",

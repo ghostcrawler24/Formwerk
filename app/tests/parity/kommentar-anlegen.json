@@ -387,7 +387,6 @@
               "name": "Kommentar",
               "operation": "created",
               "hostId": null,
-              "deletedSubblocks": [],
               "parameters": [],
               "validation": "valid"
             }

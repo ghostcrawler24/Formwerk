@@ -1,22 +1,26 @@
 //! „Löschen“: 3D Objects go together with everything that sits in them through
 //! `references.hostRef`, at any depth (Verschachtelung), and with their View Overrides in every
-//! View (#591). Annotation Objects that refer to a deleted 3D Object stay; validation warns
-//! them as orphaned.
+//! View (#591). A promoted detail (`part`, ADR 0022) is taken back: its window or door stays and
+//! gets its values (#644). Annotation Objects that refer to a deleted 3D Object stay; validation
+//! warns them as orphaned.
 //! A wall connected to a deleted wall loses that connection (Verknüpfung).
 
 use std::collections::BTreeSet;
 
+use crate::component::opening::details::{promoted_from, taken_back};
 use crate::connection::RecordEdits;
+use crate::host_chain::hosted_in;
 use crate::id_counters::IdAssignment;
+use crate::representation::object_json;
 use crate::view_override::deleted_view_overrides_of;
-use crate::{ChangedRecord, ProjectKernelError, ProjectSnapshot};
+use crate::{ChangedRecord, Object3d, ProjectKernelError, ProjectSnapshot};
 
 /// The records „Löschen“ of the 3D Objects `ids` deletes, by path: theirs and those of
-/// every 3D Object whose `references.hostRef` names a deleted one, level by level until
-/// none is added. Then the records of the walls that lose their connection to a deleted
-/// wall, the View Overrides of the deleted 3D Objects, and `id-counters.json`, if a counter is
-/// below the number of a deleted ID, so that this ID never comes back. No ID, an unknown one or
-/// one of another kind of Project Entity (in M2 also an Annotation Object) is a
+/// every 3D Object that sits in one of them through `references.hostRef`, at any depth. Then the
+/// records of the walls that lose their connection to a deleted wall and of the windows and doors that stay without a deleted `part` and get its values,
+/// the View Overrides of the deleted 3D Objects, and `id-counters.json`, if a counter is below
+/// the number of a deleted ID, so that this ID never comes back. No ID, an unknown one or one of
+/// another kind of Project Entity (in M2 also an Annotation Object) is a
 /// [`ProjectKernelError::InvalidChange`] naming it.
 pub(crate) fn delete_objects(
     snapshot: &ProjectSnapshot,
@@ -40,23 +44,8 @@ pub(crate) fn delete_objects(
     }
 
     let mut deleted = ids.iter().map(String::as_str).collect::<BTreeSet<_>>();
-    loop {
-        let hosted = snapshot
-            .objects()
-            .iter()
-            .filter(|object| !deleted.contains(object.id()))
-            .filter(|object| {
-                object
-                    .host_reference()
-                    .is_some_and(|host| deleted.contains(host))
-            })
-            .map(|object| object.id())
-            .collect::<Vec<_>>();
-        if hosted.is_empty() {
-            break;
-        }
-        deleted.extend(hosted);
-    }
+    let hosted = hosted_in(snapshot, deleted.iter().copied());
+    deleted.extend(hosted.into_iter().map(Object3d::id));
 
     let mut counters = IdAssignment::new(snapshot);
     for id in &deleted {
@@ -69,9 +58,26 @@ pub(crate) fn delete_objects(
         .map(|object| ChangedRecord::new(snapshot, object.record_path(), None))
         .collect::<Vec<_>>();
 
-    let mut partners = RecordEdits::new(snapshot);
-    partners.remove_connections_to(&deleted);
-    records.extend(partners.into_changed_records());
+    let mut staying = RecordEdits::new(snapshot);
+    staying.remove_connections_to(&deleted);
+    let openings = deleted
+        .iter()
+        .filter_map(|id| promoted_from(snapshot, object_json(snapshot, id)?))
+        .map(|(_, host)| host.id())
+        .filter(|host| !deleted.contains(host))
+        .collect::<BTreeSet<_>>();
+    for id in openings {
+        let Some(before) = object_json(snapshot, id) else {
+            continue;
+        };
+        let after = taken_back(snapshot, before, &deleted);
+        if after != *before
+            && let Some(json) = staying.object_mut(id)
+        {
+            *json = after;
+        }
+    }
+    records.extend(staying.into_changed_records());
     records.extend(deleted_view_overrides_of(snapshot, &mut counters, &deleted));
     records.extend(counters.changed_record());
     Ok(records)

@@ -1,0 +1,26 @@
+{
+  "id": "window-001",
+  "recordSchemaVersion": 1,
+  "type": "window",
+  "role": "subblock",
+  "name": "Hosted Window",
+  "layerRef": "layer-001",
+  "references": {
+    "hostRef": "wall-001"
+  },
+  "placement": {
+    "coordinateFrame": "host"
+  },
+  "parameters": {
+    "opening": {
+      "centerDistanceAlongHost": 2.0,
+      "width": 1.0,
+      "height": 1.2
+    },
+    "sillHeight": 0.9,
+    "frame": {
+      "width": 0.09,
+      "depth": 0.1
+    }
+  }
+}

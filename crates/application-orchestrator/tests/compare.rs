@@ -59,6 +59,7 @@ fn the_compare_mode_marks_the_working_changes_against_the_last_commit_and_follow
             ("wall-001", ChangeOperation::Updated),
             ("wall-004", ChangeOperation::Created),
             ("wall-002", ChangeOperation::Deleted),
+            ("window-001", ChangeOperation::Deleted),
         ]
     );
     assert_eq!(
@@ -175,6 +176,7 @@ fn what_the_umbau_filter_of_the_floor_plan_hides_is_hidden_in_the_commit_too() {
         [
             ("wall-001", ChangeOperation::Deleted),
             ("wall-002", ChangeOperation::Deleted),
+            ("window-001", ChangeOperation::Deleted),
         ]
     );
     assert_eq!(
@@ -263,6 +265,7 @@ fn a_layer_hidden_in_the_working_changes_hides_what_comes_from_the_commit_too() 
         [
             ("wall-001", ChangeOperation::Updated),
             ("wall-002", ChangeOperation::Deleted),
+            ("window-001", ChangeOperation::Deleted),
         ]
     );
     assert!(

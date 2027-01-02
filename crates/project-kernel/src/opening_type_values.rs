@@ -5,14 +5,22 @@
 //! into its type, which changes every window of the type that does not override it, and the
 //! file of the window and the file of the types change in one change; „Als Typ speichern“
 //! makes a new type of the values of a window, which then names it and loses them.
+//!
+//! The values of a promoted detail (`part`, ADR 0022) are those of its window: all three take
+//! them from the `part` and leave it promoted. The two that move one value also take the ID of
+//! the `part` for a value of its detail, since it shows them (#644).
 
 use serde_json::{Value, json};
 
 use crate::cad_attributes::cad_record_text;
 use crate::component::component_module;
+use crate::component::opening::details::{
+    edit_values, lost_part, opening_of_value, own_values, promoted_detail_stays,
+    refuse_type_of_part,
+};
 use crate::component::types::{
     assign, next_code_among, overrides, read_type_value, reset, type_value_field,
-    types_of_component, values_of_component, write_type_value,
+    types_of_component, values_of_component, with_type, write_type_value,
 };
 use crate::connection::RecordEdits;
 use crate::id_counters::IdAssignment;
@@ -24,7 +32,7 @@ use crate::{ChangedRecord, ProjectKernelError, ProjectSnapshot};
 /// A value of the type of a window or door, by the key of its parameter list.
 #[derive(Debug, Clone, PartialEq)]
 pub struct OpeningTypeValue {
-    /// ID of the window or door, which has a type.
+    /// ID of the window or door, which has a type, or of its promoted detail with the value.
     pub entity_id: String,
     /// The key of the value, one a type holds, e.g. `frame.depth`.
     pub key: String,
@@ -43,11 +51,13 @@ pub struct OpeningTypeSave {
 /// with a new entry at its end (the next ID and the next code of its kind, the name of `save`
 /// and every value of a type the window has, its own or those of its type), the file of the
 /// window, which names the new type and loses those values, and `id-counters.json`. An ID that
-/// is no window or door is a [`ProjectKernelError::InvalidChange`].
+/// is no window or door is a [`ProjectKernelError::InvalidChange`], that of a promoted detail is
+/// refused.
 pub(crate) fn save_as_type(
     snapshot: &ProjectSnapshot,
     save: &OpeningTypeSave,
 ) -> Result<(Vec<String>, Vec<ChangedRecord>), ProjectKernelError> {
+    refuse_type_of_part(snapshot, &save.entity_id)?;
     let types = types_of_component(snapshot, &save.entity_id)?;
     let type_kind = types.kind();
     let (_, _, json) = component(snapshot, &save.entity_id)?;
@@ -70,14 +80,14 @@ pub(crate) fn save_as_type(
         "values": values_of_component(snapshot, types, json),
     }));
     let mut edits = RecordEdits::new(snapshot);
-    if let Some(json) = edits.object_mut(&save.entity_id) {
+    edit_values(&mut edits, &save.entity_id, |json| {
         assign(
             snapshot,
             types,
             json,
             Some(&ParameterValue::Text(id.clone())),
         );
-    }
+    });
     let mut records = vec![ChangedRecord::new(
         snapshot,
         path,
@@ -102,10 +112,11 @@ pub(crate) fn take_into_type(
     snapshot: &ProjectSnapshot,
     value: &OpeningTypeValue,
 ) -> Result<Vec<ChangedRecord>, ProjectKernelError> {
-    let OpeningTypeValue { entity_id, key } = value;
+    let key = &value.key;
+    let entity_id = opening_of_value(snapshot, &value.entity_id, key)?;
     let (types, field, entry) = type_value_field(snapshot, entity_id, key)?;
     let (_, _, json) = component(snapshot, entity_id)?;
-    if !overrides(types, &field, json, entry.json()) {
+    if !overrides(types, &field, &own_values(snapshot, json), entry.json()) {
         return Ok(Vec::new());
     }
     let setting = ParameterSetting {
@@ -145,9 +156,9 @@ pub(crate) fn take_into_type(
         )));
     }
     let mut edits = RecordEdits::new(snapshot);
-    if let Some(json) = edits.object_mut(entity_id) {
+    edit_values(&mut edits, entity_id, |json| {
         reset(types, &field, json, taken);
-    }
+    });
     let mut records = vec![ChangedRecord::new(
         snapshot,
         path,
@@ -160,15 +171,21 @@ pub(crate) fn take_into_type(
 
 /// The records of „Auf Typ zurücksetzen“ `value`: the file of the window without the value,
 /// none if it does not override it. A key that is no value of a type, an ID that is no window
-/// or door and one without a type are a [`ProjectKernelError::InvalidChange`].
+/// or door and one without a type are a [`ProjectKernelError::InvalidChange`]; switching off a
+/// promoted sill the type lacks is refused.
 pub(crate) fn reset_to_type(
     snapshot: &ProjectSnapshot,
     value: &OpeningTypeValue,
 ) -> Result<Vec<ChangedRecord>, ProjectKernelError> {
-    let (types, field, entry) = type_value_field(snapshot, &value.entity_id, &value.key)?;
+    let entity_id = opening_of_value(snapshot, &value.entity_id, &value.key)?;
+    let (types, field, entry) = type_value_field(snapshot, entity_id, &value.key)?;
     let mut edits = RecordEdits::new(snapshot);
-    if let Some(json) = edits.object_mut(&value.entity_id) {
+    let lost = edit_values(&mut edits, entity_id, |json| {
         reset(types, &field, json, entry.json());
+        lost_part(snapshot, entity_id, &with_type(snapshot, json))
+    });
+    if let Some((detail, part)) = lost.flatten() {
+        return Err(promoted_detail_stays(entity_id, detail, &part));
     }
     let mut records = edits.into_changed_records();
     records.retain(|record| record.before() != record.after());

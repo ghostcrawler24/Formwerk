@@ -13,12 +13,16 @@
 //! (`typed.rs`, `derivation.rs`). The checks of the corner stand here, each a Validation Error
 //! that blocks the change after which it appears, with the window named in its message.
 
+use std::borrow::Cow;
+
 use serde_json::{Map, Value};
 
+use super::details::FRAME;
 use super::height::bottom_above_floor;
 use super::protrusion::HostArea;
 use super::typed::{OpeningParameters, WallSide, exterior_side};
 use super::{Coverage, OpeningPlacement};
+use crate::component::cache_inputs::{CacheInput, wall_inputs};
 use crate::component::window::fields::{
     CORNER, STANDARD_LEG_WIDTH, STANDARD_POST_WIDTH, WINDOW_KIND, division_errors, value_of,
 };
@@ -444,27 +448,66 @@ pub(super) fn parts_json(json: &Value, LegAtCorner { at, post }: LegAtCorner) ->
         widths.insert(key.to_string(), Value::from(value));
     }
     let gap = super::fields::installation_gap(json);
-    if let Some(parameters) = parts.get_mut("parameters").and_then(Value::as_object_mut) {
-        if let Some(frame) = parameters
-            .entry("frame")
-            .or_insert_with(|| Value::Object(Map::new()))
-            .as_object_mut()
-        {
-            frame.insert("widths".to_string(), Value::Object(widths));
-        }
-        if let Some(opening) = parameters.get_mut("opening").and_then(Value::as_object_mut)
-            && let Some(width) = opening.get("width").and_then(Value::as_f64)
-        {
-            opening.insert("width".to_string(), Value::from(width + gap));
-        }
+    if let Some(frame) = FRAME.values_or_new(&mut parts) {
+        frame.insert("widths".to_string(), Value::Object(widths));
+    }
+    if let Some(opening) = parts
+        .pointer_mut("/parameters/opening")
+        .and_then(Value::as_object_mut)
+        && let Some(width) = opening.get("width").and_then(Value::as_f64)
+    {
+        opening.insert("width".to_string(), Value::from(width + gap));
     }
     parts
+}
+
+/// The window `json` as its division fits into its frame: of a corner window its own leg, read
+/// for its parts ([`parts_json`]), any other as it is.
+pub(in crate::component) fn own_parts_json(json: &Value) -> Cow<'_, Value> {
+    match CornerSpec::of(json) {
+        Some(CornerSpec { end, post, .. }) => {
+            let at = end_index(end);
+            Cow::Owned(parts_json(json, LegAtCorner { at, post }))
+        }
+        None => Cow::Borrowed(json),
+    }
 }
 
 /// The other wall of the corner of the corner window `json`; `None` for a window without
 /// corner or without an L corner at the end it names. For the tool (#441) and the AI (#445).
 pub(crate) fn corner_partner(snapshot: &ProjectSnapshot, json: &Value) -> Option<String> {
     Corner::of(snapshot, json).map(|corner| corner.partner_id)
+}
+
+/// What the corner of the window `json` depends on beside its wall: which walls its wall is
+/// joined to at the end the corner names, and the values of the walls that end there
+/// ([`wall_inputs`]), also where they make no corner, so that one that comes is noticed.
+/// Nothing for a window without a corner.
+pub(super) fn corner_inputs(snapshot: &ProjectSnapshot, json: &Value) -> Vec<CacheInput> {
+    let Some((spec, host_id)) = CornerSpec::of(json).zip(object_host_reference(json)) else {
+        return Vec::new();
+    };
+    let connections = wall_json(snapshot, host_id)
+        .and_then(|host| wall_connections(host).ok())
+        .unwrap_or_default();
+    let ends = connections.at(spec.end);
+    let joined: String = ends
+        .iter()
+        .map(|end| format!(" {} {}", end.wall_id, end.end.key()))
+        .chain(
+            connections
+                .on_body(spec.end)
+                .iter()
+                .map(|through| format!(" {through} body")),
+        )
+        .collect();
+    let joined = CacheInput::new(host_id, format!("\n# corner at{joined}"));
+    std::iter::once(joined)
+        .chain(
+            ends.iter()
+                .flat_map(|end| wall_inputs(snapshot, "corner with", &end.wall_id)),
+        )
+        .collect()
 }
 
 /// The corner windows whose second leg lies in the wall `wall_id`, with the record of each
@@ -576,7 +619,7 @@ pub(in crate::component) fn corner_errors(
     }
     if let Some(leg) = corner.leg_json(snapshot, json) {
         diagnostics.extend(
-            division_errors(&leg)
+            division_errors(&parts_json(&leg, corner.second_leg()))
                 .into_iter()
                 .map(|message| error(format!("window opening {id} corner.{message}"))),
         );

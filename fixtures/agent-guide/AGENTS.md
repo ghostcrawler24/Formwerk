@@ -1,5 +1,5 @@
 <!-- Erzeugt von Formwerk, nicht von Hand ändern. -->
-<!-- Version der Agent-Doku: 19 -->
+<!-- Version der Agent-Doku: 21 -->
 
 # Formwerk-Projekt für Agents
 
@@ -22,8 +22,8 @@ schreibt Formwerk.
   zählt von dort weiter, auch wenn das Bauteil mit der höheren Nummer gelöscht wurde.
 - `branch-codes.json`: der Branch Code je Branch, aus dem die Branch IDs entstehen (siehe *IDs*).
 - `objects/<ID>/object.json`: ein Bauteil (Block), auch eine Treppe (`stair`), eine Freiform
-  (`freeform`) oder ein Objekt (`genericObject`); Subblöcke (Fenster, Türen) liegen als `<ID>.json`
-  im Ordner ihres Hosts.
+  (`freeform`) oder ein Objekt (`genericObject`); Subblöcke (Fenster, Türen und was in einem
+  Bauteil sitzt) liegen als `<ID>.json` im Ordner ihres obersten Blocks.
 - `views/<ID>/view.json`: die Grundriss-View eines Geschosses mit `viewType` `floorPlan`, `name`
   und `storeyRef`. Jedes Geschoss hat genau eine: Formwerk legt sie mit dem Geschoss an und löscht
   sie mit ihm. Ältere Projekte bekommen sie beim Öffnen; fehlt sie einem Geschoss doch, legt
@@ -268,7 +268,8 @@ weder `id` noch `branchId` noch einen Verweis.
 - Die Laibung (parameters.reveal) ist ohne Angaben gerade. Die Winkel innen, außen, am Sturz und an der Brüstung (interiorAngle, exteriorAngle, headAngle, sillAngle) liegen von 0 bis 60 Grad und gelten ab der Mitte des Rahmens (Einbauposition); der Anschlag (rebateDepth) ist kleiner als die äußere Schicht der Wand (die auf der Außenseite); die umgeschlagene Schicht (wrapLayer) zählt von 1 an der linken Wandfläche und ist eine Schicht der Wand; sie reicht bis an den Rahmen.
 - Ein Eckfenster (parameters.corner, Gruppe Eckfenster, eigene Werte des Fensters und nicht des Typs) läuft über die L-Ecke am Ende corner.end (start oder end) seiner Wandachse in die Partnerwand, die nicht gespeichert, sondern aus der Verknüpfung berechnet wird. Beide Schenkel messen entlang ihrer Achse ab dem Schnittpunkt der Achsen: der eigene (opening.width) endet dort, der zweite (corner.legWidth) beginnt dort. Höhe, Brüstung, Rahmen, Verglasung, Fensterbänke, Laibung, Außenseite und Typ gelten für beide; corner.post ist ein Eckpfosten mit width oder null für die Ganzglasecke, corner.division die Teilung des zweiten Schenkels. Fehler: cornerWithoutConnection (keine L-Verknüpfung mit genau einer geraden Wand an diesem Ende, oder ein T), cornerWindowNotAtCorner (der eigene Schenkel endet nicht am Schnittpunkt), openingsOverlap auch mit den Öffnungen der Partnerwand; nur ein Fenster standard in Rechteckform. Ein Schenkel darf herausragen, das Fenster als Ganzes muss berühren.
 - Die Übersicht nennt beim Fenster shape, wenn es kein Rechteck ist (wie sie mit dem Typ gilt), und beim Eckfenster cornerPartner, die ID der Partnerwand (fehlt ohne L-Ecke), und cornerLegWidth, die Breite des zweiten Schenkels.
-- Das Fenster liegt auf einem Layer des Projekts (layerRef).
+- Das Fenster liegt auf einem Layer des Projekts (layerRef), und seine Verweise auf Baustoffe (Rahmen, Glas, Fensterbänke) nennen bestehende Einträge der CAD-Attribute, ebenso die seines Typs.
+- Mit „Detail fördern“ (promotePart) bekommt ein Detail des Fensters eine eigene ID als part: frame (Rahmen), glazing (Verglasung), sill-interior (Fensterbank innen) oder sill-exterior (Fensterbank außen). Seine Werte stehen dann dort und ändern sich weiter auch über das Fenster.
 
 ## Bauteilart `door` (Tür)
 
@@ -342,7 +343,8 @@ weder `id` noch `branchId` noch einen Verweis.
 - Ein Türblatt mit Kassetten (leaf.kind panelled) hat leaf.panels: rows Zeilen und columns Spalten (ganze Zahlen ab 1) zwischen Friesen der Breite stileWidth am Rand und zwischen den Kassetten, je depth tief auf beiden Seiten des Blatts. Füllen die Friese das Blatt aus (keine Kassette breiter oder höher als 0, bei zweiflügeligen im schmaleren Blatt) oder ist 2 × depth nicht kleiner als leaf.thickness, ist das ein Validation Error (Code panelsDoNotFit).
 - Türblatt (leaf.thickness) und Zarge (doorFrame.width, bei der Blockzarge doorFrame.kind block auch doorFrame.depth) sind größer als 0; die Einbauposition (insetReference, insetOffset) legt die Blockzarge in die Tiefe der Wand, die Umfassungszarge (wraparound) reicht von Wandfläche zu Wandfläche.
 - Das Aufschlag-Symbol im Grundriss (swingSymbol) zeigt jedes Blatt um angle (größer als 0, höchstens 180 Grad) geöffnet, den Bogen voll (solid), gestrichelt (dashed) oder nicht (none), im Stift pen, ohne ihn im Konturstift der Wand.
-- Die Tür liegt auf einem Layer des Projekts (layerRef).
+- Die Tür liegt auf einem Layer des Projekts (layerRef), und ihre Verweise auf Baustoffe (Türblatt, Verglasung des Ausschnitts, Zarge) nennen bestehende Einträge der CAD-Attribute, ebenso die ihres Typs.
+- Mit „Detail fördern“ (promotePart) bekommt ein Detail der Tür eine eigene ID als part: door-frame (Zarge) oder leaf (Türblatt). Seine Werte stehen dann dort und ändern sich weiter auch über die Tür.
 - Die Übersicht nennt bei der Tür thresholdHeight, doorKind, swingSide, bei der Drehflügeltür hingeSide und die Drehrichtung nach DIN (handing), bei der Schiebetür statt dessen slidingKind (surface oder pocket) und slideTo, die Blattart leafKind (plain, glazedCutout, allGlass oder panelled) exteriorDirection und bei der Drehflügeltür swingDirection, beide Einheitsvektoren im Grundriss von der Wand weg, bei der Bogenwand an der Mitte der Tür. exteriorDirection ist wie beim Fenster die Außenseite der Wand: die Seite, die vom Bereich weg zeigt, den die Achsen der Wände des Geschosses umschließen; sie fehlt, wo beide Seiten oder keine in einem solchen Bereich liegen (Innenwand zwischen zwei Räumen, freistehende Wand). swingDirection zeigt zur Aufschlagseite (swingSide), in die das Blatt aufgeht; bei der Schiebetür fehlt sie, bei der Schiebetür in die Wand (pocket) auch swingSide. swingSide ist left oder right gesehen vom Anfang der Wandachse zum Ende, nicht von der Tür aus: Geht die Tür nach außen auf, ist swingDirection gleich exteriorDirection, geht sie nach innen auf, entgegengesetzt; in einem geschlossenen Wandzug gegen den Uhrzeigersinn geht sie mit swingSide right nach außen und mit left nach innen auf.
 
 ## Bauteilart `freeform` (Freiform)
@@ -356,10 +358,11 @@ Die übrigen Felder (Lage, Maße …) stehen nur im Record; read_component liest
 
 ### Regeln
 
-- Die Freiform steht auf einem Base Storey des Projekts (references.baseStorey).
+- Die Freiform steht als Block (role block) auf einem Base Storey des Projekts (references.baseStorey) und nennt keinen Host (sonst blockWithHost).
+- Die Freiform sitzt als Subblock (role subblock) in einem Bauteil beliebiger Art (references.hostRef), ohne eigenen Base Storey; die Datei liegt im Ordner ihres obersten Blocks (sonst subblockOutsideBlockFolder), und die Hosts bilden keine Schleife (sonst hostCycle).
 - Die Freiform liegt auf einem Layer des Projekts (layerRef).
 - Die Freiform ist ein Quader: parameters.size nennt Breite, Tiefe und Höhe in Metern, jede größer als 0.
-- Kein Befehl legt eine Freiform an, verschiebt sie im Grundriss oder ändert ihre Größe; ihr Werkzeug ist noch nicht gebaut.
+- Kein Befehl legt eine Freiform an, verschiebt sie im Grundriss oder ändert ihre Größe; ihr Werkzeug ist noch nicht gebaut. In ein Bauteil aufnehmen und herauslösen geht mit moveIntoBlock.
 
 ## Bauteilart `genericObject`
 
@@ -372,9 +375,61 @@ Die übrigen Felder (Lage, Maße …) stehen nur im Record; read_component liest
 
 ### Regeln
 
-- Das Objekt steht auf einem Base Storey des Projekts (references.baseStorey).
+- Das Objekt steht als Block (role block) auf einem Base Storey des Projekts (references.baseStorey) und nennt keinen Host (sonst blockWithHost).
+- Das Objekt sitzt als Subblock (role subblock) in einem Bauteil beliebiger Art (references.hostRef), ohne eigenen Base Storey; die Datei liegt im Ordner seines obersten Blocks (sonst subblockOutsideBlockFolder), und die Hosts bilden keine Schleife (sonst hostCycle).
 - Das Objekt liegt auf einem Layer des Projekts (layerRef).
 - Das Objekt ist ein importiertes Mesh (parameters.kind assetReference) und nennt ein bestehendes Asset des Projekts (parameters.assetRef); einen Grundkörper (primitive) kennt es nicht, das ist eine Freiform (freeform).
+- In ein Bauteil aufnehmen und herauslösen geht mit moveIntoBlock.
+
+## Bauteilart `part` (Detail)
+
+### Felder
+
+- `part` (Detail), im Record `parameters.part`: eins von `frame` (Rahmen), `glazing` (Verglasung), `sill-interior` (Fensterbank innen), `sill-exterior` (Fensterbank außen), `door-frame` (Zarge), `leaf` (Türblatt)
+- `frame.sides` (Ansichtsbreiten), kein Feld des Records (folgt aus anderen Feldern): eins von `coupled` (Gekoppelt), `perSide` (Je Seite); nur mit part = frame
+- `frame.width` (Ansichtsbreite), im Record `parameters.frame.width`: Länge in m; Grenzen: > 0; nur mit frame.sides = coupled
+- `frame.widths.top` (Ansichtsbreite oben), im Record `parameters.frame.widths.top`: Länge in m; Grenzen: > 0; nur mit frame.sides = perSide
+- `frame.widths.bottom` (Ansichtsbreite unten), im Record `parameters.frame.widths.bottom`: Länge in m; Grenzen: > 0; nur mit frame.sides = perSide
+- `frame.widths.left` (Ansichtsbreite links), im Record `parameters.frame.widths.left`: Länge in m; Grenzen: > 0; nur mit frame.sides = perSide
+- `frame.widths.right` (Ansichtsbreite rechts), im Record `parameters.frame.widths.right`: Länge in m; Grenzen: > 0; nur mit frame.sides = perSide
+- `frame.depth` (Rahmentiefe), im Record `parameters.frame.depth`: Länge in m; Grenzen: > 0; nur mit part = frame
+- `frame.materialRef` (Baustoff Rahmen), im Record `parameters.frame.materialRef`: ID eines Eintrags Building Material; darf leer sein; nur mit part = frame
+- `glazing.thickness` (Glasdicke), im Record `parameters.glazing.thickness`: Länge in m; Grenzen: > 0; nur mit part = glazing
+- `glazing.materialRef` (Baustoff Glas), im Record `parameters.glazing.materialRef`: ID eines Eintrags Building Material; darf leer sein; nur mit part = glazing
+- `glazing.panes` (Scheiben), im Record `parameters.glazing.panes`: ganze Zahl; Grenzen: ≥ 1, ≤ 3; nur mit part = glazing
+- `sillInterior.projection` (Ausladung innen), im Record `parameters.sillInterior.projection`: Länge in m; Grenzen: ≥ 0; nur mit part = sill-interior
+- `sillInterior.thickness` (Dicke innen), im Record `parameters.sillInterior.thickness`: Länge in m; Grenzen: > 0; nur mit part = sill-interior
+- `sillInterior.sideOverhang` (Seitlicher Überstand innen), im Record `parameters.sillInterior.sideOverhang`: Länge in m; Grenzen: ≥ 0; nur mit part = sill-interior
+- `sillInterior.materialRef` (Baustoff innen), im Record `parameters.sillInterior.materialRef`: ID eines Eintrags Building Material; darf leer sein; nur mit part = sill-interior
+- `sillExterior.projection` (Ausladung außen), im Record `parameters.sillExterior.projection`: Länge in m; Grenzen: ≥ 0; nur mit part = sill-exterior
+- `sillExterior.thickness` (Dicke außen), im Record `parameters.sillExterior.thickness`: Länge in m; Grenzen: > 0; nur mit part = sill-exterior
+- `sillExterior.sideOverhang` (Seitlicher Überstand außen), im Record `parameters.sillExterior.sideOverhang`: Länge in m; Grenzen: ≥ 0; nur mit part = sill-exterior
+- `sillExterior.materialRef` (Baustoff außen), im Record `parameters.sillExterior.materialRef`: ID eines Eintrags Building Material; darf leer sein; nur mit part = sill-exterior
+- `doorFrame.kind` (Zargenart), im Record `parameters.doorFrame.kind`: eins von `block` (Blockzarge), `wraparound` (Umfassungszarge); nur mit part = door-frame
+- `doorFrame.width` (Ansichtsbreite), im Record `parameters.doorFrame.width`: Länge in m; Grenzen: > 0; nur mit part = door-frame
+- `doorFrame.depth` (Zargentiefe), im Record `parameters.doorFrame.depth`: Länge in m; Grenzen: > 0; nur mit doorFrame.kind = block
+- `doorFrame.materialRef` (Baustoff Zarge), im Record `parameters.doorFrame.materialRef`: ID eines Eintrags Building Material; darf leer sein; nur mit part = door-frame
+- `leaf.kind` (Blattart), im Record `parameters.leaf.kind`: eins von `plain` (Glatt), `glazedCutout` (Mit Glasausschnitt), `allGlass` (Ganzglas), `panelled` (Kassetten); nur mit part = leaf
+- `leaf.thickness` (Blattdicke), im Record `parameters.leaf.thickness`: Länge in m; Grenzen: > 0; nur mit part = leaf
+- `leaf.materialRef` (Baustoff Türblatt), im Record `parameters.leaf.materialRef`: ID eines Eintrags Building Material; darf leer sein; nur mit part = leaf
+- `leaf.cutout.x` (Ausschnitt ab Bandkante), im Record `parameters.leaf.cutout.x`: Länge in m; nur mit leaf.kind = glazedCutout
+- `leaf.cutout.y` (Ausschnitt ab Blattunterkante), im Record `parameters.leaf.cutout.y`: Länge in m; nur mit leaf.kind = glazedCutout
+- `leaf.cutout.width` (Breite Ausschnitt), im Record `parameters.leaf.cutout.width`: Länge in m; Grenzen: > 0; nur mit leaf.kind = glazedCutout
+- `leaf.cutout.height` (Höhe Ausschnitt), im Record `parameters.leaf.cutout.height`: Länge in m; Grenzen: > 0; nur mit leaf.kind = glazedCutout
+- `leaf.cutout.glazing` (Verglasung Ausschnitt), im Record `parameters.leaf.cutout.glazing`: ID eines Eintrags Building Material; darf leer sein; nur mit leaf.kind = glazedCutout
+- `leaf.panels.rows` (Kassettenzeilen), im Record `parameters.leaf.panels.rows`: ganze Zahl; Grenzen: ≥ 1; nur mit leaf.kind = panelled
+- `leaf.panels.columns` (Kassettenspalten), im Record `parameters.leaf.panels.columns`: ganze Zahl; Grenzen: ≥ 1; nur mit leaf.kind = panelled
+- `leaf.panels.stileWidth` (Friesbreite), im Record `parameters.leaf.panels.stileWidth`: Länge in m; Grenzen: > 0; nur mit leaf.kind = panelled
+- `leaf.panels.depth` (Kassettentiefe), im Record `parameters.leaf.panels.depth`: Länge in m; Grenzen: > 0; nur mit leaf.kind = panelled
+- `description` (Beschreibung), im Record `description`: Text; darf leer sein
+
+### Regeln
+
+- Das Detail (part) ist ein gefördertes Teil eines Fensters oder einer Tür mit eigener ID und Datei: parameters.part nennt es, beim Fenster frame (Rahmen), glazing (Verglasung), sill-interior (Fensterbank innen) oder sill-exterior (Fensterbank außen), bei der Tür door-frame (Zarge) oder leaf (Türblatt).
+- Es sitzt als Subblock (role subblock) in genau dem Fenster oder der Tür, aus dem es gefördert wurde (references.hostRef); die Datei liegt im Ordner des obersten Blocks. Nur ein Detail, das der Host hat, und jedes nur einmal (sonst duplicatePart).
+- Die eigenen Werte des Details stehen nur noch im part, unter demselben Pfad wie vorher im Host (parameters.frame.width), auch ohne Werte als leeres Objekt; der Host hat das Feld nicht mehr (sonst detailInHost). Es gilt der Wert im part vor dem Wert im Typ des Hosts vor dem Standardwert. Einstellungen am Host und am part ändern dieselben Werte.
+- Layer, Geschoss, Typ, Umbau-Status und AI Access des Hosts gelten auch für das Detail; layerRef, renovationStatus, baseStorey, topStorey und typeRef stehen nie im part.
+- Ein gefördertes Detail lässt sich nicht wegnehmen (Fensterbank aus, leeres Fenster, Typ ohne das Detail). „Detail zurücknehmen“ (demotePart) gibt seine Werte dem Host zurück und geht nur ohne eigene Subblocks; Löschen des part tut dasselbe und löscht seine Subblocks mit.
 
 ## Bauteilart `stair` (Treppe)
 
@@ -607,7 +662,7 @@ Die Einträge stehen in `cad/criteria.json`, unter `entries`, mit IDs wie `crite
 
 - `name` (Name): Text
 - `criteria` (Kriterien): Tabelle, eine Zeile je Zeile mit diesen Spalten
-  - `field` (Feld): eins von `type` (Typ), `layer` (Layer), `assembly` (Aufbau), `buildingMaterial` (Baustoff), `storey` (Geschoss), `height` (Höhe), `thickness` (Dicke), `name` (Name), `renovationStatus` (Umbau-Status), `function` (Funktion), `windowType` (Fenstertyp), `doorType` (Türtyp), `typeRef` (Fenster-/Türtyp), `host` (Wand), `id` (ID)
+  - `field` (Feld): eins von `type` (Typ), `layer` (Layer), `assembly` (Aufbau), `buildingMaterial` (Baustoff), `storey` (Geschoss), `height` (Höhe), `thickness` (Dicke), `name` (Name), `renovationStatus` (Umbau-Status), `function` (Funktion), `windowType` (Fenstertyp), `doorType` (Türtyp), `typeRef` (Fenster-/Türtyp), `host` (Host), `block` (Block), `id` (ID), `part` (Detail)
   - `operator` (Vergleich): eins von `is` (ist), `isNot` (ist nicht), `lessThan` (kleiner als), `greaterThan` (größer als), `contains` (enthält)
   - `value` (Wert): Wert eines Kriteriums, Zahl oder Text je nach Feld; darf leer sein
 
@@ -760,7 +815,7 @@ Die Einträge stehen in `cad/renovation-filters.json`, unter `entries`, mit IDs 
 ### Begriff
 
 **Renovation Filter (Umbau-Filter)**:
-Benannter Eintrag in `cad/renovation-filters.json`, der je Renovation Status sagt, ob seine Bauteile gezeigt werden (`visible`; fehlt das Feld, gezeigt) und wie: Stift (`pen`), Farbe (`color`) und Linientyp (`lineTypeRef`), zusätzlich zum Stiftset; ein leeres Feld ändert nichts. Mitgeliefert: „Alle“, das ohne Wahl gilt und nur sagt, dass alles gezeigt wird, „Neu und Bestand“, „Abbruch und Bestand“ und „Alle · SIA-Farben“ in SIA-Farben, alle drei auch „· Graustufen“ und „· Entwurf“; ein älteres Projekt bekommt sie beim Öffnen (#579). Eine der Kombinationen einer Saved View (`renovationFilterRef`), gewählt je View: Die Saved View speichert die Wahl, am Grundriss eines Geschosses und in 3D gilt sie für die Sitzung. Was er ausblendet, fehlt dort und wird dort nicht ausgewählt; im Grundriss ist die Wand ganz, wo er ein Fenster oder eine Tür ausblendet.
+Benannter Eintrag in `cad/renovation-filters.json`, der je Renovation Status sagt, ob seine Bauteile gezeigt werden (`visible`; fehlt das Feld, gezeigt) und wie: Stift (`pen`), Farbe (`color`) und Linientyp (`lineTypeRef`), zusätzlich zum Stiftset; ein leeres Feld ändert nichts. Mitgeliefert: „Alle“, das ohne Wahl gilt und nur sagt, dass alles gezeigt wird, „Neu und Bestand“, „Abbruch und Bestand“ und „Alle · SIA-Farben“ in SIA-Farben, alle drei auch „· Graustufen“ und „· Entwurf“; ein älteres Projekt bekommt sie beim Öffnen (#579). Eine der Kombinationen einer Saved View (`renovationFilterRef`), gewählt je View: Die Saved View speichert die Wahl, am Grundriss eines Geschosses und in 3D gilt sie für die Sitzung. Was er ausblendet, fehlt dort und wird dort nicht ausgewählt; im Grundriss und in 3D ist die Wand ganz, wo er ein Fenster oder eine Tür ausblendet.
 _Avoid_: Filter, Phasenfilter
 
 ## Attributart `modelViewOptions` (Model View Options)
@@ -4555,6 +4610,275 @@ Dateien nachher (neue und geänderte, vollständig):
 }
 ```
 
+### `promotePart`
+
+#### Beispiel
+
+Eingabe von `propose_change`, so schickt sie die KI:
+
+```json
+{
+  "change": {
+    "type": "promotePart",
+    "entityId": "window-001",
+    "part": "frame"
+  }
+}
+```
+
+Dateien vorher (geänderte und gelöschte, vollständig):
+
+`id-counters.json`
+
+```json
+{
+  "recordSchemaVersion": 1,
+  "type": "idCounters",
+  "counters": {
+    "door": 1,
+    "door-type": 1,
+    "line-type": 4,
+    "model-view-options": 2,
+    "renovation-filter": 10,
+    "view": 1,
+    "window": 2,
+    "window-type": 1
+  }
+}
+```
+
+`objects/wall-001/window-001.json`
+
+```json
+{
+  "id": "window-001",
+  "recordSchemaVersion": 1,
+  "type": "window",
+  "role": "subblock",
+  "name": "Fenster",
+  "layerRef": "layer-001",
+  "references": {
+    "hostRef": "wall-001",
+    "typeRef": "window-type-001"
+  },
+  "placement": {
+    "coordinateFrame": "host"
+  },
+  "parameters": {
+    "opening": {
+      "centerDistanceAlongHost": 2.0,
+      "width": 1.25,
+      "height": 1.25
+    },
+    "installationGap": 0.01,
+    "sillHeight": 0.9,
+    "exteriorSide": "right",
+    "insetReference": "center",
+    "insetOffset": 0.0,
+    "frame": {
+      "depth": 0.07
+    }
+  }
+}
+```
+
+Dateien nachher (neue und geänderte, vollständig):
+
+`id-counters.json`
+
+```json
+{
+  "recordSchemaVersion": 1,
+  "type": "idCounters",
+  "counters": {
+    "door": 1,
+    "door-type": 1,
+    "line-type": 4,
+    "model-view-options": 2,
+    "part": 1,
+    "renovation-filter": 10,
+    "view": 1,
+    "window": 2,
+    "window-type": 1
+  }
+}
+```
+
+`objects/wall-001/part-001.json`
+
+```json
+{
+  "id": "part-001",
+  "recordSchemaVersion": 1,
+  "type": "part",
+  "role": "subblock",
+  "name": "Rahmen",
+  "references": {
+    "hostRef": "window-001"
+  },
+  "parameters": {
+    "part": "frame",
+    "hostPosition": 6,
+    "frame": {
+      "depth": 0.07
+    }
+  }
+}
+```
+
+`objects/wall-001/window-001.json`
+
+```json
+{
+  "id": "window-001",
+  "recordSchemaVersion": 1,
+  "type": "window",
+  "role": "subblock",
+  "name": "Fenster",
+  "layerRef": "layer-001",
+  "references": {
+    "hostRef": "wall-001",
+    "typeRef": "window-type-001"
+  },
+  "placement": {
+    "coordinateFrame": "host"
+  },
+  "parameters": {
+    "opening": {
+      "centerDistanceAlongHost": 2.0,
+      "width": 1.25,
+      "height": 1.25
+    },
+    "installationGap": 0.01,
+    "sillHeight": 0.9,
+    "exteriorSide": "right",
+    "insetReference": "center",
+    "insetOffset": 0.0
+  }
+}
+```
+
+### `moveIntoBlock`
+
+#### Beispiel
+
+Eingabe von `propose_change`, so schickt sie die KI:
+
+```json
+{
+  "change": {
+    "type": "moveIntoBlock",
+    "entityIds": ["freeform-001"],
+    "hostRef": "window-001"
+  }
+}
+```
+
+Dateien vorher (geänderte und gelöschte, vollständig):
+
+`objects/freeform-001/freeform-002.json`
+
+```json
+{
+  "id": "freeform-002",
+  "recordSchemaVersion": 1,
+  "type": "freeform",
+  "role": "subblock",
+  "name": "Hook On The Flower Box",
+  "layerRef": "layer-001",
+  "references": {
+    "hostRef": "freeform-001"
+  },
+  "placement": {
+    "coordinateFrame": "host"
+  },
+  "parameters": {
+    "size": [0.05, 0.05, 0.1]
+  }
+}
+```
+
+`objects/freeform-001/object.json`
+
+```json
+{
+  "id": "freeform-001",
+  "recordSchemaVersion": 1,
+  "type": "freeform",
+  "role": "block",
+  "name": "Flower Box",
+  "layerRef": "layer-001",
+  "references": {
+    "baseStorey": "storey-ground"
+  },
+  "placement": {
+    "coordinateFrame": "project"
+  },
+  "parameters": {
+    "size": [0.8, 0.2, 0.2]
+  }
+}
+```
+
+Dateien nachher (neue und geänderte, vollständig):
+
+`objects/wall-001/freeform-001.json`
+
+```json
+{
+  "id": "freeform-001",
+  "recordSchemaVersion": 1,
+  "type": "freeform",
+  "role": "subblock",
+  "name": "Flower Box",
+  "layerRef": "layer-001",
+  "references": {
+    "hostRef": "window-001"
+  },
+  "placement": {
+    "coordinateFrame": "host"
+  },
+  "parameters": {
+    "size": [
+      0.8,
+      0.2,
+      0.2
+    ]
+  }
+}
+```
+
+`objects/wall-001/freeform-002.json`
+
+```json
+{
+  "id": "freeform-002",
+  "recordSchemaVersion": 1,
+  "type": "freeform",
+  "role": "subblock",
+  "name": "Hook On The Flower Box",
+  "layerRef": "layer-001",
+  "references": {
+    "hostRef": "freeform-001"
+  },
+  "placement": {
+    "coordinateFrame": "host"
+  },
+  "parameters": {
+    "size": [
+      0.05,
+      0.05,
+      0.1
+    ]
+  }
+}
+```
+
+Gelöschte Dateien:
+
+- `objects/freeform-001/freeform-002.json`
+- `objects/freeform-001/object.json`
+
 ### `createStair`
 
 #### Beispiel
@@ -4776,6 +5100,141 @@ Dateien nachher (neue und geänderte, vollständig):
   }
 }
 ```
+
+### `demotePart`
+
+#### Beispiel
+
+Eingabe von `propose_change`, so schickt sie die KI:
+
+```json
+{
+  "change": {
+    "type": "demotePart",
+    "entityId": "part-001"
+  }
+}
+```
+
+Dateien vorher (geänderte und gelöschte, vollständig):
+
+`id-counters.json`
+
+```json
+{
+  "recordSchemaVersion": 1,
+  "type": "idCounters",
+  "counters": {
+    "line-type": 4,
+    "model-view-options": 2,
+    "renovation-filter": 10,
+    "view": 1
+  }
+}
+```
+
+`objects/wall-001/window-001.json`
+
+```json
+{
+  "id": "window-001",
+  "recordSchemaVersion": 1,
+  "type": "window",
+  "role": "subblock",
+  "name": "Hosted Window",
+  "layerRef": "layer-001",
+  "references": {
+    "hostRef": "wall-001"
+  },
+  "placement": {
+    "coordinateFrame": "host"
+  },
+  "parameters": {
+    "opening": {
+      "centerDistanceAlongHost": 2.0,
+      "width": 1.0,
+      "height": 1.2
+    },
+    "sillHeight": 0.9
+  }
+}
+```
+
+`objects/wall-001/part-001.json`
+
+```json
+{
+  "id": "part-001",
+  "recordSchemaVersion": 1,
+  "type": "part",
+  "role": "subblock",
+  "name": "Rahmen",
+  "references": {
+    "hostRef": "window-001"
+  },
+  "parameters": {
+    "part": "frame",
+    "hostPosition": 2,
+    "frame": {
+      "width": 0.09,
+      "depth": 0.1
+    }
+  }
+}
+```
+
+Dateien nachher (neue und geänderte, vollständig):
+
+`id-counters.json`
+
+```json
+{
+  "recordSchemaVersion": 1,
+  "type": "idCounters",
+  "counters": {
+    "line-type": 4,
+    "model-view-options": 2,
+    "part": 1,
+    "renovation-filter": 10,
+    "view": 1
+  }
+}
+```
+
+`objects/wall-001/window-001.json`
+
+```json
+{
+  "id": "window-001",
+  "recordSchemaVersion": 1,
+  "type": "window",
+  "role": "subblock",
+  "name": "Hosted Window",
+  "layerRef": "layer-001",
+  "references": {
+    "hostRef": "wall-001"
+  },
+  "placement": {
+    "coordinateFrame": "host"
+  },
+  "parameters": {
+    "opening": {
+      "centerDistanceAlongHost": 2.0,
+      "width": 1.0,
+      "height": 1.2
+    },
+    "sillHeight": 0.9,
+    "frame": {
+      "width": 0.09,
+      "depth": 0.1
+    }
+  }
+}
+```
+
+Gelöschte Dateien:
+
+- `objects/wall-001/part-001.json`
 
 ### `createSavedView`
 
@@ -5198,6 +5657,127 @@ Dateien nachher (neue und geänderte, vollständig):
 }
 ```
 
+### `moveIntoBlock`
+
+#### Beispiel
+
+Eingabe von `propose_change`, so schickt sie die KI:
+
+```json
+{
+  "change": {
+    "type": "moveIntoBlock",
+    "entityIds": ["freeform-001"],
+    "hostRef": null
+  }
+}
+```
+
+Dateien vorher (geänderte und gelöschte, vollständig):
+
+`objects/wall-001/freeform-001.json`
+
+```json
+{
+  "id": "freeform-001",
+  "recordSchemaVersion": 1,
+  "type": "freeform",
+  "role": "subblock",
+  "name": "Flower Box In The Window",
+  "layerRef": "layer-001",
+  "references": {
+    "hostRef": "window-001"
+  },
+  "placement": {
+    "coordinateFrame": "host"
+  },
+  "parameters": {
+    "size": [0.8, 0.2, 0.2]
+  }
+}
+```
+
+`objects/wall-001/freeform-002.json`
+
+```json
+{
+  "id": "freeform-002",
+  "recordSchemaVersion": 1,
+  "type": "freeform",
+  "role": "subblock",
+  "name": "Hook On The Flower Box",
+  "layerRef": "layer-001",
+  "references": {
+    "hostRef": "freeform-001"
+  },
+  "placement": {
+    "coordinateFrame": "host"
+  },
+  "parameters": {
+    "size": [0.05, 0.05, 0.1]
+  }
+}
+```
+
+Dateien nachher (neue und geänderte, vollständig):
+
+`objects/freeform-001/freeform-002.json`
+
+```json
+{
+  "id": "freeform-002",
+  "recordSchemaVersion": 1,
+  "type": "freeform",
+  "role": "subblock",
+  "name": "Hook On The Flower Box",
+  "layerRef": "layer-001",
+  "references": {
+    "hostRef": "freeform-001"
+  },
+  "placement": {
+    "coordinateFrame": "host"
+  },
+  "parameters": {
+    "size": [
+      0.05,
+      0.05,
+      0.1
+    ]
+  }
+}
+```
+
+`objects/freeform-001/object.json`
+
+```json
+{
+  "id": "freeform-001",
+  "recordSchemaVersion": 1,
+  "type": "freeform",
+  "role": "block",
+  "name": "Flower Box In The Window",
+  "layerRef": "layer-001",
+  "references": {
+    "baseStorey": "storey-ground"
+  },
+  "placement": {
+    "coordinateFrame": "project"
+  },
+  "parameters": {
+    "size": [
+      0.8,
+      0.2,
+      0.2
+    ]
+  }
+}
+```
+
+Gelöschte Dateien:
+
+- `objects/wall-001/freeform-001.json`
+- `objects/wall-001/freeform-002.json`
+
 ### `changeSavedView`
 
 #### Beispiel
@@ -5305,7 +5885,7 @@ Art, wie der Project Kernel im aktuellen Stand neue IDs vergibt: *Main* (Main ID
 Zuordnung Branch ID → Main ID aller Bauteile, die in `main` angekommen sind. Sie ist keine eigene Datei, sondern steht zusammen in den Dateien unter `provenance/merge/`; alte Branch IDs in Texten werden darüber aufgelöst. Sie nennt auch die neue ID jeder Freiform, die beim Öffnen vom Object zur eigenen Art umgestellt wurde (`generic-001` → `freeform-001`).
 
 **Promotion**:
-Ein Non-Addressable Detail (z. B. eine Wandschicht) zu einer eigenen Project Entity machen.
+Ein Non-Addressable Detail (z. B. eine Wandschicht) zu einer eigenen Project Entity machen. Gebaut für die Details von Fenster und Tür (Promoted Detail): *Detail fördern* (KI: `promotePart`), zurück mit *Detail zurücknehmen* (`demotePart`).
 _Avoid_: Extraction, Conversion
 
 **Group (Gruppe)**:
@@ -5325,7 +5905,7 @@ Bauteil mit 3D-Darstellung.
 _Avoid_: Body
 
 **Component Kind (Bauteilart)**:
-Art eines 3D Object, aus dem Feld `type` seines Project Record beim Laden gelesen. Der Kernel kennt heute `wall` (Wand), `slab` (Decke), `window` (Fenster), `door` (Tür), `freeform` (Freeform), `genericObject` (Object) und `stair` (Treppe). Sie kennt ihren Anzeigenamen („Wand“); eine Art ohne eigenen, heute das Object, sagt das und heißt in Meldungen „Bauteil“. Eine unbekannte Art behält ihren Text und wird von der Prüfung gemeldet. Was der Kernel sonst über eine Art weiß (z. B. Parameterliste, Prüfung, Mengen, Typen), steht in ihrem Component Module; die Registry findet es ([ADR 0010](docs/adr/0010-modul-pro-bauteilart.md)).
+Art eines 3D Object, aus dem Feld `type` seines Project Record beim Laden gelesen. Der Kernel kennt heute `wall` (Wand), `slab` (Decke), `window` (Fenster), `door` (Tür), `freeform` (Freeform), `genericObject` (Object), `part` (Promoted Detail) und `stair` (Treppe). Sie kennt ihren Anzeigenamen („Wand“); eine Art ohne eigenen, heute das Object, sagt das und heißt in Meldungen „Bauteil“. Eine unbekannte Art behält ihren Text und wird von der Prüfung gemeldet. Was der Kernel sonst über eine Art weiß (z. B. Parameterliste, Prüfung, Mengen, Typen), steht in ihrem Component Module; die Registry findet es ([ADR 0010](docs/adr/0010-modul-pro-bauteilart.md)).
 _Avoid_: Object Type, Typ
 
 **Component Module (Bauteilmodul)**:
@@ -5340,20 +5920,28 @@ Freier Text eines 3D Object im Feld `description` seines Project Record, direkt 
 _Avoid_: Kommentar, Notiz
 
 **Block**:
-3D Object, das allein steht, z. B. eine Wand.
+3D Object, das allein auf einem Storey steht, z. B. eine Wand (`role` `block`). Sein Ordner `objects/<ID>/` enthält auch die Dateien aller Subblocks, die auf irgendeiner Ebene in ihm sitzen ([ADR 0022](docs/adr/0022-verschachtelung-und-promotion.md)).
 _Avoid_: Host Object
 
 **Subblock**:
-3D Object, das nur in seinem Host existiert, z. B. ein Fenster. Kann selbst Subblocks haben, ohne Tiefenbegrenzung. Darf aus seinem Host herausragen (kein Fehler, keine Warnung), muss ihn aber immer berühren ([ADR 0018](docs/adr/0018-subblock-darf-herausragen-muss-beruehren.md)).
+3D Object, das nur in seinem Host existiert, z. B. ein Fenster (`role` `subblock`). Fenster, Tür und Promoted Detail sind immer Subblock, Freiform und Objekt dürfen Block oder Subblock sein. Kann selbst Subblocks haben, ohne Tiefenbegrenzung; seine Datei liegt immer im Ordner des obersten Blocks ([ADR 0022](docs/adr/0022-verschachtelung-und-promotion.md)). Darf aus seinem Host herausragen (kein Fehler, keine Warnung), muss ihn aber immer berühren ([ADR 0018](docs/adr/0018-subblock-darf-herausragen-muss-beruehren.md)).
 _Avoid_: Child Object
+
+**hostRef**:
+Feld `references.hostRef` eines Subblocks mit der ID seines Hosts, eines Bauteils beliebiger Art. Von Host zu Host führt es zum obersten Block (Host-Kette). Eine Schleife ist der Validation Error `hostCycle`, eine Datei außerhalb des Ordners des obersten Blocks `subblockOutsideBlockFolder`, ein Block mit `hostRef` `blockWithHost`. „In Block aufnehmen“ setzt es bei Freiform und Objekt, „Aus Block lösen“ entfernt es (Befehl `moveIntoBlock`; ein Fenster oder eine Tür hängt `rehostOpening` um) ([ADR 0022](docs/adr/0022-verschachtelung-und-promotion.md)).
+_Avoid_: Parent, parentRef
 
 **Freeform (Freiform)**:
 Element ohne Werkzeug, gezeichnet oder per Node Workflow aufgebaut: ein Main Node (3D: Position, Geschoss, Drehung und Standard-Baustoff; 2D: die View) und einfache Nodes. Feld `type` `freeform`, IDs `freeform-001` ([ADR 0020](docs/adr/0020-grundsaetze-des-node-graphen.md)). Bis ihr Main Node und ihre Nodes gebaut sind (M11), ist sie ein Quader mit `parameters.size`. Parametrische und mitgelieferte Elemente der Library sind Freeforms; ein importiertes Mesh ist ein Object. In 2D ist sie ein Annotation Object der View.
 _Avoid_: Base, Grundkörper, genericObject (das ist das Object)
 
 **Object (Objekt)**:
-3D Object aus einer Datei, Feld `type` `genericObject`: ein importiertes Mesh (z. B. OBJ, glTF) als Asset unter `assets/`, platziert, gedreht und pro Achse skaliert, ohne Nodes für seine Form (`parameters.kind` `assetReference`; ein Grundkörper `primitive` ist ein Validation Error, das ist eine Freeform). Liegt wie die Freiform-Vorlagen in der Library. Kann keine Subblocks aufnehmen.
+3D Object aus einer Datei, Feld `type` `genericObject`: ein importiertes Mesh (z. B. OBJ, glTF) als Asset unter `assets/`, platziert, gedreht und pro Achse skaliert, ohne Nodes für seine Form (`parameters.kind` `assetReference`; ein Grundkörper `primitive` ist ein Validation Error, das ist eine Freeform). Liegt wie die Freiform-Vorlagen in der Library. Darf wie die Freeform in einem Bauteil sitzen und selbst Subblocks aufnehmen ([ADR 0022](docs/adr/0022-verschachtelung-und-promotion.md)).
 _Avoid_: Bibliotheksobjekt (für mitgelieferte parametrische Elemente, das sind Freeforms), Asset (das ist die Datei)
+
+**Promoted Detail (Gefördertes Detail)**:
+Detail eines Fensters oder einer Tür (Rahmen, Verglasung, Fensterbank innen oder außen, Zarge, Türblatt), das durch Promotion ein Subblock mit eigener ID und Datei ist, Feld `type` `part`, IDs `part-001`. `parameters.part` nennt das Detail, seine eigenen Werte stehen daneben unter demselben Pfad wie vorher im Host und gelten vor dessen Typ. Layer, Geschoss, Umbau-Status, Sichtbarkeit und AI-Lock hat es vom Host. *Detail zurücknehmen* gibt die Werte zurück ([ADR 0022](docs/adr/0022-verschachtelung-und-promotion.md)).
+_Avoid_: Bauteil im Fenster, Teil (allein)
 
 **Library (Bibliothek)**:
 Katalog der Freiform-Vorlagen und Objects mit Kategorien, Schlagworten, Vorschaubild und Suche, in drei Ablagen: mitgeliefert mit der App, im Projekt (versioniert) und persönlich über alle Projekte. Was man daraus platziert, kommt als Kopie ins Projekt. Ergänzungs-Vorlagen sind keine Einträge der Library, sondern Node Templates ([ADR 0020](docs/adr/0020-grundsaetze-des-node-graphen.md)).
@@ -5400,7 +5988,7 @@ Das Koordinatensystem des Projekts, in Metern. Im Grundriss zeigt +x nach rechts
 _Avoid_: Weltkoordinaten, Raster
 
 **Hosting Relationship**:
-Beziehung, in der ein Block einem Subblock Platz und Kontext gibt. Wird der Host gelöscht, gehen alle abhängigen Elemente mit.
+Beziehung, in der ein Host, Block oder Subblock, einem Subblock Platz und Kontext gibt (`hostRef`). Wird der Host gelöscht, gehen alle abhängigen Elemente mit, auf jeder Ebene.
 _Avoid_: Folder Containment
 
 **Dependency Relationship**:
@@ -5458,7 +6046,7 @@ Ob ein Bauteil Bestand (`existing`), Abbruch (`demolish`) oder Neu (`new`) ist. 
 _Avoid_: Phase
 
 **Renovation Filter (Umbau-Filter)**:
-Benannter Eintrag in `cad/renovation-filters.json`, der je Renovation Status sagt, ob seine Bauteile gezeigt werden (`visible`; fehlt das Feld, gezeigt) und wie: Stift (`pen`), Farbe (`color`) und Linientyp (`lineTypeRef`), zusätzlich zum Stiftset; ein leeres Feld ändert nichts. Mitgeliefert: „Alle“, das ohne Wahl gilt und nur sagt, dass alles gezeigt wird, „Neu und Bestand“, „Abbruch und Bestand“ und „Alle · SIA-Farben“ in SIA-Farben, alle drei auch „· Graustufen“ und „· Entwurf“; ein älteres Projekt bekommt sie beim Öffnen (#579). Eine der Kombinationen einer Saved View (`renovationFilterRef`), gewählt je View: Die Saved View speichert die Wahl, am Grundriss eines Geschosses und in 3D gilt sie für die Sitzung. Was er ausblendet, fehlt dort und wird dort nicht ausgewählt; im Grundriss ist die Wand ganz, wo er ein Fenster oder eine Tür ausblendet.
+Benannter Eintrag in `cad/renovation-filters.json`, der je Renovation Status sagt, ob seine Bauteile gezeigt werden (`visible`; fehlt das Feld, gezeigt) und wie: Stift (`pen`), Farbe (`color`) und Linientyp (`lineTypeRef`), zusätzlich zum Stiftset; ein leeres Feld ändert nichts. Mitgeliefert: „Alle“, das ohne Wahl gilt und nur sagt, dass alles gezeigt wird, „Neu und Bestand“, „Abbruch und Bestand“ und „Alle · SIA-Farben“ in SIA-Farben, alle drei auch „· Graustufen“ und „· Entwurf“; ein älteres Projekt bekommt sie beim Öffnen (#579). Eine der Kombinationen einer Saved View (`renovationFilterRef`), gewählt je View: Die Saved View speichert die Wahl, am Grundriss eines Geschosses und in 3D gilt sie für die Sitzung. Was er ausblendet, fehlt dort und wird dort nicht ausgewählt; im Grundriss und in 3D ist die Wand ganz, wo er ein Fenster oder eine Tür ausblendet.
 _Avoid_: Filter, Phasenfilter
 
 **CAD Attribute**:
@@ -5757,6 +6345,18 @@ Die einzige Stelle, die Project Records liest, prüft und ändert.
 
 **Cache Key (Cache-Key)**:
 Schlüssel eines abgeleiteten Ergebnisses aus ID, Generator-Version und Hash der Project Records, von denen es abhängt; er ändert sich genau dann, wenn neu gerechnet werden muss.
+
+**Mesh Key**:
+Schlüssel der Geometrie eines Anzeige-Mesh (`meshKey`): Hash aus Cache Key des Bauteils, Schichtindex und Geometrie-Version der Geometry Engine, 128 Bit als Hex. Gleicher Mesh Key heißt gleiche Geometrie, in jeder Szene; Sperre, Drahtmodell, AI Access und die Kennzeichnung eines Vorschlags der KI ändern ihn nicht ([ADR 0004](docs/adr/0004-typisierte-wandparameter-vom-kernel.md#mesh-key-und-mesh-store)).
+_Avoid_: Cache Key (gilt für das Bauteil, nicht für ein Mesh), Mesh-ID
+
+**Plan Key**:
+Schlüssel des Grundrisses eines Bauteils (`planKey`): Hash aus seiner ID, seinen Schnittflächen, Umrissen und Linien, den Schraffuren, Stiften und Linientypen, die sie nennen, und seiner Umbau-Farbe, 128 Bit als Hex. Gleicher Plan Key heißt gleicher Grundriss des Bauteils, in jeder Szene; ändert sich nur der Körper, z. B. weil eine Wand in einer Decke wandert, bleibt er ([ADR 0004](docs/adr/0004-typisierte-wandparameter-vom-kernel.md#plan-key-und-gemerkter-grundriss)).
+_Avoid_: Cache Key (sagt, wann neu gerechnet wird, nicht, was gezeichnet wird), Mesh Key (gilt für 3D)
+
+**Mesh-Store**:
+Speicher der Geometrie der zuletzt gelieferten Szenen unter ihrem Mesh Key, einer für Projekt, Compare Mode, Branches, Merge und Vorschau der KI. Ein unbekannter Mesh Key ist kein Fehler, er wird als fehlend genannt. Die Oberfläche hat ihren eigenen: Er holt nur, was ihm fehlt, und gibt einen Zustand erst weiter, wenn alle seine Meshes da sind.
+_Avoid_: Mesh-Cache (rechnet und behält die Meshes eines Zustands)
 
 **AI Interaction Mode**:
 Berechtigungsstufe der KI, vom Nutzer gewählt: Ask Mode, Approval Mode oder Full Access Mode.

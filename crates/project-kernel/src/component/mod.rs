@@ -20,6 +20,7 @@ pub(crate) mod door;
 mod freeform;
 mod generic_object;
 pub(crate) mod opening;
+mod part;
 pub(crate) mod placement;
 pub(crate) mod renovation;
 mod shape;
@@ -34,7 +35,7 @@ use std::collections::BTreeMap;
 
 use serde_json::Value;
 
-use cache_inputs::{CacheInput, met_inputs, record_inputs};
+use cache_inputs::{CacheInput, hosted_ids, hosted_inputs, met_inputs, record_inputs};
 use types::ComponentTypes;
 
 use crate::component_kind::{ComponentKind, ComponentRole};
@@ -43,6 +44,7 @@ use crate::model_view_options::PlanDisplay;
 use crate::object_parameters::{ParameterDefinition, ParameterSetting, ParameterValue};
 use crate::plan_area::PlanPart;
 use crate::polygon::Vertex;
+use crate::representation::string_field;
 use crate::side_surfaces::SurfaceSide;
 use crate::validation::ValidationDiagnostic;
 use crate::{ChangedRecord, DerivedModel, ProjectKernelError, ProjectRecord, ProjectSnapshot};
@@ -73,10 +75,10 @@ pub trait ComponentModule: Sync {
     /// not begin with it is the Validation Error `idPrefixMismatch`.
     fn id_prefix(&self) -> &'static str;
 
-    /// The role every component of the kind has in its record: a Block, or a Subblock for a
-    /// kind that sits in a host.
-    fn role(&self) -> ComponentRole {
-        ComponentRole::Block
+    /// The roles a component of the kind may have; which one it has says its record. Only a
+    /// Block, only a Subblock for a kind that always sits in a host, or both (ADR 0022).
+    fn roles(&self) -> &'static [ComponentRole] {
+        &[ComponentRole::Block]
     }
 
     /// Its checks across records as short German sentences for the AI and other agents, e.g.
@@ -89,6 +91,20 @@ pub trait ComponentModule: Sync {
     /// part of it: [`crate::parameter_list`] adds it (`description.rs`).
     fn parameter_list(&self) -> Option<Vec<ParameterDefinition>> {
         None
+    }
+
+    /// The parameter list of the component `json`: that of its kind, but for a kind whose
+    /// components have different parameters, e.g. a `part` only those of its detail.
+    fn parameter_list_of(&self, _json: &Value) -> Option<Vec<ParameterDefinition>> {
+        self.parameter_list()
+    }
+
+    /// Whether the components of the kind have their Layer, Storey and Renovation Status from
+    /// their host and none of their own, and an AI lock of the host holds for them too, since
+    /// they are part of it: a promoted detail (ADR 0022). Whoever asks for one of these asks
+    /// `host_chain::attribute_holder` whose record says it.
+    fn inherits_from_host(&self) -> bool {
+        false
     }
 
     /// The sides of a component of the kind that can have a Surface of their own
@@ -139,9 +155,15 @@ pub trait ComponentModule: Sync {
     /// a side, e.g. the bulges of an outline.
     fn mirror(&self, _json: &mut Value) {}
 
-    /// The component `json` once its host is mirrored; `host` is the record of the host
+    /// The component `values` of `snapshot`, its record with the values of its promoted details
+    /// (`part`, ADR 0022), once its host is mirrored; `host` is the record of the host
     /// before. `None` if it stays as it is, also where a value it needs is unreadable.
-    fn mirror_hosted(&self, _json: &Value, _host: &Value) -> Option<Value> {
+    fn mirror_hosted(
+        &self,
+        _snapshot: &ProjectSnapshot,
+        _values: &Value,
+        _host: &Value,
+    ) -> Option<Value> {
         None
     }
 
@@ -157,13 +179,6 @@ pub trait ComponentModule: Sync {
     /// Werkzeug-Voreinstellungen. `None` for a kind without a parameter list.
     fn standard_values(&self, _snapshot: &ProjectSnapshot) -> Option<Vec<ParameterSetting>> {
         None
-    }
-
-    /// Whether a new component does without a Building Material of the
-    /// Werkzeug-Voreinstellungen that the project lacks, with a notice. `false` keeps the
-    /// reference as it is saved: for a kind whose Building Materials are those of its parts.
-    fn drops_missing_preset_material(&self) -> bool {
-        true
     }
 
     /// Whether a new component whose Assembly of the Werkzeug-Voreinstellungen is not for the
@@ -254,11 +269,19 @@ pub trait ComponentModule: Sync {
         record_inputs(snapshot, json)
     }
 
+    /// Whether a Subblock of the kind changes the shape of its host, e.g. a window by its hole in
+    /// the wall (#640): it is then in the cache key of the host, and in those of the hosts
+    /// above as long as each of them changes the shape of its own.
+    fn shapes_host(&self) -> bool {
+        false
+    }
+
     /// Everything the cache key of the typed parameters of the component `json` holds after
     /// its own Project Record, in its order (ADR 0004, #549): the key changes when one of them
     /// changes and with no other. `partners` are the IDs of the components it is cut against
-    /// ([`crate::JoinBody`]). By default its [`ComponentModule::shape_inputs`] and the
-    /// partners with theirs.
+    /// ([`crate::JoinBody`]). By default its [`ComponentModule::shape_inputs`], the
+    /// partners with theirs and what in it changes its shape
+    /// ([`ComponentModule::shapes_host`]).
     fn cache_inputs(
         &self,
         snapshot: &ProjectSnapshot,
@@ -267,11 +290,28 @@ pub trait ComponentModule: Sync {
     ) -> Vec<CacheInput> {
         let mut inputs = self.shape_inputs(snapshot, json);
         inputs.extend(met_inputs(snapshot, partners));
+        inputs.extend(hosted_inputs(snapshot, json));
         inputs
     }
 
-    /// The same for the cache keys of its bounding box and its quantities
-    /// ([`crate::derive_project_outputs`]): by default its CAD Attributes and its host.
+    /// The IDs of the components among the [`ComponentModule::cache_inputs`] of the component
+    /// `json` that no record names, but a search in the project finds, e.g. the openings a wall
+    /// hosts: after a change of any record the search may find others, so the derived model
+    /// asks again and derives the component where the answer is another one (#631,
+    /// [`crate::DerivedModel::after`]). The answers are only compared with each other. Where
+    /// several searches make one, an empty ID stands between what each found, so that a component
+    /// another search finds now is another answer. `None` for a component nothing is searched
+    /// for. By default what in it changes its shape, like the default of
+    /// [`ComponentModule::cache_inputs`]: a module with its own inputs there names here whatever
+    /// of them is searched for.
+    fn searched_components(&self, snapshot: &ProjectSnapshot, json: &Value) -> Option<Vec<String>> {
+        Some(hosted_ids(snapshot, string_field(json, "id")?))
+    }
+
+    /// What [`ComponentModule::cache_inputs`] is for the typed parameters, for the cache keys of
+    /// its bounding box and its quantities
+    /// ([`crate::derive_project_outputs`]): by default its CAD Attributes and
+    /// its hosts up to its topmost Block.
     fn output_inputs(&self, snapshot: &ProjectSnapshot, json: &Value) -> Vec<CacheInput> {
         cache_inputs::output_inputs(snapshot, json)
     }
@@ -322,6 +362,7 @@ pub fn component_module(kind: &ComponentKind) -> Option<&'static dyn ComponentMo
         ComponentKind::Door => Some(&door::Door),
         ComponentKind::Freeform => Some(&freeform::Freeform),
         ComponentKind::GenericObject => Some(&generic_object::GenericObject),
+        ComponentKind::Part => Some(&part::Part),
         ComponentKind::Stair => Some(&stair::Stair),
         ComponentKind::Other(_) => None,
     }

@@ -6,6 +6,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use serde_json::Value;
@@ -13,12 +14,14 @@ use serde_json::Value;
 use crate::branch_codes::BRANCH_CODES_RECORD;
 use crate::cad_attributes::CadAttributeKind;
 use crate::cad_validation::{validate_cad_records, validate_object_cad_references};
+use crate::checked_objects::CheckedObjects;
 use crate::comment_thread::validate_comment_threads;
 use crate::component::component_module;
 use crate::component_kind::{ComponentKind, ComponentRole};
 use crate::floor_plan_view::{
     validate_storeys_have_views, validate_view_of_documentation, validate_view_type,
 };
+use crate::host_chain::HostChain;
 use crate::id_counters::ID_COUNTERS_RECORD;
 use crate::id_scheme::{has_id_prefix, is_branch_code, is_branch_id, marks_branch_id};
 use crate::merge::{is_merge_log_path, merge_log_warnings};
@@ -28,11 +31,12 @@ use crate::project_settings::validate_project_settings;
 use crate::provenance::provenance_warnings;
 use crate::record_folder::RECORD_FOLDERS;
 use crate::representation::{
-    STOREYS_RECORD, documentation_object_reference, object_host_reference, string_field,
+    STOREYS_RECORD, block_folder_path, documentation_object_reference, object_host_reference,
+    string_field,
 };
 use crate::saved_view::validate_saved_views;
 use crate::view_override::validate_view_overrides;
-use crate::{Object3d, ProjectRecord, ProjectSnapshot, Storey};
+use crate::{Object3d, ProjectRecord, ProjectSnapshot, format_project_record_path};
 
 pub(crate) const RECORD_SCHEMA_VERSION: i64 = 1;
 /// How far a Storey height may be from the distance to the next Storey, in metres.
@@ -44,6 +48,15 @@ const OBJECT_ROLES: &[&str] = &[
     ComponentRole::Block.record_text(),
     ComponentRole::Subblock.record_text(),
 ];
+/// The code of the Validation Error „Schleife in der Host-Kette“ (ADR 0022): a 3D Object sits
+/// in itself through `references.hostRef`, so that no Block carries it.
+const HOST_CYCLE: &str = "hostCycle";
+/// The code of the Validation Error „Datei im falschen Ordner“ (ADR 0022): the record of a
+/// Subblock lies outside the folder of its topmost Block.
+const SUBBLOCK_OUTSIDE_BLOCK_FOLDER: &str = "subblockOutsideBlockFolder";
+/// The code of the Validation Error „Block mit Host“ (ADR 0022, #642): a 3D Object with the
+/// role Block names a host, though only a Subblock sits in one.
+const BLOCK_WITH_HOST: &str = "blockWithHost";
 /// How far apart in plan two connected wall ends may lie (metres): the tolerance of plan
 /// math.
 pub(crate) const CONNECTION_TOLERANCE: f64 = crate::plane::TOLERANCE;
@@ -57,17 +70,34 @@ pub struct ValidationRuns {
 }
 
 impl ValidationRuns {
-    /// [`validate_project`] of `snapshot` as one more run.
-    pub(crate) fn validate(&mut self, snapshot: &ProjectSnapshot) -> ValidationReport {
+    /// The validation of `snapshot` as one more run: [`ValidationReport::after`] the report
+    /// `known` of another state of the project, or without one [`validate_project`].
+    pub(crate) fn validate(
+        &mut self,
+        snapshot: &ProjectSnapshot,
+        known: Option<&ValidationReport>,
+    ) -> ValidationReport {
         let start = Instant::now();
-        let report = validate_project(snapshot);
+        let report = match known {
+            Some(known) => known.after(snapshot),
+            None => validate_project(snapshot),
+        };
         self.count += 1;
         self.duration += start.elapsed();
         report
     }
 }
 
+/// Checks every rule on all of `snapshot`. Where another state of the project is validated
+/// already, [`ValidationReport::after`] gives the same report with fewer checks.
 pub fn validate_project(snapshot: &ProjectSnapshot) -> ValidationReport {
+    report_of(snapshot, CheckedObjects::of(snapshot))
+}
+
+/// The report of `snapshot`, whose 3D Objects have the checks `objects`: these and the rules of
+/// everything else, which always run on the whole project. They look at whole lists or at the
+/// few records that are no 3D Object.
+fn report_of(snapshot: &ProjectSnapshot, objects: CheckedObjects) -> ValidationReport {
     let mut diagnostics = Vec::new();
 
     for relative_path in REQUIRED_PROJECT_RECORDS {
@@ -80,7 +110,7 @@ pub fn validate_project(snapshot: &ProjectSnapshot) -> ValidationReport {
     validate_branch_codes_record(snapshot, &mut diagnostics);
     validate_cad_records(snapshot, &mut diagnostics);
     validate_asset_records(snapshot, &mut diagnostics);
-    validate_object_records(snapshot, &mut diagnostics);
+    diagnostics.extend(objects.diagnostics().cloned());
     validate_entity_id_forms(snapshot, &mut diagnostics);
     validate_view_records(snapshot, &mut diagnostics);
     validate_annotation_object_records(snapshot, &mut diagnostics);
@@ -100,7 +130,10 @@ pub fn validate_project(snapshot: &ProjectSnapshot) -> ValidationReport {
         .map(|diagnostic| diagnostic.with_project_context(snapshot))
         .collect();
 
-    ValidationReport { diagnostics }
+    ValidationReport {
+        diagnostics,
+        objects: Arc::new(objects),
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -109,12 +142,40 @@ pub enum ValidationStatus {
     Invalid,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+/// The diagnostics of a state of the project. Two reports are equal if these are.
+#[derive(Debug, Clone)]
 pub struct ValidationReport {
     diagnostics: Vec<ValidationDiagnostic>,
+    /// The checks of the 3D Objects with the state they belong to, for [`Self::after`].
+    objects: Arc<CheckedObjects>,
 }
 
+impl PartialEq for ValidationReport {
+    fn eq(&self, other: &Self) -> bool {
+        self.diagnostics == other.diagnostics
+    }
+}
+
+impl Eq for ValidationReport {}
+
 impl ValidationReport {
+    /// The report of `after`, exactly as [`validate_project`] gives it, made from this one of
+    /// another state of the project (#632): a 3D Object is checked again only if something its
+    /// checks looked up is another now (`checked_objects.rs`). What changed the project from the
+    /// one state to the other does not count; they may also be many changes apart or in the
+    /// other order.
+    pub fn after(&self, after: &ProjectSnapshot) -> Self {
+        report_of(after, self.objects.after(after))
+    }
+
+    /// The paths of the records of the 3D Objects that were checked for this report, in their
+    /// order; [`Self::after`] took over the checks of all others.
+    pub fn checked_objects(&self) -> impl Iterator<Item = &Path> {
+        self.objects
+            .checked_again()
+            .map(ProjectRecord::relative_path)
+    }
+
     pub fn status(&self) -> ValidationStatus {
         if self
             .diagnostics_of(ValidationSeverity::Error)
@@ -521,41 +582,39 @@ fn validate_asset_id(
     }
 }
 
-fn validate_object_records(
+/// The checks of the 3D Object in `record`, in the order of their diagnostics; none for a record
+/// without readable JSON. What they depend on beside the record they look up in `snapshot`
+/// alone, which notes it (`checked_objects.rs`).
+pub(crate) fn check_object(
     snapshot: &ProjectSnapshot,
-    diagnostics: &mut Vec<ValidationDiagnostic>,
-) {
-    let storey_ids = snapshot
-        .storeys()
-        .iter()
-        .map(Storey::id)
-        .collect::<BTreeSet<_>>();
+    record: &ProjectRecord,
+) -> Vec<ValidationDiagnostic> {
+    let mut diagnostics = Vec::new();
+    let Some(json) = record.json() else {
+        return diagnostics;
+    };
 
-    for record in snapshot.object_records() {
-        let Some(json) = record.json() else {
-            continue;
-        };
-
-        require_schema_version(record, json, diagnostics);
-        validate_object_id(record, json, diagnostics);
-        validate_object_cad_references(record, json, snapshot, diagnostics);
-        validate_object_type(record, json, diagnostics);
-        validate_id_prefix(record, json, diagnostics);
-        validate_id_form(record, json, "3D Object", snapshot, diagnostics);
-        validate_object_role(record, json, diagnostics);
-        validate_role_compatibility(record, json, diagnostics);
-        validate_storey_references(record, json, &storey_ids, diagnostics);
-        validate_host_relationship(record, json, snapshot, diagnostics);
-        // The description, of every kind alike (#283).
-        diagnostics.extend(crate::component::description::validate(record, json));
-        // The Renovation Status, of every kind alike (#319).
-        diagnostics.extend(crate::component::renovation::validate(record, json));
-        // The checks of its kind, e.g. „Öffnung passt in die Wand“ (#261).
-        if let Some(module) = component_module(&ComponentKind::of_record(json)) {
-            diagnostics.extend(module.validate(snapshot, record, json));
-        }
-        diagnostics.extend(crate::ai_access::ai_access_error(record, json));
+    require_schema_version(record, json, &mut diagnostics);
+    validate_object_id(record, json, &mut diagnostics);
+    validate_object_cad_references(record, json, snapshot, &mut diagnostics);
+    validate_object_type(record, json, &mut diagnostics);
+    validate_id_prefix(record, json, &mut diagnostics);
+    validate_id_form(record, json, "3D Object", snapshot, &mut diagnostics);
+    validate_object_role(record, json, &mut diagnostics);
+    validate_role_compatibility(record, json, &mut diagnostics);
+    validate_storey_references(record, json, snapshot, &mut diagnostics);
+    validate_host_relationship(record, json, snapshot, &mut diagnostics);
+    validate_host_chain(record, json, snapshot, &mut diagnostics);
+    // The description, of every kind alike (#283).
+    diagnostics.extend(crate::component::description::validate(record, json));
+    // The Renovation Status, of every kind alike (#319).
+    diagnostics.extend(crate::component::renovation::validate(record, json));
+    // The checks of its kind, e.g. „Öffnung passt in die Wand“ (#261).
+    if let Some(module) = component_module(&ComponentKind::of_record(json)) {
+        diagnostics.extend(module.validate(snapshot, record, json));
     }
+    diagnostics.extend(crate::ai_access::ai_access_error(record, json));
+    diagnostics
 }
 
 fn validate_object_id(
@@ -662,7 +721,10 @@ fn validate_entity_id_forms(
     snapshot: &ProjectSnapshot,
     diagnostics: &mut Vec<ValidationDiagnostic>,
 ) {
-    for record in snapshot.records() {
+    // Almost all records are 3D Objects, and comparing the path of each with all of these was
+    // half of a validation after a change (#632).
+    let others = (snapshot.records().iter()).filter(|record| !record.is_object_record());
+    for record in others {
         let path = record.relative_path();
         let Some(json) = record.json() else {
             continue;
@@ -779,11 +841,12 @@ fn validate_role_compatibility(
         return;
     }
 
-    let expected_role = module.role().record_text();
-    if role != expected_role {
+    let roles = module.roles().iter().map(|role| role.record_text());
+    if !roles.clone().any(|allowed| allowed == role) {
+        let allowed = roles.collect::<Vec<_>>().join(" or ");
         diagnostics.push(ValidationDiagnostic::error(
             Some(record.relative_path().to_path_buf()),
-            format!("{object_type} objects must use role {expected_role}"),
+            format!("{object_type} objects must use role {allowed}"),
         ));
     }
 }
@@ -791,7 +854,7 @@ fn validate_role_compatibility(
 fn validate_storey_references(
     record: &ProjectRecord,
     json: &Value,
-    storey_ids: &BTreeSet<&str>,
+    snapshot: &ProjectSnapshot,
     diagnostics: &mut Vec<ValidationDiagnostic>,
 ) {
     if string_field(json, "role") != Some(ComponentRole::Block.record_text()) {
@@ -810,7 +873,7 @@ fn validate_storey_references(
         return;
     };
 
-    if !storey_ids.contains(base_storey) {
+    if snapshot.first_storey(base_storey).is_none() {
         diagnostics.push(ValidationDiagnostic::error(
             Some(record.relative_path().to_path_buf()),
             format!("baseStorey references missing Storey {base_storey}"),
@@ -821,7 +884,7 @@ fn validate_storey_references(
         .get("references")
         .and_then(|references| string_field(references, "topStorey"))
     {
-        if !storey_ids.contains(top_storey) {
+        if snapshot.first_storey(top_storey).is_none() {
             diagnostics.push(ValidationDiagnostic::error(
                 Some(record.relative_path().to_path_buf()),
                 format!("topStorey references missing Storey {top_storey}"),
@@ -836,11 +899,26 @@ fn validate_host_relationship(
     snapshot: &ProjectSnapshot,
     diagnostics: &mut Vec<ValidationDiagnostic>,
 ) {
-    if string_field(json, "role") != Some(ComponentRole::Subblock.record_text()) {
+    let id = string_field(json, "id").unwrap_or("<unknown>");
+    let role = string_field(json, "role");
+    if role == Some(ComponentRole::Block.record_text())
+        && let Some(host_ref) = object_host_reference(json)
+    {
+        diagnostics.push(
+            ValidationDiagnostic::error(
+                Some(record.relative_path().to_path_buf()),
+                format!(
+                    "block object {id} must not declare references.hostRef: what sits in \
+                     {host_ref} is a subblock"
+                ),
+            )
+            .with_code(BLOCK_WITH_HOST),
+        );
+    }
+    if role != Some(ComponentRole::Subblock.record_text()) {
         return;
     }
 
-    let id = string_field(json, "id").unwrap_or("<unknown>");
     let Some(host_ref) = object_host_reference(json) else {
         diagnostics.push(ValidationDiagnostic::error(
             Some(record.relative_path().to_path_buf()),
@@ -849,19 +927,80 @@ fn validate_host_relationship(
         return;
     };
 
-    let Some(host) = snapshot.last_object(host_ref) else {
+    if snapshot.last_object(host_ref).is_none() {
         diagnostics.push(ValidationDiagnostic::error(
             Some(record.relative_path().to_path_buf()),
             format!("subblock {id} references missing host Block {host_ref}"),
         ));
+    }
+}
+
+/// The way from a 3D Object over its hosts to its topmost Block (ADR 0022): it must not lead
+/// back to the object, whatever its role, and the record of a Subblock lies in the folder of
+/// that Block, however deep it sits. A missing host is reported by
+/// [`validate_host_relationship`] at the 3D Object that names it, and a circle at each of its
+/// members, so what only hangs on one of them has no error of its own.
+fn validate_host_chain(
+    record: &ProjectRecord,
+    json: &Value,
+    snapshot: &ProjectSnapshot,
+    diagnostics: &mut Vec<ValidationDiagnostic>,
+) {
+    let path = record.relative_path();
+    let Some(object) = string_field(json, "id").and_then(|id| {
+        snapshot
+            .objects_with_id(id)
+            .find(|object| object.record_path() == path)
+    }) else {
         return;
     };
+    let id = object.id();
+    let chain = HostChain::of(snapshot, object);
 
-    if host.role() != ComponentRole::Block.record_text() {
-        diagnostics.push(ValidationDiagnostic::error(
-            Some(record.relative_path().to_path_buf()),
-            format!("subblock {id} references host {host_ref}, but it is not a Block"),
-        ));
+    if chain.sits_in_itself() {
+        let round = std::iter::once(object)
+            .chain(chain.hosts().iter().copied())
+            .map(|member| format!("{} -> ", member.id()))
+            .collect::<String>();
+        diagnostics.push(
+            ValidationDiagnostic::error(
+                Some(path.to_path_buf()),
+                format!(
+                    "{} {id} sits in itself through references.hostRef: {round}{id}",
+                    object.role()
+                ),
+            )
+            .with_code(HOST_CYCLE),
+        );
+    }
+
+    if object.role() != ComponentRole::Subblock.record_text() || object.host_reference().is_none() {
+        return;
+    }
+    let Some(block) = chain
+        .top()
+        .filter(|top| top.role() == ComponentRole::Block.record_text())
+    else {
+        return;
+    };
+    // Of a Block with a duplicate ID, an error of its own, the folder of either record.
+    let in_its_folder = snapshot
+        .objects_with_id(block.id())
+        .any(|block| block.record_path().parent() == path.parent());
+    if !in_its_folder {
+        let expected = block_folder_path(block.id(), &format!("{id}.json"));
+        diagnostics.push(
+            ValidationDiagnostic::error(
+                Some(path.to_path_buf()),
+                format!(
+                    "subblock {id} must lie in the folder of its topmost Block {}: {}, not {}",
+                    block.id(),
+                    format_project_record_path(&expected),
+                    format_project_record_path(path)
+                ),
+            )
+            .with_code(SUBBLOCK_OUTSIDE_BLOCK_FOLDER),
+        );
     }
 }
 

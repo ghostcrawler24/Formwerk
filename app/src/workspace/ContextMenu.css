@@ -10,6 +10,7 @@
   position: fixed;
   display: flex;
   flex-direction: column;
+  width: max-content;
   min-width: 160px;
   padding: 4px;
   background: var(--panel);
@@ -43,4 +44,13 @@
 .context-menu [role="menuitem"][aria-disabled="true"] {
   color: var(--dim);
   cursor: default;
+}
+
+/* Why the entry above is greyed out: narrow, so it breaks into lines instead of widening the menu. */
+.context-menu-reason {
+  max-width: 220px;
+  margin: 0;
+  padding: 0 10px 6px;
+  font-size: 11px;
+  color: var(--text);
 }

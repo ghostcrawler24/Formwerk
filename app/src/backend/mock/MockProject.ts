@@ -76,11 +76,14 @@ import {
   withTakenOver,
   takeOver,
 } from "./Merge";
+import { onePartEach } from "./MergeDetails";
+import { MockMeshes, mockContent, type MockContent } from "./Meshes";
 import { NO_PROJECT_INFO, type MockProjectInfo } from "./ProjectSettings";
 import { mockRenovationFilter } from "./RenovationFilter";
 import { detachedErrors } from "./Openings";
 import { pocketErrors } from "./Pockets";
-import { cornerWindowErrors } from "./OpeningSettings";
+import { comparedValues, cornerWindowErrors, partErrors } from "./OpeningSettings";
+import { findPart, isValueOf, ownWithoutParts, partsOf } from "./PartDetails";
 import {
   NO_REMOTE,
   noUpstream,
@@ -98,7 +101,7 @@ import {
   nextBranchId,
   type MockBranchIdScheme,
 } from "./Ids";
-import { undrawnAmong, type MockListedComponent } from "./Undrawn";
+import { objectRecordPath, undrawnAmong, type MockListedComponent } from "./Undrawn";
 import { stairRecordPath, stairsOf, type MockStair } from "./Stairs";
 import { viewOverrideRecordPath, viewOverrides } from "./ViewOverrides";
 import { viewRecordPath, views } from "./Views";
@@ -147,7 +150,7 @@ export type MockFolder =
  * what the mock keeps of the project that the project state does not hold.
  */
 export interface MockProjectState {
-  readonly project: ProjectState;
+  readonly project: MockContent;
   /**
    * The parameter values the changes gave the walls, by wall ID, besides those the scenes
    * hold (see `wallParameters`).
@@ -159,6 +162,8 @@ export interface MockProjectState {
   readonly attributes: MockAttributes;
   /** The components locked for the AI (#225), by „AI Access ändern“. */
   readonly lockedForAi: ReadonlySet<string>;
+  /** The geometry of every mesh a scene of the open project named (#620). */
+  readonly meshes: MockMeshes;
   /** The Bauteil-Liste the folder gives (see {@link MockFolder}), without what was deleted. */
   readonly components?: readonly MockListedComponent[];
   /** The Comment Threads (#383), by ID; left out, none. */
@@ -184,6 +189,10 @@ export interface MockIdNumbers {
   readonly door?: number;
   /** Of the stairs of the folder (#604); left out, none were given out. */
   readonly stair?: number;
+  /** Of the Freiformen, promoted details and Objekte of the folder (#647); left out, none. */
+  readonly freeform?: number;
+  readonly part?: number;
+  readonly generic?: number;
   /** Of the Storeys of the folder. */
   readonly storey: number;
   /** Of the Comment Threads of the folder (#383); left out, none were given out. */
@@ -214,6 +223,10 @@ export interface MockIdCounters {
   readonly doors?: Map<string, number>;
   /** The stairs per folder (#604); left out, none were given out. */
   readonly stairs?: Map<string, number>;
+  /** The Freiformen, promoted details and Objekte per folder (#647), likewise. */
+  readonly freeforms?: Map<string, number>;
+  readonly parts?: Map<string, number>;
+  readonly generics?: Map<string, number>;
   readonly storeys: Map<string, number>;
   /** The Comment Threads per folder (#383); left out, none were given out. */
   readonly comments?: Map<string, number>;
@@ -261,13 +274,18 @@ export type MockChange = (state: MockProjectState, numbers: MockIdNumbers) => Mo
 
 /** The change made the project `state`, with the IDs up to `numbers` and `notice`. */
 export function changedTo(
-  state: MockProjectState,
+  state: Omit<MockProjectState, "project"> & { readonly project: ProjectState },
   {
     numbers = {},
     notice = null,
   }: { numbers?: Partial<MockIdNumbers>; notice?: string | null } = {},
 ): MockOutcome {
-  return { status: "changed", state, numbers, notice };
+  return {
+    status: "changed",
+    state: { ...state, project: mockContent(state.project) },
+    numbers,
+    notice,
+  };
 }
 
 /** The change changed nothing, with `notice`. */
@@ -361,6 +379,9 @@ const FOLDER_NUMBERS = [
   "window",
   "door",
   "stair",
+  "freeform",
+  "part",
+  "generic",
   "storey",
   "comment",
   "note",
@@ -368,6 +389,9 @@ const FOLDER_NUMBERS = [
   "saved-view",
   "override",
 ] as const;
+
+/** The prefixes of the IDs of the components no scene draws, each with its counter (#647). */
+export const UNDRAWN_PREFIXES = ["freeform", "part", "generic"] as const;
 
 /** The branch into which an object arrives with its Main ID (#458, ADR 0019). */
 const MAIN_BRANCH = "main";
@@ -484,11 +508,12 @@ export class MockProject {
     this.#counters = counters;
     this.#idRandom = idRandom;
     this.#state = {
-      project: contents.project,
+      project: mockContent(contents.project),
       parameters: new Map(),
       projectInfo: NO_PROJECT_INFO,
       attributes,
       lockedForAi: mockLockedForAi(contents.components),
+      meshes: new MockMeshes(),
       ...(contents.components === undefined ? {} : { components: contents.components }),
       ...(contents.stairs === undefined ? {} : { stairs: contents.stairs }),
     };
@@ -550,14 +575,16 @@ export class MockProject {
 
   /** The Working Changes since the last Model Commit, see {@link workingChanges}. */
   workingChanges(): WorkingChanges {
-    return workingChanges(this.#committed, { ...this.#state, project: this.checked });
+    const current = { ...this.#state, project: this.checked };
+    // Nothing to compare: every state has them (#629), also of a project with many components.
+    return workingChanges(this.#state === this.#committed ? current : this.#committed, current);
   }
 
   /**
    * The project state now with every diagnostic the core checks it for: on `main` the Validation
    * Errors `branchIdOnMain` too, which block a Model Commit like every other (#544).
    */
-  get checked(): ProjectState {
+  get checked(): MockContent {
     const { project } = this.#state;
     return this.#currentBranch === "main"
       ? { ...project, diagnostics: [...project.diagnostics, ...branchIdsOnMain(this.#state)] }
@@ -711,6 +738,9 @@ export class MockProject {
     this.#counters.windows?.set(this.folder, numbers.window ?? 0);
     this.#counters.doors?.set(this.folder, numbers.door ?? 0);
     this.#counters.stairs?.set(this.folder, numbers.stair ?? 0);
+    this.#counters.freeforms?.set(this.folder, numbers.freeform ?? 0);
+    this.#counters.parts?.set(this.folder, numbers.part ?? 0);
+    this.#counters.generics?.set(this.folder, numbers.generic ?? 0);
     this.#counters.storeys.set(this.folder, numbers.storey);
     this.#counters.comments?.set(this.folder, numbers.comment ?? 0);
     this.#counters.notes?.set(this.folder, numbers.note ?? 0);
@@ -1393,25 +1423,47 @@ export class MockProject {
       { base: common, target: this.#state, incoming: incoming.state },
       mainIds,
     );
+    const numbers = new Map<string, number>(
+      FOLDER_NUMBERS.map((prefix) => [
+        prefix,
+        Math.max(
+          ...[this.numbers, base.numbers, incoming.numbers].map((side) => side?.[prefix] ?? 0),
+        ),
+      ]),
+    );
+    // A detail both sides promoted is one `part` with one ID (#647).
+    const onePart = onePartEach(
+      sides,
+      target === MAIN_BRANCH ? "incoming" : "target",
+      numbers,
+      sameEntity,
+    );
+    if (typeof onePart === "string") {
+      return sameNewIdMessage(onePart);
+    }
+    sides = onePart.sides;
+    const isSame = (id: string) => sameEntity(id) || onePart.same.has(id);
     // Then into `main` the own new Main IDs the source gave out meanwhile move up (#463).
-    let moved: [string, string][] = [];
+    let moved = onePart.moved;
     if (target === MAIN_BRANCH) {
-      const numbers = new Map<string, number>(
-        FOLDER_NUMBERS.map((prefix) => [
-          prefix,
-          Math.max(
-            ...[this.numbers, base.numbers, incoming.numbers].map((side) => side?.[prefix] ?? 0),
-          ),
-        ]),
-      );
-      ({ sides, moved } = moveOwnNewIds(sides, numbers, sameEntity));
+      const own = moveOwnNewIds(sides, numbers, isSame);
+      sides = own.sides;
+      moved = [...moved, ...own.moved];
     }
     // The same new ID on both sides stops the merge otherwise (ADR 0019, no renumbering).
-    const same = sameNewId(sides, sameEntity);
+    const same = sameNewId(sides, isSame);
     if (same !== null) {
       return sameNewIdMessage(same);
     }
-    this.#merge = new MockMerge(source, target, incoming.id, current.id, sides, moved);
+    this.#merge = new MockMerge(
+      source,
+      target,
+      incoming.id,
+      current.id,
+      sides,
+      moved,
+      onePart.mainIds,
+    );
     return this.#merge.state();
   }
 
@@ -1562,6 +1614,9 @@ export class MockProject {
             window: highest("window"),
             door: highest("door"),
             stair: highest("stair"),
+            freeform: highest("freeform"),
+            part: highest("part"),
+            generic: highest("generic"),
             storey: highest("storey"),
           },
         });
@@ -1665,6 +1720,9 @@ export class MockProject {
       window: highest("window"),
       door: highest("door"),
       stair: highest("stair"),
+      freeform: highest("freeform"),
+      part: highest("part"),
+      generic: highest("generic"),
       storey: highest("storey"),
       view: highest("view"),
       ...Object.fromEntries(
@@ -1696,6 +1754,7 @@ export class MockProject {
                 ([known]) => known === branchId,
               ),
           ),
+          ...merge.onePartIds,
           ...switchedMainIds,
         ],
       },
@@ -1783,6 +1842,9 @@ export class MockProject {
       window: this.#counters.windows?.get(this.folder) ?? 0,
       door: this.#counters.doors?.get(this.folder) ?? 0,
       stair: this.#counters.stairs?.get(this.folder) ?? 0,
+      freeform: this.#counters.freeforms?.get(this.folder) ?? 0,
+      part: this.#counters.parts?.get(this.folder) ?? 0,
+      generic: this.#counters.generics?.get(this.folder) ?? 0,
       storey: this.#counters.storeys.get(this.folder) ?? 0,
       comment: this.#counters.comments?.get(this.folder) ?? 0,
       note: this.#counters.notes?.get(this.folder) ?? 0,
@@ -1852,6 +1914,7 @@ export class MockProject {
           ...detachedErrors(outcome.state),
           ...pocketErrors(outcome.state),
           ...cornerWindowErrors(outcome.state),
+          ...partErrors(outcome.state),
         ].filter(
           (error) => !MENDING_STEPS.has(stepName) || !known.has(errorKey(error)),
         );
@@ -1865,6 +1928,9 @@ export class MockProject {
           window,
           door,
           stair,
+          freeform,
+          part,
+          generic,
           storey,
           comment,
           note,
@@ -1887,6 +1953,15 @@ export class MockProject {
         }
         if (stair !== undefined) {
           this.#counters.stairs?.set(this.folder, stair);
+        }
+        if (freeform !== undefined) {
+          this.#counters.freeforms?.set(this.folder, freeform);
+        }
+        if (part !== undefined) {
+          this.#counters.parts?.set(this.folder, part);
+        }
+        if (generic !== undefined) {
+          this.#counters.generics?.set(this.folder, generic);
         }
         if (storey !== undefined) {
           this.#counters.storeys.set(this.folder, storey);
@@ -1986,8 +2061,8 @@ export class MockProject {
   }
 
   /**
-   * The state of the project for an answer: a copy with the names of its next Undo Steps and
-   * the scenes derived from it (see `derivedState`).
+   * The state of the project for an answer: a copy with the names of its next Undo Steps, the
+   * scenes derived from it (see `derivedState`) and its Working Changes (#629).
    */
   answer(): ProjectState {
     this.viewSessions.settle(this.#state, this.idAliases());
@@ -2012,6 +2087,7 @@ export class MockProject {
     if (idAliases.length > 0) {
       state.idAliases = idAliases;
     }
+    state.workingChanges = this.workingChanges();
     if (this.movedIds.length > 0) {
       state.movedIds = [...this.movedIds];
     }
@@ -2060,6 +2136,7 @@ export class MockProject {
   ): ProjectIdAlias[] {
     const ids = new Set([
       ...objectIdsOf(state),
+      ...undrawnAmong(state.components).map(({ id }) => id),
       ...state.project.storeys.map(({ id }) => id),
       ...views(state.project).map(({ id }) => id),
       ...savedViews(state.project).map(({ id }) => id),
@@ -2153,9 +2230,7 @@ export function highestNumber(ids: readonly string[], prefix: string, counter: n
  * orchestrator sets *Main* there (#456): walls, slabs and their openings with a Branch ID, until
  * the merge gives them Main IDs (#458).
  */
-function branchIdsOnMain(
-  state: Pick<MockProjectState, "project" | "stairs">,
-): ProjectDiagnostic[] {
+function branchIdsOnMain(state: ObjectState): ProjectDiagnostic[] {
   const { project } = state;
   const hosts = new Map(
     project.scenes.flatMap((scene) =>
@@ -2203,6 +2278,7 @@ function withBranchIds<T>(
     byMainId: new Map(),
     taken: new Set([
       ...objectIdsOf(state),
+      ...undrawnAmong(state.components).map(({ id }) => id),
       ...state.project.storeys.map(({ id }) => id),
       ...views(state.project).map(({ id }) => id),
       ...savedViews(state.project).map(({ id }) => id),
@@ -2260,8 +2336,11 @@ export function entityIdsOf(project: ProjectState): string[] {
   ];
 }
 
+/** What names the 3D Objects of a state, also of an answer: its project and the stairs beside it. */
+type ObjectState = Pick<MockProjectState, "stairs"> & { readonly project: ProjectState };
+
 /** The IDs of the 3D Objects of `state` the mock knows: those of {@link entityIdsOf} and its stairs. */
-export function objectIdsOf(state: Pick<MockProjectState, "project" | "stairs">): string[] {
+export function objectIdsOf(state: ObjectState): string[] {
   return [...entityIdsOf(state.project), ...stairsOf(state).map(({ id }) => id)];
 }
 
@@ -2303,17 +2382,27 @@ export function mockEntities(state: MockProjectState): MockEntities {
             (scene.slabs ?? [])
               .filter((slab) => slab.entityId === entityId)
               .map(({ thickness, top, ...slab }) => (layered ? slab : { ...slab, thickness, top })),
-            // Without its reveal, which follows from its values or those of its type: a change
-            // to the type is no change of the window (#345).
-            (scene.openings ?? [])
-              .filter((opening) => opening.entityId === entityId)
-              .map(({ reveal: _reveal, ...opening }) => opening),
           ];
           // Only its own Storey: another one more or less is no change of the 3D Object (#472).
           return shown.every((part) => part.length === 0) ? [] : [[scene.storeyId, shown]];
         }),
+        // A window or door wherever its wall stands: the Storey is that of the wall (#654).
+        // Without its reveal, which follows from its values or those of its type: a change to
+        // the type is no change of the window (#345); and without its height above the floor of
+        // the wall where its values measure it from something else.
+        project.scenes
+          .flatMap((scene) => scene.openings ?? [])
+          .filter((opening) => opening.entityId === entityId)
+          .map(({ reveal: _reveal, bottom, top, ...opening }) =>
+            (parameters.get(entityId)?.heightReference ?? "wallBase") === "wallBase"
+              ? { ...opening, bottom, top }
+              : opening,
+          ),
         project.geometryHints.filter((hint) => hint.entityId === entityId),
-        parameters.get(entityId) ?? null,
+        // The values of a promoted detail are its own (#647).
+        host === undefined
+          ? (parameters.get(entityId) ?? null)
+          : ownWithoutParts(state, entityId, comparedValues(state, entityId)),
       ]),
     });
   }
@@ -2324,14 +2413,17 @@ export function mockEntities(state: MockProjectState): MockEntities {
       contents: JSON.stringify(stair),
     });
   }
-  // A component no scene draws, by its entry in the Bauteil-Liste (#554).
+  // A component no scene draws, by its entry in the Bauteil-Liste (#554), with its mesh if the
+  // scene has one: the entry says in which component it sits (#642).
   for (const entry of undrawnAmong(state.components)) {
-    if (!entities.has(entry.id)) {
-      entities.set(entry.id, {
-        recordPath: `objects/${entry.id}/object.json`,
-        contents: JSON.stringify(entry),
-      });
-    }
+    entities.set(entry.id, {
+      recordPath: objectRecordPath(state, entry.id),
+      contents: JSON.stringify([
+        entry,
+        entities.get(entry.id)?.contents ?? null,
+        valuesOfPart(state, entry.id),
+      ]),
+    });
   }
   for (const storey of project.storeys) {
     entities.set(storey.id, { recordPath: "storeys.json", contents: JSON.stringify(storey) });
@@ -2370,6 +2462,18 @@ export function mockEntities(state: MockProjectState): MockEntities {
     });
   }
   return entities;
+}
+
+/** The own values of the promoted detail `id` of `state`, which the mock keeps at its opening. */
+function valuesOfPart(state: MockProjectState, id: string): MockWallParameters | null {
+  const part = findPart(state, id);
+  if (part === null || !partsOf(state, part.hostId).some((known) => known.id === id)) {
+    return null;
+  }
+  const values = Object.entries(comparedValues(state, part.hostId)).filter(
+    ([key]) => isValueOf(part.detail, key) || key === part.detail.field,
+  );
+  return { ...Object.fromEntries(values), ...state.parameters.get(id) };
 }
 
 /**

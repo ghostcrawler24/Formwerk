@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import type {
   ChangeOperation,
@@ -11,11 +11,11 @@ import type {
   WorkingChanges,
 } from "../backend/BackendClient";
 import type { JsonValue } from "../backend/bindings";
+import { hostTree, type Hosted } from "./HostTree";
 import { LockableButton } from "./LockableButton";
 import { useModelCommit } from "./ModelCommitDialog";
 import { useCurrentSelectionTarget, type SelectionTargets } from "./SelectionTarget";
 import { angleText, lengthText, useUnits } from "./Units";
-import type { WorkingChangesLoader } from "./WorkingChangesSource";
 import "./GitPanel.css";
 
 /** The letter and the word of what happened to a component, as VS Code marks a file. */
@@ -32,12 +32,6 @@ const VALIDATIONS: Record<ChangeValidation, { sign: string; word: string }> = {
   error: { sign: "✕", word: "Fehler" },
 };
 
-/** What the part shows: nothing yet, the core's message, or the Working Changes. */
-type Loaded =
-  | { readonly kind: "loading" }
-  | { readonly kind: "failed"; readonly message: string }
-  | { readonly kind: "loaded"; readonly changes: WorkingChanges };
-
 /**
  * The part „Working Changes“ of the panel „Git“ (#357, #374), built like „Source Control“ of
  * VS Code: above, the fields „Titel“ and „Beschreibung“ with „Commit“ ({@link CommitBox}),
@@ -46,37 +40,24 @@ type Loaded =
  * wall-001“, „Fenster window-001 in wall-001“), at the right the core's check as a sign (its
  * word is the tooltip) and the letter N (neu), G (geändert) or L (gelöscht) in its colour.
  * The changed parameters „vorher → nachher“, where a missing field is „fehlt“, not `null`,
- * show once the arrow unfolds the row.
+ * show once the arrow unfolds the row. What was deleted with its host stands indented under it
+ * ({@link ChangeRows}).
  *
  * A click on a component that is there selects it in the view shown and moves the view to
- * it; a deleted one, a Storey or a CAD Attribute selects nothing. The list loads anew with
- * every new loader `load`, so after every change, Rückgängig, Wiederholen and Model Commit.
+ * it; a deleted one, a Storey or a CAD Attribute selects nothing. `changes` are the Working
+ * Changes of the state of the project (#629), so the list is that of the model shown; where the
+ * core cannot tell them, e.g. without a Git repository, `failure` says why in their place.
  */
 export function GitWorkingChanges({
-  load,
+  changes,
+  failure,
   targets,
 }: {
-  load: WorkingChangesLoader;
+  changes: WorkingChanges | null;
+  failure: string | null;
   targets: SelectionTargets;
 }) {
   const target = useCurrentSelectionTarget(targets);
-  const [loaded, setLoaded] = useState<Loaded>({ kind: "loading" });
-  useEffect(() => {
-    // Only the answer for the newest state counts.
-    let current = true;
-    void load().then((result) => {
-      if (current) {
-        setLoaded(
-          result.status === "ok"
-            ? { kind: "loaded", changes: result.data }
-            : { kind: "failed", message: result.error.message },
-        );
-      }
-    });
-    return () => {
-      current = false;
-    };
-  }, [load]);
   const show = (entityId: string) => {
     target?.select([entityId], "replace");
     target?.reveal?.([entityId]);
@@ -84,15 +65,13 @@ export function GitWorkingChanges({
 
   return (
     <>
-      <CommitBox
-        blocked={loaded.kind === "loaded" ? (loaded.changes.commitBlocked ?? null) : null}
-      />
-      {loaded.kind === "loading" ? null : loaded.kind === "failed" ? (
-        <p className="git-message">{loaded.message}</p>
-      ) : loaded.changes.entries.length === 0 ? (
+      <CommitBox blocked={changes?.commitBlocked ?? null} />
+      {failure !== null ? (
+        <p className="git-message">{failure}</p>
+      ) : changes === null ? null : changes.entries.length === 0 ? (
         <p className="git-message">Keine Working Changes seit dem letzten Commit.</p>
       ) : (
-        <ChangesList entries={loaded.changes.entries} onShow={show} />
+        <ChangesList entries={changes.entries} onShow={show} />
       )}
     </>
   );
@@ -182,29 +161,79 @@ function ChangesList({
         Changes
         <span className="git-changes-count">{entries.length}</span>
       </button>
-      <ul className="git-changes" aria-label="Working Changes" hidden={!open}>
-        {entries.map((entry) => (
-          <ChangeRow key={entry.entityId} entry={entry} onShow={onShow} />
-        ))}
-      </ul>
+      <ChangeRows entries={entries} label="Working Changes" hidden={!open} onShow={onShow} />
     </>
   );
 }
 
 /**
- * One component: its row, and under it, unfolded by the arrow, its changed parameters. A click
- * on its title hands a component that is there to `onShow`. The Working Changes and the panel
- * *Änderungen* of the Compare Mode (#386) show their entries alike; there the row of a selected
- * component is `marked` (`aria-current`) and scrolled into sight. The row is named by its title.
+ * The list `label` with a row per entry of `entries`, in their order, for the Working Changes
+ * and the panel *Änderungen* of the Compare Mode (#386) alike: a component deleted with its host
+ * stands indented under it, at every depth (#641). One whose host is still there stands on top.
+ * The rows of the components `marked` are marked.
  */
-export function ChangeRow({
+export function ChangeRows({
+  entries,
+  label,
+  hidden = false,
+  marked,
+  onShow,
+}: {
+  entries: readonly WorkingChange[];
+  label: string;
+  hidden?: boolean;
+  marked?: ReadonlySet<string>;
+  onShow: (entityId: string) => void;
+}) {
+  const deleted = new Set(
+    entries.filter(({ operation }) => operation === "deleted").map(({ entityId }) => entityId),
+  );
+  const tree = hostTree(
+    entries,
+    ({ entityId }) => entityId,
+    ({ entityId, hostId }) =>
+      hostId !== null && deleted.has(entityId) && deleted.has(hostId) ? hostId : null,
+  );
+  const rowOf = ({ entry, subblocks }: Hosted<WorkingChange>, level: number) => (
+    <ChangeRow
+      key={entry.entityId}
+      entry={entry}
+      level={level}
+      marked={marked?.has(entry.entityId)}
+      onShow={onShow}
+    >
+      {subblocks.length === 0 ? null : (
+        <ul className="git-changes git-changes-subblocks">
+          {subblocks.map((subblock) => rowOf(subblock, level + 1))}
+        </ul>
+      )}
+    </ChangeRow>
+  );
+  return (
+    <ul className="git-changes" aria-label={label} hidden={hidden}>
+      {tree.map((hosted) => rowOf(hosted, 1))}
+    </ul>
+  );
+}
+
+/**
+ * One component: its row, and under it, unfolded by the arrow, its changed parameters. A click
+ * on its title hands a component that is there to `onShow`. In the panel *Änderungen* of the
+ * Compare Mode (#386) the row of a selected component is `marked` (`aria-current`) and scrolled
+ * into sight. The row is named by its title; `children` are the rows under it, one `level` down.
+ */
+function ChangeRow({
   entry,
+  level,
   onShow,
   marked = false,
+  children,
 }: {
   entry: WorkingChange;
+  level: number;
   onShow: (entityId: string) => void;
   marked?: boolean;
+  children: ReactNode;
 }) {
   const units = useUnits();
   const [open, setOpen] = useState(false);
@@ -221,6 +250,7 @@ export function ChangeRow({
       ref={row}
       className={`git-change git-change-${entry.validation}${marked ? " git-change-marked" : ""}`}
       aria-label={entryTitle(entry)}
+      aria-level={level}
       aria-current={marked ? "true" : undefined}
     >
       <div className="git-change-row">
@@ -265,23 +295,22 @@ export function ChangeRow({
           ))}
         </ul>
       )}
+      {children}
     </li>
   );
 }
 
 /**
- * E.g. „Fenster window-001 in wall-001“, „Wand wall-003 mit window-004“; a CAD Attribute by
- * its own name, which the core gives with its kind: „Layer Wand“, and so a Saved View: „Saved
- * View Umbau 1:50“. What happened to it stands in the letter at the right of the row.
+ * E.g. „Fenster window-001 in wall-001“; a CAD Attribute by its own name, which the core gives
+ * with its kind: „Layer Wand“, and so a Saved View: „Saved View Umbau 1:50“. What happened to it
+ * stands in the letter at the right of the row.
  */
 function entryTitle(entry: WorkingChange): string {
   if (entry.entityKind === "cadAttribute" || entry.entityKind === "savedView") {
     return entry.name;
   }
   const host = entry.hostId === null ? "" : ` in ${entry.hostId}`;
-  const deleted =
-    entry.deletedSubblocks.length === 0 ? "" : ` mit ${entry.deletedSubblocks.join(", ")}`;
-  return `${entry.name} ${entry.entityId}${host}${deleted}`;
+  return `${entry.name} ${entry.entityId}${host}`;
 }
 
 /** Whether a click on `entry` selects its component: a 3D Object that is still there. */

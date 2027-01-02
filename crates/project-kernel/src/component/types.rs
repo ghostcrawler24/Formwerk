@@ -24,6 +24,7 @@ use serde_json::{Map, Value, json};
 use super::ComponentModule;
 use super::cache_inputs::CacheInput;
 use super::component_module;
+use super::opening::details::{own_values, promoted_from};
 use crate::cad_attributes::CadAttributeKind;
 use crate::component_kind::ComponentKind;
 use crate::id_counters::IdAssignment;
@@ -158,7 +159,7 @@ pub(crate) fn type_keys(types: &ComponentTypes) -> Vec<String> {
 }
 
 /// The types the component `json` may name one of; `None` for a kind without types.
-fn types_of_record(json: &Value) -> Option<&'static ComponentTypes> {
+pub(crate) fn types_of_record(json: &Value) -> Option<&'static ComponentTypes> {
     types_of_kind(&ComponentKind::from_record_text(
         json.get("type")?.as_str()?,
     ))
@@ -174,7 +175,18 @@ pub(crate) fn type_of<'s>(snapshot: &'s ProjectSnapshot, json: &Value) -> Option
 /// of the values of its type filled in from the type, object by object, so that the value of
 /// the component wins over the value of the type and the standard value of a field reads where
 /// both lack it. The record itself without a type (or with one `snapshot` lacks).
+///
+/// Only for a component as `snapshot` has it; one under edit resolves by [`with_type`].
 pub(crate) fn resolved<'j>(snapshot: &ProjectSnapshot, json: &'j Value) -> Cow<'j, Value> {
+    match own_values(snapshot, json) {
+        Cow::Borrowed(own) => with_type(snapshot, own),
+        Cow::Owned(own) => Cow::Owned(with_type(snapshot, &own).into_owned()),
+    }
+}
+
+/// The component `json`, which has all its own values, e.g. one under edit, with those of its
+/// type (see [`resolved`]).
+pub(crate) fn with_type<'j>(snapshot: &ProjectSnapshot, json: &'j Value) -> Cow<'j, Value> {
     let (Some(types), Some(entry)) = (types_of_record(json), type_of(snapshot, json)) else {
         return Cow::Borrowed(json);
     };
@@ -218,7 +230,7 @@ fn fill(object: &mut Map<String, Value>, key: &str, value: &Value) {
     }
 }
 
-/// Gives the component `json` of `types` in `snapshot` the type `value` (Typ zuweisen):
+/// Gives the component `json` of `types`, under edit, the type `value` (Typ zuweisen):
 /// with a type it names the type in `references.typeRef` and loses every value of a type, so
 /// that it takes them all from the type; without one it keeps the values it resolved to with
 /// its former type, in its own record, and loses `typeRef`.
@@ -240,7 +252,7 @@ pub(crate) fn assign(
             }
         }
         _ => {
-            *json = resolved(snapshot, json).into_owned();
+            *json = with_type(snapshot, json).into_owned();
             if let Some(references) = json.get_mut("references").and_then(Value::as_object_mut) {
                 references.shift_remove(TYPE_REF);
             }
@@ -366,22 +378,33 @@ pub enum ValueOrigin {
 /// parameter list, whether it comes from its type or is overridden (see [`ValueOrigin`]);
 /// none for a component without a type. A switch whose object
 /// holds further values (a sill, the division) is overridden while the window has it off
-/// (`null`) or on where the type has it off. An ID that is no 3D Object with a readable record
+/// (`null`) or on where the type has it off. For a promoted detail (`part`) those of its host
+/// that are its own. An ID that is no 3D Object with a readable record
 /// is a [`ProjectKernelError::InvalidChange`].
 pub fn parameter_origins(
     snapshot: &ProjectSnapshot,
     entity_id: &str,
 ) -> Result<Vec<(String, ValueOrigin)>, ProjectKernelError> {
     let (module, _, json) = component(snapshot, entity_id)?;
+    // The values of a promoted detail are those of its host.
+    if module.inherits_from_host() {
+        let Some((detail, host)) = promoted_from(snapshot, json) else {
+            return Ok(Vec::new());
+        };
+        let mut origins = parameter_origins(snapshot, host.id())?;
+        origins.retain(|(key, _)| detail.has(key));
+        return Ok(origins);
+    }
     let (Some(types), Some(entry)) = (module.types(), type_of(snapshot, json)) else {
         return Ok(Vec::new());
     };
+    let own = own_values(snapshot, json);
     let of_type = as_record(entry.json());
     let schema = types.schema();
     Ok(own_fields(types)
         .into_iter()
         .map(|field| {
-            let origin = if is_overridden(schema, &field, json, &of_type) {
+            let origin = if is_overridden(schema, &field, &own, &of_type) {
                 ValueOrigin::Override
             } else {
                 ValueOrigin::Type
@@ -522,6 +545,71 @@ pub(crate) fn reset(types: &ComponentTypes, field: &SchemaField, json: &mut Valu
         }
         remove_at(json, path);
     }
+}
+
+/// Makes the component `json`, under edit, resolve to `value` in the field `key` (`None`: to
+/// none), e.g. a value mirrored from the one it resolved to: a value of its own, but none where
+/// its type has the same value (see [`reset`]), so that taking a change back gives back the
+/// file; to none over a value of its type with `null` (#345). Where it resolves to `value`
+/// already, nothing changes. A new value stands where the field table has its field among those
+/// the object holds.
+pub(crate) fn set_resolved(
+    snapshot: &ProjectSnapshot,
+    json: &mut Value,
+    key: &str,
+    value: Option<Value>,
+) {
+    let Some(types) = types_of_record(json) else {
+        return;
+    };
+    let Some(field) = types.schema().field(key) else {
+        return;
+    };
+    if value_at(&with_type(snapshot, json), &field.path) == value.as_ref() {
+        return;
+    }
+    let entry = type_of(snapshot, json)
+        .map(CadAttribute::json)
+        .filter(|_| types.holds(&field.definition));
+    let of_type = entry.and_then(|entry| value_at(&as_record(entry), &field.path).cloned());
+    match (value, entry) {
+        (Some(value), Some(entry)) if of_type.as_ref() == Some(&value) => {
+            reset(types, field, json, entry);
+        }
+        (Some(value), _) => put_at(types.schema(), json, &field.path, value),
+        (None, _) if of_type.as_ref().is_some_and(|value| !value.is_null()) => {
+            put_at(types.schema(), json, &field.path, Value::Null);
+        }
+        (None, Some(entry)) => reset(types, field, json, entry),
+        (None, None) => remove_at(json, &field.path),
+    }
+}
+
+/// Puts `value` at `path` below `json`: in its place, else before the fields that come after it
+/// in `schema`, with the objects on the way.
+fn put_at(schema: &ParameterSchema, json: &mut Value, path: &[String], value: Value) {
+    let mut place = json;
+    for (depth, key) in path.iter().enumerate() {
+        let Some(object) = place.as_object_mut() else {
+            return;
+        };
+        if !object.contains_key(key) {
+            let later = schema
+                .fields()
+                .iter()
+                .filter(|field| field.path.starts_with(&path[..depth]))
+                .filter_map(|field| field.path.get(depth))
+                .skip_while(|other| *other != key)
+                .collect::<Vec<_>>();
+            let index = object
+                .keys()
+                .position(|other| other != key && later.contains(&other))
+                .unwrap_or(object.len());
+            object.shift_insert(index, key.clone(), Value::Object(Map::new()));
+        }
+        place = &mut object[key];
+    }
+    *place = value;
 }
 
 /// Removes the value at `path` below `json`, if it has one.

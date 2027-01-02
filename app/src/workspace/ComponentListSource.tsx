@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from "react";
 
 import type {
   BackendClient,
@@ -9,17 +9,17 @@ import type {
   SavedViewSettings,
 } from "../backend/BackendClient";
 import { useBackend } from "../backend/BackendContext";
+import { useAnswerEffect, useLoad, useProjectStore } from "../project/ProjectContext";
+import { COMPONENT_LIST } from "../project/questions";
+import { isUndrawnKind, type UndrawnKind } from "./ComponentKinds";
 import { shownSettings } from "./SavedViews";
 
 /**
- * Gives the Bauteil-Liste (`componentList`) of the open project as `project` has it: asked of
- * the core with the first call, the same answer for every further one. A new project state
- * has a loader of its own, so an effect with the loader as its dependency runs anew after
- * every change and never gets a list of the state before.
+ * Gives the Bauteil-Liste (`componentList`) of the open project as it is now: asked of the core
+ * with the first call, the same answer for every further one until the components may have
+ * changed (see {@link COMPONENT_LIST}).
  */
 export type ComponentListLoader = () => Promise<Result<ComponentEntry[], ErrorMessage>>;
-
-const ComponentListContext = createContext<ComponentListLoader | null>(null);
 
 /**
  * The components of the open project that no view draws, by ID, each with its Storey (`null`
@@ -30,6 +30,38 @@ export type UndrawnComponents = ReadonlyMap<string, string | null>;
 
 /** No such component, the same map on every render. */
 const NONE_UNDRAWN: UndrawnComponents = new Map();
+
+/**
+ * The Freiformen and Objekte of the open project by ID, which may stand alone or sit in another
+ * component (#642), each with its host, `null` without one. Unlike {@link UndrawnComponents} it
+ * knows nothing of Layers and scenes: a selection only takes what it may.
+ */
+export type NestableComponents = ReadonlyMap<
+  string,
+  { readonly kind: UndrawnKind; readonly hostId: string | null }
+>;
+
+/** No such component, the same map on every render. */
+const NONE_NESTABLE: NestableComponents = new Map();
+
+/**
+ * The windows and doors of the open project and the details promoted out of them (`part`, #647),
+ * each of these with its opening and the components that sit in it.
+ */
+export interface DetailComponents {
+  readonly openings: ReadonlySet<string>;
+  readonly parts: ReadonlyMap<
+    string,
+    { readonly hostId: string; readonly subblocks: readonly string[] }
+  >;
+}
+
+/** No such component, the same object on every render. */
+const NO_DETAILS: DetailComponents = { openings: new Set(), parts: new Map() };
+
+const DetailComponentsContext = createContext<DetailComponents>(NO_DETAILS);
+
+const NestableComponentsContext = createContext<NestableComponents>(NONE_NESTABLE);
 
 /**
  * The {@link UndrawnComponents} of the views: `model` those of 3D, `ofViews` those of each floor
@@ -46,39 +78,66 @@ const NONE_IN_VIEWS: UndrawnOfViews = { model: NONE_UNDRAWN, ofViews: new Map() 
 const UndrawnComponentsContext = createContext<UndrawnOfViews>(NONE_IN_VIEWS);
 
 /**
- * Gives the components inside one {@link ComponentListLoader} per state of the open project,
- * which they share (#497): the panels „Bauteile“, „KI-Chat“, „Kommentare“ and „Notizen“ all
- * need the list after every change, and the core is asked once. The views get from it what they
- * do not draw ({@link useUndrawnComponents}).
+ * Gives the components inside what the views do not draw of the open project
+ * ({@link useUndrawnComponents}) and what of it may sit in another component
+ * ({@link useNestableComponents}), found with the same Bauteil-Liste the panels show (#497).
  */
-export function ComponentListProvider({
-  project,
-  children,
-}: {
-  project: ProjectState;
-  children: ReactNode;
-}) {
+export function ComponentListProvider({ children }: { children: ReactNode }) {
   const backend = useBackend();
-  const load = useMemo(() => loaderFor(backend, project), [backend, project]);
+  const store = useProjectStore();
+  const load = useComponentListLoader();
   // Those of the last state stay until the list of the new one is there.
   const [undrawn, setUndrawn] = useState(NONE_IN_VIEWS);
-  useEffect(() => {
-    let current = true;
-    void undrawnOf(backend, project, load).then((found) => {
-      if (current && found !== null) {
-        setUndrawn((last) => (sameInViews(last, found) ? last : found));
-      }
-    });
-    return () => {
-      current = false;
-    };
-  }, [backend, project, load]);
+  // What a scene draws changes with nothing else either; another setting of a view names no
+  // change, so it counts as every one.
+  useAnswerEffect(
+    ["components"],
+    (failed) => {
+      let current = true;
+      void undrawnOf(backend, store.project, load, () => current && failed()).then((found) => {
+        if (current && found !== null) {
+          setUndrawn((last) => (sameInViews(last, found) ? last : found));
+        }
+      });
+      return () => {
+        current = false;
+      };
+    },
+    [backend, store, load],
+  );
+  const [nestable, setNestable] = useState(NONE_NESTABLE);
+  const [details, setDetails] = useState(NO_DETAILS);
+  useAnswerEffect(
+    ["components"],
+    (failed) => {
+      let current = true;
+      void load().then((listed) => {
+        if (!current) {
+          return;
+        }
+        if (listed.status === "error") {
+          failed();
+        } else {
+          const found = nestableAmong(listed.data);
+          setNestable((last) => (sameNestable(last, found) ? last : found));
+          const listedDetails = detailsAmong(listed.data);
+          setDetails((last) => (sameDetails(last, listedDetails) ? last : listedDetails));
+        }
+      });
+      return () => {
+        current = false;
+      };
+    },
+    [load],
+  );
   return (
-    <ComponentListContext.Provider value={load}>
-      <UndrawnComponentsContext.Provider value={undrawn}>
-        {children}
-      </UndrawnComponentsContext.Provider>
-    </ComponentListContext.Provider>
+    <UndrawnComponentsContext.Provider value={undrawn}>
+      <NestableComponentsContext.Provider value={nestable}>
+        <DetailComponentsContext.Provider value={details}>
+          {children}
+        </DetailComponentsContext.Provider>
+      </NestableComponentsContext.Provider>
+    </UndrawnComponentsContext.Provider>
   );
 }
 
@@ -91,6 +150,61 @@ export function useUndrawnComponents(): UndrawnComponents {
   return useMemo(
     () => new Map([model, ...ofViews.values()].flatMap((components) => [...components])),
     [model, ofViews],
+  );
+}
+
+/** The {@link NestableComponents} of the open project; none outside a {@link ComponentListProvider}. */
+export function useNestableComponents(): NestableComponents {
+  return useContext(NestableComponentsContext);
+}
+
+/** The {@link DetailComponents} of the open project; none outside a {@link ComponentListProvider}. */
+export function useDetailComponents(): DetailComponents {
+  return useContext(DetailComponentsContext);
+}
+
+/** Whether `left` and `right` have the same openings and the same details with the same in them. */
+function sameDetails(left: DetailComponents, right: DetailComponents): boolean {
+  return (
+    left.openings.size === right.openings.size &&
+    [...left.openings].every((id) => right.openings.has(id)) &&
+    left.parts.size === right.parts.size &&
+    [...left.parts].every(([id, { hostId, subblocks }]) => {
+      const other = right.parts.get(id);
+      return other?.hostId === hostId && other.subblocks.join() === subblocks.join();
+    })
+  );
+}
+
+/** The {@link DetailComponents} among `listed`. */
+function detailsAmong(listed: readonly ComponentEntry[]): DetailComponents {
+  const openings = listed.filter(({ objectType }) => ["window", "door"].includes(objectType));
+  return {
+    openings: new Set(openings.map(({ id }) => id)),
+    parts: new Map(
+      listed.flatMap(({ id, objectType, hostId }) =>
+        objectType === "part" && hostId != null
+          ? [
+              [
+                id,
+                {
+                  hostId,
+                  subblocks: listed.filter((other) => other.hostId === id).map((other) => other.id),
+                },
+              ] as const,
+            ]
+          : [],
+      ),
+    ),
+  };
+}
+
+/** The {@link NestableComponents} among `listed`. */
+function nestableAmong(listed: readonly ComponentEntry[]): NestableComponents {
+  return new Map(
+    listed.flatMap(({ id, objectType, hostId }) =>
+      isUndrawnKind(objectType) ? [[id, { kind: objectType, hostId: hostId ?? null }]] : [],
+    ),
   );
 }
 
@@ -112,13 +226,10 @@ export function useUndrawnIds(
   );
 }
 
-/** The loader of the Bauteil-Liste for the current state of the open project. */
+/** The loader of the Bauteil-Liste of the open project, the same function on every render. */
 export function useComponentListLoader(): ComponentListLoader {
-  const load = useContext(ComponentListContext);
-  if (load === null) {
-    throw new Error("useComponentListLoader needs a ComponentListProvider around the component");
-  }
-  return load;
+  const load = useLoad();
+  return useCallback(() => load(COMPONENT_LIST), [load]);
 }
 
 /**
@@ -126,24 +237,30 @@ export function useComponentListLoader(): ComponentListLoader {
  * part and which a selection may take. The list says nothing of Layers, so where it has any such
  * component, the core says which it would select (`selectByCriteria` without a criterion); most
  * projects have none, and nothing more is asked. That is asked for 3D and for each floor plan that
- * may show others: with something chosen for it (#599, #593), or once 3D has another Umbau-Filter
- * than the standard. `null` if the core does not answer.
+ * may show others: with something chosen for it (#599, #593), with View Overrides that hide or
+ * show (#591), or once 3D has another Umbau-Filter than the standard. `null` if the core does not
+ * answer; `onError` is called then, and also if only a floor plan has no answer.
  */
 async function undrawnOf(
   backend: BackendClient,
   project: ProjectState,
   load: ComponentListLoader,
+  onError: () => void,
 ): Promise<UndrawnOfViews | null> {
   const listed = await load();
   if (listed.status === "error") {
+    onError();
     return null;
   }
   const viewScenes = project.viewScenes ?? [];
+  const scenes = [...project.scenes, ...viewScenes.map(({ scene }) => scene)];
+  const meshes = [...project.allStoreysScene.meshes, ...scenes.flatMap((scene) => scene.meshes)];
   const drawn = new Set(
     [
-      ...project.allStoreysScene.meshes,
-      ...[...project.scenes, ...viewScenes.map(({ scene }) => scene)].flatMap((scene) => [
-        ...scene.meshes,
+      ...meshes,
+      // The promoted details are drawn with their opening (#646).
+      ...meshes.flatMap((mesh) => mesh.parts ?? []),
+      ...scenes.flatMap((scene) => [
         ...scene.walls,
         ...(scene.slabs ?? []),
         ...(scene.openings ?? []),
@@ -155,32 +272,34 @@ async function undrawnOf(
   if (undrawn.length === 0) {
     return NONE_IN_VIEWS;
   }
-  const entries = new Map(listed.data.map((entry) => [entry.id, entry]));
-  // A Subblock stands on the Storey of its host.
-  const storeyOf = (entry: ComponentEntry): string | null =>
-    entry.storeyId ?? (entry.hostId == null ? null : (entries.get(entry.hostId)?.storeyId ?? null));
   const selectableIn = async (
     storeyId: string | null,
     savedViewId: string | null,
   ): Promise<UndrawnComponents | null> => {
     const selectable = await backend.selectByCriteria([], storeyId, savedViewId);
     if (selectable.status === "error") {
+      onError();
       return null;
     }
     const allowed = new Set(selectable.data);
     return new Map(
-      undrawn.filter(({ id }) => allowed.has(id)).map((entry) => [entry.id, storeyOf(entry)]),
+      undrawn.filter(({ id }) => allowed.has(id)).map(({ id, storeyId: on }) => [id, on ?? null]),
     );
   };
   // With the first Umbau-Filter 3D shows what a floor plan with nothing chosen shows.
   const { renovationFilter, renovationFilters = [] } = project;
   const filtered = (renovationFilter ?? "") !== "" && renovationFilter !== renovationFilters[0]?.id;
+  // One that hides or shows a component takes what sits in it along (#591, ADR 0022).
+  const overridden = (project.viewOverrides ?? []).some(({ values }) =>
+    values.some(({ key }) => key === "visibility"),
+  );
   const differs = (shown: SavedViewSettings | null | undefined) =>
     filtered ||
+    overridden ||
     (shown?.combinations.length ?? 0) > 0 ||
     (shown?.overrideRules ?? []).length > 0 ||
     (shown?.own ?? []).length > 0;
-  const storeyIds = [...new Set(undrawn.map(storeyOf))].filter((id) => id !== null);
+  const storeyIds = [...new Set(undrawn.map(({ storeyId }) => storeyId ?? null))].filter((id) => id !== null);
   const views = [
     ...storeyIds
       .filter((id) => differs(shownSettings(project, undefined, id)))
@@ -222,17 +341,13 @@ function sameComponents(left: UndrawnComponents, right: UndrawnComponents): bool
   );
 }
 
-/** The loader for the state `_project`, which only tells it from that of another state. */
-function loaderFor(backend: BackendClient, _project: ProjectState): ComponentListLoader {
-  let asked: ReturnType<ComponentListLoader> | null = null;
-  return () => {
-    asked ??= backend.componentList().then((result) => {
-      if (result.status === "error") {
-        // Not kept: the next one who needs the list asks again.
-        asked = null;
-      }
-      return result;
-    });
-    return asked;
-  };
+/** Whether `left` and `right` have the same components of the same kinds in the same hosts. */
+function sameNestable(left: NestableComponents, right: NestableComponents): boolean {
+  return (
+    left.size === right.size &&
+    [...left].every(([id, { kind, hostId }]) => {
+      const other = right.get(id);
+      return other?.kind === kind && other.hostId === hostId;
+    })
+  );
 }

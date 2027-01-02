@@ -3,12 +3,13 @@
 //! of the merge commit; into `main` with the switch to the Main IDs (#458, ADR 0019).
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use serde::Serialize;
 use serde_json::{Value, json};
 
-use super::items::descendants;
+use super::details::{Details, omit};
+use super::items::ancestors;
 use super::parts::PartsResult;
 use super::provenance::{IdMove, MainId, MergeLogKind, ProvenanceHead, ProvenanceStamp};
 use super::three_way::same;
@@ -16,11 +17,14 @@ use super::{
     MergeAnswer, MergeFix, MergeInfo, MergeItemStatus, MergeOutcome, MergeResult, MergeResultEntry,
     MergeResultOperation, MergeState, Records, Side, kind_of,
 };
+use crate::component_kind::ComponentRole;
+use crate::host_chain::HostChain;
 use crate::id_counters::{ID_COUNTERS_RECORD, IdAssignment};
 use crate::id_rewrite::{OldId, rename_ids, renamed_id_line};
 use crate::opening_fit::fit_openings;
 use crate::opening_move::{OpeningMove, move_openings};
 use crate::record_diff::parameter_changes;
+use crate::representation::{BLOCK_RECORD, block_record_path, subblock_file_name};
 use crate::validation::{RECORD_SCHEMA_VERSION, validate_project};
 use crate::writing::format_project_record;
 use crate::{
@@ -120,7 +124,7 @@ impl Unfixed {
 
 /// Applies `fix` to the component `entity_id` of `records`: „Einpassen“ and „Verschieben…“
 /// through the commands of the openings on the result as a project, „Weglassen“ takes the
-/// component and its subblocks away.
+/// component and its subblocks away, a promoted detail back into its host.
 fn apply_fix(
     target_snapshot: &ProjectSnapshot,
     sides: [&Side; 3],
@@ -141,10 +145,7 @@ fn apply_fix(
             }],
         )?,
         MergeFix::Omit => {
-            for id in descendants(entity_id, records) {
-                records.remove(&id);
-            }
-            records.remove(entity_id);
+            omit(records, entity_id);
             return Ok(());
         }
     };
@@ -204,18 +205,28 @@ fn changed_records(
 pub(super) fn result(
     target_snapshot: &ProjectSnapshot,
     sides: [&Side; 3],
-    base_records: &Records,
+    details: &Details,
     records: &Records,
     state: &MergeState,
     fixes: Vec<(String, MergeFix)>,
     parts: PartsResult,
 ) -> MergeResult {
-    let changed: BTreeSet<&String> = state
+    let base_records = &sides[0].records;
+    let mut changed: BTreeSet<&String> = state
         .step1
         .iter()
         .chain(&state.step2)
         .flat_map(|item| &item.members)
         .collect();
+    // A promotion is one entry, but it changes the file of the opening too.
+    let hosts: Vec<&String> = details
+        .hosts_of(&changed)
+        .filter(|id| {
+            let json = |records: &Records| records.get(*id).map(|record| record.json.clone());
+            !same(json(base_records).as_ref(), json(records).as_ref())
+        })
+        .collect();
+    changed.extend(hosts);
     let mut entries: Vec<MergeResultEntry> = changed
         .into_iter()
         .filter_map(|id| {
@@ -269,12 +280,15 @@ pub(super) fn result(
 
 /// The records that make the 3D Objects of the target those of the result: a new or changed
 /// one written, word for word as its side has it while the merge did not change it, one that
-/// is gone deleted. A record that only differs in formatting stays.
+/// is gone deleted. A record that only differs in formatting stays. One whose topmost Block is
+/// another than in the target, e.g. because one side moved the window it sits in into another
+/// wall, lies in the folder of that Block, wherever its side had it (ADR 0022).
 pub(super) fn object_records(
     target_snapshot: &ProjectSnapshot,
     target: &Records,
     result: &Records,
 ) -> Vec<ChangedRecord> {
+    let result = &in_folders_of_their_blocks(target, result);
     let ids: BTreeSet<&String> = target.keys().chain(result.keys()).collect();
     let mut records = Vec::new();
     for id in ids {
@@ -308,6 +322,44 @@ pub(super) fn object_records(
     records
 }
 
+/// `result` with the path of each Subblock in the folder of its topmost Block, but for one that
+/// lies where the target has it, below the same Block. The file name follows the role (#642):
+/// one that a side took into a Block or out of one is no longer the `object.json` of its own
+/// folder, or is it now, wherever the other side had it.
+fn in_folders_of_their_blocks(target: &Records, result: &Records) -> Records {
+    let mut placed = result.clone();
+    let blocks = placed.iter_mut().filter(|(_, record)| {
+        record.host().is_none()
+            && record.json["role"] == ComponentRole::Block.record_text()
+            && record.path.file_name() != Some(BLOCK_RECORD.as_ref())
+    });
+    for (id, record) in blocks {
+        record.path = block_record_path(id);
+    }
+    let folders: BTreeMap<String, Option<PathBuf>> = placed
+        .iter()
+        .map(|(id, record)| (id.clone(), record.path.parent().map(Path::to_path_buf)))
+        .collect();
+    for (id, record) in &mut placed {
+        let Some(block) = topmost_block(result, id).filter(|block| block != id) else {
+            continue;
+        };
+        let stays = target.get(id).is_some_and(|old| old.path == record.path)
+            && topmost_block(target, id).as_ref() == Some(&block);
+        if !stays && let Some(folder) = &folders[&block] {
+            record.path = folder.join(subblock_file_name(id, &record.path));
+        }
+    }
+    placed
+}
+
+/// The ID of the topmost Block above the component `id` of `records`, `id` itself without a
+/// host; `None` if a host is missing or the hosts run in a circle.
+fn topmost_block(records: &Records, id: &str) -> Option<String> {
+    let top = ancestors(id, records).pop().unwrap_or(id.to_string());
+    records.get(&top)?.host().is_none().then_some(top)
+}
+
 /// Text of `id-counters.json` with `counters`: the target's record keeps its other fields,
 /// a new one holds only the counters.
 pub(super) fn counters_text(
@@ -336,13 +388,14 @@ pub(super) fn counters_text(
 /// the text of the merge commit. Into `main` (`creation_times`, by Branch ID) every entity of
 /// the result with a Branch ID gets its Main ID, see [`switch_to_main_ids`]. The own Main IDs
 /// of the target that `moved` up when the merge started go into the Provenance file and the
-/// merge commit, as do the `freeforms` that got a new ID then (#553), before the Main IDs.
+/// merge commit, as do the `new_ids` given then to old Freeforms (#553) and to a `part` that went
+/// into another (#645), before the Main IDs.
 pub(super) fn finish(
     target_snapshot: &ProjectSnapshot,
     info: &MergeInfo,
     state: &MergeState,
     creation_times: Option<&BTreeMap<String, i64>>,
-    freeforms: &[MainId],
+    new_ids: &[MainId],
     moved: &[IdMove],
     stamp: ProvenanceStamp<'_>,
 ) -> MergeOutcome {
@@ -350,7 +403,7 @@ pub(super) fn finish(
         .result()
         .expect("the caller checked that the merge is done");
     let mut records = result.records.clone();
-    let mut main_ids = freeforms.to_vec();
+    let mut main_ids = new_ids.to_vec();
     if let Some(creation_times) = creation_times {
         let merged = target_snapshot.with_changes(&records);
         let (arrived, changes) = switch_to_main_ids(&merged, creation_times);
@@ -563,18 +616,14 @@ pub(super) fn branch_id_records(
 /// The entities of `snapshot` with a Branch ID: ID, path of the record and how many hosts it
 /// has.
 fn branch_id_entities(snapshot: &ProjectSnapshot) -> Vec<(String, PathBuf, usize)> {
-    let index = snapshot.index();
-    let count = index.entities().count();
-    index
+    snapshot
+        .index()
         .entities()
         .filter(|entry| is_branch_id(entry.id()))
         .map(|entry| {
-            let mut depth = 0;
-            let mut host = entry.host_reference();
-            while let Some(id) = host.filter(|_| depth <= count) {
-                depth += 1;
-                host = index.entity(id).and_then(|host| host.host_reference());
-            }
+            let depth = snapshot
+                .first_object(entry.id())
+                .map_or(0, |object| HostChain::of(snapshot, object).depth());
             (
                 entry.id().to_string(),
                 entry.record_path().to_path_buf(),
@@ -585,7 +634,7 @@ fn branch_id_entities(snapshot: &ProjectSnapshot) -> Vec<(String, PathBuf, usize
 }
 
 /// The Main ID of every entity of `merged` with a Branch ID (ADR 0019): hosts and entities
-/// without host first, then subblocks, each by `creation_times` and then by Branch ID; the
+/// without host first, then subblocks level by level, so each after its host, each by `creation_times` and then by Branch ID; the
 /// numbers as a change on `main` gives them out (counters and every Main ID of `merged`).
 /// With the records that rename them, keep the Branch ID as `branchId` and count them in
 /// `id-counters.json`.
@@ -596,7 +645,7 @@ pub(super) fn switch_to_main_ids(
     let mut entities = branch_id_entities(merged);
     entities.sort_by_key(|(id, _, depth)| {
         (
-            *depth > 0,
+            *depth,
             creation_times.get(id).copied().unwrap_or(i64::MAX),
             id.clone(),
         )

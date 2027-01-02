@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { memo, useMemo, useRef, useState } from "react";
 
 import type {
   CadAttributeEdit,
@@ -9,9 +9,16 @@ import type {
   ParameterSetting,
   ProjectState,
   ProjectUnits,
+  StoreyScene,
 } from "../backend/BackendClient";
 import { useBackend } from "../backend/BackendContext";
+import { OPENING_DETAILS } from "../backend/OpeningDetails";
+import { LongSelect } from "../preview";
+import { useAnswerEffect, useProject, useProjectStore } from "../project/ProjectContext";
+import { useKeptState } from "../project/useKeptState";
+import { useCadAttributeLists } from "./AttributePreviews";
 import { createdIds, type ChangeHandler } from "./Changes";
+import { useComponentListLoader } from "./ComponentListSource";
 import { valueOf } from "./ParameterForm";
 import type { SelectionUpdate } from "./Selection";
 import { useCurrentSelectionTarget, type SelectionTargets } from "./SelectionTarget";
@@ -40,7 +47,9 @@ type CriterionField =
   | "doorType"
   | "typeRef"
   | "host"
-  | "id";
+  | "block"
+  | "id"
+  | "part";
 
 /** The operators of a criterion. */
 type CriterionOperator = "is" | "isNot" | "lessThan" | "greaterThan" | "contains";
@@ -54,11 +63,13 @@ type ValueKind =
   | { readonly kind: "attribute"; readonly attribute: CadAttributeKind }
   | { readonly kind: "openingType" }
   | { readonly kind: "host" }
+  | { readonly kind: "block" }
   | { readonly kind: "storey" }
   | { readonly kind: "status" }
   | { readonly kind: "function" }
   | { readonly kind: "length" }
-  | { readonly kind: "text" };
+  | { readonly kind: "text" }
+  | { readonly kind: "part" };
 
 /** The fields in the order the panel offers them, with their names, operators and values. */
 const FIELDS: readonly {
@@ -130,9 +141,13 @@ const FIELDS: readonly {
     operators: ["is", "isNot"],
     value: { kind: "openingType" },
   },
-  { field: "host", label: "Wand", operators: ["is", "isNot"], value: { kind: "host" } },
+  // The component a Subblock sits in directly, and the topmost Block over all its hosts (#640).
+  { field: "host", label: "Host", operators: ["is", "isNot"], value: { kind: "host" } },
+  { field: "block", label: "Block", operators: ["is", "isNot"], value: { kind: "block" } },
   // Either form of the ID finds the component: its Main ID and the Branch ID it had before (#461).
   { field: "id", label: "ID", operators: ["is", "isNot", "contains"], value: { kind: "text" } },
+  // Which detail of its window or door a promoted detail is (#650).
+  { field: "part", label: "Detail", operators: ["is", "isNot"], value: { kind: "part" } },
 ];
 
 /** The functions of a slab (#305) a criterion on `function` can name, as the kernel lists them. */
@@ -158,6 +173,7 @@ const TYPES: readonly { readonly value: string; readonly label: string }[] = [
   { value: "window", label: "Fenster" },
   { value: "door", label: "Tür" },
   { value: "freeform", label: "Freiform" },
+  { value: "part", label: "Detail" },
   { value: "stair", label: "Treppe" },
 ];
 
@@ -189,8 +205,13 @@ const START: readonly Criterion[] = [{ field: "type", operator: "is", value: "wa
 interface Choices {
   readonly attributes: readonly CadAttributeList[];
   readonly storeys: ProjectState["storeys"];
-  /** The IDs of the walls of every Storey, for `host`. */
-  readonly walls: readonly string[];
+  /**
+   * The IDs of the walls of every Storey, also of one with nothing in it, and of what else hosts
+   * a component, for `host`.
+   */
+  readonly possibleHosts: readonly string[];
+  /** The IDs of the Blocks of every Storey, for `block`. */
+  readonly blocks: readonly string[];
 }
 
 /**
@@ -198,9 +219,12 @@ interface Choices {
  * rows of field, operator (Vergleich) and value, which all hold together; a row is added
  * with „Kriterium hinzufügen“ and taken out with its „Entfernen“. The values of Layer,
  * Aufbau and Baustoff are chosen from the entries of the project (`cadAttributes`, loaded
- * anew with every new `project`, so they follow „Attribute ändern“), with „keiner“ for
+ * anew whenever they may have changed, so they follow „Attribute ändern“), with „keiner“ for
  * none; those of Geschoss from its Storeys; Höhe and Dicke are typed in the length unit of
- * the project, Name as a text.
+ * the project, Name as a text. Host is chosen from the walls and whatever else hosts a
+ * component, Block from the Blocks of the project; Block finds the Block itself and all that
+ * sits in it at any depth (#640). Both are a {@link LongSelect} (#626): there can be thousands,
+ * and only the visible ones are in the DOM.
  *
  * „Auswählen“, „Hinzufügen“ and „Abziehen“ send the criteria to „nach Kriterien
  * auswählen“ (`selectByCriteria`), which the core evaluates, for the Storey of the view
@@ -225,28 +249,23 @@ interface Choices {
  * It offers the command „Suchen & Auswählen“, which shows the panel (and its side, if
  * hidden) and goes to its first field.
  */
-export function FindSelectPanel({
-  project,
+export const FindSelectPanel = memo(function FindSelectPanel({
   targets,
   handleChange,
 }: {
-  project: ProjectState;
   targets: SelectionTargets;
   handleChange: ChangeHandler;
 }) {
   const backend = useBackend();
   const units = useUnits();
   const target = useCurrentSelectionTarget(targets);
-  const attributes = useCadAttributes(project);
-  // Also those only an open Saved View shows, on a Layer hidden in the project (#599).
-  const wallIds = [...project.scenes, ...(project.viewScenes ?? []).map(({ scene }) => scene)].flatMap(
-    (scene) => scene.walls.map((wall) => wall.entityId),
+  const attributes = useCadAttributes();
+  const undrawn = useUndrawnBlocks();
+  const ofProject = useProject(drawnBlocksOf);
+  const choices = useMemo(
+    (): Choices => ({ attributes, ...choicesOf(ofProject, undrawn) }),
+    [attributes, ofProject, undrawn],
   );
-  const choices: Choices = {
-    attributes,
-    storeys: project.storeys,
-    walls: [...new Set(wallIds)],
-  };
   const nextKey = useRef(0);
   const newKey = () => nextKey.current++;
   const [rows, setRows] = useState<readonly CriterionRow[]>(() =>
@@ -463,6 +482,87 @@ export function FindSelectPanel({
       </p>
     </div>
   );
+});
+
+/** The IDs of what `of` takes of the floor plans of `project` and its open Saved Views, each once. */
+const drawnIn = (
+  project: ProjectState,
+  of: (scene: StoreyScene) => readonly { readonly entityId: string }[],
+): string[] => [
+  ...new Set(
+    [...project.scenes, ...(project.viewScenes ?? []).map(({ scene }) => scene)].flatMap((scene) =>
+      of(scene).map(({ entityId }) => entityId),
+    ),
+  ),
+];
+
+/** What the {@link Choices} take of the state of the project. */
+const drawnBlocksOf = (project: ProjectState) => ({
+  storeys: project.storeys,
+  // Also those only an open Saved View shows, on a Layer hidden in the project (#599).
+  walls: drawnIn(project, (scene) => scene.walls),
+  slabs: drawnIn(project, (scene) => scene.slabs ?? []),
+});
+
+/** The hosts and blocks no scene names as such, e.g. a Freiform, by ID. */
+interface UndrawnBlocks {
+  readonly hosts: readonly string[];
+  readonly blocks: readonly string[];
+}
+
+/** Without a component a scene does not draw. */
+const NONE_UNDRAWN: UndrawnBlocks = { hosts: [], blocks: [] };
+
+/**
+ * The {@link UndrawnBlocks} of the open project, which only its Bauteil-Liste names; the same ones
+ * until they change, so that the list of a wall changed renders the panel no second time (#628).
+ */
+function useUndrawnBlocks(): UndrawnBlocks {
+  const store = useProjectStore();
+  const loadComponents = useComponentListLoader();
+  const [undrawn, setUndrawn] = useKeptState(NONE_UNDRAWN);
+  useAnswerEffect(
+    ["components"],
+    (failed) => {
+      let current = true;
+      void loadComponents().then((loaded) => {
+        if (!current) {
+          return;
+        }
+        if (loaded.status === "error") {
+          failed();
+        }
+        const components = loaded.status === "ok" ? loaded.data : [];
+        const { walls, slabs } = drawnBlocksOf(store.project);
+        const drawn = new Set([...walls, ...slabs]);
+        const hosts = new Set(components.flatMap(({ hostId }) => hostId ?? []));
+        setUndrawn({
+          // A slab too, which is a host only with something in it.
+          hosts: [...hosts].filter((id) => !walls.includes(id)),
+          blocks: components
+            .filter(({ id, hostId }) => hostId == null && !drawn.has(id))
+            .map(({ id }) => id),
+        });
+      });
+      return () => {
+        current = false;
+      };
+    },
+    [store, loadComponents, setUndrawn],
+  );
+  return undrawn;
+}
+
+/** The {@link Choices} of the drawn blocks and of those no scene draws. */
+function choicesOf(
+  { storeys, walls, slabs }: ReturnType<typeof drawnBlocksOf>,
+  undrawn: UndrawnBlocks,
+): Omit<Choices, "attributes"> {
+  return {
+    storeys,
+    possibleHosts: [...walls, ...undrawn.hosts],
+    blocks: [...walls, ...slabs, ...undrawn.blocks],
+  };
 }
 
 /** The field, operator and value of one row. */
@@ -481,6 +581,8 @@ function CriterionEditor({
 }) {
   const field = fieldOf(row.field);
   const value = field.value;
+  // With a wall per option there can be thousands.
+  const options = useMemo(() => optionsOf(value, choices), [value, choices]);
   return (
     <>
       <select
@@ -527,6 +629,14 @@ function CriterionEditor({
           />
           {value.kind === "length" ? <span>{lengthSymbol(units)}</span> : null}
         </span>
+      ) : value.kind === "host" || value.kind === "block" ? (
+        <LongSelect
+          className="field-input"
+          label="Wert"
+          value={row.value}
+          options={options}
+          onChoose={(chosen) => onChange((current) => ({ ...current, value: chosen }))}
+        />
       ) : (
         <select
           className="field-input"
@@ -537,7 +647,7 @@ function CriterionEditor({
             onChange((current) => ({ ...current, value: chosen }));
           }}
         >
-          {optionsOf(value, choices).map((option) => (
+          {options.map((option) => (
             <option key={option.value} value={option.value}>
               {option.label}
             </option>
@@ -590,7 +700,11 @@ function optionsOf(
         { value: NONE, label: "keiner" },
       ];
     case "host":
-      return choices.walls.map((id) => ({ value: id, label: id }));
+      return choices.possibleHosts.map((id) => ({ value: id, label: id }));
+    case "block":
+      return choices.blocks.map((id) => ({ value: id, label: id }));
+    case "part":
+      return OPENING_DETAILS.map(({ name, label }) => ({ value: name, label }));
     default:
       return [];
   }
@@ -693,23 +807,12 @@ function criteriaRows(criteria: readonly Criterion[]): ParameterSetting[][] {
 }
 
 /**
- * The CAD Attributes of the open project (`cadAttributes`), loaded anew with every new
- * `project`; none until loaded or if the backend cannot give them. The panel „Ebenen“
- * (#174) reads its Layers through it as well.
+ * The CAD Attributes of the open project (`cadAttributes`), loaded anew whenever they may have
+ * changed; none until loaded or if the backend cannot give them. The panels „Ebenen“ (#174) and
+ * „Oberflächen-Katalog“ read theirs through it as well, and the core is asked once for all.
  */
-export function useCadAttributes(project: ProjectState): readonly CadAttributeList[] {
-  const backend = useBackend();
-  const [attributes, setAttributes] = useState<readonly CadAttributeList[]>([]);
-  useEffect(() => {
-    let current = true;
-    void backend.cadAttributes().then((loaded) => {
-      if (current) {
-        setAttributes(loaded.status === "ok" ? loaded.data : []);
-      }
-    });
-    return () => {
-      current = false;
-    };
-  }, [backend, project]);
-  return attributes;
+export function useCadAttributes(): readonly CadAttributeList[] {
+  return useCadAttributeLists(true) ?? NO_ATTRIBUTES;
 }
+
+const NO_ATTRIBUTES: readonly CadAttributeList[] = [];

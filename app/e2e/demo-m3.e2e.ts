@@ -37,7 +37,7 @@ type AnyElement = ChainablePromiseElement | WebdriverIO.Element;
 import { startDesktopApp, type DesktopApp } from "./desktopApp";
 import { step } from "./step";
 import { panelSwitch, titleBar, toolButton } from "./shellButtons";
-import { WAIT_TIMEOUT_MS, type WallRecord, bindDemo, browser, chooseTool, clickPoints, expectHint, expectHistory, projectState, readRecord, tabTitles, typeOver, wallRecord, floorPlan } from "./support";
+import { WAIT_TIMEOUT_MS, type WallRecord, bindDemo, browser, chooseTool, clickPoints, expectHint, expectHistory, geometriesOf, projectState, readRecord, tabTitles, typeOver, wallRecord, floorPlan } from "./support";
 
 /** The folder of the new project; the app names the project after it. */
 const PROJECT_NAME = "E2E-Projekt-M3";
@@ -245,8 +245,9 @@ test("the demo of M3: a wall of the Assembly „Außenwand verputzt“ with the 
         layers.map((mesh) => mesh.layerIndex),
         `the layers of the meshes of ${wall}`,
       ).toEqual([0, 1, 2, 3]);
-      for (const mesh of layers) {
-        expect(mesh.indices.length, `the triangles of layer ${mesh.layerIndex} of ${wall}`).toBeGreaterThan(0);
+      const geometries = await geometriesOf(layers);
+      for (const [index, mesh] of layers.entries()) {
+        expect(geometries[index]!.indices.length, `the triangles of layer ${mesh.layerIndex} of ${wall}`).toBeGreaterThan(0);
         expect(mesh.surfaceId, `the Surface of layer ${mesh.layerIndex} of ${wall}`).not.toBeNull();
       }
       // Putz outside and inside, Mauerwerk and Dämmung between.
@@ -385,8 +386,8 @@ interface CutPolygon {
 
 interface Mesh {
   entityId: string;
+  meshKey: string;
   layerIndex: number;
-  indices: number[];
   surfaceId: string | null;
 }
 

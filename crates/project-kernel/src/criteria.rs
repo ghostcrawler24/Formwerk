@@ -8,10 +8,14 @@ use serde_json::Value;
 
 use crate::cad_attributes::CadAttributeKind;
 use crate::component::component_module;
+use crate::component::opening::details::{
+    OpeningDetail, detail_named, detail_of_part, opening_details,
+};
 use crate::component::renovation::{self, RENOVATION_STATUS, STATUSES};
 use crate::component::types::{ComponentTypes, TYPE_REF, types_of_kind};
 use crate::component_kind::ComponentKind;
 use crate::connection::wall_connections;
+use crate::host_chain::{HostChain, attribute_holder};
 use crate::plan_area::{NoArea, PlanArea, PlanPart};
 use crate::representation::{Object3d, ProjectKernelError, ProjectSnapshot, string_field};
 
@@ -25,17 +29,19 @@ use crate::representation::{Object3d, ProjectKernelError, ProjectSnapshot, strin
 ///   `parameters.function`: `floor` without one; none for any other object), `windowType`
 ///   and `doorType` (the Window or Door Type a window or door names in `references.typeRef`,
 ///   #346; none for any other object), `typeRef` (the Window or Door Type of either, the
-///   same value) and `host` (the wall a window or door stands in, `references.hostRef`;
-///   none for any other object). The `storey` of a window or door is the Base Storey of
-///   its wall. `id` is the ID of the object, in either form (#461): its Main ID and, if
-///   it has one, the Branch ID it had before in `branchId`.
+///   same value), `host` (the component a Subblock sits in directly, `references.hostRef`,
+///   e.g. the wall of a window; none for a Block) and `block` (the topmost Block over all its
+///   hosts, #640; for a Block its own ID, so that `block is wall-001` hits the wall and all
+///   that sits in it). The `storey` of a Subblock is the Base Storey of its topmost Block. `id` is the ID of the object, in either form (#461): its Main ID and, if
+///   it has one, the Branch ID it had before in `branchId`. `part` is the detail a promoted
+///   detail is (#650, ADR 0022), e.g. `frame`; none for any other object.
 /// - `operator`: `is` and `isNot` for every field; `lessThan` and `greaterThan` for
 ///   `height` and `thickness`; `contains` for `name` and `id`.
 /// - `value`: a text for `type`, `storey`, `name`, `id` and `function`; one of `existing`,
 ///   `demolish` and `new` for `renovationStatus`; an ID for `layer`, `assembly`,
-///   `buildingMaterial`, `windowType`, `doorType`, `typeRef` and `host`, or `null` for none (e.g. `assembly is
-///   null`: direct thickness);
-///   a number for `height` and `thickness`.
+///   `buildingMaterial`, `windowType`, `doorType`, `typeRef`, `host` and `block`, or `null` for none
+///   (e.g. `assembly is null`: direct thickness); a number for `height` and `thickness`; the
+///   name of a detail ([`crate::opening_details`]) for `part`.
 ///
 /// A reference to an entry that does not exist is valid and hits nothing.
 ///
@@ -57,7 +63,7 @@ pub struct Criterion {
 }
 
 /// The fields of a criterion of a Criteria Set, in the order the reasons name them.
-pub(crate) const FIELDS: [&str; 15] = [
+pub(crate) const FIELDS: [&str; 17] = [
     "type",
     "layer",
     "assembly",
@@ -72,7 +78,9 @@ pub(crate) const FIELDS: [&str; 15] = [
     "doorType",
     "typeRef",
     "host",
+    "block",
     "id",
+    "part",
 ];
 
 /// The fields for where a component is (#520), after [`FIELDS`]: only for selecting, not for a
@@ -80,12 +88,13 @@ pub(crate) const FIELDS: [&str; 15] = [
 const PLACE_FIELDS: [&str; 3] = ["connectedTo", "insideArea", "touchesArea"];
 
 /// The fields that every 3D Object has something to compare for, whatever its kind.
-const COMMON_FIELDS: [&str; 8] = [
+const COMMON_FIELDS: [&str; 9] = [
     "type",
     "layer",
     "storey",
     "name",
     RENOVATION_STATUS,
+    "block",
     "id",
     "insideArea",
     "touchesArea",
@@ -225,8 +234,12 @@ struct Properties<'a> {
     type_kind: Option<CadAttributeKind>,
     /// The type it names, whichever kind of type it is; `None` for a kind without types.
     type_ref: Option<&'a str>,
-    /// The wall a window or door stands in.
+    /// The component a Subblock sits in directly.
     host: Option<&'a str>,
+    /// Its topmost Block, a Block itself.
+    block: Option<&'a str>,
+    /// The detail a promoted detail is.
+    part: Option<&'static str>,
 }
 
 impl<'a> Properties<'a> {
@@ -239,6 +252,9 @@ impl<'a> Properties<'a> {
             .zip(component_module(object.kind()))
             .map(|(json, module)| module.criteria_values(snapshot, json))
             .unwrap_or_default();
+        let chain = HostChain::of(snapshot, object);
+        // Its Layer and Renovation Status, for a promoted detail those of its host.
+        let holder = json.and_then(|json| attribute_holder(snapshot, json));
         let type_kind = types_of_kind(object.kind()).map(ComponentTypes::kind);
         Self {
             snapshot,
@@ -247,18 +263,23 @@ impl<'a> Properties<'a> {
             id: object.id(),
             branch_id: json.and_then(|json| string_field(json, "branchId")),
             object_type: object.object_type(),
-            layer: json.and_then(|json| string_field(json, "layerRef")),
+            layer: holder.and_then(|holder| string_field(holder, "layerRef")),
             assembly: parameters.and_then(|parameters| string_field(parameters, "assemblyRef")),
             materials: values.materials,
-            storey: base_storey(snapshot, json),
+            storey: chain.base_storey(),
             height: values.height,
             thickness: values.thickness,
             name: object.name(),
-            renovation_status: json.and_then(renovation::status),
+            renovation_status: holder.and_then(renovation::status),
             function: values.function,
             type_kind,
             type_ref: type_kind.and_then(|_| string_field(json?.get("references")?, TYPE_REF)),
-            host: host_of(json),
+            host: object.host_reference(),
+            block: chain.top().map(Object3d::id),
+            part: json
+                .filter(|_| object.kind() == &ComponentKind::Part)
+                .and_then(detail_of_part)
+                .map(OpeningDetail::name),
         }
     }
 
@@ -281,25 +302,6 @@ impl<'a> Properties<'a> {
             .map(|(json, module)| module.plan_parts(self.snapshot, json))
             .unwrap_or_default()
     }
-}
-
-/// The Base Storey of the record `json`; for a window or door, which has none, that of its
-/// wall.
-pub(crate) fn base_storey<'a>(
-    snapshot: &'a ProjectSnapshot,
-    json: Option<&'a Value>,
-) -> Option<&'a str> {
-    let references = json?.get("references")?;
-    string_field(references, "baseStorey").or_else(|| {
-        let host = snapshot.first_object(string_field(references, "hostRef")?)?;
-        let wall = snapshot.record(host.record_path())?.json()?;
-        string_field(wall.get("references")?, "baseStorey")
-    })
-}
-
-/// The wall `json` names in `references.hostRef`, if it does.
-fn host_of(json: Option<&Value>) -> Option<&str> {
-    string_field(json?.get("references")?, "hostRef")
 }
 
 /// A criterion checked against its field.
@@ -340,6 +342,7 @@ enum TextField {
     Name,
     RenovationStatus,
     Function,
+    Part,
 }
 
 #[derive(Clone, Copy)]
@@ -358,6 +361,7 @@ enum ReferenceField {
     Type(CadAttributeKind),
     TypeRef,
     Host,
+    Block,
 }
 
 #[derive(Clone, Copy)]
@@ -480,13 +484,14 @@ impl Condition {
                 Some(status) if STATUSES.iter().any(|(known, _)| *known == status) => {
                     text(TextField::RenovationStatus)
                 }
-                _ => {
-                    let names = STATUSES.map(|(status, _)| status);
-                    Err(wrong_value(&format!(
-                        "{} or {}",
-                        names[..names.len() - 1].join(", "),
-                        names[names.len() - 1]
-                    )))
+                _ => Err(wrong_value(&one_of(&STATUSES.map(|(status, _)| status)))),
+            },
+            "part" => match value.as_str().and_then(detail_named) {
+                Some(_) => text(TextField::Part),
+                None => {
+                    let names: Vec<&str> =
+                        opening_details().iter().map(OpeningDetail::name).collect();
+                    Err(wrong_value(&one_of(&names)))
                 }
             },
             "function" => text(TextField::Function),
@@ -495,6 +500,7 @@ impl Condition {
             "buildingMaterial" => reference(ReferenceField::BuildingMaterial),
             "typeRef" => reference(ReferenceField::TypeRef),
             "host" => reference(ReferenceField::Host),
+            "block" => reference(ReferenceField::Block),
             "connectedTo" => Ok(Condition::Connected {
                 negated,
                 wall: id_or_none()?,
@@ -545,6 +551,7 @@ impl Condition {
                     TextField::Name => [properties.name, None],
                     TextField::RenovationStatus => [properties.renovation_status, None],
                     TextField::Function => [properties.function, None],
+                    TextField::Part => [properties.part, None],
                 };
                 match operator {
                     TextOperator::Is => actual.contains(&Some(value.as_str())),
@@ -569,6 +576,7 @@ impl Condition {
                     }
                     ReferenceField::TypeRef => properties.type_ref == value.as_deref(),
                     ReferenceField::Host => properties.host == value.as_deref(),
+                    ReferenceField::Block => properties.block == value.as_deref(),
                     ReferenceField::BuildingMaterial => match value {
                         None => properties.materials.is_empty(),
                         Some(material) => properties.materials.contains(material),
@@ -624,6 +632,12 @@ fn unknown_field(field: &str, fields: impl IntoIterator<Item = &'static str>) ->
         quoted(field),
         fields.join(", ")
     )
+}
+
+/// `names`, at least two, as a choice: „a, b or c“.
+fn one_of(names: &[&str]) -> String {
+    let (last, others) = names.split_last().expect("a choice has values");
+    format!("{} or {last}", others.join(", "))
 }
 
 /// `text` in double quotes, as JSON writes it.

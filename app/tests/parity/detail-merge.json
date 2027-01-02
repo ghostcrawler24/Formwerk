@@ -1,0 +1,3879 @@
+{
+  "about": "Geförderte Details im Merge (#647): variante fördert den Rahmen und ändert seine Tiefe, main ändert sie am Fenster, das ist ein Widerspruch am Detail; danach nimmt zurueck das Detail zurück, während main es ändert, das ist eine Frage.",
+  "folder": "detail-merge",
+  "components": [
+    {
+      "id": "freeform-001",
+      "objectType": "freeform",
+      "layerRef": "layer-001",
+      "storeyId": "storey-ground"
+    },
+    {
+      "id": "freeform-002",
+      "objectType": "freeform",
+      "layerRef": "layer-001",
+      "storeyId": "storey-ground"
+    }
+  ],
+  "start": {
+    "status": "ok",
+    "data": {
+      "name": "detail-merge",
+      "units": {
+        "length": "m",
+        "lengthDecimals": 2,
+        "area": "m2",
+        "areaDecimals": 2,
+        "volume": "m3",
+        "volumeDecimals": 2,
+        "angle": "deg",
+        "angleDecimals": 1
+      },
+      "storeys": [
+        {
+          "id": "storey-ground",
+          "name": "Erdgeschoss",
+          "elevation": 0.0,
+          "height": 3.0
+        }
+      ],
+      "views": [
+        {
+          "id": "view-001",
+          "viewType": "floorPlan",
+          "name": "Erdgeschoss",
+          "storeyId": "storey-ground"
+        }
+      ],
+      "diagnostics": [],
+      "geometryHints": [],
+      "undo": null,
+      "undoSteps": [],
+      "redo": null,
+      "scenes": [
+        {
+          "storeyId": "storey-ground",
+          "walls": [],
+          "outlines": []
+        }
+      ]
+    }
+  },
+  "steps": [
+    {
+      "call": "createWall",
+      "args": [
+        {
+          "baseStorey": "storey-ground",
+          "start": [
+            0.0,
+            0.0
+          ],
+          "end": [
+            8.0,
+            0.0
+          ],
+          "parameters": [
+            {
+              "key": "height",
+              "value": 2.8
+            },
+            {
+              "key": "thickness",
+              "value": 0.24
+            }
+          ]
+        }
+      ],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "status": "accepted",
+          "report": [],
+          "message": null,
+          "entries": [
+            {
+              "entityId": "wall-001",
+              "operation": "created",
+              "recordPath": "objects/wall-001/object.json"
+            }
+          ],
+          "state": {
+            "name": "detail-merge",
+            "units": {
+              "length": "m",
+              "lengthDecimals": 2,
+              "area": "m2",
+              "areaDecimals": 2,
+              "volume": "m3",
+              "volumeDecimals": 2,
+              "angle": "deg",
+              "angleDecimals": 1
+            },
+            "storeys": [
+              {
+                "id": "storey-ground",
+                "name": "Erdgeschoss",
+                "elevation": 0.0,
+                "height": 3.0
+              }
+            ],
+            "views": [
+              {
+                "id": "view-001",
+                "viewType": "floorPlan",
+                "name": "Erdgeschoss",
+                "storeyId": "storey-ground"
+              }
+            ],
+            "diagnostics": [],
+            "geometryHints": [],
+            "undo": "Wand anlegen",
+            "undoSteps": [
+              "Wand anlegen"
+            ],
+            "redo": null,
+            "scenes": [
+              {
+                "storeyId": "storey-ground",
+                "walls": [
+                  {
+                    "entityId": "wall-001",
+                    "axis": [
+                      [
+                        0.0,
+                        0.0
+                      ],
+                      [
+                        8.0,
+                        0.0
+                      ]
+                    ],
+                    "arcAngle": 0.0,
+                    "thickness": 0.24,
+                    "height": 2.8,
+                    "referenceOffset": 0.12,
+                    "connections": {
+                      "start": [],
+                      "end": []
+                    }
+                  }
+                ],
+                "outlines": [
+                  {
+                    "entityId": "wall-001",
+                    "points": [
+                      [
+                        0.0,
+                        -0.12
+                      ],
+                      [
+                        8.0,
+                        -0.12
+                      ],
+                      [
+                        8.0,
+                        0.12
+                      ],
+                      [
+                        0.0,
+                        0.12
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "call": "createWindow",
+      "args": [
+        {
+          "hostRef": "wall-001",
+          "distance": 2.0,
+          "anchor": "center",
+          "exteriorSide": "left",
+          "parameters": [
+            {
+              "key": "width",
+              "value": 1.0
+            },
+            {
+              "key": "height",
+              "value": 1.25
+            },
+            {
+              "key": "sillHeight",
+              "value": 0.9
+            },
+            {
+              "key": "layerRef",
+              "value": "layer-001"
+            },
+            {
+              "key": "sillInterior",
+              "value": true
+            }
+          ]
+        }
+      ],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "status": "accepted",
+          "report": [],
+          "message": null,
+          "entries": [
+            {
+              "entityId": "window-001",
+              "operation": "created",
+              "recordPath": "objects/wall-001/window-001.json"
+            }
+          ],
+          "state": {
+            "name": "detail-merge",
+            "units": {
+              "length": "m",
+              "lengthDecimals": 2,
+              "area": "m2",
+              "areaDecimals": 2,
+              "volume": "m3",
+              "volumeDecimals": 2,
+              "angle": "deg",
+              "angleDecimals": 1
+            },
+            "storeys": [
+              {
+                "id": "storey-ground",
+                "name": "Erdgeschoss",
+                "elevation": 0.0,
+                "height": 3.0
+              }
+            ],
+            "views": [
+              {
+                "id": "view-001",
+                "viewType": "floorPlan",
+                "name": "Erdgeschoss",
+                "storeyId": "storey-ground"
+              }
+            ],
+            "diagnostics": [],
+            "geometryHints": [],
+            "undo": "Fenster anlegen",
+            "undoSteps": [
+              "Fenster anlegen",
+              "Wand anlegen"
+            ],
+            "redo": null,
+            "scenes": [
+              {
+                "storeyId": "storey-ground",
+                "walls": [
+                  {
+                    "entityId": "wall-001",
+                    "axis": [
+                      [
+                        0.0,
+                        0.0
+                      ],
+                      [
+                        8.0,
+                        0.0
+                      ]
+                    ],
+                    "arcAngle": 0.0,
+                    "thickness": 0.24,
+                    "height": 2.8,
+                    "referenceOffset": 0.12,
+                    "connections": {
+                      "start": [],
+                      "end": []
+                    }
+                  }
+                ],
+                "outlines": [
+                  {
+                    "entityId": "wall-001",
+                    "points": [
+                      [
+                        0.0,
+                        -0.12
+                      ],
+                      [
+                        1.5,
+                        -0.12
+                      ],
+                      [
+                        1.5,
+                        0.12
+                      ],
+                      [
+                        0.0,
+                        0.12
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  },
+                  {
+                    "entityId": "wall-001",
+                    "points": [
+                      [
+                        2.5,
+                        -0.12
+                      ],
+                      [
+                        8.0,
+                        -0.12
+                      ],
+                      [
+                        8.0,
+                        0.12
+                      ],
+                      [
+                        2.5,
+                        0.12
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  },
+                  {
+                    "entityId": "window-001",
+                    "points": [
+                      [
+                        1.5,
+                        -0.12
+                      ],
+                      [
+                        2.5,
+                        -0.12
+                      ],
+                      [
+                        2.5,
+                        0.12
+                      ],
+                      [
+                        1.5,
+                        0.12
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  }
+                ],
+                "openings": [
+                  {
+                    "entityId": "window-001",
+                    "hostId": "wall-001",
+                    "kind": "window",
+                    "centerDistance": 2.0,
+                    "width": 1.0,
+                    "bottom": 0.9,
+                    "top": 2.15,
+                    "ends": [
+                      [
+                        1.5,
+                        0.0
+                      ],
+                      [
+                        2.5,
+                        0.0
+                      ]
+                    ],
+                    "exteriorSide": "left"
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "call": "modelCommit",
+      "args": [
+        "Fenster",
+        ""
+      ],
+      "answer": {
+        "status": "ok",
+        "data": null
+      }
+    },
+    {
+      "call": "createBranch",
+      "args": [
+        "variante"
+      ],
+      "answer": {
+        "status": "ok",
+        "data": [
+          {
+            "name": "main",
+            "hasCommit": true,
+            "current": false
+          },
+          {
+            "name": "variante",
+            "hasCommit": true,
+            "current": true,
+            "branchCode": "VA"
+          }
+        ]
+      }
+    },
+    {
+      "call": "promotePart",
+      "args": [
+        {
+          "entityId": "window-001",
+          "part": "frame"
+        }
+      ],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "status": "accepted",
+          "report": [],
+          "message": null,
+          "entries": [
+            {
+              "entityId": "window-001",
+              "operation": "updated",
+              "recordPath": "objects/wall-001/window-001.json"
+            },
+            {
+              "entityId": "part~VA-m23ynw",
+              "operation": "created",
+              "recordPath": "objects/wall-001/part~VA-m23ynw.json"
+            }
+          ],
+          "state": {
+            "name": "detail-merge",
+            "units": {
+              "length": "m",
+              "lengthDecimals": 2,
+              "area": "m2",
+              "areaDecimals": 2,
+              "volume": "m3",
+              "volumeDecimals": 2,
+              "angle": "deg",
+              "angleDecimals": 1
+            },
+            "storeys": [
+              {
+                "id": "storey-ground",
+                "name": "Erdgeschoss",
+                "elevation": 0.0,
+                "height": 3.0
+              }
+            ],
+            "views": [
+              {
+                "id": "view-001",
+                "viewType": "floorPlan",
+                "name": "Erdgeschoss",
+                "storeyId": "storey-ground"
+              }
+            ],
+            "diagnostics": [],
+            "geometryHints": [],
+            "undo": "Detail fördern",
+            "undoSteps": [
+              "Detail fördern",
+              "Fenster anlegen",
+              "Wand anlegen"
+            ],
+            "redo": null,
+            "scenes": [
+              {
+                "storeyId": "storey-ground",
+                "walls": [
+                  {
+                    "entityId": "wall-001",
+                    "axis": [
+                      [
+                        0.0,
+                        0.0
+                      ],
+                      [
+                        8.0,
+                        0.0
+                      ]
+                    ],
+                    "arcAngle": 0.0,
+                    "thickness": 0.24,
+                    "height": 2.8,
+                    "referenceOffset": 0.12,
+                    "connections": {
+                      "start": [],
+                      "end": []
+                    }
+                  }
+                ],
+                "outlines": [
+                  {
+                    "entityId": "wall-001",
+                    "points": [
+                      [
+                        0.0,
+                        -0.12
+                      ],
+                      [
+                        1.5,
+                        -0.12
+                      ],
+                      [
+                        1.5,
+                        0.12
+                      ],
+                      [
+                        0.0,
+                        0.12
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  },
+                  {
+                    "entityId": "wall-001",
+                    "points": [
+                      [
+                        2.5,
+                        -0.12
+                      ],
+                      [
+                        8.0,
+                        -0.12
+                      ],
+                      [
+                        8.0,
+                        0.12
+                      ],
+                      [
+                        2.5,
+                        0.12
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  },
+                  {
+                    "entityId": "window-001",
+                    "points": [
+                      [
+                        1.5,
+                        -0.12
+                      ],
+                      [
+                        2.5,
+                        -0.12
+                      ],
+                      [
+                        2.5,
+                        0.12
+                      ],
+                      [
+                        1.5,
+                        0.12
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  }
+                ],
+                "openings": [
+                  {
+                    "entityId": "window-001",
+                    "hostId": "wall-001",
+                    "kind": "window",
+                    "centerDistance": 2.0,
+                    "width": 1.0,
+                    "bottom": 0.9,
+                    "top": 2.15,
+                    "ends": [
+                      [
+                        1.5,
+                        0.0
+                      ],
+                      [
+                        2.5,
+                        0.0
+                      ]
+                    ],
+                    "exteriorSide": "left"
+                  }
+                ],
+                "parts": [
+                  {
+                    "entityId": "window-001",
+                    "parts": [
+                      {
+                        "entityId": "part~VA-m23ynw",
+                        "groups": [
+                          "frame"
+                        ],
+                        "aiAccess": "free"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "call": "moveIntoBlock",
+      "args": [
+        {
+          "entityIds": [
+            "freeform-001"
+          ],
+          "hostRef": "part~VA-m23ynw"
+        }
+      ],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "status": "accepted",
+          "report": [],
+          "message": null,
+          "entries": [
+            {
+              "entityId": "freeform-001",
+              "operation": "updated",
+              "recordPath": "objects/wall-001/freeform-001.json"
+            }
+          ],
+          "state": {
+            "name": "detail-merge",
+            "units": {
+              "length": "m",
+              "lengthDecimals": 2,
+              "area": "m2",
+              "areaDecimals": 2,
+              "volume": "m3",
+              "volumeDecimals": 2,
+              "angle": "deg",
+              "angleDecimals": 1
+            },
+            "storeys": [
+              {
+                "id": "storey-ground",
+                "name": "Erdgeschoss",
+                "elevation": 0.0,
+                "height": 3.0
+              }
+            ],
+            "views": [
+              {
+                "id": "view-001",
+                "viewType": "floorPlan",
+                "name": "Erdgeschoss",
+                "storeyId": "storey-ground"
+              }
+            ],
+            "diagnostics": [],
+            "geometryHints": [],
+            "undo": "In Block aufnehmen",
+            "undoSteps": [
+              "In Block aufnehmen",
+              "Detail fördern",
+              "Fenster anlegen",
+              "Wand anlegen"
+            ],
+            "redo": null,
+            "scenes": [
+              {
+                "storeyId": "storey-ground",
+                "walls": [
+                  {
+                    "entityId": "wall-001",
+                    "axis": [
+                      [
+                        0.0,
+                        0.0
+                      ],
+                      [
+                        8.0,
+                        0.0
+                      ]
+                    ],
+                    "arcAngle": 0.0,
+                    "thickness": 0.24,
+                    "height": 2.8,
+                    "referenceOffset": 0.12,
+                    "connections": {
+                      "start": [],
+                      "end": []
+                    }
+                  }
+                ],
+                "outlines": [
+                  {
+                    "entityId": "wall-001",
+                    "points": [
+                      [
+                        0.0,
+                        -0.12
+                      ],
+                      [
+                        1.5,
+                        -0.12
+                      ],
+                      [
+                        1.5,
+                        0.12
+                      ],
+                      [
+                        0.0,
+                        0.12
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  },
+                  {
+                    "entityId": "wall-001",
+                    "points": [
+                      [
+                        2.5,
+                        -0.12
+                      ],
+                      [
+                        8.0,
+                        -0.12
+                      ],
+                      [
+                        8.0,
+                        0.12
+                      ],
+                      [
+                        2.5,
+                        0.12
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  },
+                  {
+                    "entityId": "window-001",
+                    "points": [
+                      [
+                        1.5,
+                        -0.12
+                      ],
+                      [
+                        2.5,
+                        -0.12
+                      ],
+                      [
+                        2.5,
+                        0.12
+                      ],
+                      [
+                        1.5,
+                        0.12
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  }
+                ],
+                "openings": [
+                  {
+                    "entityId": "window-001",
+                    "hostId": "wall-001",
+                    "kind": "window",
+                    "centerDistance": 2.0,
+                    "width": 1.0,
+                    "bottom": 0.9,
+                    "top": 2.15,
+                    "ends": [
+                      [
+                        1.5,
+                        0.0
+                      ],
+                      [
+                        2.5,
+                        0.0
+                      ]
+                    ],
+                    "exteriorSide": "left"
+                  }
+                ],
+                "parts": [
+                  {
+                    "entityId": "window-001",
+                    "parts": [
+                      {
+                        "entityId": "part~VA-m23ynw",
+                        "groups": [
+                          "frame"
+                        ],
+                        "aiAccess": "free"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "call": "changeObjectParameters",
+      "args": [
+        [
+          "part~VA-m23ynw"
+        ],
+        [
+          {
+            "key": "frame.depth",
+            "value": 0.09
+          }
+        ]
+      ],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "status": "accepted",
+          "report": [],
+          "message": null,
+          "entries": [
+            {
+              "entityId": "part~VA-m23ynw",
+              "operation": "updated",
+              "recordPath": "objects/wall-001/part~VA-m23ynw.json"
+            }
+          ],
+          "state": {
+            "name": "detail-merge",
+            "units": {
+              "length": "m",
+              "lengthDecimals": 2,
+              "area": "m2",
+              "areaDecimals": 2,
+              "volume": "m3",
+              "volumeDecimals": 2,
+              "angle": "deg",
+              "angleDecimals": 1
+            },
+            "storeys": [
+              {
+                "id": "storey-ground",
+                "name": "Erdgeschoss",
+                "elevation": 0.0,
+                "height": 3.0
+              }
+            ],
+            "views": [
+              {
+                "id": "view-001",
+                "viewType": "floorPlan",
+                "name": "Erdgeschoss",
+                "storeyId": "storey-ground"
+              }
+            ],
+            "diagnostics": [],
+            "geometryHints": [],
+            "undo": "Einstellungen ändern",
+            "undoSteps": [
+              "Einstellungen ändern",
+              "In Block aufnehmen",
+              "Detail fördern",
+              "Fenster anlegen",
+              "Wand anlegen"
+            ],
+            "redo": null,
+            "scenes": [
+              {
+                "storeyId": "storey-ground",
+                "walls": [
+                  {
+                    "entityId": "wall-001",
+                    "axis": [
+                      [
+                        0.0,
+                        0.0
+                      ],
+                      [
+                        8.0,
+                        0.0
+                      ]
+                    ],
+                    "arcAngle": 0.0,
+                    "thickness": 0.24,
+                    "height": 2.8,
+                    "referenceOffset": 0.12,
+                    "connections": {
+                      "start": [],
+                      "end": []
+                    }
+                  }
+                ],
+                "outlines": [
+                  {
+                    "entityId": "wall-001",
+                    "points": [
+                      [
+                        0.0,
+                        -0.12
+                      ],
+                      [
+                        1.5,
+                        -0.12
+                      ],
+                      [
+                        1.5,
+                        0.12
+                      ],
+                      [
+                        0.0,
+                        0.12
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  },
+                  {
+                    "entityId": "wall-001",
+                    "points": [
+                      [
+                        2.5,
+                        -0.12
+                      ],
+                      [
+                        8.0,
+                        -0.12
+                      ],
+                      [
+                        8.0,
+                        0.12
+                      ],
+                      [
+                        2.5,
+                        0.12
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  },
+                  {
+                    "entityId": "window-001",
+                    "points": [
+                      [
+                        1.5,
+                        -0.12
+                      ],
+                      [
+                        2.5,
+                        -0.12
+                      ],
+                      [
+                        2.5,
+                        0.12
+                      ],
+                      [
+                        1.5,
+                        0.12
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  }
+                ],
+                "openings": [
+                  {
+                    "entityId": "window-001",
+                    "hostId": "wall-001",
+                    "kind": "window",
+                    "centerDistance": 2.0,
+                    "width": 1.0,
+                    "bottom": 0.9,
+                    "top": 2.15,
+                    "ends": [
+                      [
+                        1.5,
+                        0.0
+                      ],
+                      [
+                        2.5,
+                        0.0
+                      ]
+                    ],
+                    "exteriorSide": "left"
+                  }
+                ],
+                "parts": [
+                  {
+                    "entityId": "window-001",
+                    "parts": [
+                      {
+                        "entityId": "part~VA-m23ynw",
+                        "groups": [
+                          "frame"
+                        ],
+                        "aiAccess": "free"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "call": "modelCommit",
+      "args": [
+        "Rahmen gefördert",
+        ""
+      ],
+      "answer": {
+        "status": "ok",
+        "data": null
+      }
+    },
+    {
+      "call": "switchBranch",
+      "args": [
+        "main"
+      ],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "name": "detail-merge",
+          "units": {
+            "length": "m",
+            "lengthDecimals": 2,
+            "area": "m2",
+            "areaDecimals": 2,
+            "volume": "m3",
+            "volumeDecimals": 2,
+            "angle": "deg",
+            "angleDecimals": 1
+          },
+          "storeys": [
+            {
+              "id": "storey-ground",
+              "name": "Erdgeschoss",
+              "elevation": 0.0,
+              "height": 3.0
+            }
+          ],
+          "views": [
+            {
+              "id": "view-001",
+              "viewType": "floorPlan",
+              "name": "Erdgeschoss",
+              "storeyId": "storey-ground"
+            }
+          ],
+          "diagnostics": [],
+          "geometryHints": [],
+          "undo": null,
+          "undoSteps": [],
+          "redo": null,
+          "scenes": [
+            {
+              "storeyId": "storey-ground",
+              "walls": [
+                {
+                  "entityId": "wall-001",
+                  "axis": [
+                    [
+                      0.0,
+                      0.0
+                    ],
+                    [
+                      8.0,
+                      0.0
+                    ]
+                  ],
+                  "arcAngle": 0.0,
+                  "thickness": 0.24,
+                  "height": 2.8,
+                  "referenceOffset": 0.12,
+                  "connections": {
+                    "start": [],
+                    "end": []
+                  }
+                }
+              ],
+              "outlines": [
+                {
+                  "entityId": "wall-001",
+                  "points": [
+                    [
+                      0.0,
+                      -0.12
+                    ],
+                    [
+                      1.5,
+                      -0.12
+                    ],
+                    [
+                      1.5,
+                      0.12
+                    ],
+                    [
+                      0.0,
+                      0.12
+                    ]
+                  ],
+                  "pen": 1,
+                  "kind": "cut"
+                },
+                {
+                  "entityId": "wall-001",
+                  "points": [
+                    [
+                      2.5,
+                      -0.12
+                    ],
+                    [
+                      8.0,
+                      -0.12
+                    ],
+                    [
+                      8.0,
+                      0.12
+                    ],
+                    [
+                      2.5,
+                      0.12
+                    ]
+                  ],
+                  "pen": 1,
+                  "kind": "cut"
+                },
+                {
+                  "entityId": "window-001",
+                  "points": [
+                    [
+                      1.5,
+                      -0.12
+                    ],
+                    [
+                      2.5,
+                      -0.12
+                    ],
+                    [
+                      2.5,
+                      0.12
+                    ],
+                    [
+                      1.5,
+                      0.12
+                    ]
+                  ],
+                  "pen": 1,
+                  "kind": "cut"
+                }
+              ],
+              "openings": [
+                {
+                  "entityId": "window-001",
+                  "hostId": "wall-001",
+                  "kind": "window",
+                  "centerDistance": 2.0,
+                  "width": 1.0,
+                  "bottom": 0.9,
+                  "top": 2.15,
+                  "ends": [
+                    [
+                      1.5,
+                      0.0
+                    ],
+                    [
+                      2.5,
+                      0.0
+                    ]
+                  ],
+                  "exteriorSide": "left"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "call": "changeObjectParameters",
+      "args": [
+        [
+          "window-001"
+        ],
+        [
+          {
+            "key": "frame.depth",
+            "value": 0.11
+          }
+        ]
+      ],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "status": "accepted",
+          "report": [],
+          "message": null,
+          "entries": [
+            {
+              "entityId": "window-001",
+              "operation": "updated",
+              "recordPath": "objects/wall-001/window-001.json"
+            }
+          ],
+          "state": {
+            "name": "detail-merge",
+            "units": {
+              "length": "m",
+              "lengthDecimals": 2,
+              "area": "m2",
+              "areaDecimals": 2,
+              "volume": "m3",
+              "volumeDecimals": 2,
+              "angle": "deg",
+              "angleDecimals": 1
+            },
+            "storeys": [
+              {
+                "id": "storey-ground",
+                "name": "Erdgeschoss",
+                "elevation": 0.0,
+                "height": 3.0
+              }
+            ],
+            "views": [
+              {
+                "id": "view-001",
+                "viewType": "floorPlan",
+                "name": "Erdgeschoss",
+                "storeyId": "storey-ground"
+              }
+            ],
+            "diagnostics": [],
+            "geometryHints": [],
+            "undo": "Einstellungen ändern",
+            "undoSteps": [
+              "Einstellungen ändern"
+            ],
+            "redo": null,
+            "scenes": [
+              {
+                "storeyId": "storey-ground",
+                "walls": [
+                  {
+                    "entityId": "wall-001",
+                    "axis": [
+                      [
+                        0.0,
+                        0.0
+                      ],
+                      [
+                        8.0,
+                        0.0
+                      ]
+                    ],
+                    "arcAngle": 0.0,
+                    "thickness": 0.24,
+                    "height": 2.8,
+                    "referenceOffset": 0.12,
+                    "connections": {
+                      "start": [],
+                      "end": []
+                    }
+                  }
+                ],
+                "outlines": [
+                  {
+                    "entityId": "wall-001",
+                    "points": [
+                      [
+                        0.0,
+                        -0.12
+                      ],
+                      [
+                        1.5,
+                        -0.12
+                      ],
+                      [
+                        1.5,
+                        0.12
+                      ],
+                      [
+                        0.0,
+                        0.12
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  },
+                  {
+                    "entityId": "wall-001",
+                    "points": [
+                      [
+                        2.5,
+                        -0.12
+                      ],
+                      [
+                        8.0,
+                        -0.12
+                      ],
+                      [
+                        8.0,
+                        0.12
+                      ],
+                      [
+                        2.5,
+                        0.12
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  },
+                  {
+                    "entityId": "window-001",
+                    "points": [
+                      [
+                        1.5,
+                        -0.12
+                      ],
+                      [
+                        2.5,
+                        -0.12
+                      ],
+                      [
+                        2.5,
+                        0.12
+                      ],
+                      [
+                        1.5,
+                        0.12
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  }
+                ],
+                "openings": [
+                  {
+                    "entityId": "window-001",
+                    "hostId": "wall-001",
+                    "kind": "window",
+                    "centerDistance": 2.0,
+                    "width": 1.0,
+                    "bottom": 0.9,
+                    "top": 2.15,
+                    "ends": [
+                      [
+                        1.5,
+                        0.0
+                      ],
+                      [
+                        2.5,
+                        0.0
+                      ]
+                    ],
+                    "exteriorSide": "left"
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "call": "modelCommit",
+      "args": [
+        "Rahmen tiefer",
+        ""
+      ],
+      "answer": {
+        "status": "ok",
+        "data": null
+      }
+    },
+    {
+      "call": "mergeStart",
+      "args": [
+        "variante"
+      ],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "source": "variante",
+          "target": "main",
+          "step1": [
+            {
+              "key": "chg:window-001",
+              "kind": "updated",
+              "entityId": "window-001",
+              "name": "Fenster",
+              "hostId": "wall-001",
+              "shown": [
+                "window-001"
+              ],
+              "parameters": [
+                {
+                  "path": "parameters.frame.depth",
+                  "label": "Rahmentiefe",
+                  "kind": "length",
+                  "before": {
+                    "state": "set",
+                    "value": 0.07
+                  },
+                  "after": {
+                    "state": "set",
+                    "value": 0.11
+                  }
+                }
+              ],
+              "conflicts": [],
+              "against": [],
+              "status": {
+                "status": "open"
+              }
+            }
+          ],
+          "step2": [
+            {
+              "key": "new:part~VA-m23ynw",
+              "kind": "created",
+              "entityId": "part~VA-m23ynw",
+              "name": "Detail",
+              "hostId": "window-001",
+              "shown": [
+                "part~VA-m23ynw"
+              ],
+              "parameters": [
+                {
+                  "path": "parameters.frame.depth",
+                  "label": "Rahmentiefe",
+                  "kind": "length",
+                  "before": {
+                    "state": "set",
+                    "value": 0.07
+                  },
+                  "after": {
+                    "state": "set",
+                    "value": 0.09
+                  }
+                }
+              ],
+              "conflicts": [
+                {
+                  "path": "parameters.frame.depth",
+                  "label": "Rahmentiefe",
+                  "kind": "length",
+                  "base": {
+                    "state": "set",
+                    "value": 0.07
+                  },
+                  "target": {
+                    "state": "set",
+                    "value": 0.11
+                  },
+                  "incoming": {
+                    "state": "set",
+                    "value": 0.09
+                  },
+                  "answer": null
+                }
+              ],
+              "against": [],
+              "status": {
+                "status": "open"
+              }
+            },
+            {
+              "key": "chg:freeform-001",
+              "kind": "updated",
+              "entityId": "freeform-001",
+              "name": "Freiform",
+              "hostId": "part~VA-m23ynw",
+              "shown": [
+                "freeform-001"
+              ],
+              "parameters": [
+                {
+                  "path": "role",
+                  "label": "Rolle",
+                  "kind": "text",
+                  "before": {
+                    "state": "set",
+                    "value": "block"
+                  },
+                  "after": {
+                    "state": "set",
+                    "value": "subblock"
+                  }
+                },
+                {
+                  "path": "references.baseStorey",
+                  "label": "Geschoss",
+                  "kind": "storey",
+                  "before": {
+                    "state": "set",
+                    "value": "storey-ground"
+                  },
+                  "after": {
+                    "state": "missing"
+                  }
+                },
+                {
+                  "path": "references.hostRef",
+                  "label": "Host",
+                  "kind": "text",
+                  "before": {
+                    "state": "missing"
+                  },
+                  "after": {
+                    "state": "set",
+                    "value": "part~VA-m23ynw"
+                  }
+                },
+                {
+                  "path": "placement.coordinateFrame",
+                  "label": "Koordinatensystem",
+                  "kind": "text",
+                  "before": {
+                    "state": "set",
+                    "value": "project"
+                  },
+                  "after": {
+                    "state": "set",
+                    "value": "host"
+                  }
+                }
+              ],
+              "conflicts": [],
+              "against": [],
+              "status": {
+                "status": "locked",
+                "blocker": "part~VA-m23ynw"
+              }
+            }
+          ],
+          "step1Done": false,
+          "step2Done": false,
+          "result": null,
+          "notes": []
+        }
+      }
+    },
+    {
+      "call": "mergeKeepAll",
+      "args": [],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "source": "variante",
+          "target": "main",
+          "step1": [
+            {
+              "key": "chg:window-001",
+              "kind": "updated",
+              "entityId": "window-001",
+              "name": "Fenster",
+              "hostId": "wall-001",
+              "shown": [
+                "window-001"
+              ],
+              "parameters": [
+                {
+                  "path": "parameters.frame.depth",
+                  "label": "Rahmentiefe",
+                  "kind": "length",
+                  "before": {
+                    "state": "set",
+                    "value": 0.07
+                  },
+                  "after": {
+                    "state": "set",
+                    "value": 0.11
+                  }
+                }
+              ],
+              "conflicts": [],
+              "against": [],
+              "status": {
+                "status": "decided",
+                "answer": "keep"
+              }
+            }
+          ],
+          "step2": [
+            {
+              "key": "new:part~VA-m23ynw",
+              "kind": "created",
+              "entityId": "part~VA-m23ynw",
+              "name": "Detail",
+              "hostId": "window-001",
+              "shown": [
+                "part~VA-m23ynw"
+              ],
+              "parameters": [
+                {
+                  "path": "parameters.frame.depth",
+                  "label": "Rahmentiefe",
+                  "kind": "length",
+                  "before": {
+                    "state": "set",
+                    "value": 0.07
+                  },
+                  "after": {
+                    "state": "set",
+                    "value": 0.09
+                  }
+                }
+              ],
+              "conflicts": [
+                {
+                  "path": "parameters.frame.depth",
+                  "label": "Rahmentiefe",
+                  "kind": "length",
+                  "base": {
+                    "state": "set",
+                    "value": 0.07
+                  },
+                  "target": {
+                    "state": "set",
+                    "value": 0.11
+                  },
+                  "incoming": {
+                    "state": "set",
+                    "value": 0.09
+                  },
+                  "answer": null
+                }
+              ],
+              "against": [],
+              "status": {
+                "status": "open"
+              }
+            },
+            {
+              "key": "chg:freeform-001",
+              "kind": "updated",
+              "entityId": "freeform-001",
+              "name": "Freiform",
+              "hostId": "part~VA-m23ynw",
+              "shown": [
+                "freeform-001"
+              ],
+              "parameters": [
+                {
+                  "path": "role",
+                  "label": "Rolle",
+                  "kind": "text",
+                  "before": {
+                    "state": "set",
+                    "value": "block"
+                  },
+                  "after": {
+                    "state": "set",
+                    "value": "subblock"
+                  }
+                },
+                {
+                  "path": "references.baseStorey",
+                  "label": "Geschoss",
+                  "kind": "storey",
+                  "before": {
+                    "state": "set",
+                    "value": "storey-ground"
+                  },
+                  "after": {
+                    "state": "missing"
+                  }
+                },
+                {
+                  "path": "references.hostRef",
+                  "label": "Host",
+                  "kind": "text",
+                  "before": {
+                    "state": "missing"
+                  },
+                  "after": {
+                    "state": "set",
+                    "value": "part~VA-m23ynw"
+                  }
+                },
+                {
+                  "path": "placement.coordinateFrame",
+                  "label": "Koordinatensystem",
+                  "kind": "text",
+                  "before": {
+                    "state": "set",
+                    "value": "project"
+                  },
+                  "after": {
+                    "state": "set",
+                    "value": "host"
+                  }
+                }
+              ],
+              "conflicts": [],
+              "against": [],
+              "status": {
+                "status": "locked",
+                "blocker": "part~VA-m23ynw"
+              }
+            }
+          ],
+          "step1Done": true,
+          "step2Done": false,
+          "result": null,
+          "notes": []
+        }
+      }
+    },
+    {
+      "call": "mergeTakeAllWithoutConflict",
+      "args": [],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "source": "variante",
+          "target": "main",
+          "step1": [
+            {
+              "key": "chg:window-001",
+              "kind": "updated",
+              "entityId": "window-001",
+              "name": "Fenster",
+              "hostId": "wall-001",
+              "shown": [
+                "window-001"
+              ],
+              "parameters": [
+                {
+                  "path": "parameters.frame.depth",
+                  "label": "Rahmentiefe",
+                  "kind": "length",
+                  "before": {
+                    "state": "set",
+                    "value": 0.07
+                  },
+                  "after": {
+                    "state": "set",
+                    "value": 0.11
+                  }
+                }
+              ],
+              "conflicts": [],
+              "against": [],
+              "status": {
+                "status": "decided",
+                "answer": "keep"
+              }
+            }
+          ],
+          "step2": [
+            {
+              "key": "new:part~VA-m23ynw",
+              "kind": "created",
+              "entityId": "part~VA-m23ynw",
+              "name": "Detail",
+              "hostId": "window-001",
+              "shown": [
+                "part~VA-m23ynw"
+              ],
+              "parameters": [
+                {
+                  "path": "parameters.frame.depth",
+                  "label": "Rahmentiefe",
+                  "kind": "length",
+                  "before": {
+                    "state": "set",
+                    "value": 0.07
+                  },
+                  "after": {
+                    "state": "set",
+                    "value": 0.09
+                  }
+                }
+              ],
+              "conflicts": [
+                {
+                  "path": "parameters.frame.depth",
+                  "label": "Rahmentiefe",
+                  "kind": "length",
+                  "base": {
+                    "state": "set",
+                    "value": 0.07
+                  },
+                  "target": {
+                    "state": "set",
+                    "value": 0.11
+                  },
+                  "incoming": {
+                    "state": "set",
+                    "value": 0.09
+                  },
+                  "answer": null
+                }
+              ],
+              "against": [],
+              "status": {
+                "status": "open"
+              }
+            },
+            {
+              "key": "chg:freeform-001",
+              "kind": "updated",
+              "entityId": "freeform-001",
+              "name": "Freiform",
+              "hostId": "part~VA-m23ynw",
+              "shown": [
+                "freeform-001"
+              ],
+              "parameters": [
+                {
+                  "path": "role",
+                  "label": "Rolle",
+                  "kind": "text",
+                  "before": {
+                    "state": "set",
+                    "value": "block"
+                  },
+                  "after": {
+                    "state": "set",
+                    "value": "subblock"
+                  }
+                },
+                {
+                  "path": "references.baseStorey",
+                  "label": "Geschoss",
+                  "kind": "storey",
+                  "before": {
+                    "state": "set",
+                    "value": "storey-ground"
+                  },
+                  "after": {
+                    "state": "missing"
+                  }
+                },
+                {
+                  "path": "references.hostRef",
+                  "label": "Host",
+                  "kind": "text",
+                  "before": {
+                    "state": "missing"
+                  },
+                  "after": {
+                    "state": "set",
+                    "value": "part~VA-m23ynw"
+                  }
+                },
+                {
+                  "path": "placement.coordinateFrame",
+                  "label": "Koordinatensystem",
+                  "kind": "text",
+                  "before": {
+                    "state": "set",
+                    "value": "project"
+                  },
+                  "after": {
+                    "state": "set",
+                    "value": "host"
+                  }
+                }
+              ],
+              "conflicts": [],
+              "against": [],
+              "status": {
+                "status": "locked",
+                "blocker": "part~VA-m23ynw"
+              }
+            }
+          ],
+          "step1Done": true,
+          "step2Done": false,
+          "result": null,
+          "notes": []
+        }
+      }
+    },
+    {
+      "call": "mergeAnswer",
+      "args": [
+        "new:part~VA-m23ynw|parameters.frame.depth",
+        "incoming"
+      ],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "source": "variante",
+          "target": "main",
+          "step1": [
+            {
+              "key": "chg:window-001",
+              "kind": "updated",
+              "entityId": "window-001",
+              "name": "Fenster",
+              "hostId": "wall-001",
+              "shown": [
+                "window-001"
+              ],
+              "parameters": [
+                {
+                  "path": "parameters.frame.depth",
+                  "label": "Rahmentiefe",
+                  "kind": "length",
+                  "before": {
+                    "state": "set",
+                    "value": 0.07
+                  },
+                  "after": {
+                    "state": "set",
+                    "value": 0.11
+                  }
+                }
+              ],
+              "conflicts": [],
+              "against": [],
+              "status": {
+                "status": "decided",
+                "answer": "keep"
+              }
+            }
+          ],
+          "step2": [
+            {
+              "key": "new:part~VA-m23ynw",
+              "kind": "created",
+              "entityId": "part~VA-m23ynw",
+              "name": "Detail",
+              "hostId": "window-001",
+              "shown": [
+                "part~VA-m23ynw"
+              ],
+              "parameters": [
+                {
+                  "path": "parameters.frame.depth",
+                  "label": "Rahmentiefe",
+                  "kind": "length",
+                  "before": {
+                    "state": "set",
+                    "value": 0.07
+                  },
+                  "after": {
+                    "state": "set",
+                    "value": 0.09
+                  }
+                }
+              ],
+              "conflicts": [
+                {
+                  "path": "parameters.frame.depth",
+                  "label": "Rahmentiefe",
+                  "kind": "length",
+                  "base": {
+                    "state": "set",
+                    "value": 0.07
+                  },
+                  "target": {
+                    "state": "set",
+                    "value": 0.11
+                  },
+                  "incoming": {
+                    "state": "set",
+                    "value": 0.09
+                  },
+                  "answer": "incoming"
+                }
+              ],
+              "against": [],
+              "status": {
+                "status": "decided",
+                "answer": "take"
+              }
+            },
+            {
+              "key": "chg:freeform-001",
+              "kind": "updated",
+              "entityId": "freeform-001",
+              "name": "Freiform",
+              "hostId": "part~VA-m23ynw",
+              "shown": [
+                "freeform-001"
+              ],
+              "parameters": [
+                {
+                  "path": "role",
+                  "label": "Rolle",
+                  "kind": "text",
+                  "before": {
+                    "state": "set",
+                    "value": "block"
+                  },
+                  "after": {
+                    "state": "set",
+                    "value": "subblock"
+                  }
+                },
+                {
+                  "path": "references.baseStorey",
+                  "label": "Geschoss",
+                  "kind": "storey",
+                  "before": {
+                    "state": "set",
+                    "value": "storey-ground"
+                  },
+                  "after": {
+                    "state": "missing"
+                  }
+                },
+                {
+                  "path": "references.hostRef",
+                  "label": "Host",
+                  "kind": "text",
+                  "before": {
+                    "state": "missing"
+                  },
+                  "after": {
+                    "state": "set",
+                    "value": "part~VA-m23ynw"
+                  }
+                },
+                {
+                  "path": "placement.coordinateFrame",
+                  "label": "Koordinatensystem",
+                  "kind": "text",
+                  "before": {
+                    "state": "set",
+                    "value": "project"
+                  },
+                  "after": {
+                    "state": "set",
+                    "value": "host"
+                  }
+                }
+              ],
+              "conflicts": [],
+              "against": [],
+              "status": {
+                "status": "decided",
+                "answer": "take"
+              }
+            }
+          ],
+          "step1Done": true,
+          "step2Done": true,
+          "result": {
+            "entries": [
+              {
+                "entityId": "freeform-001",
+                "name": "Freiform",
+                "operation": "updated",
+                "parameters": [
+                  {
+                    "path": "role",
+                    "label": "Rolle",
+                    "kind": "text",
+                    "before": {
+                      "state": "set",
+                      "value": "block"
+                    },
+                    "after": {
+                      "state": "set",
+                      "value": "subblock"
+                    }
+                  },
+                  {
+                    "path": "references.baseStorey",
+                    "label": "Geschoss",
+                    "kind": "storey",
+                    "before": {
+                      "state": "set",
+                      "value": "storey-ground"
+                    },
+                    "after": {
+                      "state": "missing"
+                    }
+                  },
+                  {
+                    "path": "references.hostRef",
+                    "label": "Host",
+                    "kind": "text",
+                    "before": {
+                      "state": "missing"
+                    },
+                    "after": {
+                      "state": "set",
+                      "value": "part~VA-m23ynw"
+                    }
+                  },
+                  {
+                    "path": "placement.coordinateFrame",
+                    "label": "Koordinatensystem",
+                    "kind": "text",
+                    "before": {
+                      "state": "set",
+                      "value": "project"
+                    },
+                    "after": {
+                      "state": "set",
+                      "value": "host"
+                    }
+                  }
+                ]
+              },
+              {
+                "entityId": "part~VA-m23ynw",
+                "name": "Detail",
+                "operation": "created",
+                "parameters": []
+              },
+              {
+                "entityId": "window-001",
+                "name": "Fenster",
+                "operation": "updated",
+                "parameters": [
+                  {
+                    "path": "parameters.frame",
+                    "before": {
+                      "state": "set",
+                      "value": {
+                        "width": 0.07,
+                        "depth": 0.07
+                      }
+                    },
+                    "after": {
+                      "state": "missing"
+                    }
+                  }
+                ]
+              }
+            ],
+            "report": [],
+            "canFinish": true,
+            "fixes": [],
+            "fixable": []
+          },
+          "notes": []
+        }
+      }
+    },
+    {
+      "call": "mergeFinish",
+      "args": [],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "name": "detail-merge",
+          "units": {
+            "length": "m",
+            "lengthDecimals": 2,
+            "area": "m2",
+            "areaDecimals": 2,
+            "volume": "m3",
+            "volumeDecimals": 2,
+            "angle": "deg",
+            "angleDecimals": 1
+          },
+          "storeys": [
+            {
+              "id": "storey-ground",
+              "name": "Erdgeschoss",
+              "elevation": 0.0,
+              "height": 3.0
+            }
+          ],
+          "views": [
+            {
+              "id": "view-001",
+              "viewType": "floorPlan",
+              "name": "Erdgeschoss",
+              "storeyId": "storey-ground"
+            }
+          ],
+          "diagnostics": [],
+          "geometryHints": [],
+          "undo": null,
+          "undoSteps": [],
+          "redo": null,
+          "scenes": [
+            {
+              "storeyId": "storey-ground",
+              "walls": [
+                {
+                  "entityId": "wall-001",
+                  "axis": [
+                    [
+                      0.0,
+                      0.0
+                    ],
+                    [
+                      8.0,
+                      0.0
+                    ]
+                  ],
+                  "arcAngle": 0.0,
+                  "thickness": 0.24,
+                  "height": 2.8,
+                  "referenceOffset": 0.12,
+                  "connections": {
+                    "start": [],
+                    "end": []
+                  }
+                }
+              ],
+              "outlines": [
+                {
+                  "entityId": "wall-001",
+                  "points": [
+                    [
+                      0.0,
+                      -0.12
+                    ],
+                    [
+                      1.5,
+                      -0.12
+                    ],
+                    [
+                      1.5,
+                      0.12
+                    ],
+                    [
+                      0.0,
+                      0.12
+                    ]
+                  ],
+                  "pen": 1,
+                  "kind": "cut"
+                },
+                {
+                  "entityId": "wall-001",
+                  "points": [
+                    [
+                      2.5,
+                      -0.12
+                    ],
+                    [
+                      8.0,
+                      -0.12
+                    ],
+                    [
+                      8.0,
+                      0.12
+                    ],
+                    [
+                      2.5,
+                      0.12
+                    ]
+                  ],
+                  "pen": 1,
+                  "kind": "cut"
+                },
+                {
+                  "entityId": "window-001",
+                  "points": [
+                    [
+                      1.5,
+                      -0.12
+                    ],
+                    [
+                      2.5,
+                      -0.12
+                    ],
+                    [
+                      2.5,
+                      0.12
+                    ],
+                    [
+                      1.5,
+                      0.12
+                    ]
+                  ],
+                  "pen": 1,
+                  "kind": "cut"
+                }
+              ],
+              "openings": [
+                {
+                  "entityId": "window-001",
+                  "hostId": "wall-001",
+                  "kind": "window",
+                  "centerDistance": 2.0,
+                  "width": 1.0,
+                  "bottom": 0.9,
+                  "top": 2.15,
+                  "ends": [
+                    [
+                      1.5,
+                      0.0
+                    ],
+                    [
+                      2.5,
+                      0.0
+                    ]
+                  ],
+                  "exteriorSide": "left"
+                }
+              ],
+              "parts": [
+                {
+                  "entityId": "window-001",
+                  "parts": [
+                    {
+                      "entityId": "part-001",
+                      "groups": [
+                        "frame"
+                      ],
+                      "aiAccess": "free"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "call": "componentList",
+      "args": [],
+      "answer": {
+        "status": "ok",
+        "data": [
+          {
+            "id": "freeform-001",
+            "hostId": "part-001",
+            "storeyId": "storey-ground"
+          },
+          {
+            "id": "freeform-002",
+            "hostId": null,
+            "storeyId": "storey-ground"
+          },
+          {
+            "id": "part-001",
+            "hostId": "window-001",
+            "storeyId": "storey-ground"
+          }
+        ]
+      }
+    },
+    {
+      "call": "objectParameters",
+      "args": [
+        [
+          "part-001"
+        ]
+      ],
+      "answer": {
+        "status": "ok",
+        "data": [
+          {
+            "key": "part",
+            "value": "frame",
+            "varied": false
+          },
+          {
+            "key": "frame.sides",
+            "value": "coupled",
+            "varied": false
+          },
+          {
+            "key": "frame.width",
+            "value": 0.07,
+            "varied": false
+          },
+          {
+            "key": "frame.widths.top",
+            "value": 0.07,
+            "varied": false
+          },
+          {
+            "key": "frame.widths.bottom",
+            "value": 0.07,
+            "varied": false
+          },
+          {
+            "key": "frame.widths.left",
+            "value": 0.07,
+            "varied": false
+          },
+          {
+            "key": "frame.widths.right",
+            "value": 0.07,
+            "varied": false
+          },
+          {
+            "key": "frame.depth",
+            "value": 0.09,
+            "varied": false
+          },
+          {
+            "key": "frame.materialRef",
+            "value": null,
+            "varied": false
+          },
+          {
+            "key": "description",
+            "value": null,
+            "varied": false
+          }
+        ]
+      }
+    },
+    {
+      "call": "createBranch",
+      "args": [
+        "zurueck"
+      ],
+      "answer": {
+        "status": "ok",
+        "data": [
+          {
+            "name": "main",
+            "hasCommit": true,
+            "current": false
+          },
+          {
+            "name": "variante",
+            "hasCommit": true,
+            "current": false,
+            "branchCode": "VA"
+          },
+          {
+            "name": "zurueck",
+            "hasCommit": true,
+            "current": true,
+            "branchCode": "ZU"
+          }
+        ]
+      }
+    },
+    {
+      "call": "moveIntoBlock",
+      "args": [
+        {
+          "entityIds": [
+            "freeform-001"
+          ],
+          "hostRef": "wall-001"
+        }
+      ],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "status": "accepted",
+          "report": [],
+          "message": null,
+          "entries": [
+            {
+              "entityId": "freeform-001",
+              "operation": "updated",
+              "recordPath": "objects/wall-001/freeform-001.json"
+            }
+          ],
+          "state": {
+            "name": "detail-merge",
+            "units": {
+              "length": "m",
+              "lengthDecimals": 2,
+              "area": "m2",
+              "areaDecimals": 2,
+              "volume": "m3",
+              "volumeDecimals": 2,
+              "angle": "deg",
+              "angleDecimals": 1
+            },
+            "storeys": [
+              {
+                "id": "storey-ground",
+                "name": "Erdgeschoss",
+                "elevation": 0.0,
+                "height": 3.0
+              }
+            ],
+            "views": [
+              {
+                "id": "view-001",
+                "viewType": "floorPlan",
+                "name": "Erdgeschoss",
+                "storeyId": "storey-ground"
+              }
+            ],
+            "diagnostics": [],
+            "geometryHints": [],
+            "undo": "In Block aufnehmen",
+            "undoSteps": [
+              "In Block aufnehmen"
+            ],
+            "redo": null,
+            "scenes": [
+              {
+                "storeyId": "storey-ground",
+                "walls": [
+                  {
+                    "entityId": "wall-001",
+                    "axis": [
+                      [
+                        0.0,
+                        0.0
+                      ],
+                      [
+                        8.0,
+                        0.0
+                      ]
+                    ],
+                    "arcAngle": 0.0,
+                    "thickness": 0.24,
+                    "height": 2.8,
+                    "referenceOffset": 0.12,
+                    "connections": {
+                      "start": [],
+                      "end": []
+                    }
+                  }
+                ],
+                "outlines": [
+                  {
+                    "entityId": "wall-001",
+                    "points": [
+                      [
+                        0.0,
+                        -0.12
+                      ],
+                      [
+                        1.5,
+                        -0.12
+                      ],
+                      [
+                        1.5,
+                        0.12
+                      ],
+                      [
+                        0.0,
+                        0.12
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  },
+                  {
+                    "entityId": "wall-001",
+                    "points": [
+                      [
+                        2.5,
+                        -0.12
+                      ],
+                      [
+                        8.0,
+                        -0.12
+                      ],
+                      [
+                        8.0,
+                        0.12
+                      ],
+                      [
+                        2.5,
+                        0.12
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  },
+                  {
+                    "entityId": "window-001",
+                    "points": [
+                      [
+                        1.5,
+                        -0.12
+                      ],
+                      [
+                        2.5,
+                        -0.12
+                      ],
+                      [
+                        2.5,
+                        0.12
+                      ],
+                      [
+                        1.5,
+                        0.12
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  }
+                ],
+                "openings": [
+                  {
+                    "entityId": "window-001",
+                    "hostId": "wall-001",
+                    "kind": "window",
+                    "centerDistance": 2.0,
+                    "width": 1.0,
+                    "bottom": 0.9,
+                    "top": 2.15,
+                    "ends": [
+                      [
+                        1.5,
+                        0.0
+                      ],
+                      [
+                        2.5,
+                        0.0
+                      ]
+                    ],
+                    "exteriorSide": "left"
+                  }
+                ],
+                "parts": [
+                  {
+                    "entityId": "window-001",
+                    "parts": [
+                      {
+                        "entityId": "part-001",
+                        "groups": [
+                          "frame"
+                        ],
+                        "aiAccess": "free"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "call": "demotePart",
+      "args": [
+        "part-001"
+      ],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "status": "accepted",
+          "report": [],
+          "message": null,
+          "entries": [
+            {
+              "entityId": "window-001",
+              "operation": "updated",
+              "recordPath": "objects/wall-001/window-001.json"
+            },
+            {
+              "entityId": "part-001",
+              "operation": "deleted",
+              "recordPath": "objects/wall-001/part-001.json"
+            }
+          ],
+          "state": {
+            "name": "detail-merge",
+            "units": {
+              "length": "m",
+              "lengthDecimals": 2,
+              "area": "m2",
+              "areaDecimals": 2,
+              "volume": "m3",
+              "volumeDecimals": 2,
+              "angle": "deg",
+              "angleDecimals": 1
+            },
+            "storeys": [
+              {
+                "id": "storey-ground",
+                "name": "Erdgeschoss",
+                "elevation": 0.0,
+                "height": 3.0
+              }
+            ],
+            "views": [
+              {
+                "id": "view-001",
+                "viewType": "floorPlan",
+                "name": "Erdgeschoss",
+                "storeyId": "storey-ground"
+              }
+            ],
+            "diagnostics": [],
+            "geometryHints": [],
+            "undo": "Detail zurücknehmen",
+            "undoSteps": [
+              "Detail zurücknehmen",
+              "In Block aufnehmen"
+            ],
+            "redo": null,
+            "scenes": [
+              {
+                "storeyId": "storey-ground",
+                "walls": [
+                  {
+                    "entityId": "wall-001",
+                    "axis": [
+                      [
+                        0.0,
+                        0.0
+                      ],
+                      [
+                        8.0,
+                        0.0
+                      ]
+                    ],
+                    "arcAngle": 0.0,
+                    "thickness": 0.24,
+                    "height": 2.8,
+                    "referenceOffset": 0.12,
+                    "connections": {
+                      "start": [],
+                      "end": []
+                    }
+                  }
+                ],
+                "outlines": [
+                  {
+                    "entityId": "wall-001",
+                    "points": [
+                      [
+                        0.0,
+                        -0.12
+                      ],
+                      [
+                        1.5,
+                        -0.12
+                      ],
+                      [
+                        1.5,
+                        0.12
+                      ],
+                      [
+                        0.0,
+                        0.12
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  },
+                  {
+                    "entityId": "wall-001",
+                    "points": [
+                      [
+                        2.5,
+                        -0.12
+                      ],
+                      [
+                        8.0,
+                        -0.12
+                      ],
+                      [
+                        8.0,
+                        0.12
+                      ],
+                      [
+                        2.5,
+                        0.12
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  },
+                  {
+                    "entityId": "window-001",
+                    "points": [
+                      [
+                        1.5,
+                        -0.12
+                      ],
+                      [
+                        2.5,
+                        -0.12
+                      ],
+                      [
+                        2.5,
+                        0.12
+                      ],
+                      [
+                        1.5,
+                        0.12
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  }
+                ],
+                "openings": [
+                  {
+                    "entityId": "window-001",
+                    "hostId": "wall-001",
+                    "kind": "window",
+                    "centerDistance": 2.0,
+                    "width": 1.0,
+                    "bottom": 0.9,
+                    "top": 2.15,
+                    "ends": [
+                      [
+                        1.5,
+                        0.0
+                      ],
+                      [
+                        2.5,
+                        0.0
+                      ]
+                    ],
+                    "exteriorSide": "left"
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "call": "modelCommit",
+      "args": [
+        "Zurückgenommen",
+        ""
+      ],
+      "answer": {
+        "status": "ok",
+        "data": null
+      }
+    },
+    {
+      "call": "switchBranch",
+      "args": [
+        "main"
+      ],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "name": "detail-merge",
+          "units": {
+            "length": "m",
+            "lengthDecimals": 2,
+            "area": "m2",
+            "areaDecimals": 2,
+            "volume": "m3",
+            "volumeDecimals": 2,
+            "angle": "deg",
+            "angleDecimals": 1
+          },
+          "storeys": [
+            {
+              "id": "storey-ground",
+              "name": "Erdgeschoss",
+              "elevation": 0.0,
+              "height": 3.0
+            }
+          ],
+          "views": [
+            {
+              "id": "view-001",
+              "viewType": "floorPlan",
+              "name": "Erdgeschoss",
+              "storeyId": "storey-ground"
+            }
+          ],
+          "diagnostics": [],
+          "geometryHints": [],
+          "undo": null,
+          "undoSteps": [],
+          "redo": null,
+          "scenes": [
+            {
+              "storeyId": "storey-ground",
+              "walls": [
+                {
+                  "entityId": "wall-001",
+                  "axis": [
+                    [
+                      0.0,
+                      0.0
+                    ],
+                    [
+                      8.0,
+                      0.0
+                    ]
+                  ],
+                  "arcAngle": 0.0,
+                  "thickness": 0.24,
+                  "height": 2.8,
+                  "referenceOffset": 0.12,
+                  "connections": {
+                    "start": [],
+                    "end": []
+                  }
+                }
+              ],
+              "outlines": [
+                {
+                  "entityId": "wall-001",
+                  "points": [
+                    [
+                      0.0,
+                      -0.12
+                    ],
+                    [
+                      1.5,
+                      -0.12
+                    ],
+                    [
+                      1.5,
+                      0.12
+                    ],
+                    [
+                      0.0,
+                      0.12
+                    ]
+                  ],
+                  "pen": 1,
+                  "kind": "cut"
+                },
+                {
+                  "entityId": "wall-001",
+                  "points": [
+                    [
+                      2.5,
+                      -0.12
+                    ],
+                    [
+                      8.0,
+                      -0.12
+                    ],
+                    [
+                      8.0,
+                      0.12
+                    ],
+                    [
+                      2.5,
+                      0.12
+                    ]
+                  ],
+                  "pen": 1,
+                  "kind": "cut"
+                },
+                {
+                  "entityId": "window-001",
+                  "points": [
+                    [
+                      1.5,
+                      -0.12
+                    ],
+                    [
+                      2.5,
+                      -0.12
+                    ],
+                    [
+                      2.5,
+                      0.12
+                    ],
+                    [
+                      1.5,
+                      0.12
+                    ]
+                  ],
+                  "pen": 1,
+                  "kind": "cut"
+                }
+              ],
+              "openings": [
+                {
+                  "entityId": "window-001",
+                  "hostId": "wall-001",
+                  "kind": "window",
+                  "centerDistance": 2.0,
+                  "width": 1.0,
+                  "bottom": 0.9,
+                  "top": 2.15,
+                  "ends": [
+                    [
+                      1.5,
+                      0.0
+                    ],
+                    [
+                      2.5,
+                      0.0
+                    ]
+                  ],
+                  "exteriorSide": "left"
+                }
+              ],
+              "parts": [
+                {
+                  "entityId": "window-001",
+                  "parts": [
+                    {
+                      "entityId": "part-001",
+                      "groups": [
+                        "frame"
+                      ],
+                      "aiAccess": "free"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "call": "changeObjectParameters",
+      "args": [
+        [
+          "window-001"
+        ],
+        [
+          {
+            "key": "frame.depth",
+            "value": 0.1
+          }
+        ]
+      ],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "status": "accepted",
+          "report": [],
+          "message": null,
+          "entries": [
+            {
+              "entityId": "part-001",
+              "operation": "updated",
+              "recordPath": "objects/wall-001/part-001.json"
+            }
+          ],
+          "state": {
+            "name": "detail-merge",
+            "units": {
+              "length": "m",
+              "lengthDecimals": 2,
+              "area": "m2",
+              "areaDecimals": 2,
+              "volume": "m3",
+              "volumeDecimals": 2,
+              "angle": "deg",
+              "angleDecimals": 1
+            },
+            "storeys": [
+              {
+                "id": "storey-ground",
+                "name": "Erdgeschoss",
+                "elevation": 0.0,
+                "height": 3.0
+              }
+            ],
+            "views": [
+              {
+                "id": "view-001",
+                "viewType": "floorPlan",
+                "name": "Erdgeschoss",
+                "storeyId": "storey-ground"
+              }
+            ],
+            "diagnostics": [],
+            "geometryHints": [],
+            "undo": "Einstellungen ändern",
+            "undoSteps": [
+              "Einstellungen ändern"
+            ],
+            "redo": null,
+            "scenes": [
+              {
+                "storeyId": "storey-ground",
+                "walls": [
+                  {
+                    "entityId": "wall-001",
+                    "axis": [
+                      [
+                        0.0,
+                        0.0
+                      ],
+                      [
+                        8.0,
+                        0.0
+                      ]
+                    ],
+                    "arcAngle": 0.0,
+                    "thickness": 0.24,
+                    "height": 2.8,
+                    "referenceOffset": 0.12,
+                    "connections": {
+                      "start": [],
+                      "end": []
+                    }
+                  }
+                ],
+                "outlines": [
+                  {
+                    "entityId": "wall-001",
+                    "points": [
+                      [
+                        0.0,
+                        -0.12
+                      ],
+                      [
+                        1.5,
+                        -0.12
+                      ],
+                      [
+                        1.5,
+                        0.12
+                      ],
+                      [
+                        0.0,
+                        0.12
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  },
+                  {
+                    "entityId": "wall-001",
+                    "points": [
+                      [
+                        2.5,
+                        -0.12
+                      ],
+                      [
+                        8.0,
+                        -0.12
+                      ],
+                      [
+                        8.0,
+                        0.12
+                      ],
+                      [
+                        2.5,
+                        0.12
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  },
+                  {
+                    "entityId": "window-001",
+                    "points": [
+                      [
+                        1.5,
+                        -0.12
+                      ],
+                      [
+                        2.5,
+                        -0.12
+                      ],
+                      [
+                        2.5,
+                        0.12
+                      ],
+                      [
+                        1.5,
+                        0.12
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  }
+                ],
+                "openings": [
+                  {
+                    "entityId": "window-001",
+                    "hostId": "wall-001",
+                    "kind": "window",
+                    "centerDistance": 2.0,
+                    "width": 1.0,
+                    "bottom": 0.9,
+                    "top": 2.15,
+                    "ends": [
+                      [
+                        1.5,
+                        0.0
+                      ],
+                      [
+                        2.5,
+                        0.0
+                      ]
+                    ],
+                    "exteriorSide": "left"
+                  }
+                ],
+                "parts": [
+                  {
+                    "entityId": "window-001",
+                    "parts": [
+                      {
+                        "entityId": "part-001",
+                        "groups": [
+                          "frame"
+                        ],
+                        "aiAccess": "free"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "call": "modelCommit",
+      "args": [
+        "Rahmen flacher",
+        ""
+      ],
+      "answer": {
+        "status": "ok",
+        "data": null
+      }
+    },
+    {
+      "call": "mergeStart",
+      "args": [
+        "zurueck"
+      ],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "source": "zurueck",
+          "target": "main",
+          "step1": [
+            {
+              "key": "chg:part-001",
+              "kind": "updated",
+              "entityId": "part-001",
+              "name": "Detail",
+              "hostId": "window-001",
+              "shown": [
+                "part-001"
+              ],
+              "parameters": [
+                {
+                  "path": "parameters.frame.depth",
+                  "label": "Rahmentiefe",
+                  "kind": "length",
+                  "before": {
+                    "state": "set",
+                    "value": 0.09
+                  },
+                  "after": {
+                    "state": "set",
+                    "value": 0.1
+                  }
+                }
+              ],
+              "conflicts": [],
+              "against": [],
+              "status": {
+                "status": "open"
+              }
+            }
+          ],
+          "step2": [
+            {
+              "key": "chg:freeform-001",
+              "kind": "updated",
+              "entityId": "freeform-001",
+              "name": "Freiform",
+              "hostId": "wall-001",
+              "shown": [
+                "freeform-001"
+              ],
+              "parameters": [
+                {
+                  "path": "references.hostRef",
+                  "label": "Host",
+                  "kind": "text",
+                  "before": {
+                    "state": "set",
+                    "value": "part-001"
+                  },
+                  "after": {
+                    "state": "set",
+                    "value": "wall-001"
+                  }
+                }
+              ],
+              "conflicts": [],
+              "against": [],
+              "status": {
+                "status": "open"
+              }
+            },
+            {
+              "key": "del:part-001",
+              "kind": "deleted",
+              "entityId": "part-001",
+              "name": "Detail",
+              "hostId": "window-001",
+              "shown": [
+                "part-001"
+              ],
+              "parameters": [],
+              "conflicts": [],
+              "against": [
+                "part-001"
+              ],
+              "status": {
+                "status": "open"
+              }
+            }
+          ],
+          "step1Done": false,
+          "step2Done": false,
+          "result": null,
+          "notes": []
+        }
+      }
+    },
+    {
+      "call": "mergeKeepAll",
+      "args": [],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "source": "zurueck",
+          "target": "main",
+          "step1": [
+            {
+              "key": "chg:part-001",
+              "kind": "updated",
+              "entityId": "part-001",
+              "name": "Detail",
+              "hostId": "window-001",
+              "shown": [
+                "part-001"
+              ],
+              "parameters": [
+                {
+                  "path": "parameters.frame.depth",
+                  "label": "Rahmentiefe",
+                  "kind": "length",
+                  "before": {
+                    "state": "set",
+                    "value": 0.09
+                  },
+                  "after": {
+                    "state": "set",
+                    "value": 0.1
+                  }
+                }
+              ],
+              "conflicts": [],
+              "against": [],
+              "status": {
+                "status": "decided",
+                "answer": "keep"
+              }
+            }
+          ],
+          "step2": [
+            {
+              "key": "chg:freeform-001",
+              "kind": "updated",
+              "entityId": "freeform-001",
+              "name": "Freiform",
+              "hostId": "wall-001",
+              "shown": [
+                "freeform-001"
+              ],
+              "parameters": [
+                {
+                  "path": "references.hostRef",
+                  "label": "Host",
+                  "kind": "text",
+                  "before": {
+                    "state": "set",
+                    "value": "part-001"
+                  },
+                  "after": {
+                    "state": "set",
+                    "value": "wall-001"
+                  }
+                }
+              ],
+              "conflicts": [],
+              "against": [],
+              "status": {
+                "status": "open"
+              }
+            },
+            {
+              "key": "del:part-001",
+              "kind": "deleted",
+              "entityId": "part-001",
+              "name": "Detail",
+              "hostId": "window-001",
+              "shown": [
+                "part-001"
+              ],
+              "parameters": [],
+              "conflicts": [],
+              "against": [
+                "part-001"
+              ],
+              "status": {
+                "status": "open"
+              }
+            }
+          ],
+          "step1Done": true,
+          "step2Done": false,
+          "result": null,
+          "notes": []
+        }
+      }
+    },
+    {
+      "call": "mergeTakeAllWithoutConflict",
+      "args": [],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "source": "zurueck",
+          "target": "main",
+          "step1": [
+            {
+              "key": "chg:part-001",
+              "kind": "updated",
+              "entityId": "part-001",
+              "name": "Detail",
+              "hostId": "window-001",
+              "shown": [
+                "part-001"
+              ],
+              "parameters": [
+                {
+                  "path": "parameters.frame.depth",
+                  "label": "Rahmentiefe",
+                  "kind": "length",
+                  "before": {
+                    "state": "set",
+                    "value": 0.09
+                  },
+                  "after": {
+                    "state": "set",
+                    "value": 0.1
+                  }
+                }
+              ],
+              "conflicts": [],
+              "against": [],
+              "status": {
+                "status": "decided",
+                "answer": "keep"
+              }
+            }
+          ],
+          "step2": [
+            {
+              "key": "chg:freeform-001",
+              "kind": "updated",
+              "entityId": "freeform-001",
+              "name": "Freiform",
+              "hostId": "wall-001",
+              "shown": [
+                "freeform-001"
+              ],
+              "parameters": [
+                {
+                  "path": "references.hostRef",
+                  "label": "Host",
+                  "kind": "text",
+                  "before": {
+                    "state": "set",
+                    "value": "part-001"
+                  },
+                  "after": {
+                    "state": "set",
+                    "value": "wall-001"
+                  }
+                }
+              ],
+              "conflicts": [],
+              "against": [],
+              "status": {
+                "status": "decided",
+                "answer": "take"
+              }
+            },
+            {
+              "key": "del:part-001",
+              "kind": "deleted",
+              "entityId": "part-001",
+              "name": "Detail",
+              "hostId": "window-001",
+              "shown": [
+                "part-001"
+              ],
+              "parameters": [],
+              "conflicts": [],
+              "against": [
+                "part-001"
+              ],
+              "status": {
+                "status": "open"
+              }
+            }
+          ],
+          "step1Done": true,
+          "step2Done": false,
+          "result": null,
+          "notes": []
+        }
+      }
+    },
+    {
+      "call": "mergeAnswer",
+      "args": [
+        "del:part-001",
+        "take"
+      ],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "source": "zurueck",
+          "target": "main",
+          "step1": [
+            {
+              "key": "chg:part-001",
+              "kind": "updated",
+              "entityId": "part-001",
+              "name": "Detail",
+              "hostId": "window-001",
+              "shown": [
+                "part-001"
+              ],
+              "parameters": [
+                {
+                  "path": "parameters.frame.depth",
+                  "label": "Rahmentiefe",
+                  "kind": "length",
+                  "before": {
+                    "state": "set",
+                    "value": 0.09
+                  },
+                  "after": {
+                    "state": "set",
+                    "value": 0.1
+                  }
+                }
+              ],
+              "conflicts": [],
+              "against": [],
+              "status": {
+                "status": "decided",
+                "answer": "keep"
+              }
+            }
+          ],
+          "step2": [
+            {
+              "key": "chg:freeform-001",
+              "kind": "updated",
+              "entityId": "freeform-001",
+              "name": "Freiform",
+              "hostId": "wall-001",
+              "shown": [
+                "freeform-001"
+              ],
+              "parameters": [
+                {
+                  "path": "references.hostRef",
+                  "label": "Host",
+                  "kind": "text",
+                  "before": {
+                    "state": "set",
+                    "value": "part-001"
+                  },
+                  "after": {
+                    "state": "set",
+                    "value": "wall-001"
+                  }
+                }
+              ],
+              "conflicts": [],
+              "against": [],
+              "status": {
+                "status": "decided",
+                "answer": "take"
+              }
+            },
+            {
+              "key": "del:part-001",
+              "kind": "deleted",
+              "entityId": "part-001",
+              "name": "Detail",
+              "hostId": "window-001",
+              "shown": [
+                "part-001"
+              ],
+              "parameters": [],
+              "conflicts": [],
+              "against": [
+                "part-001"
+              ],
+              "status": {
+                "status": "decided",
+                "answer": "take"
+              }
+            }
+          ],
+          "step1Done": true,
+          "step2Done": true,
+          "result": {
+            "entries": [
+              {
+                "entityId": "freeform-001",
+                "name": "Freiform",
+                "operation": "updated",
+                "parameters": [
+                  {
+                    "path": "references.hostRef",
+                    "label": "Host",
+                    "kind": "text",
+                    "before": {
+                      "state": "set",
+                      "value": "part-001"
+                    },
+                    "after": {
+                      "state": "set",
+                      "value": "wall-001"
+                    }
+                  }
+                ]
+              },
+              {
+                "entityId": "part-001",
+                "name": "Detail",
+                "operation": "deleted",
+                "parameters": []
+              },
+              {
+                "entityId": "window-001",
+                "name": "Fenster",
+                "operation": "updated",
+                "parameters": [
+                  {
+                    "path": "parameters.frame",
+                    "before": {
+                      "state": "missing"
+                    },
+                    "after": {
+                      "state": "set",
+                      "value": {
+                        "width": 0.07,
+                        "depth": 0.1
+                      }
+                    }
+                  }
+                ]
+              }
+            ],
+            "report": [],
+            "canFinish": true,
+            "fixes": [],
+            "fixable": []
+          },
+          "notes": []
+        }
+      }
+    },
+    {
+      "call": "mergeFinish",
+      "args": [],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "name": "detail-merge",
+          "units": {
+            "length": "m",
+            "lengthDecimals": 2,
+            "area": "m2",
+            "areaDecimals": 2,
+            "volume": "m3",
+            "volumeDecimals": 2,
+            "angle": "deg",
+            "angleDecimals": 1
+          },
+          "storeys": [
+            {
+              "id": "storey-ground",
+              "name": "Erdgeschoss",
+              "elevation": 0.0,
+              "height": 3.0
+            }
+          ],
+          "views": [
+            {
+              "id": "view-001",
+              "viewType": "floorPlan",
+              "name": "Erdgeschoss",
+              "storeyId": "storey-ground"
+            }
+          ],
+          "diagnostics": [],
+          "geometryHints": [],
+          "undo": null,
+          "undoSteps": [],
+          "redo": null,
+          "scenes": [
+            {
+              "storeyId": "storey-ground",
+              "walls": [
+                {
+                  "entityId": "wall-001",
+                  "axis": [
+                    [
+                      0.0,
+                      0.0
+                    ],
+                    [
+                      8.0,
+                      0.0
+                    ]
+                  ],
+                  "arcAngle": 0.0,
+                  "thickness": 0.24,
+                  "height": 2.8,
+                  "referenceOffset": 0.12,
+                  "connections": {
+                    "start": [],
+                    "end": []
+                  }
+                }
+              ],
+              "outlines": [
+                {
+                  "entityId": "wall-001",
+                  "points": [
+                    [
+                      0.0,
+                      -0.12
+                    ],
+                    [
+                      1.5,
+                      -0.12
+                    ],
+                    [
+                      1.5,
+                      0.12
+                    ],
+                    [
+                      0.0,
+                      0.12
+                    ]
+                  ],
+                  "pen": 1,
+                  "kind": "cut"
+                },
+                {
+                  "entityId": "wall-001",
+                  "points": [
+                    [
+                      2.5,
+                      -0.12
+                    ],
+                    [
+                      8.0,
+                      -0.12
+                    ],
+                    [
+                      8.0,
+                      0.12
+                    ],
+                    [
+                      2.5,
+                      0.12
+                    ]
+                  ],
+                  "pen": 1,
+                  "kind": "cut"
+                },
+                {
+                  "entityId": "window-001",
+                  "points": [
+                    [
+                      1.5,
+                      -0.12
+                    ],
+                    [
+                      2.5,
+                      -0.12
+                    ],
+                    [
+                      2.5,
+                      0.12
+                    ],
+                    [
+                      1.5,
+                      0.12
+                    ]
+                  ],
+                  "pen": 1,
+                  "kind": "cut"
+                }
+              ],
+              "openings": [
+                {
+                  "entityId": "window-001",
+                  "hostId": "wall-001",
+                  "kind": "window",
+                  "centerDistance": 2.0,
+                  "width": 1.0,
+                  "bottom": 0.9,
+                  "top": 2.15,
+                  "ends": [
+                    [
+                      1.5,
+                      0.0
+                    ],
+                    [
+                      2.5,
+                      0.0
+                    ]
+                  ],
+                  "exteriorSide": "left"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "call": "componentList",
+      "args": [],
+      "answer": {
+        "status": "ok",
+        "data": [
+          {
+            "id": "freeform-001",
+            "hostId": "wall-001",
+            "storeyId": "storey-ground"
+          },
+          {
+            "id": "freeform-002",
+            "hostId": null,
+            "storeyId": "storey-ground"
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -362,6 +362,7 @@ fn criteria_find_the_stair_by_its_kind_and_its_height() {
             "height",
             "name",
             "renovationStatus",
+            "block",
             "id",
             "insideArea",
             "touchesArea"

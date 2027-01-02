@@ -1,7 +1,12 @@
 //! Working Changes of the open project: the Change Summary of the Project Kernel from the
 //! last commit of the current branch to the project folder as it is now, one entry per
-//! component with its changed parameters. Before the first commit, the folder is compared
+//! component with its changed parameters, also for each one deleted with its host. Before the first commit, the folder is compared
 //! with an empty project.
+//!
+//! Every state of the project carries them (#629, [`crate::ProjectState::working_changes`]). Only
+//! the records that are not the same in both states are compared, so after a change they cost what
+//! changed since the last commit, not the whole project; nothing is remembered from the Working
+//! Changes before.
 //!
 //! Both states are in memory (#500): the last commit as [`LastCommit`], made the first time it
 //! is needed after `HEAD` moved, and the project folder as the open project with its
@@ -56,7 +61,8 @@ pub(crate) struct LastCommit {
     /// `None` before the first commit, with an empty project.
     commit_id: Option<String>,
     snapshot: Arc<ProjectSnapshot>,
-    /// The kernel's validation of `snapshot`, once a deleted component needs it.
+    /// The kernel's validation of `snapshot`, once a deleted component needs it; made from that of
+    /// the project folder (#632).
     report: OnceCell<ValidationReport>,
 }
 
@@ -86,11 +92,9 @@ pub struct WorkingChange {
     /// What the UI calls it, e.g. „Wand“, „Fenster“, „Geschoss“.
     pub name: String,
     pub operation: ChangeOperation,
-    /// ID of the host of a subblock, e.g. `wall-001` for a window in it.
+    /// ID of the host of a subblock, e.g. `wall-001` for a window in it; one deleted with its
+    /// host stands under the entry of that host in the UI (#641).
     pub host_id: Option<String>,
-    /// IDs of the subblocks deleted with a deleted host („Wand wall-003 mit window-004
-    /// gelöscht“).
-    pub deleted_subblocks: Vec<String>,
     /// The changed parameters of an updated entity; empty for a created or deleted one.
     pub parameters: Vec<ParameterChange>,
     /// The kernel's check of the entity after the change, of a deleted one before it.
@@ -157,6 +161,16 @@ pub enum ChangeValidation {
     Error,
 }
 
+/// What the project folder holds beside the open state.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum FolderState {
+    /// The records of the open state, as after every change of Formwerk; nobody has to look at
+    /// the folder then.
+    AsOpen,
+    /// Others, e.g. after an edit by hand.
+    Edited,
+}
+
 impl Orchestrator {
     /// Calls `hook` with the project folder and the Working Changes each time they are asked
     /// for: in tests (Seam B) it compares them with those of the folder and the commit loaded
@@ -171,16 +185,26 @@ impl Orchestrator {
     /// is no open project, or the folder or the last commit could not be read.
     pub fn working_changes(&self) -> Result<WorkingChanges, OrchestratorError> {
         let open = self.current_project()?;
+        self.working_changes_of(open, self.folder_state(&open.snapshot))
+    }
+
+    /// The [`Self::working_changes`] of `open`, the open project or about to be, for its state
+    /// (#629), whose project folder holds what `folder_state` says.
+    pub(crate) fn working_changes_of(
+        &self,
+        open: &OpenProject,
+        folder_state: FolderState,
+    ) -> Result<WorkingChanges, OrchestratorError> {
         let folder = open.snapshot.root();
-        let other = self.state_in_folder(open, self.is_on_disk(&open.snapshot))?;
+        let other = self.state_in_folder(open, folder_state)?;
         let (current, report) = open.state_or(other.as_deref());
         let committed = self.last_commit(folder, current)?;
-        let (summary, validations) =
-            summarize_checked_change(&committed.snapshot, &committed.report, current, report);
-        self.profiler.validated(validations);
+        let summary = self.profiler.compared(|| {
+            summarize_checked_change(&committed.snapshot, &committed.report, current, report)
+        });
         let changes = WorkingChanges {
             entries: summary.entries().iter().map(WorkingChange::from).collect(),
-            commit_blocked: commit_blocked(&self.report_for_commit(current, report)?)
+            commit_blocked: commit_blocked(&self.report_for_commit(open, current, report))
                 .map(|blocked| blocked.to_string()),
         };
         if let Some(hook) = &self.after_working_changes {
@@ -190,35 +214,40 @@ impl Orchestrator {
     }
 
     /// The state of the project folder with its validation, as the current branch sees it, where
-    /// it is another one than that of `open`: with `on_disk`, which says that the folder holds
-    /// the records of `open`, only if the ID-Schema of the branch is another one
-    /// ([`Self::rechecked`]); otherwise the folder is loaded and validated.
+    /// it is another one than that of `open`: where the folder holds the records of `open`, only
+    /// if the ID-Schema of the branch is another one ([`Self::rechecked`]); otherwise the files
+    /// that changed are loaded, and the state is validated.
     pub(crate) fn state_in_folder(
         &self,
         open: &OpenProject,
-        on_disk: bool,
+        folder_state: FolderState,
     ) -> Result<Option<Arc<CheckedSnapshot>>, OrchestratorError> {
-        if on_disk {
+        if folder_state == FolderState::AsOpen {
             return Ok(self.rechecked(open));
         }
-        let checked = self
-            .checked_again(&open.snapshot)
+        let snapshot = self
+            .load_changed(&open.snapshot)
             .map_err(|error| kernel_error(open.snapshot.root(), error))?;
-        Ok(Some(Arc::new(checked)))
+        let snapshot = snapshot.with_optional_id_scheme(self.kept_id_scheme(&open.snapshot));
+        Ok(Some(Arc::new(self.checked(snapshot))))
     }
 
     /// Whether the project folder holds the records of the open state `snapshot`, see
     /// [`project_kernel::RecordFiles`].
-    fn is_on_disk(&self, snapshot: &ProjectSnapshot) -> bool {
-        self.record_files.borrow_mut().hold(snapshot)
+    pub(crate) fn folder_state(&self, snapshot: &ProjectSnapshot) -> FolderState {
+        if self.record_files.borrow_mut().hold(snapshot) {
+            FolderState::AsOpen
+        } else {
+            FolderState::Edited
+        }
     }
 
-    /// [`Self::is_on_disk`], but every file is read, so also an edit by hand that left size and
+    /// [`Self::folder_state`], but every file is read, so also an edit by hand that left size and
     /// time of change of a file is noticed: for a Model Commit, which must record what was
     /// checked.
-    pub(crate) fn is_on_disk_read_anew(&self, snapshot: &ProjectSnapshot) -> bool {
+    pub(crate) fn folder_state_read_anew(&self, snapshot: &ProjectSnapshot) -> FolderState {
         self.record_files.borrow_mut().forget();
-        self.is_on_disk(snapshot)
+        self.folder_state(snapshot)
     }
 
     /// The state of the last commit of the current branch: the one in memory, or another one if
@@ -264,11 +293,10 @@ impl Orchestrator {
             .map(|last| Arc::clone(&last.snapshot))
     }
 
-    /// Forgets the last commit and the files read of the project folder, when a project is
-    /// opened or closed.
-    pub(crate) fn forget_compared_states(&mut self) {
+    /// Forgets the last commit, when a project is opened or closed. Not the files read of the
+    /// project folder: opening has just read them.
+    pub(crate) fn forget_last_commit(&mut self) {
         self.last_commit.replace(None);
-        self.record_files.borrow_mut().forget();
     }
 
     /// The project state of the commit `commit_id`, as [`Self::commit_state`] gives it, but made
@@ -350,7 +378,7 @@ impl Orchestrator {
                 .map_err(version_control_error)?;
             fs::rename(&partial, &state).map_err(io_error)?;
         }
-        self.load_snapshot(&state)
+        self.load_commit(&state)
             .map_err(|error| kernel_error(&state, error))
     }
 }
@@ -421,7 +449,6 @@ impl From<&project_kernel::ChangeEntry> for WorkingChange {
                 project_kernel::ChangeOperation::Deleted => ChangeOperation::Deleted,
             },
             host_id: entry.host_id().map(str::to_string),
-            deleted_subblocks: entry.deleted_subblocks().to_vec(),
             parameters: entry
                 .parameter_changes()
                 .iter()

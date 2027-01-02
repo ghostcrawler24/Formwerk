@@ -106,8 +106,8 @@ fn a_branch_not_updated_yet_resolves_through_main() {
     );
 }
 
-/// The criterion `id` (and `host`) finds an object by either form, also in a branch that still
-/// has the Branch ID in its records.
+/// The criterion `id` (and `host` and `block`) finds an object by either form, also in a branch
+/// that still has the Branch ID in its records.
 #[test]
 fn the_criterion_id_finds_an_object_by_its_main_id_and_its_earlier_branch_id() {
     let user_data = UserDataFolder::new();
@@ -121,23 +121,32 @@ fn the_criterion_id_finds_an_object_by_its_main_id_and_its_earlier_branch_id() {
     orchestrator.switch_branch("main", None).unwrap();
     merge_all(&mut orchestrator, "dachvariante");
 
-    for id in ["wall-002", "wall~DV-m23ynw"] {
+    // The wall is its own topmost Block (#640).
+    let forms = ["id", "block"]
+        .into_iter()
+        .flat_map(|field| ["wall-002", "wall~DV-m23ynw"].map(|id| (field, id)))
+        .collect::<Vec<_>>();
+    let named = |field: &str, id: &str| Criterion {
+        field: field.to_string(),
+        ..id_is(id)
+    };
+    for &(field, id) in &forms {
         assert_eq!(
             orchestrator
-                .select_by_criteria(&[id_is(id)], None, None)
+                .select_by_criteria(&[named(field, id)], None, None)
                 .unwrap(),
             ["wall-002"],
-            "on main: {id}"
+            "on main: {field} {id}"
         );
     }
     orchestrator.switch_branch("dachvariante", None).unwrap();
-    for id in ["wall-002", "wall~DV-m23ynw"] {
+    for &(field, id) in &forms {
         assert_eq!(
             orchestrator
-                .select_by_criteria(&[id_is(id)], None, None)
+                .select_by_criteria(&[named(field, id)], None, None)
                 .unwrap(),
             ["wall~DV-m23ynw"],
-            "in the branch not updated: {id}"
+            "in the branch not updated: {field} {id}"
         );
     }
 }

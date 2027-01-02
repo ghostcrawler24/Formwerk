@@ -108,53 +108,73 @@ fn object_files(fixture: &ProjectFixture) -> Vec<String> {
 }
 
 #[test]
-fn deleting_a_block_deletes_what_sits_in_it_over_two_levels_and_leaves_a_valid_project() {
-    let fixture = fixture_project("valid-wall-hosted-opening");
-    // A sash in the window, flat in the folder of the wall: a subblock whose host is a
-    // subblock, which validation does not allow yet (M7).
-    fixture.write(
-        "objects/wall-001/sash-001.json",
-        r#"{
-  "id": "sash-001",
-  "recordSchemaVersion": 1,
-  "type": "window",
-  "role": "subblock",
-  "name": "Sash Of The Window",
-  "layerRef": "layer-001",
-  "references": {
-    "hostRef": "window-001"
-  },
-  "placement": {
-    "coordinateFrame": "host"
-  }
-}
-"#,
-    );
+fn deleting_a_block_deletes_every_level_in_it_retires_each_id_and_undo_brings_all_back() {
+    // A window in the wall, a freeform in the window and a freeform in that, all flat in the
+    // folder of the wall (ADR 0022).
+    let fixture = fixture_project("valid-wall-nested-subblocks");
+    let files_before = fixture.files();
     let before = validate_project_path(fixture.path()).unwrap();
-    assert!(
-        before
-            .diagnostics()
-            .iter()
-            .any(|diagnostic| diagnostic.message()
-                == "subblock sash-001 references host window-001, but it is not a Block"),
-        "{:?}",
-        before.diagnostics()
-    );
+    assert_eq!(diagnostic_tuples(&before), []);
 
     let outcome = apply_change(fixture.path(), &delete(&["wall-001"])).unwrap();
 
     assert_eq!(outcome.status(), ChangeStatus::Accepted);
     assert_eq!(outcome.report().status(), ValidationStatus::Valid);
-    assert!(
+    assert_eq!(
         changed_object_records(&outcome)
-            .iter()
-            .any(
-                |(path, _, after)| *path == Path::new("objects/wall-001/sash-001.json")
-                    && after.is_none()
-            )
+            .into_iter()
+            .map(|(path, _, after)| (path, after))
+            .collect::<Vec<_>>(),
+        [
+            (Path::new("objects/wall-001/freeform-001.json"), None),
+            (Path::new("objects/wall-001/freeform-002.json"), None),
+            (Path::new(WALL), None),
+            (Path::new(WINDOW), None),
+        ]
     );
-    assert_eq!(object_files(&fixture), Vec::<String>::new());
     assert!(!fixture.path().join("objects/wall-001").exists());
+    assert_eq!(
+        fs::read_to_string(fixture.path().join("id-counters.json")).unwrap(),
+        r#"{
+  "recordSchemaVersion": 1,
+  "type": "idCounters",
+  "counters": {
+    "freeform": 2,
+    "wall": 1,
+    "window": 1
+  }
+}
+"#
+    );
+
+    let undo = outcome.undo().expect("an accepted change can be undone");
+    let undone = apply_change(fixture.path(), undo).unwrap();
+
+    assert_eq!(undone.status(), ChangeStatus::Accepted);
+    assert_eq!(without_id_counters(fixture.files()), files_before);
+}
+
+#[test]
+fn deleting_a_subblock_in_the_middle_deletes_what_sits_in_it_and_keeps_its_hosts() {
+    let fixture = fixture_project("valid-wall-nested-subblocks");
+
+    let outcome = apply_change(fixture.path(), &delete(&["freeform-001"])).unwrap();
+
+    assert_eq!(outcome.status(), ChangeStatus::Accepted);
+    assert_eq!(object_files(&fixture), [WALL, WINDOW]);
+}
+
+#[test]
+fn deleting_one_of_a_circle_of_hosts_deletes_the_circle_and_ends() {
+    let fixture = fixture_project("invalid-host-cycle");
+
+    let outcome = apply_change(fixture.path(), &delete(&["freeform-002"])).unwrap();
+
+    assert_eq!(outcome.status(), ChangeStatus::Accepted);
+    assert_eq!(
+        object_files(&fixture),
+        ["objects/wall-001/freeform-004.json", WALL]
+    );
 }
 
 /// „Wand anlegen“ of a 4 m wall on the ground Storey, with the start values of the wall tool.

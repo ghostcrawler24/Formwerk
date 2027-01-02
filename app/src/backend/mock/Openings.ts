@@ -18,6 +18,8 @@ import type {
   SceneOpening,
   SceneWall,
   StoreyScene,
+  WallEnd,
+  WallSide,
 } from "../BackendClient";
 import { axisArc, pointBeside, roundCoordinate, wallLength } from "../../plan/WallPlan";
 import {
@@ -377,7 +379,8 @@ export const MOCK_WINDOW_PRESETS: MockWindowParameters = {
 /**
  * The values of a window as the core reads them (#333): those of `values`, the widths of the
  * sides from the coupled one while they are coupled, and the computed frame
- * size (rough opening less the installation gap on every side); an empty window has no choice
+ * size (rough opening less the installation gap on every side, of a corner window none at the
+ * corner); an empty window has no choice
  * of its frame widths.
  */
 export function windowValues(values: MockWindowParameters): MockWindowParameters {
@@ -395,7 +398,7 @@ export function windowValues(values: MockWindowParameters): MockWindowParameters
     read[`frame.widths.${side}`] = own ?? values["frame.width"] ?? 0.07;
   }
   const gap = Number(values.installationGap ?? 0.01);
-  read.frameWidth = roundCoordinate(Number(values.width) - 2 * gap);
+  read.frameWidth = roundCoordinate(Number(values.width) - (values[CORNER] === true ? 1 : 2) * gap);
   read.frameHeight = roundCoordinate(Number(values.height) - 2 * gap);
   if (values[WINDOW_KIND] === "empty") {
     read[FRAME_SIDES] = null;
@@ -542,23 +545,37 @@ function withDivisionTable(
   return next;
 }
 
+/** The side the end `end` of an opening lies on, seen from outside on `exteriorSide` of its wall. */
+function sideOfEnd(end: WallEnd, exteriorSide: WallSide): WallSide {
+  return (end === "end") === (exteriorSide === "left") ? "left" : "right";
+}
+
 /**
  * The kernel's messages of what the division of `values` holds that does not fit its frame
  * (#341), after the window: mullions and transoms without width or outside the frame, fields
- * not wider (higher) than zero, a grid that does not fit them.
+ * not wider (higher) than zero, a grid that does not fit them. The frame of a leg of a corner
+ * window has its installation gap at the far end only and ends at the corner, on its side
+ * `cornerSide` seen from outside, with half the corner post, or with nothing for one all of glass.
  */
-function divisionErrors(values: MockWindowParameters, secondLeg = false): string[] {
+function divisionErrors(
+  values: MockWindowParameters,
+  cornerSide: WallSide | null,
+  secondLeg = false,
+): string[] {
   const on = secondLeg ? CORNER_DIVISION : DIVISION;
   if (values[on] !== true || (secondLeg && values[CORNER] !== true) || values[WINDOW_KIND] === "empty") {
     return [];
   }
   const read = windowValues(values);
-  const width = (side: string) => Number(read[`frame.widths.${side}`]);
+  const post = read["corner.post"] === true ? Number(read["corner.post.width"]) : 0;
+  const width = (side: string) =>
+    side === cornerSide ? post / 2 : Number(read[`frame.widths.${side}`]);
   // The second leg is as wide as its leg, not as the rough opening of the window.
   const gap = Number(values.installationGap ?? 0.01);
-  const frameWidth = secondLeg
-    ? roundCoordinate(Number(read["corner.legWidth"]) - 2 * gap)
-    : Number(read.frameWidth);
+  const frameWidth =
+    cornerSide === null
+      ? Number(read.frameWidth)
+      : roundCoordinate(Number(secondLeg ? read["corner.legWidth"] : values.width) - gap);
   const clear: [number, number][] = [
     [width("left"), frameWidth - width("right")],
     [width("bottom"), Number(read.frameHeight) - width("top")],
@@ -753,7 +770,13 @@ export function windowBoundErrors(
       }
     }
   }
-  messages.push(...divisionErrors(values));
+  const cornerEnd = values["corner.end"] === "start" ? "start" : "end";
+  messages.push(
+    ...divisionErrors(
+      values,
+      values[CORNER] === true ? sideOfEnd(cornerEnd, opening.exteriorSide ?? "left") : null,
+    ),
+  );
   return [
     ...messages.map(
       (message): ProjectDiagnostic => ({
@@ -808,7 +831,11 @@ export function cornerErrors(
         code: CORNER_WINDOW_NOT_AT_CORNER,
       });
     }
-    found.push(...divisionErrors(values, true).map((message) => ({ message })));
+    const cornerSide = sideOfEnd(
+      geometry.partnerEnd,
+      geometry.partnerExterior(opening.exteriorSide ?? "left"),
+    );
+    found.push(...divisionErrors(values, cornerSide, true).map((message) => ({ message })));
   }
   return found.map(({ message, code }) => ({
     severity: "error",
@@ -837,7 +864,11 @@ export function inRecordOrder(openings: readonly SceneOpening[]): SceneOpening[]
  * „Anpassen“): their centre shrinks by `by`, rounded to 1e-9 m. Their ends and warnings follow
  * from the wall (see {@link withOpenings}).
  */
-export function withShiftedOpenings(scene: StoreyScene, wallId: string, by: number): StoreyScene {
+export function withShiftedOpenings<Scene extends StoreyScene>(
+  scene: Scene,
+  wallId: string,
+  by: number,
+): Scene {
   if (!openingsOf(scene).some((opening) => opening.hostId === wallId)) {
     return scene;
   }
@@ -859,11 +890,11 @@ export function withShiftedOpenings(scene: StoreyScene, wallId: string, by: numb
  * part or beyond, up to the next one, goes into it with its centre from where the part begins,
  * rounded to 1e-9 m; one before the first part stays.
  */
-export function withOpeningsInParts(
-  scene: StoreyScene,
+export function withOpeningsInParts<Scene extends StoreyScene>(
+  scene: Scene,
   wallId: string,
   parts: readonly (readonly [number, string])[],
-): StoreyScene {
+): Scene {
   if (!openingsOf(scene).some((opening) => opening.hostId === wallId)) {
     return scene;
   }
@@ -1055,10 +1086,10 @@ export function overlapErrors(
  * whole in it, with the pocket of a pocket door where `pocketOf` gives it (#443). An opening
  * without its wall stays as it is.
  */
-export function withOpenings(
-  scene: StoreyScene,
+export function withOpenings<Scene extends StoreyScene>(
+  scene: Scene,
   pocketOf: (opening: SceneOpening) => [number, number] | undefined = () => undefined,
-): StoreyScene {
+): Scene {
   if (scene.openings === undefined || scene.openings === null) {
     return scene;
   }

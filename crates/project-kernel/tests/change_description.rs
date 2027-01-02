@@ -11,10 +11,10 @@ use project_kernel::{
     WallEndRef, WallSide, WallSplit, WallTrim, load_project,
 };
 use project_kernel::{
-    CommentIssueLink, CommentReply, CommentResolution, MergeInfo, NewComment, NewCommentEntry,
-    NewNote, NewSavedView, NewStair, NoteEdit, OpeningTypeSave, OpeningTypeValue,
-    SavedViewCombination, SavedViewEdit, SavedViewSetting, TakeOver, ViewOverrideReset,
-    ViewOverrideSetting,
+    CommentIssueLink, CommentReply, CommentResolution, MergeInfo, MoveIntoBlock, NewComment,
+    NewCommentEntry, NewNote, NewSavedView, NewStair, NoteEdit, OpeningTypeSave, OpeningTypeValue,
+    PartPromotion, SavedViewCombination, SavedViewEdit, SavedViewSetting, TakeOver,
+    ViewOverrideReset, ViewOverrideSetting,
 };
 use project_kernel::{WalkingLineEdit, WalkingLineOperation};
 
@@ -121,10 +121,43 @@ fn described_changes() -> Vec<(ProjectChange, &'static str, &'static str, bool)>
             true,
         ),
         (
+            ProjectChange::MoveIntoBlock(MoveIntoBlock {
+                entity_ids: vec!["freeform-001".to_string()],
+                host_ref: Some("wall-001".to_string()),
+            }),
+            "In Block aufnehmen",
+            "Die Bauteile wurden nicht aufgenommen",
+            false,
+        ),
+        (
+            ProjectChange::MoveIntoBlock(MoveIntoBlock {
+                entity_ids: vec!["freeform-001".to_string()],
+                host_ref: None,
+            }),
+            "Aus Block lösen",
+            "Die Bauteile wurden nicht gelöst",
+            false,
+        ),
+        (
             // Only of Window and Door Types, for the AI (#434): the locks apply.
             ProjectChange::ChangeOpeningTypes(Vec::new()),
             "Attribute ändern",
             "Die Attribute wurden nicht geändert",
+            false,
+        ),
+        (
+            ProjectChange::PromotePart(PartPromotion {
+                entity_id: "window-001".to_string(),
+                part: "frame".to_string(),
+            }),
+            "Detail fördern",
+            "Das Detail wurde nicht gefördert",
+            false,
+        ),
+        (
+            ProjectChange::DemotePart("part-001".to_string()),
+            "Detail zurücknehmen",
+            "Das Detail wurde nicht zurückgenommen",
             false,
         ),
         (
@@ -867,21 +900,24 @@ fn variant(change: &ProjectChange) -> usize {
         ProjectChange::TakeOverFromBranch(_) => 45,
         ProjectChange::LinkCommentToIssue(_) => 46,
         ProjectChange::ChangeOpeningTypes(_) => 47,
-        ProjectChange::CreateSavedView(_) => 48,
-        ProjectChange::ChangeSavedView(_) => 49,
-        ProjectChange::SetViewOverride(_) => 50,
-        ProjectChange::ResetViewOverrides(_) => 51,
-        ProjectChange::RenameSavedView { .. } => 52,
-        ProjectChange::DuplicateSavedView(_) => 53,
-        ProjectChange::DeleteSavedView(_) => 54,
-        ProjectChange::SaveAsCombination(_) => 55,
-        ProjectChange::CreateFloorPlanView(_) => 56,
-        ProjectChange::CreateStair(_) => 57,
-        ProjectChange::EditWalkingLine(_) => 58,
+        ProjectChange::MoveIntoBlock(_) => 48,
+        ProjectChange::PromotePart(_) => 49,
+        ProjectChange::DemotePart(_) => 50,
+        ProjectChange::CreateSavedView(_) => 51,
+        ProjectChange::ChangeSavedView(_) => 52,
+        ProjectChange::SetViewOverride(_) => 53,
+        ProjectChange::ResetViewOverrides(_) => 54,
+        ProjectChange::RenameSavedView { .. } => 55,
+        ProjectChange::DuplicateSavedView(_) => 56,
+        ProjectChange::DeleteSavedView(_) => 57,
+        ProjectChange::SaveAsCombination(_) => 58,
+        ProjectChange::CreateFloorPlanView(_) => 59,
+        ProjectChange::CreateStair(_) => 60,
+        ProjectChange::EditWalkingLine(_) => 61,
     }
 }
 
-const VARIANTS: usize = 59;
+const VARIANTS: usize = 62;
 
 #[test]
 fn every_variant_is_described() {

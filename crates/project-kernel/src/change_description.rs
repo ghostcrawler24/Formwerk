@@ -12,6 +12,7 @@ use std::collections::BTreeSet;
 use std::path::Path;
 
 use crate::ai_access::{AiAccess, change_ai_access};
+use crate::block_move::move_into_block;
 use crate::cad_attribute_change::{change_cad_attributes, change_opening_types};
 use crate::cad_attributes::complete_cad_attributes;
 use crate::clipboard::paste;
@@ -33,6 +34,7 @@ use crate::opening_move::move_openings;
 use crate::opening_multiply::multiply_opening;
 use crate::opening_rehost::rehost_opening;
 use crate::opening_type_values::{reset_to_type, save_as_type, take_into_type};
+use crate::part_promotion::{demote_part, promote_part};
 use crate::project_settings::change_project_settings;
 use crate::record_replacement::replace_records;
 use crate::reference_side_switch::switch_reference_sides;
@@ -71,6 +73,8 @@ pub struct ChangeDescription<'c> {
     proposal_title: Option<&'static str>,
     failure: &'static str,
     exempt_from_locks: bool,
+    receiving_host: Option<&'c str>,
+    moved: &'c [String],
     blocking: Blocking,
     check: Box<Check<'c>>,
 }
@@ -127,9 +131,20 @@ impl<'c> ChangeDescription<'c> {
             proposal_title: None,
             failure,
             exempt_from_locks: false,
+            receiving_host: None,
+            moved: &[],
             blocking: Blocking::AnyError,
             check: Box::new(move |snapshot| check(snapshot).map(Into::into)),
         }
+    }
+
+    /// The same, but it puts the 3D Objects `moved` into the 3D Object `host`, without one out
+    /// of theirs: the locks hold for that one too, though its record stays (#642), and those
+    /// for the AI also for the hosts they leave.
+    fn into_host(mut self, moved: &'c [String], host: Option<&'c str>) -> Self {
+        self.moved = moved;
+        self.receiving_host = host;
+        self
     }
 
     /// The same, but the locks leave it alone: it changes no 3D Object in the model.
@@ -176,6 +191,16 @@ impl<'c> ChangeDescription<'c> {
         self.exempt_from_locks
     }
 
+    /// The 3D Object it puts components into (see [`ChangeDescription::into_host`]).
+    pub(crate) fn receiving_host(&self) -> Option<&str> {
+        self.receiving_host
+    }
+
+    /// The 3D Objects it puts into that one or out of theirs.
+    pub(crate) fn moved(&self) -> &[String] {
+        self.moved
+    }
+
     /// Its check on the project state `snapshot`: its new IDs and changed records. An `Err`
     /// means the change is invalid.
     pub(crate) fn check(
@@ -195,7 +220,7 @@ impl<'c> ChangeDescription<'c> {
     ) -> bool {
         match self.blocking {
             Blocking::AnyError => !report.is_success(),
-            Blocking::NewError => adds_errors(&runs.validate(before), report),
+            Blocking::NewError => adds_errors(&runs.validate(before, Some(report)), report),
         }
     }
 }
@@ -551,6 +576,31 @@ impl ProjectChange {
                 "Die Attribute wurden nicht geändert",
                 move |snapshot| change_opening_types(snapshot, edits),
             ),
+            Self::MoveIntoBlock(change) => {
+                let (title, failure) = match change.host_ref {
+                    Some(_) => (
+                        "In Block aufnehmen",
+                        "Die Bauteile wurden nicht aufgenommen",
+                    ),
+                    None => ("Aus Block lösen", "Die Bauteile wurden nicht gelöst"),
+                };
+                ChangeDescription::new(title, failure, move |snapshot| {
+                    move_into_block(snapshot, change)
+                })
+                .into_host(&change.entity_ids, change.host_ref.as_deref())
+                .blocked_by_new_errors()
+            }
+            Self::PromotePart(promotion) => ChangeDescription::new(
+                "Detail fördern",
+                "Das Detail wurde nicht gefördert",
+                move |snapshot| promote_part(snapshot, promotion),
+            ),
+            Self::DemotePart(id) => ChangeDescription::new(
+                "Detail zurücknehmen",
+                "Das Detail wurde nicht zurückgenommen",
+                move |snapshot| demote_part(snapshot, id),
+            )
+            .blocked_by_new_errors(),
             Self::CreateSavedView(saved_view) => ChangeDescription::new(
                 "Saved View anlegen",
                 "Die Saved View wurde nicht angelegt",

@@ -111,7 +111,7 @@ fn a_freeform_without_a_readable_size_is_a_validation_error_and_has_no_bounding_
 }
 
 #[test]
-fn a_freeform_needs_the_prefix_of_its_kind_the_role_block_and_a_base_storey() {
+fn a_freeform_needs_the_prefix_of_its_kind_and_a_host_as_subblock_or_a_base_storey_as_block() {
     let errors = errors(&with_freeform(|record| {
         record["id"] = json!("generic-001");
         record["role"] = json!("subblock");
@@ -122,7 +122,7 @@ fn a_freeform_needs_the_prefix_of_its_kind_the_role_block_and_a_base_storey() {
         "{messages:?}"
     );
     assert!(
-        messages.contains(&"freeform objects must use role block"),
+        messages.contains(&"subblock generic-001 must declare references.hostRef"),
         "{messages:?}"
     );
 

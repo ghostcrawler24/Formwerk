@@ -397,8 +397,10 @@ export function mockAttributeParameters(
                 ["windowType", "Fenstertyp"],
                 ["doorType", "Türtyp"],
                 ["typeRef", "Fenster-/Türtyp"],
-                ["host", "Wand"],
+                ["host", "Host"],
+                ["block", "Block"],
                 ["id", "ID"],
+                ["part", "Detail"],
               ]),
             }),
             parameter("operator", "Vergleich", "choice", {

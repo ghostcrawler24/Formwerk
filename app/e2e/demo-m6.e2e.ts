@@ -40,6 +40,7 @@ import {
   expectHint,
   expectHistory,
   floorPlan,
+  geometriesOf,
   git,
   modelCommit,
   projectState,
@@ -532,7 +533,7 @@ interface State {
     cutPolygons: { entityId: string }[];
   }[];
   allStoreysScene: {
-    meshes: { entityId: string; positions: number[]; groups: { name: string }[] }[];
+    meshes: { entityId: string; meshKey: string }[];
   };
 }
 
@@ -570,15 +571,16 @@ async function stairBody(entityId: string): Promise<{
   const state = await projectState<State>();
   const meshes = state.allStoreysScene.meshes.filter((mesh) => mesh.entityId === entityId);
   expect(meshes.length, `the body of ${entityId}`).toBeGreaterThan(0);
-  const corners = meshes.flatMap(({ positions }) =>
+  const geometries = await geometriesOf(meshes);
+  const corners = geometries.flatMap(({ positions }) =>
     Array.from(
       { length: positions.length / 3 },
-      (_, index) => positions.slice(3 * index, 3 * index + 3) as [number, number, number],
+      (_, index) => [...positions.slice(3 * index, 3 * index + 3)] as [number, number, number],
     ),
   );
   const heights = corners.map((corner) => corner[2]);
   return {
-    faces: [...new Set(meshes.flatMap(({ groups }) => groups.map(({ name }) => name)))],
+    faces: [...new Set(geometries.flatMap(({ groups }) => groups.map(({ name }) => name)))],
     bottom: Math.min(...heights),
     top: Math.max(...heights),
     corners,

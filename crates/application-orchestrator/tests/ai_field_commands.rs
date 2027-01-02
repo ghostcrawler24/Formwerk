@@ -16,6 +16,12 @@ use support::{FakeEngine, UserDataFolder, orchestrator_with};
 const OPENINGS: &str = "ai-example-projects/raum-mit-oeffnungen";
 /// The same room with slab-001 and without openings.
 const SLAB: &str = "ai-example-projects/raum-mit-decke";
+/// freeform-001 standing alone beside wall-001 with window-001.
+const FREEFORM: &str = "ai-example-projects/freiform-und-fenster";
+/// generic-chair-001, an Objekt standing alone.
+const OBJECT: &str = "valid-generic-object-asset-reference";
+/// part-001, the promoted frame of window-001 in wall-001.
+const PART: &str = "valid-part";
 
 /// What the AI gets for the patch `operations` on the file `path` of the project `fixture`.
 fn patched(fixture: &str, path: &str, operations: Value) -> AiToolResult {
@@ -136,6 +142,59 @@ fn nested_values_of_window_and_door_have_a_command_and_their_place_in_the_wall_a
     let centre = "/parameters/opening/centerDistanceAlongHost";
     assert_command(OPENINGS, window, centre, json!(2.1), Some("moveOpenings"));
     assert_command(OPENINGS, door, "/name", json!("Haustür"), None);
+}
+
+/// A window or door goes into another wall, a Freiform or an Objekt into any component (#649).
+#[test]
+fn the_host_of_an_opening_has_another_command_than_that_of_a_freeform_or_an_object() {
+    let host = "/references/hostRef";
+    let rehost = Some("rehostOpening");
+    let window = "objects/wall-001/window-001.json";
+    assert_command(OPENINGS, window, host, json!("wall-004"), rehost);
+    let door = "objects/wall-002/door-001.json";
+    assert_command(OPENINGS, door, host, json!("wall-004"), rehost);
+    let into_block = Some("moveIntoBlock");
+    let freeform = "objects/freeform-001/object.json";
+    assert_command(FREEFORM, freeform, host, json!("wall-001"), into_block);
+    let object = "objects/generic-chair-001/object.json";
+    assert_command(OBJECT, object, host, json!("wall-001"), into_block);
+}
+
+/// The values of a promoted detail (#650) have the command they had in its window, from either
+/// of the two; which detail it is changes only by taking it back.
+#[test]
+fn values_of_a_promoted_detail_have_the_command_for_parameters_at_the_part_and_at_its_window() {
+    let part = "objects/wall-001/part-001.json";
+    let parameters = Some("changeObjectParameters");
+    assert_command(
+        PART,
+        part,
+        "/parameters/frame/width",
+        json!(0.08),
+        parameters,
+    );
+    let window = "objects/wall-001/window-001.json";
+    let frame = json!({ "width": 0.08 });
+    assert_command(PART, window, "/parameters/frame", frame, parameters);
+    assert_command(
+        PART,
+        part,
+        "/parameters/part",
+        json!("glazing"),
+        Some("demotePart"),
+    );
+    assert_command(PART, part, "/name", json!("Rahmen Süd"), None);
+
+    let position = json!([{ "op": "replace", "path": "/parameters/hostPosition", "value": 0 }]);
+    let answer = patched(PART, part, position);
+    assert!(answer.is_error);
+    assert!(
+        answer
+            .content
+            .contains("Die Stelle des Details im Host führt Formwerk nach"),
+        "{}",
+        answer.content
+    );
 }
 
 #[test]

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
 
 import type {
   BackendClient,
@@ -15,6 +15,8 @@ import { changeHandler } from "./Changes";
 import { useComponentListLoader } from "./ComponentListSource";
 import { changedSettings, editedForm, initialForm, type ParameterForm } from "./ParameterForm";
 import { ParameterList } from "./ParameterList";
+import { PartHostNote } from "./PartHostNote";
+import { PART, partFields, partHost, type PartHost } from "./PartSettings";
 import { ProtrusionNote } from "./ProtrusionNote";
 import {
   changedAngles,
@@ -43,17 +45,19 @@ import "./ObjectSettingsDialog.css";
  * Registers the settings dialog as {@link OBJECT_SETTINGS_DIALOG} while the calling component
  * is mounted (a floor plan, 3D), which hands the new project state to `onChanged`; the
  * function returned opens it for the components `entityIds`, with `branch` for those on that
- * Model Branch, only to look at (#472).
+ * Model Branch, only to look at (#472). „Host auswählen“ of a promoted detail (#648) closes it
+ * and hands the host to `select`.
  */
 export function useObjectSettingsDialog(
   onChanged: (state: ProjectState) => void,
+  select?: (entityIds: readonly string[]) => void,
 ): (entityIds: readonly string[], branch?: SettingsBranch) => void {
   const open = useDialogFor<SettingsTarget>({
     id: OBJECT_SETTINGS_DIALOG,
     title: "Einstellungen",
     component: (target) => (
       <HeldUnits>
-        <ObjectSettingsDialog target={target} onChanged={onChanged} />
+        <ObjectSettingsDialog target={target} onChanged={onChanged} onSelect={select} />
       </HeldUnits>
     ),
   });
@@ -89,6 +93,8 @@ interface Loaded {
   readonly edges: readonly EdgeRow[];
   /** Where the one window or door selected reaches beyond its wall (ADR 0018), else none. */
   readonly protrusions: readonly Protrusion[];
+  /** The window or door of the one promoted detail selected (#648), else `null`. */
+  readonly host: PartHost | null;
 }
 
 /**
@@ -98,8 +104,10 @@ interface Loaded {
  * from its {@link SettingsSource} and shows them as a {@link ParameterList}; a value the
  * components do not share starts empty. With a component no tool draws among them, e.g. a
  * Freiform, it has no fields and says „‹ID›“ hat keine Einstellungen, with only „Schließen“
- * (#557). Everything stays in the dialog until OK. While a field that applies holds no valid
- * value, OK is greyed out.
+ * (#557). A promoted detail (`part`) has settings without a tool (#648): only the fields of its own
+ * detail, with several components those they share (see {@link partFields}), and for a single one
+ * its host above them ({@link PartHostNote}). Everything stays in the dialog until OK. While a
+ * field that applies holds no valid value, OK is greyed out.
  *
  * OK sends only the fields that were changed, as one `changeObjectParameters`, which is one
  * Undo Step „Einstellungen ändern“; without a change it only closes the dialog. Accepted,
@@ -131,19 +139,17 @@ interface Loaded {
 export function ObjectSettingsDialog({
   target,
   onChanged,
+  onSelect,
 }: {
   target: SettingsTarget;
   onChanged: (state: ProjectState) => void;
+  /** Selects components in the view that opened it, for „Host auswählen“ (#648). */
+  onSelect?: (entityIds: readonly string[]) => void;
 }) {
   const backend = useBackend();
   const contract = useLayoutContract();
   const units = useUnits();
-  // The one of the state shown now: a new state must not load the fields anew under the user.
   const loadComponents = useComponentListLoader();
-  const currentLoadComponents = useRef(loadComponents);
-  useEffect(() => {
-    currentLoadComponents.current = loadComponents;
-  }, [loadComponents]);
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [form, setForm] = useState<ParameterForm>({});
   // Why the core did not change the settings, until the next try.
@@ -158,13 +164,14 @@ export function ObjectSettingsDialog({
   const source = useMemo(
     () =>
       branch === undefined
-        ? projectSource(backend, () => currentLoadComponents.current())
+        ? projectSource(backend, loadComponents)
         : branchSource(backend, branch),
-    [backend, branch],
+    [backend, branch, loadComponents],
   );
   const { readOnly } = source;
   const edges = loaded?.edges ?? [];
   const protrusions = loaded?.protrusions ?? [];
+  const host = loaded?.host ?? null;
   // Nothing to confirm: only to look at, or nothing loaded, e.g. of a component without settings.
   const onlyClose = readOnly !== null || (loaded === null && refusal !== null);
   const close = () =>
@@ -318,12 +325,26 @@ export function ObjectSettingsDialog({
           onFit={readOnly === null ? () => void fit() : undefined}
         />
       )}
+      {host === null ? null : (
+        <PartHostNote
+          host={host}
+          onSelect={
+            onSelect === undefined
+              ? undefined
+              : () => {
+                  close();
+                  onSelect([host.id]);
+                }
+          }
+        />
+      )}
       {loaded === null ? null : (
         <ParameterList
           parameters={loaded.parameters}
           values={loaded.values}
           form={form}
           branch={readOnly ?? undefined}
+          markInherited={host !== null}
           onEdit={(key, text) => setForm((current) => editedForm(current, key, text, units))}
           typeValues={
             readOnly !== null || entityIds.length !== 1
@@ -369,8 +390,9 @@ export function ObjectSettingsDialog({
 /**
  * The fields of the components `entityIds` of `source`: the parameter list of the tool that draws
  * the first one (see `toolOfKind`) and their values, and for a single one what that tool adds
- * to them ({@link DrawnComponent.settingsExtra}). An error if no tool draws one of them, e.g. a
- * Freiform, which has no settings, like the core answers for it.
+ * to them ({@link DrawnComponent.settingsExtra}). With promoted details among them the fields of
+ * {@link partFields} (#648). An error if no tool draws one of the others, e.g. a Freiform, which
+ * has no settings, like the core answers for it.
  */
 async function componentFields(
   source: SettingsSource,
@@ -381,7 +403,11 @@ async function componentFields(
     return kinds;
   }
   const drawn = kinds.data.map((kind) => (kind === null ? undefined : toolOfKind(kind)?.draws));
-  const without = entityIds.filter((_, index) => drawn[index] === undefined);
+  const isPart = kinds.data.map((kind) => kind === PART);
+  const without = entityIds.filter((_, index) => drawn[index] === undefined && !isPart[index]);
+  if (without.length === 0 && isPart.includes(true)) {
+    return withParts(source, entityIds, kinds.data);
+  }
   const [first] = drawn;
   if (first === undefined || without.length > 0) {
     const names = without.map((id) => `„${id}“`).join(", ");
@@ -403,7 +429,39 @@ async function componentFields(
   }
   return {
     status: "ok",
-    data: { parameters: parameters.data, values: values.data, edges, protrusions },
+    data: { parameters: parameters.data, values: values.data, edges, protrusions, host: null },
+  };
+}
+
+/** The fields of `entityIds` of the kinds `kinds`, promoted details among them (#648). */
+async function withParts(
+  source: SettingsSource,
+  entityIds: readonly string[],
+  kinds: readonly (string | null)[],
+): Promise<Result<Loaded, ErrorMessage>> {
+  const otherKinds = [...new Set(kinds)].filter((kind) => kind !== null && kind !== PART);
+  const lists = await Promise.all(otherKinds.map((kind) => source.parameterList(kind as string)));
+  const others: ParameterDefinition[][] = [];
+  for (const list of lists) {
+    if (list.status === "error") {
+      return list;
+    }
+    others.push(list.data);
+  }
+  const partIds = entityIds.filter((_, index) => kinds[index] === PART);
+  const [fields, host] = await Promise.all([
+    partFields(source, partIds, others, entityIds),
+    entityIds.length === 1 ? partHost(source, entityIds[0]) : null,
+  ]);
+  if (fields.status === "error") {
+    return fields;
+  }
+  if (host?.status === "error") {
+    return host;
+  }
+  return {
+    status: "ok",
+    data: { ...fields.data, edges: [], protrusions: [], host: host?.data ?? null },
   };
 }
 
@@ -433,7 +491,7 @@ async function presetFields(
   );
   return {
     status: "ok",
-    data: { parameters: fields, values: shown, edges: [], protrusions: [] },
+    data: { parameters: fields, values: shown, edges: [], protrusions: [], host: null },
   };
 }
 

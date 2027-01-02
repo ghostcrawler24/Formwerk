@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { memo, useEffect, useMemo, useState, type FormEvent } from "react";
 
 import type {
   ObjectParameter,
@@ -11,6 +11,7 @@ import type {
 } from "../backend/BackendClient";
 import { useBackend } from "../backend/BackendContext";
 import { useDialogFor, useLayoutContract, useOpenDialog } from "../layout/contract";
+import { useProject } from "../project/ProjectContext";
 import { changeHandler } from "./Changes";
 import type { ContextMenuItem } from "./ContextMenu";
 import { LockableButton } from "./LockableButton";
@@ -33,25 +34,22 @@ export interface ViewAppearanceTarget {
  * open it from their context menu, the Navigator from its section *View Overrides* (see
  * {@link useOpenViewAppearance}).
  */
-export function ViewAppearanceDialogHost({
-  project,
+export const ViewAppearanceDialogHost = memo(function ViewAppearanceDialogHost({
   onChanged,
 }: {
-  project: ProjectState;
   onChanged: (state: ProjectState) => void;
 }) {
   useDialogFor<ViewAppearanceTarget | undefined>({
     id: VIEW_APPEARANCE_DIALOG,
     title: "Darstellung in dieser View",
     component: (target) =>
-      target === undefined ? (
-        <></>
-      ) : (
-        <ViewAppearanceDialog target={target} project={project} onChanged={onChanged} />
-      ),
+      target === undefined ? <></> : <ViewAppearanceDialog target={target} onChanged={onChanged} />,
   });
   return null;
-}
+});
+
+const viewOverridesOf = (project: ProjectState) => project.viewOverrides;
+const viewsOf = (project: ProjectState) => project.views;
 
 /** The function that opens the dialog; the workspace registers it ({@link ViewAppearanceDialogHost}). */
 export function useOpenViewAppearance(): (target: ViewAppearanceTarget) => void {
@@ -82,15 +80,15 @@ export function viewAppearanceItem(impossible: string | null, run: () => void): 
  */
 function ViewAppearanceDialog({
   target: { viewId, entityIds },
-  project,
   onChanged,
 }: {
   target: ViewAppearanceTarget;
-  project: ProjectState;
   onChanged: (state: ProjectState) => void;
 }) {
   const backend = useBackend();
   const contract = useLayoutContract();
+  const viewOverrides = useProject(viewOverridesOf);
+  const views = useProject(viewsOf);
   const units = useUnits();
   const [parameters, setParameters] = useState<readonly ParameterDefinition[] | null>(null);
   // The fields touched, with their texts.
@@ -117,8 +115,8 @@ function ViewAppearanceDialog({
   }, [backend]);
 
   const own = useMemo(
-    () => overridesOf(project.viewOverrides, viewId, entityIds),
-    [project.viewOverrides, viewId, entityIds],
+    () => overridesOf(viewOverrides, viewId, entityIds),
+    [viewOverrides, viewId, entityIds],
   );
   const values = useMemo(
     () => commonValues(parameters ?? [], own, entityIds),
@@ -127,7 +125,7 @@ function ViewAppearanceDialog({
   const form = { ...initialForm(parameters ?? [], values, units), ...edited };
   const settings =
     parameters === null ? null : editedSettings(parameters, values, edited, units);
-  const viewName = project.views?.find(({ id }) => id === viewId)?.name || viewId;
+  const viewName = views?.find(({ id }) => id === viewId)?.name || viewId;
   const of = entityIds.length === 1 ? entityIds[0] : `${entityIds.length} Bauteile`;
   const close = () => contract.closeDialog(VIEW_APPEARANCE_DIALOG);
 

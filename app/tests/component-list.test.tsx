@@ -730,3 +730,282 @@ test("a list the core could not give is asked for again, not kept for the projec
   ).findAllByRole("textbox");
   expect(asked).toHaveBeenCalledTimes(2);
 });
+
+/** `count` walls of the Erdgeschoss, named wall-0001 and so on, as the core would list them. */
+function manyWalls(count: number): ComponentEntry[] {
+  return Array.from({ length: count }, (_, index) => ({
+    id: `wall-${String(index + 1).padStart(4, "0")}`,
+    objectType: "wall",
+    storeyId: "storey-ground",
+  }));
+}
+
+/** The panel „Bauteile“ of a project with `components`, once the first of them stands there. */
+async function openList(components: ComponentEntry[]): Promise<{
+  plan: HTMLElement;
+  region: HTMLElement;
+  scroller: HTMLElement;
+}> {
+  const backend = new MockBackendClient({
+    recentProjects: [{ folder: FOLDER, name: "Musterhaus", lastOpened: "2026-10-18T09:30:00Z" }],
+    folders: { [FOLDER]: { project: musterhaus(), components } },
+  });
+  const plan = await openPlan(backend);
+  const right = screen.getByRole("complementary", { name: "Rechtes Panel" });
+  const region = within(right).getByRole("region", { name: "Bauteile" });
+  await within(region).findByRole("button", { name: components[0].id });
+  const scroller = region.querySelector<HTMLElement>(".component-list");
+  if (scroller === null) {
+    throw new Error("The panel has no list.");
+  }
+  return { plan, region, scroller };
+}
+
+/** Scrolls `scroller` to `top` px; jsdom lays nothing out, so it keeps the offset only here. */
+function scrollTo(scroller: HTMLElement, top: number): void {
+  Object.defineProperty(scroller, "scrollTop", { configurable: true, writable: true, value: top });
+  fireEvent.scroll(scroller);
+}
+
+/** The IDs of the rows of the list that are in the DOM. */
+function shownWalls(region: HTMLElement): string[] {
+  return within(region)
+    .queryAllByRole("button", { name: /^wall-/ })
+    .map((button) => button.textContent ?? "");
+}
+
+test("of 5000 components only the visible rows are in the DOM, each with its position, and after scrolling the ones there (#626)", async () => {
+  const { region, scroller } = await openList(manyWalls(5000));
+
+  const first = shownWalls(region);
+  expect(first.length).toBeLessThan(60);
+  expect(first[0]).toBe("wall-0001");
+  const item = within(region).getByRole("button", { name: "wall-0001" }).closest("li");
+  expect(item).toHaveAttribute("aria-posinset", "1");
+  expect(item).toHaveAttribute("aria-setsize", "5000");
+
+  // Far down: the heading of the group stays with its rows.
+  scrollTo(scroller, 60_000);
+
+  await waitFor(() => expect(shownWalls(region)).not.toContain("wall-0001"));
+  const later = shownWalls(region);
+  expect(later.length).toBeGreaterThan(5);
+  expect(later.length).toBeLessThan(60);
+  expect(Number(later[0].slice(5))).toBeGreaterThan(1000);
+  expect(
+    within(region).getByRole("button", { name: later[0] }).closest("li"),
+  ).toHaveAttribute("aria-posinset", String(Number(later[0].slice(5))));
+  expect(within(region).getByRole("heading", { name: "Erdgeschoss" })).toBeInTheDocument();
+});
+
+test("the row with the focus stays in the DOM when it is scrolled away, with its neighbours (#626)", async () => {
+  const { region, scroller } = await openList(manyWalls(5000));
+  const focused = within(region).getByRole("button", { name: "wall-0003" });
+  act(() => focused.focus());
+
+  scrollTo(scroller, 60_000);
+
+  await waitFor(() => expect(shownWalls(region)).not.toContain("wall-0001"));
+  expect(focused).toBeInTheDocument();
+  expect(focused).toHaveFocus();
+  // Tab and Shift+Tab find the rows beside it.
+  expect(shownWalls(region).slice(0, 3)).toEqual(["wall-0002", "wall-0003", "wall-0004"]);
+});
+
+test("a Subblock keeps its host and its place in the list of the host, and its quantities stay open over scrolling (#626)", async () => {
+  const components: ComponentEntry[] = [
+    {
+      id: "slab-001",
+      objectType: "slab",
+      name: "Decke EG",
+      storeyId: "storey-ground",
+      quantities: { areaNet: 11.25, volumeNet: 2.8125 },
+    },
+    ...manyWalls(500),
+    { id: "window-001", objectType: "window", hostId: "wall-0500" },
+  ];
+  const backend = new MockBackendClient({
+    recentProjects: [{ folder: FOLDER, name: "Musterhaus", lastOpened: "2026-10-18T09:30:00Z" }],
+    folders: { [FOLDER]: { project: musterhaus(), components } },
+  });
+  await openPlan(backend);
+  const right = screen.getByRole("complementary", { name: "Rechtes Panel" });
+  const region = within(right).getByRole("region", { name: "Bauteile" });
+  const scroller = region.querySelector<HTMLElement>(".component-list") as HTMLElement;
+  const line = () =>
+    within(region).getByRole("button", { name: "Fläche netto 11,25 m² · Volumen 2,81 m³" });
+  fireEvent.click(await within(region).findByRole("button", { name: /Fläche netto/ }));
+
+  scrollTo(scroller, 1_000_000);
+
+  const window = await within(region).findByRole("button", { name: "window-001" });
+  const host = within(region).getByRole("button", { name: "wall-0500" }).closest("li");
+  expect(host).toContainElement(window);
+  expect(window.closest("li")).toHaveAttribute("aria-setsize", "1");
+
+  scrollTo(scroller, 0);
+
+  await waitFor(() => expect(line()).toHaveAttribute("aria-expanded", "true"));
+});
+
+test("a selection made in the model scrolls the group „Auswahl“ into view, one by a click in the list does not (#626)", async () => {
+  const components = [
+    ...["wall-001", "wall-002", "wall-003"].map((id) => ({
+      id,
+      objectType: "wall",
+      storeyId: "storey-ground",
+    })),
+    ...manyWalls(500),
+  ];
+  const { plan, region, scroller } = await openList(components);
+  const scrolled = vi.fn();
+  scroller.scrollTo = scrolled;
+  scrollTo(scroller, 6_000);
+  await waitFor(() => expect(shownWalls(region)).not.toContain("wall-001"));
+
+  fireEvent.click(within(region).getByRole("button", { name: shownWalls(region)[3] }));
+  await waitFor(() => expect(within(region).queryByRole("heading", { name: "Erdgeschoss" })).toBeInTheDocument());
+  expect(scrolled).not.toHaveBeenCalled();
+
+  await showOtherPanels();
+  fireEvent.click(
+    within(screen.getByRole("region", { name: "Suchen & Auswählen" })).getByRole("button", {
+      name: "Auswählen",
+    }),
+  );
+  await waitFor(() =>
+    expect(viewportContent(plan)?.highlightedIds).toEqual(["wall-001", "wall-002", "wall-003"]),
+  );
+
+  await waitFor(() =>
+    expect(scrolled).toHaveBeenCalledWith(expect.objectContaining({ top: 0 })),
+  );
+});
+
+/** wall-001 with `windows` windows, in the last of them freeform-001, in that freeform-002. */
+function nestedComponents(windows: number): ComponentEntry[] {
+  const storeyId = "storey-ground";
+  const last = `window-${String(windows).padStart(3, "0")}`;
+  return [
+    { id: "wall-001", objectType: "wall", storeyId },
+    ...Array.from({ length: windows }, (_, index) => ({
+      id: `window-${String(index + 1).padStart(3, "0")}`,
+      objectType: "window",
+      hostId: "wall-001",
+      storeyId,
+    })),
+    { id: "freeform-001", objectType: "freeform", hostId: last, storeyId },
+    { id: "freeform-002", objectType: "freeform", hostId: "freeform-001", storeyId },
+  ];
+}
+
+test("each level of a chain is indented in the list of its host and says its level and position (#641)", async () => {
+  const { region } = await openList(nestedComponents(2));
+
+  const lines = ["wall-001", "window-002", "freeform-001", "freeform-002"].map(
+    (name) => within(region).getByRole("button", { name }).closest("li") as HTMLElement,
+  );
+
+  expect(
+    lines.map((line) =>
+      ["aria-level", "aria-posinset", "aria-setsize"].map((name) => line.getAttribute(name)),
+    ),
+  ).toEqual([
+    ["1", "1", "1"],
+    ["2", "2", "2"],
+    ["3", "1", "1"],
+    ["4", "1", "1"],
+  ]);
+  lines.slice(1).forEach((line, index) => {
+    expect(line.parentElement).toHaveClass("component-list-subblocks");
+    expect(line.parentElement?.closest("li")).toBe(lines[index]);
+  });
+});
+
+test("a component deep in a long Block, selected in the model, rolls into view itself (#641)", async () => {
+  const { region, scroller } = await openList(nestedComponents(300));
+  // jsdom lays nothing out: as high as the 303 rows and the heading.
+  Object.defineProperty(scroller, "scrollHeight", { configurable: true, value: 7_900 });
+  const scrolled = vi.fn();
+  scroller.scrollTo = scrolled;
+
+  await showOtherPanels();
+  const search = screen.getByRole("region", { name: "Suchen & Auswählen" });
+  fireEvent.change(within(search).getByRole("combobox", { name: "Wert" }), {
+    target: { value: "freeform" },
+  });
+  fireEvent.click(within(search).getByRole("button", { name: "Auswählen" }));
+
+  // freeform-001 is the 302nd row of the group „Auswahl“, of about 26 px each.
+  await waitFor(() => expect(scrolled).toHaveBeenCalled());
+  const { top } = scrolled.mock.calls[0][0] as { top: number };
+  expect(top).toBeGreaterThan(6_000);
+  await showAiTab();
+  scrollTo(scroller, top);
+  expect(
+    await within(region).findByRole("button", { name: "freeform-001", pressed: true }),
+  ).toBeInTheDocument();
+});
+
+test("the focus stays on a row deep in a chain when it is scrolled away, under all its hosts (#641)", async () => {
+  const [wall, ...inside] = nestedComponents(1);
+  const { region, scroller } = await openList([wall, ...inside, ...manyWalls(500)]);
+  const focused = within(region).getByRole("button", { name: "freeform-002" });
+  act(() => focused.focus());
+
+  scrollTo(scroller, 6_000);
+
+  await waitFor(() => expect(shownWalls(region)).not.toContain("wall-0002"));
+  expect(focused).toHaveFocus();
+  // Tab and Shift+Tab find the row above, its host, and the one below.
+  expect(rowNames(region).slice(0, 6)).toEqual([
+    "Unter dem Chat",
+    "wall-001",
+    "window-001",
+    "freeform-001",
+    "freeform-002",
+    "wall-0001",
+  ]);
+});
+
+test("a selection made while the list is hidden rolls into view once it is shown again (#641)", async () => {
+  const observers: { notify: () => void; element: Element }[] = [];
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      readonly #notify: ResizeObserverCallback;
+      constructor(notify: ResizeObserverCallback) {
+        this.#notify = notify;
+      }
+      observe(element: Element) {
+        observers.push({ element, notify: () => this.#notify([], this as never) });
+      }
+      unobserve() {}
+      disconnect() {}
+    },
+  );
+  try {
+    const { scroller } = await openList(nestedComponents(3));
+    const scrolled = vi.fn();
+    scroller.scrollTo = scrolled;
+    const resize = (height: number) =>
+      act(async () => {
+        Object.defineProperty(scroller, "clientHeight", { configurable: true, value: height });
+        observers.filter(({ element }) => element === scroller).forEach(({ notify }) => notify());
+      });
+    await resize(0);
+
+    await showOtherPanels();
+    const search = screen.getByRole("region", { name: "Suchen & Auswählen" });
+    fireEvent.click(within(search).getByRole("button", { name: "Auswählen" }));
+    await waitFor(() => expect(within(search).getByRole("status")).toHaveTextContent("Treffer"));
+    await settled();
+    expect(scrolled).not.toHaveBeenCalled();
+
+    await showAiTab();
+    await resize(600);
+    await waitFor(() => expect(scrolled).toHaveBeenCalled());
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});

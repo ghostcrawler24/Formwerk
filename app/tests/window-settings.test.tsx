@@ -314,6 +314,35 @@ test("the infobox of the selected window shows its fields; a new width goes to t
   );
 });
 
+test("the infobox takes each length the parameter list of the window allows, also 0 and less, and marks no valid one (#652)", async () => {
+  const backend = musterhausBackend();
+  const change = vi.spyOn(backend, "changeObjectParameters");
+  const plan = await openPlan(backend);
+  click(plan, ON_WINDOW_001);
+  const infobox = within(screen.getByRole("banner")).getByRole("group", { name: "Infobox" });
+  const field = (name: string) => within(infobox).findByRole("textbox", { name });
+
+  const offset = await field("Abstand zur Einbauposition");
+  expect(offset).toHaveValue("0.00");
+  expect(offset).toHaveAttribute("aria-invalid", "false");
+  fireEvent.change(offset, { target: { value: "-0.05" } });
+  expect(offset).toHaveAttribute("aria-invalid", "false");
+  fireEvent.keyDown(offset, { key: "Enter" });
+  await waitFor(() =>
+    expect(change).toHaveBeenCalledWith(["window-001"], [{ key: "insetOffset", value: -0.05 }]),
+  );
+
+  // From 0 on, and more than 0.
+  const gap = await field("Einbaufuge");
+  fireEvent.change(gap, { target: { value: "0" } });
+  expect(gap).toHaveAttribute("aria-invalid", "false");
+  fireEvent.change(gap, { target: { value: "-0.01" } });
+  expect(gap).toHaveAttribute("aria-invalid", "true");
+  const width = await field("Breite");
+  fireEvent.change(width, { target: { value: "0" } });
+  expect(width).toHaveAttribute("aria-invalid", "true");
+});
+
 test("the group Höhe has reference and anchor; the head height shows only with the anchor at the top, and a new height then moves the bottom edge", async () => {
   const backend = musterhausBackend();
   const change = vi.spyOn(backend, "changeObjectParameters");
@@ -556,6 +585,8 @@ test("the settings of a corner window have the group Eckfenster: its end, the se
   expect(within(corner).getByRole("checkbox", { name: "Eckpfosten" })).toBeChecked();
   expect(within(corner).getByRole("textbox", { name: "Breite Eckpfosten (m)" })).toHaveValue("0.10");
   expect(within(corner).getByRole("checkbox", { name: "Teilung zweiter Schenkel" })).not.toBeChecked();
+  // The frame of the leg, 1 m wide, has its gap of 1 cm at the wall only, none at the corner (#648).
+  expect(within(dialog).getByRole("textbox", { name: "Rahmenmaß Breite (m)" })).toHaveValue("0.99");
 
   fireEvent.change(within(corner).getByRole("textbox", { name: "Breite Schenkel Partnerwand (m)" }), {
     target: { value: "0.8" },

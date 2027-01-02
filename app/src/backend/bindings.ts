@@ -2420,6 +2420,25 @@ async deleteAiDirective(scope: AiDirectiveScope, id: string) : Promise<Result<nu
 }
 },
 /**
+ * „In Block aufnehmen“ (`change.hostRef` names the host) and „Aus Block lösen“ (`null`) of
+ * the Freiformen and Objekte `change.entityIds`: each gets its role, its host and the Storey
+ * that goes with it, and its file moves with those of all that sits in it, into the folder
+ * of the new topmost Block or into one of its own. Accepted, it is one Undo Step with the
+ * title of the action. With a component or the host on a locked Layer it is `blocked`,
+ * nothing is written, and `message` reads „Die Bauteile wurden nicht aufgenommen: …“ or „Die
+ * Bauteile wurden nicht gelöst: …“. A host that is the component itself or sits in it is an
+ * error with a message for the user; another ID, an unknown host and taking out what sits
+ * in none are an error with the kernel's text.
+ */
+async moveIntoBlock(change: MoveIntoBlock) : Promise<Result<ChangeResult, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("move_into_block", { change }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
  * „Treppe anlegen“ (#604): creates a stair on the Storey `stair.baseStorey` up to the higher
  * Storey `stair.topStorey`, along the Walking Line `stair.walkingLine` from the Antritt to
  * the Austritt (points `[x, y]` in metres), with the parameters `stair.parameters` over the
@@ -2453,6 +2472,50 @@ async createStair(stair: NewStair) : Promise<Result<ChangeResult, ErrorMessage>>
 async editWalkingLine(edit: WalkingLineEdit) : Promise<Result<ChangeResult, ErrorMessage>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("edit_walking_line", { edit }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * The details the window or door `entityId` has, e.g. no sill that is off, each with the ID
+ * of its `part` if it is promoted; those without one `promote_part` takes. An error with the
+ * kernel's text for any other ID.
+ */
+async openingDetails(entityId: string) : Promise<Result<OpeningDetailEntry[], ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("opening_details", { entityId }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * „Detail fördern“: the detail `promotion.part` of the window or door `promotion.entityId`
+ * gets an ID and a file of its own, as a `part` that sits in it. Accepted, it is one Undo
+ * Step, and the Change Entries name the new `part`. With the opening on a locked Layer it is
+ * `blocked`, nothing is written, and `message` reads „Das Detail wurde nicht gefördert: …“.
+ * Another ID, a detail the opening does not have and one promoted already are an error with
+ * the kernel's text.
+ */
+async promotePart(promotion: PartPromotion) : Promise<Result<ChangeResult, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("promote_part", { promotion }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * „Detail zurücknehmen“ of the `part` `entityId`: its values go back into its window or door,
+ * and its file goes. Accepted, it is one Undo Step. With the opening on a locked Layer it is
+ * `blocked`, nothing is written, and `message` reads „Das Detail wurde nicht zurückgenommen:
+ * …“. An ID that is no `part` and one other components sit in are an error with the kernel's
+ * text.
+ */
+async demotePart(entityId: string) : Promise<Result<ChangeResult, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("demote_part", { entityId }) };
 } catch (e) {
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
@@ -3890,7 +3953,7 @@ changes: WorkingChange[];
 baseMeshes: SceneMesh[]; 
 /**
  * Every component shown in either state that differs from the commit, by ID, in the
- * order of `changes`, the subblocks deleted with a host after it.
+ * order of `changes`.
  */
 marks: CompareMark[] }
 /**
@@ -3917,7 +3980,7 @@ baseMeshes: SceneMesh[];
 baseOutlines: SceneOutline[]; 
 /**
  * Every component of the Storey that differs from the commit, by ID, in the order of
- * `changes`, the subblocks deleted with a host after it; the others are unchanged.
+ * `changes`; the others are unchanged.
  */
 marks: CompareMark[] }
 /**
@@ -3937,8 +4000,8 @@ objectType: string;
  */
 name?: string | null; 
 /**
- * The ID of the Base Storey. A Subblock has none of its own: it stands on that of its
- * host.
+ * The ID of the Base Storey; for a Subblock at any depth that of its topmost Block, none
+ * if its hosts lead to no Block.
  */
 storeyId?: string | null; 
 /**
@@ -4009,13 +4072,15 @@ staying?: string[] }
  * 
  * - `field`: `type` (the object type, e.g. `wall`), `layer` (Layer ID), `assembly`
  * (Assembly ID), `buildingMaterial` (Building Material ID, directly or in a layer of the
- * Assembly), `storey` (the Base Storey's ID), `height` and `thickness` (the total
- * thickness), both in metres, `name`, and `id` (the ID of the component: its Main ID or the
- * Branch ID it had before, #461).
+ * Assembly), `storey` (the Base Storey's ID, for a Subblock that of its topmost Block),
+ * `height` and `thickness` (the total thickness), both in metres, `name`, `host` (the ID of
+ * the component it sits in directly), `block` (the ID of its topmost Block, for a Block its
+ * own, #640), and `id` (the ID of the component: its Main ID or the Branch ID it had before,
+ * #461); the others of [`project_kernel::Criterion`] too.
  * - `operator`: `is` and `isNot`; for `height` and `thickness` also `lessThan` and
  * `greaterThan`; for `name` and `id` also `contains` (regardless of case).
  * - `value`: a text for `type`, `storey` and `name`; an ID for `layer`, `assembly` and
- * `buildingMaterial`, or `null` for none (`assembly is null`: direct thickness); a
+ * `buildingMaterial`, `host` and `block`, or `null` for none (`assembly is null`: direct thickness); a
  * number for `height` and `thickness`. Any JSON value comes through to the Project
  * Kernel, which names one of the wrong kind as the reason („invalid criteria: criterion
  * 2: the value of "thickness" needs to be a number in metres, not true“), so that the AI
@@ -4629,6 +4694,19 @@ export type ModelCommit = {
  */
 commitId: string }
 /**
+ * The Freiformen and Objekte to take into a component or out of theirs, as the UI sends them.
+ */
+export type MoveIntoBlock = { 
+/**
+ * IDs of the Freiformen and Objekte. One that sits in another of them goes with it.
+ */
+entityIds: string[]; 
+/**
+ * ID of the component of any kind they sit in from now on; `null` takes each out of its
+ * host, so that it stands alone.
+ */
+hostRef: string | null }
+/**
  * An object that has another ID now: an own new one of the local `main` that moved up from its
  * Main ID to the next free number on a Pull, e.g. from `wall-016` to `wall-017` (#463), or one
  * that got its Main ID for its Branch ID when the project was opened (#544).
@@ -4899,6 +4977,26 @@ copies: number }
  * start of the axis (`left`), its centre or its edge nearer the end (`right`).
  */
 export type OpeningAnchor = "left" | "center" | "right"
+/**
+ * A detail a window or door has, e.g. its frame.
+ */
+export type OpeningDetailEntry = { 
+/**
+ * Its name for [`PartPromotion::part`], e.g. `sill-interior`.
+ */
+name: string; 
+/**
+ * What the UI calls it, e.g. „Fensterbank innen“.
+ */
+label: string; 
+/**
+ * The names of its groups in the mesh of the opening, e.g. `frame` and `sash`.
+ */
+meshGroups: string[]; 
+/**
+ * The ID of its `part` if it is promoted, else `null`.
+ */
+partId: string | null }
 /**
  * The windows and doors to flip, as the UI sends them.
  */
@@ -5244,6 +5342,19 @@ export type ParameterState = { state: "missing" } | { state: "set"; value: JsonV
  */
 export type ParameterValue = number | string | boolean | ParameterSetting[][]
 /**
+ * The detail of a window or door to promote.
+ */
+export type PartPromotion = { 
+/**
+ * ID of the window or door.
+ */
+entityId: string; 
+/**
+ * The name of the detail: of a window `frame`, `glazing`, `sill-interior` or
+ * `sill-exterior`, of a door `door-frame` or `leaf`.
+ */
+part: string }
+/**
  * An action that reports its progress, as the UI knows it.
  */
 export type ProgressAction = 
@@ -5532,7 +5643,18 @@ savedViews?: ProjectSavedView[];
 /**
  * The project's View Overrides (#591) by record path.
  */
-viewOverrides?: ProjectViewOverride[] }
+viewOverrides?: ProjectViewOverride[]; 
+/**
+ * What changed in the project folder since the last commit of the current branch (#629), as
+ * [`crate::Orchestrator::working_changes`] gives it; left out if that cannot be told
+ * ([`Self::working_changes_failure`]).
+ */
+workingChanges?: WorkingChanges | null; 
+/**
+ * Why the Working Changes cannot be told, e.g. without a Git repository, as the message for
+ * the panel „Git“; left out otherwise. The project and its changes hold all the same.
+ */
+workingChangesFailure?: string | null }
 /**
  * A Storey of the open project.
  */
@@ -5840,30 +5962,6 @@ color: string;
  */
 strength: number }
 /**
- * The triangles of a [`SceneMesh`] on the faces of one name, with their Surface.
- */
-export type SceneFaceGroup = { 
-/**
- * Name of the faces: a side of the wall (`left`, `right`, `start`, `end`, `top`,
- * `bottom`) or of the slab (`top`, `bottom`, `edge-<n>`, `cutout-<k>-edge-<n>`), or a face
- * inside it (`boundary-<n>` between layer n and n + 1, `notch`, `slope-divider`).
- */
-name: string; 
-/**
- * Position of the group's first index in `indices`.
- */
-start: number; 
-/**
- * Number of the group's indices, three per triangle.
- */
-count: number; 
-/**
- * ID of the Surface the faces show (see the Storey's `surfaces`): the one
- * `parameters.sideSurfaces` gives their side (#187, #478), else the one of all sides, else
- * that of the layer's Building Material; `null` for none.
- */
-surfaceId: string | null }
-/**
  * One family of parallel lines of a Hatch Pattern.
  */
 export type SceneHatchLine = { 
@@ -5986,9 +6084,8 @@ dashes: SceneDash[];
  */
 scale: LineTypeScale }
 /**
- * Display mesh of one layer of a 3D Object as number sequences, in project coordinates
- * (metres) with Z up. Every face has its own vertices; triangles run counter-clockwise
- * seen from outside. A 3D Object has one mesh per layer.
+ * Display mesh of one layer of a 3D Object: names its geometry, which `meshes(keys)` gives
+ * (#623), and carries what does not depend on it. A 3D Object has one mesh per layer.
  */
 export type SceneMesh = { 
 /**
@@ -5996,17 +6093,13 @@ export type SceneMesh = {
  */
 entityId: string; 
 /**
- * Vertex positions as consecutive x, y, z.
+ * The Mesh Key (#618): names the geometry of this 3D Object and layer
+ * ([`MeshGeometry`](super::MeshGeometry)), the triangles with the Surfaces of their faces
+ * and the model edges. The same key is the same geometry, in every scene; what the Layer
+ * or the AI Access say now (`wireframe`, `locked`, `aiAccess`) and `proposed` leave it as
+ * it is.
  */
-positions: number[]; 
-/**
- * Unit normal per vertex as consecutive x, y, z.
- */
-normals: number[]; 
-/**
- * Every three indices into the vertices form one triangle.
- */
-indices: number[]; 
+meshKey: string; 
 /**
  * Index of the layer the mesh shows, counted from 0 at the wall's left face (seen from
  * the start to the end of its axis).
@@ -6038,11 +6131,35 @@ aiAccess?: AiAccess;
  */
 proposed?: AiProposed | null; 
 /**
- * The triangles by the name of the faces they lie on (ADR 0007), each group with the
- * Surface it shows, like the groups of a three.js `BufferGeometry`: ranges of `indices`
- * one after the other that together hold every triangle once.
+ * The promoted details (`part`, ADR 0022) of a window or door (#646), each with its groups
+ * of the geometry; every other group is of the 3D Object itself. They say who the faces
+ * belong to, not where they lie, so they are not part of the geometry. Left out (`None`) for
+ * a 3D Object without one.
  */
-groups: SceneFaceGroup[] }
+parts?: SceneMeshPart[] | null }
+/**
+ * A promoted detail (`part`, ADR 0022) in the mesh of its window or door (#646). Its Layer, and
+ * with it `locked` and `wireframe`, is that of the mesh.
+ */
+export type SceneMeshPart = { 
+/**
+ * ID of the 3D Object of the kind `part`.
+ */
+entityId: string; 
+/**
+ * The names of its groups in the geometry of the mesh
+ * ([`MeshGeometry::groups`](super::MeshGeometry)), each once.
+ */
+groups: string[]; 
+/**
+ * Whether the AI may change it: its own lock or that of its window or door.
+ */
+aiAccess: AiAccess; 
+/**
+ * Only in the preview of an open AI Change Set, as [`SceneMesh::proposed`]. Without it, the
+ * detail is shown as its window or door.
+ */
+proposed?: AiProposed | null }
 /**
  * A window or door of a Storey's scene (#331): where it sits in its wall, as the tools work
  * with it, e.g. to refuse a window over another one.
@@ -6161,6 +6278,21 @@ color: string;
  * Width in millimetres on paper; the floor plan draws it at the scale 1:100.
  */
 width: number }
+/**
+ * The Plan Key of a component in the floor plan of a Storey (#624).
+ */
+export type ScenePlanKey = { 
+/**
+ * ID of the component's 3D Object.
+ */
+entityId: string; 
+/**
+ * The same key means the same floor plan of the component, in every scene: its cut
+ * polygons, outlines and lines, the Hatch Patterns, pens and Line Types they name, and
+ * the colour and the fill the scene gives it. It changes with any of them and with nothing else;
+ * no two components share one.
+ */
+planKey: string }
 /**
  * The reveal of a [`SceneOpening`] (#343), with the values of `parameters.reveal`.
  */
@@ -6669,7 +6801,13 @@ openings?: SceneOpening[] | null;
  * `outlines`. Optional in TypeScript, so that a scene without it has no stairs; the core
  * always sends it.
  */
-stairs?: SceneStair[] | null }
+stairs?: SceneStair[] | null; 
+/**
+ * The Plan Key of each component the floor plan shows (#624), in the order it draws them,
+ * also of one without pieces, e.g. a wall above the cut plane. Optional in TypeScript, so
+ * that a scene without it is drawn anew each time; the core always sends it.
+ */
+planKeys?: ScenePlanKey[] | null }
 /**
  * An entry Formwerk supplies, from which a new entry can start.
  */
@@ -6976,14 +7114,10 @@ entityKind: ChangedEntityKind;
  */
 name: string; operation: ChangeOperation; 
 /**
- * ID of the host of a subblock, e.g. `wall-001` for a window in it.
+ * ID of the host of a subblock, e.g. `wall-001` for a window in it; one deleted with its
+ * host stands under the entry of that host in the UI (#641).
  */
 hostId: string | null; 
-/**
- * IDs of the subblocks deleted with a deleted host („Wand wall-003 mit window-004
- * gelöscht“).
- */
-deletedSubblocks: string[]; 
 /**
  * The changed parameters of an updated entity; empty for a created or deleted one.
  */

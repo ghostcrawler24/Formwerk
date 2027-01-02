@@ -5,6 +5,7 @@ use std::path::Path;
 mod ai_access;
 mod appearance;
 mod axis_arc;
+mod block_move;
 mod branch_codes;
 mod cad_attribute_change;
 mod cad_attribute_table;
@@ -13,6 +14,8 @@ mod cad_validation;
 mod change_application;
 mod change_description;
 mod change_summary;
+mod changed_entities;
+mod checked_objects;
 mod clipboard;
 mod comment_thread;
 mod component;
@@ -29,10 +32,13 @@ mod derivation;
 mod derived_model;
 mod derived_outputs;
 mod door_creation;
+mod file_stamp;
 mod floor_plan_view;
 mod freeform_migration;
 mod general_material;
+mod hashing;
 mod hatch_orientation;
+mod host_chain;
 mod id_aliases;
 mod id_counters;
 mod id_migration;
@@ -57,6 +63,7 @@ mod opening_rehost;
 mod opening_type_values;
 mod override_rules;
 mod parameter_schema;
+mod part_promotion;
 mod pen_sets;
 mod plan_area;
 mod plan_attributes;
@@ -81,6 +88,7 @@ mod slab_from_walls;
 mod slab_polygon;
 mod slab_slope;
 mod snapshot_index;
+mod snapshot_reads;
 mod split_objects;
 mod stair_creation;
 mod storey_change;
@@ -103,6 +111,7 @@ mod writing;
 pub use ai_access::{AiAccess, AiLock, LockedForAi, objects_locked_for_ai};
 pub use appearance::Appearance;
 pub use axis_arc::AxisArc;
+pub use block_move::MoveIntoBlock;
 pub use branch_codes::{
     BRANCH_CODES_RECORD, branch_code_of, branch_codes, branch_codes_text_with, parse_branch_codes,
     suggest_branch_code,
@@ -118,8 +127,8 @@ pub use cad_attributes::{
 };
 pub use change_application::{
     ChangeCheck, ChangeOutcome, ChangeSource, ChangeStatus, ChangedRecord, NewSlab, NewWall,
-    ProjectChange, apply_change, apply_change_from, apply_change_to, apply_change_with_scheme,
-    check_change, complete_loaded_project,
+    ProjectChange, apply_change, apply_change_from, apply_change_to, apply_change_with_report,
+    apply_change_with_scheme, check_change, check_change_with_report, complete_loaded_project,
 };
 pub use change_description::{ChangeDescription, new_errors};
 pub use change_summary::{
@@ -137,6 +146,9 @@ pub use component::description::{
 };
 pub use component::opening::Protrusion;
 pub use component::opening::corner::OpeningCorner;
+pub use component::opening::details::{
+    OpeningDetail, opening_detail_of_mesh_group, opening_details, promoted_details,
+};
 pub use component::opening::reveal::OpeningReveal;
 pub use component::opening::shape::{OpeningShape, OutlineKind, ShapeOutline};
 pub use component::opening::typed::{
@@ -178,7 +190,7 @@ pub use derivation::{
     DerivedOutputKind, DerivedOutputMetadata, Emission, ReferenceSide, Surface, WallLayer,
     WallParameters, derive_surfaces, derive_wall_parameters,
 };
-pub use derived_model::DerivedModel;
+pub use derived_model::{DerivedAgain, DerivedModel};
 pub use derived_outputs::{
     BoundingBox, DerivedProjectOutputs, GeneratedViewGeometry, ObjectBoundingGeometry,
     QuantitySummary, component_quantities, derive_project_outputs,
@@ -189,6 +201,7 @@ pub use freeform_migration::{
     migrate_freeforms_in_folder, with_freeforms_as_in, with_migrated_freeforms,
 };
 pub use hatch_orientation::{HatchFrame, HatchOrientation};
+pub use host_chain::HostChain;
 pub use id_aliases::{IdAlias, id_aliases};
 pub use id_migration::migrate_to_branch_ids;
 pub use id_rewrite::{OldId, rename_ids, renamed_id_line, with_renamed_ids};
@@ -213,8 +226,8 @@ pub use note::{NewNote, Note, NoteEdit};
 pub use object_parameters::{
     ParameterBound, ParameterCondition, ParameterDefinition, ParameterGroup, ParameterKind,
     ParameterOption, ParameterSetting, ParameterValue, TableGrid, applicable_settings,
-    check_tool_setting, object_parameters, parameter_list, parameter_record_path,
-    preset_parameter_list, surfaces_by_side, tool_standard_values,
+    check_tool_setting, object_parameter_list, object_parameters, parameter_list,
+    parameter_record_path, preset_parameter_list, surfaces_by_side, tool_standard_values,
 };
 pub use opening_creation::OpeningAnchor;
 pub use opening_flip::{OpeningFlip, OpeningFlipKind};
@@ -224,6 +237,7 @@ pub use opening_rehost::OpeningRehost;
 pub use opening_type_values::{OpeningTypeSave, OpeningTypeValue};
 pub use override_rules::OverrideRule;
 pub use parameter_schema::{EmptyObjects, InitialValue, ParameterSchema, SchemaField};
+pub use part_promotion::{PartPromotion, details_of_opening};
 pub use pen_sets::colors_by_renovation_status;
 pub use plan_area::PlanPart;
 pub use plan_attributes::{
@@ -240,7 +254,7 @@ pub use provenance::{
     write_ai_provenance_to,
 };
 pub use record_diff::{ParameterChange, ParameterState};
-pub use record_files::RecordFiles;
+pub use record_files::{LoadedRecords, RecordFiles};
 pub use record_replacement::RecordReplacement;
 pub use renovation_filters::{
     renovation_filter, renovation_filter_appearances, renovation_filters, statuses_hidden_by,

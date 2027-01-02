@@ -78,6 +78,7 @@ fn command_name(change: &ProposedChange) -> &'static str {
         ProposedChange::TakeIntoType(_) => "takeIntoType",
         ProposedChange::SaveAsType(_) => "saveAsType",
         ProposedChange::ChangeOpeningTypes { .. } => "changeOpeningTypes",
+        ProposedChange::MoveIntoBlock(_) => "moveIntoBlock",
         ProposedChange::CreateSavedView(_) => "createSavedView",
         ProposedChange::ChangeSavedView(_) => "changeSavedView",
         ProposedChange::CreateFloorPlanView { .. } => "createFloorPlanView",
@@ -85,6 +86,8 @@ fn command_name(change: &ProposedChange) -> &'static str {
         ProposedChange::ResetViewOverrides(_) => "resetViewOverrides",
         ProposedChange::CreateStair(_) => "createStair",
         ProposedChange::EditWalkingLine(_) => "editWalkingLine",
+        ProposedChange::PromotePart(_) => "promotePart",
+        ProposedChange::DemotePart { .. } => "demotePart",
     }
 }
 
@@ -109,6 +112,7 @@ const COMMANDS: &[&str] = &[
     "createWindow",
     "curveWall",
     "deleteObjects",
+    "demotePart",
     "editSlabOutline",
     "editSlabSlope",
     "editWalkingLine",
@@ -116,11 +120,13 @@ const COMMANDS: &[&str] = &[
     "flipOpenings",
     "joinCorners",
     "moveCorner",
+    "moveIntoBlock",
     "moveObjects",
     "moveOpenings",
     "moveToStoreys",
     "multiplyOpening",
     "offsetWall",
+    "promotePart",
     "rehostOpening",
     "resetToType",
     "resetViewOverrides",

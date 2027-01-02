@@ -63,7 +63,7 @@ fn every_component_kind_names_its_prefix_in_its_module() {
     assert_eq!(
         prefixes,
         [
-            "wall", "slab", "window", "door", "freeform", "generic", "stair"
+            "wall", "slab", "window", "door", "freeform", "generic", "part", "stair"
         ]
     );
 }

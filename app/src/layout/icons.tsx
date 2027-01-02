@@ -475,6 +475,17 @@ const SYMBOLS: Readonly<Record<ActionIcon, ReactNode>> = {
     </>
   ),
   "this-project": <path d="M2.5 14.5v-11H7l1.5 2h7v9z" strokeLinejoin="round" />,
+  // A small box with an arrow into an open one (In Block aufnehmen, #642).
+  "take-into-block": (
+    <path
+      d="M10 5.5H2.5v10h10V8M4.8 13.2h4M15.5 2.5 7.5 10.5M7.5 6.8v3.7h3.7"
+      strokeLinejoin="round"
+    />
+  ),
+  // The same with the arrow out of it (Aus Block lösen, #642).
+  "release-from-block": (
+    <path d="M10 5.5H2.5v10h10V8M4.8 13.2h4M7.5 10.5l8-8M11.8 2.5h3.7v3.7" strokeLinejoin="round" />
+  ),
   // A tree of sheets: one, and two below it at its line (Navigator, #580).
   navigator: (
     <path
@@ -514,4 +525,25 @@ const SYMBOLS: Readonly<Record<ActionIcon, ReactNode>> = {
   ),
   // Steps up to the right (Treppe, #609).
   stair: <path d="M2 15h3.5v-3.5H9V8h3.5V4.5H16" strokeLinejoin="round" />,
+  // A window with an arrow out of its corner (Detail fördern, #647).
+  "promote-detail": (
+    <path
+      d="M2.5 6.5h9v9h-9zM7 6.5v9M2.5 11h9M11.5 6.5l4-4M12 2.5h3.5V6"
+      strokeLinejoin="round"
+    />
+  ),
+  // The same with the arrow into it (Detail zurücknehmen, #647).
+  "demote-detail": (
+    <path
+      d="M2.5 6.5h9v9h-9zM7 6.5v9M2.5 11h9M15.5 2.5l-4 4M11.5 3v3.5H15"
+      strokeLinejoin="round"
+    />
+  ),
+  // The window with the arrow of the pointer on it (Host auswählen, #647).
+  "select-host": (
+    <path
+      d="M8 14.5H2.5v-12h12V8M8.5 2.5V7M2.5 8.5H7M9 9l7 2.7-3 1.3-1.3 3z"
+      strokeLinejoin="round"
+    />
+  ),
 };

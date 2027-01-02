@@ -29,15 +29,15 @@ export {
   type ViewportProposed,
   type ViewportProposedComponent,
 } from "./Proposed";
+export { boxMappingUvs, type ModelFaceGroup, type ModelGeometry } from "./MeshTable";
 export {
-  boxMappingUvs,
   MODEL_DEFAULT_COLOR,
   ModelViewport,
   modelViewportContent,
   type ModelCamera,
   type ModelDisplayMode,
+  type ModelHit,
   type ModelEmission,
-  type ModelFaceGroup,
   type ModelMaterialContent,
   type ModelMesh,
   type ModelScene,

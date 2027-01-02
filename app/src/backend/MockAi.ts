@@ -1,3 +1,4 @@
+import { componentsOf } from "../viewport/MeshOwners";
 import type {
   AiAccount,
   AiChatLine,
@@ -23,6 +24,7 @@ import type {
   AiUsage,
   ErrorMessage,
   Result,
+  SceneMesh,
   StoreyScene,
 } from "./bindings";
 
@@ -715,13 +717,17 @@ export class MockAi {
     const shown = new Set(entries.flatMap((entry) => entry.changes.map((change) => change.entityId)));
     const keep = <T extends { entityId: string }>(items: readonly T[]) =>
       items.filter((item) => shown.has(item.entityId));
+    // A mesh stays with its component or a promoted detail in it (#646).
+    const keepMeshes = (meshes: readonly SceneMesh[]) =>
+      meshes.filter((mesh) => componentsOf(mesh).some((id) => shown.has(id)));
     const scene = (preview: StoreyScene): StoreyScene => ({
       ...preview,
-      meshes: keep(preview.meshes),
+      meshes: keepMeshes(preview.meshes),
       walls: keep(preview.walls),
       cutPolygons: keep(preview.cutPolygons),
       outlines: keep(preview.outlines),
       lines: keep(preview.lines),
+      planKeys: keep(preview.planKeys ?? []),
     });
     this.#openSet = {
       ...set,
@@ -738,7 +744,7 @@ export class MockAi {
             }),
         allStoreysScene: {
           ...set.preview.allStoreysScene,
-          meshes: keep(set.preview.allStoreysScene.meshes),
+          meshes: keepMeshes(set.preview.allStoreysScene.meshes),
         },
       },
     };

@@ -17,11 +17,14 @@ const WINNING_VIEW: &str = r#"{"id":"window-duplicate-001","recordSchemaVersion"
 #[test]
 fn changing_a_non_winning_duplicate_produces_no_change_entry() {
     let before_fixture = ProjectFixture::new();
-    before_fixture.write("objects/a/window-duplicate-001.json", FIRST_DUPLICATE);
+    before_fixture.write(
+        "objects/wall-001/window-duplicate-001.json",
+        FIRST_DUPLICATE,
+    );
     before_fixture.write("objects/z/window-duplicate-001.json", LAST_DUPLICATE);
     let after_fixture = ProjectFixture::new();
     after_fixture.write(
-        "objects/a/window-duplicate-001.json",
+        "objects/wall-001/window-duplicate-001.json",
         CHANGED_FIRST_DUPLICATE,
     );
     after_fixture.write("objects/z/window-duplicate-001.json", LAST_DUPLICATE);
@@ -47,7 +50,7 @@ fn changing_a_non_winning_duplicate_produces_no_change_entry() {
         [
             (
                 Some("First duplicate".to_string()),
-                Path::new("objects/a/window-duplicate-001.json").to_path_buf()
+                Path::new("objects/wall-001/window-duplicate-001.json").to_path_buf()
             ),
             (
                 Some("Last duplicate".to_string()),
@@ -60,7 +63,7 @@ fn changing_a_non_winning_duplicate_produces_no_change_entry() {
         [
             (
                 Some("Changed first duplicate".to_string()),
-                Path::new("objects/a/window-duplicate-001.json").to_path_buf()
+                Path::new("objects/wall-001/window-duplicate-001.json").to_path_buf()
             ),
             (
                 Some("Last duplicate".to_string()),
@@ -80,10 +83,16 @@ fn changing_a_non_winning_duplicate_produces_no_change_entry() {
 #[test]
 fn removing_the_indexed_winner_updates_to_the_remaining_duplicate() {
     let before_fixture = ProjectFixture::new();
-    before_fixture.write("objects/a/window-duplicate-001.json", FIRST_DUPLICATE);
+    before_fixture.write(
+        "objects/wall-001/window-duplicate-001.json",
+        FIRST_DUPLICATE,
+    );
     before_fixture.write("objects/z/window-duplicate-001.json", LAST_DUPLICATE);
     let after_fixture = ProjectFixture::new();
-    after_fixture.write("objects/a/window-duplicate-001.json", FIRST_DUPLICATE);
+    after_fixture.write(
+        "objects/wall-001/window-duplicate-001.json",
+        FIRST_DUPLICATE,
+    );
     after_fixture.write("objects/wall-created-001/object.json", CREATED_OBJECT);
 
     let before = load_project(before_fixture.path()).expect("before Project Snapshot should load");
@@ -102,7 +111,7 @@ fn removing_the_indexed_winner_updates_to_the_remaining_duplicate() {
     );
     assert_eq!(
         duplicate.record_paths().after(),
-        Some(Path::new("objects/a/window-duplicate-001.json"))
+        Some(Path::new("objects/wall-001/window-duplicate-001.json"))
     );
     assert_eq!(duplicate.validation_status(), ValidationStatus::Valid);
     assert!(duplicate.warning_references().is_empty());
@@ -128,10 +137,16 @@ fn removing_the_indexed_winner_updates_to_the_remaining_duplicate() {
 #[test]
 fn a_cross_kind_duplicate_winner_transition_uses_the_after_snapshot_winner() {
     let before_fixture = ProjectFixture::new();
-    before_fixture.write("objects/a/window-duplicate-001.json", FIRST_DUPLICATE);
+    before_fixture.write(
+        "objects/wall-001/window-duplicate-001.json",
+        FIRST_DUPLICATE,
+    );
     before_fixture.write("objects/z/window-duplicate-001.json", LAST_DUPLICATE);
     let after_fixture = ProjectFixture::new();
-    after_fixture.write("objects/a/window-duplicate-001.json", FIRST_DUPLICATE);
+    after_fixture.write(
+        "objects/wall-001/window-duplicate-001.json",
+        FIRST_DUPLICATE,
+    );
     after_fixture.write("objects/z/window-duplicate-001.json", LAST_DUPLICATE);
     after_fixture.write("views/window-duplicate-001/view.json", WINNING_VIEW);
 

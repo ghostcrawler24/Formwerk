@@ -3,6 +3,7 @@ import { afterEach, expect, test, vi } from "vitest";
 
 import { App } from "../src/App";
 import type { CompareModelScene, CompareScene } from "../src/backend/BackendClient";
+import type { MockMesh } from "../src/backend/mock/Meshes";
 import { modelViewportContent, viewportContent } from "../src/viewport";
 import { DEFAULT_COMPARE_COLORS } from "../src/workspace/CompareMode";
 import { branchMenu, twoWallsBackend, varianteHigherWithoutWall002 } from "./branchSupport";
@@ -17,6 +18,7 @@ import {
   openThreeD,
   violetSwitch,
 } from "./compareSupport";
+import { knowMeshes } from "./meshSupport";
 import { findToolButton } from "./shellButtons";
 
 /*
@@ -120,7 +122,6 @@ function changedWall(): CompareScene {
         name: "Wand",
         operation: "updated",
         hostId: null,
-        deletedSubblocks: [],
         parameters: [],
         validation: "valid",
       },
@@ -307,7 +308,7 @@ test("the panel „Änderungen“ shows the comparison of the 3D view shown, on 
 });
 
 /** A comparison of the 3D view with wall-001 changed. */
-function changedModel(): CompareModelScene {
+function changedModel(): CompareModelScene & { baseMeshes: MockMesh[] } {
   const { baseCommitId, changes, marks } = changedWall();
   return {
     baseCommitId,
@@ -316,6 +317,7 @@ function changedModel(): CompareModelScene {
     baseMeshes: [
       {
         entityId: "wall-001",
+        meshKey: "mesh-wall-001",
         positions: [0, 0, 0, 4, 0, 0, 4, 0, 3],
         normals: [0, -1, 0, 0, -1, 0, 0, -1, 0],
         indices: [0, 1, 2],
@@ -339,6 +341,7 @@ test("the 3D view chooses its base and „Geändert violett“ as the floor plan
 
   await within(headOf(view)).findByText("Working Changes gegen Branch variante");
 
+  knowMeshes(backend, changedModel().baseMeshes);
   compareModelScene.mockResolvedValue({ status: "ok", data: changedModel() });
   fireEvent.change(await baseChoice(view), { target: { value: "lastCommit" } });
   await waitFor(() => expect(modelViewportContent(view)?.comparison?.fromBase).toEqual(["wall-001"]));

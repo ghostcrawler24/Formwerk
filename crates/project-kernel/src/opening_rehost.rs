@@ -1,7 +1,7 @@
 //! „In andere Wand verschieben“ (#338): a window or door changes its host wall. It keeps its
 //! ID and its values; `references.hostRef` names the new wall, its file goes into the folder
-//! of that wall (a rename in Git, the old file is gone) and its centre along the new wall is
-//! given. If the new wall runs the other way than the old one, the sides swap, so that the
+//! of that wall (a rename in Git, the old file is gone), with those of all that sits in it at
+//! any depth, and its centre along the new wall is given. If the new wall runs the other way than the old one, the sides swap, so that the
 //! side in the room stays: outside stays outside, the hinge stays where it is in the room.
 //! Overlap with an opening of the new wall and not touching it are Validation Errors that
 //! block the change; reaching beyond it is allowed (ADR 0018). The validation of the project
@@ -11,7 +11,6 @@ use serde_json::Value;
 
 use crate::connection::RecordEdits;
 use crate::numerical_interpretation::{json_number, round_coordinate};
-use crate::representation::block_folder_path;
 use crate::{ChangedRecord, ComponentKind, ProjectKernelError, ProjectSnapshot};
 
 /// The new host and the new centre of one opening.
@@ -28,8 +27,8 @@ pub struct OpeningRehost {
 /// The parameters that name a side of the wall, as `left` or `right`.
 const SIDES: [&str; 4] = ["exteriorSide", "hingeSide", "swingSide", "slideTo"];
 
-/// The records of „In andere Wand verschieben“ `rehost`: the opening in the folder of the new
-/// wall, its old record deleted.
+/// The records of „In andere Wand verschieben“ `rehost`: the opening and what sits in it in the
+/// folder of the new wall, their old records deleted.
 ///
 /// An ID that is no window or door, a host that is no wall with an axis in plan and a centre
 /// that is not finite are a [`ProjectKernelError::InvalidChange`].
@@ -75,18 +74,9 @@ pub(crate) fn rehost_opening(
         }
         _ => false,
     };
-    let mut json = snapshot
-        .record(object.record_path())
-        .and_then(|record| record.json())
-        .cloned()
-        .ok_or_else(|| {
-            ProjectKernelError::invalid_change(format!("{entity_id} has no readable record"))
-        })?;
-    let old_path = object.record_path().to_path_buf();
-    let file_name = old_path.file_name().map_or_else(
-        || format!("{entity_id}.json"),
-        |name| name.to_string_lossy().into_owned(),
-    );
+    let json = edits.object_mut(entity_id).ok_or_else(|| {
+        ProjectKernelError::invalid_change(format!("{entity_id} has no readable record"))
+    })?;
     *json.pointer_mut("/references/hostRef").ok_or_else(|| {
         ProjectKernelError::invalid_change(format!("{entity_id} has no references.hostRef"))
     })? = Value::from(host_ref.as_str());
@@ -108,14 +98,14 @@ pub(crate) fn rehost_opening(
             }
         }
     }
-    let new_path = block_folder_path(host_ref, &file_name);
-    if new_path == old_path && snapshot.record(&old_path).and_then(|r| r.json()) == Some(&json) {
+    let unchanged = snapshot
+        .record(object.record_path())
+        .and_then(|record| record.json())
+        == Some(&*json);
+    edits.move_into_folder_of(object, host_ref);
+    let records = edits.into_changed_records();
+    if unchanged && records.len() == 1 {
         return Ok(Vec::new());
-    }
-    edits.add(entity_id, new_path.clone(), json);
-    let mut records = edits.into_changed_records();
-    if new_path != old_path {
-        records.push(ChangedRecord::new(snapshot, old_path, None));
     }
     Ok(records)
 }

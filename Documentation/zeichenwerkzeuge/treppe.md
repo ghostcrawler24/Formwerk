@@ -252,6 +252,7 @@ Gebaut mit [#604](https://github.com/ghostcrawler24/Formwerk/issues/604) im Kern
 - **Auf Geschoss** verschieben und kopieren sowie *Einfügen* nehmen das obere Geschoss um gleich viele Geschosse mit; gibt es dort keines, ist der Befehl ungültig.
 - **Einstellungen ändern:** Ein neues Bezugsgeschoss nimmt das obere mit, außer derselbe Schritt setzt es.
 - **Löschen:** Die ID wird nie wieder vergeben.
+- **Host:** Eine Treppe nimmt wie jedes Bauteil Freiformen und Objekte auf ([ADR 0022](../../docs/adr/0022-verschachtelung-und-promotion.md)). Was in ihr sitzt, geht beim Verschieben, Kopieren und Löschen mit; selbst in ein Bauteil aufnehmen lässt sie sich nicht.
 
 ## KI
 

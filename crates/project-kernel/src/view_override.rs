@@ -18,7 +18,8 @@
 //! A component has one override per View; „View Override setzen“ changes the one it has. After
 //! a merge it may have two (each branch made one): both draw, the later by path before the
 //! earlier, field by field, a warning names them, and the next setting makes them one. The
-//! override goes with its component (`deletion.rs`) and with its View (`floor_plan_view.rs`).
+//! override goes with its component (`deletion.rs`, for a promoted detail also
+//! `part_promotion.rs`) and with its View (`floor_plan_view.rs`).
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -28,8 +29,8 @@ use serde_json::{Value, json};
 use crate::appearance::{COLOR, PEN};
 use crate::cad_attribute_table::drawing_fields;
 use crate::cad_validation::validate_look;
-use crate::criteria::base_storey;
 use crate::floor_plan_view::is_floor_plan;
+use crate::host_chain::HostChain;
 use crate::id_counters::IdAssignment;
 use crate::id_scheme::marks_branch_id;
 use crate::parameter_schema::ParameterSchema;
@@ -462,11 +463,10 @@ fn existing_view<'s>(
         .ok_or_else(|| ProjectKernelError::invalid_change(format!("{id} is no View")))
 }
 
-/// The Storey in whose floor plan the component `id` is drawn; for a window or door that of its
-/// wall.
+/// The Storey in whose floor plan the component `id` is drawn; for a Subblock at any depth that
+/// of its topmost Block.
 fn storey_of<'s>(snapshot: &'s ProjectSnapshot, id: &str) -> Option<&'s str> {
-    let object = snapshot.first_object(id)?;
-    base_storey(snapshot, snapshot.record(object.record_path())?.json())
+    HostChain::of(snapshot, snapshot.first_object(id)?).base_storey()
 }
 
 /// The JSON of the first of the `overrides` of a component in a View with what the later ones

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useMemo } from "react";
 
 import type {
   CadAttributeList,
@@ -17,15 +17,16 @@ import {
 import { useProjectFields } from "./ReadOnlyField";
 import { hasPreviews, previewOptions, useCadAttributeLists } from "./AttributePreviews";
 import type { ChangeHandler } from "./Changes";
-import { valueOf } from "./ParameterForm";
+import { useComponentParameters } from "./InfoboxSettings";
+import { valueOf, withinBounds } from "./ParameterForm";
 import type { Selection } from "./Selection";
 import { infoboxLengthFormat } from "./WallInfobox";
 import { useUnits } from "./Units";
 
 /**
  * The fields of the infobox for a window with the parameter list `parameters` and the values
- * `values` (#332), in the order of the list: each length as a length (the sill height also 0
- * and less, which the check of the kernel only warns), each choice and each Layer as a choice,
+ * `values` (#332), in the order of the list: each length as a length (within the bounds
+ * of its definition, so the sill height also 0 and less, which the check of the kernel only warns), each choice and each Layer as a choice,
  * of those whose condition holds. The description, fields of other kinds and computed lengths
  * (the frame size, #333) are left out; the dialog has them. A computed choice, the direction
  * of rotation after DIN of a door (#335), shows greyed out. The type (#344) is a choice with
@@ -70,7 +71,7 @@ export function windowFields(
             label,
             value: current,
             format,
-            signed: key === "sillHeight",
+            allows: (metres) => withinBounds(definition, metres),
             onCommit: (metres) => parameter(key, metres),
             ...overridden(key),
           },
@@ -101,6 +102,7 @@ export function windowFields(
             value: typeof current === "string" ? current : "",
             options: [...none, ...previewOptions(definition, attributes)],
             onChoose: (next) => parameter(key, next === "" ? null : next),
+            ...overridden(key),
           },
         ];
       }
@@ -157,10 +159,9 @@ export interface InfoboxTypeValues {
 /**
  * The fields of the infobox for the selected window (#332) or door (#335): with exactly one
  * component selected and that one an opening of `openings`, the fields of {@link windowFields}
- * for it by the parameter list of its kind, in
- * the units of the project, loaded anew with every new scene; a change goes to the core as
- * `changeObjectParameters` (the Undo Step „Einstellungen ändern“), after `onChange`, and the
- * answer to `handleChange`; „In Typ übernehmen“ and „Auf Typ zurücksetzen“ at a value the
+ * for it by the parameter list of its kind, in the units of the project, loaded anew whenever they
+ * may have changed; a change goes to the core as `changeObjectParameters` (the Undo Step
+ * „Einstellungen ändern“), after `onChange`, and the answer to `handleChange`; „In Typ übernehmen“ and „Auf Typ zurücksetzen“ at a value the
  * opening overrides (#345) likewise. Otherwise nothing, and nothing while `hidden` (the tool
  * „Fenster“ or „Tür“ is on and shows the next one, see `useOpeningTool`).
  */
@@ -183,45 +184,22 @@ export function useWindowInfobox({
   const [selectedId] = !hidden && selection.ids.size === 1 ? selection.ids : [];
   const selected = openings?.find((candidate) => candidate.entityId === selectedId);
   const windowId = selected === undefined ? null : selected.entityId;
-  const kind = selected?.kind ?? "window";
-  const [loaded, setLoaded] = useState<{
-    windowId: string;
-    parameters: ParameterDefinition[];
-    values: ObjectParameter[];
-  } | null>(null);
-  useEffect(() => {
-    if (windowId === null) {
-      return;
-    }
-    let current = true;
-    void Promise.all([backend.parameterList(kind), backend.objectParameters([windowId])]).then(
-      ([parameters, values]) => {
-        if (current) {
-          setLoaded(
-            parameters.status === "ok" && values.status === "ok"
-              ? { windowId, parameters: parameters.data, values: values.data }
-              : null,
-          );
-        }
-      },
-    );
-    return () => {
-      current = false;
-    };
-  }, [backend, windowId, kind, openings]);
-  // The types to choose with their previews (#344), anew with every new scene.
-  const attributes = useCadAttributeLists(windowId !== null, openings);
+  const loaded = useComponentParameters({
+    objectType: selected?.kind ?? "window",
+    entityId: windowId,
+    onChange,
+    handleChange,
+  });
+  // The types to choose with their previews (#344), anew whenever they may have changed.
+  const attributes = useCadAttributeLists(windowId !== null);
   const fields =
-    windowId === null || loaded === null || loaded.windowId !== windowId
+    windowId === null || loaded === null
       ? []
       : windowFields(
           loaded.parameters,
           loaded.values,
           format,
-          async (key, value) => {
-            onChange();
-            handleChange(await backend.changeObjectParameters([windowId], [{ key, value }]));
-          },
+          loaded.change,
           attributes,
           {
             take: async (key) => {

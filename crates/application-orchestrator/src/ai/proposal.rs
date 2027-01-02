@@ -17,10 +17,11 @@ use super::saved_views::{ProposedSavedView, ProposedSavedViewEdit, floor_plan_vi
 use super::schema::json_schema;
 use super::view_overrides::{ProposedViewOverride, ProposedViewOverrideReset};
 use crate::{
-    CadAttributeEdit, CornerMove, MultiplyOpening, NewDoor, NewSlab, NewSlabCutout, NewStair,
-    NewWall, NewWindow, ObjectTransform, OpeningFlip, OpeningMove, OpeningRehost, OpeningTypeSave,
-    OpeningTypeValue, ParameterSetting, SlabFromWalls, SlabOutlineEdit, SlabSlopeEdit, StoreyEntry,
-    WalkingLineEdit, WallAdjust, WallChain, WallCurve, WallSplit, WallTrim,
+    CadAttributeEdit, CornerMove, MoveIntoBlock, MultiplyOpening, NewDoor, NewSlab, NewSlabCutout,
+    NewStair, NewWall, NewWindow, ObjectTransform, OpeningFlip, OpeningMove, OpeningRehost,
+    OpeningTypeSave, OpeningTypeValue, ParameterSetting, PartPromotion, SlabFromWalls,
+    SlabOutlineEdit, SlabSlopeEdit, StoreyEntry, WalkingLineEdit, WallAdjust, WallChain, WallCurve,
+    WallSplit, WallTrim,
 };
 
 /// The name of the tool „Änderung vorschlagen“.
@@ -268,6 +269,16 @@ pub enum ProposedChange {
     /// the wrong kind or outside its bounds, or deleting a type changes a window or door
     /// that is locked.
     ChangeOpeningTypes { edits: Vec<CadAttributeEdit> },
+    /// „In Block aufnehmen“ (`hostRef` names the host) or „Aus Block lösen“ (`hostRef` null) of
+    /// the Freiformen and Objekte `entityIds`, each with all that sits in it. The host is a
+    /// component of any kind, a Block or a Subblock. They become Subblocks without a Storey of
+    /// their own, or Blocks on that of their topmost Block; IDs and values stay, the files go
+    /// into the folder of the topmost Block or into their own. A window or door goes into
+    /// another wall with rehostOpening. Blocked when no ID is given, an ID is no freeform or
+    /// genericObject, the host is unknown, is the component itself or sits in it, a component
+    /// to take out sits in none, or a host they go into or leave is locked, though its file does
+    /// not change.
+    MoveIntoBlock(MoveIntoBlock),
     /// „Saved View anlegen“: a new Saved View `name` of the View `viewId` (the overview names the
     /// Views, one per Storey) at the scale 1:`scale`. `settings` gives it a Pen Set, a
     /// Layer-Kombination, an Umbau-Filter or Modellansichtsoptionen (setting combination, by the
@@ -326,6 +337,18 @@ pub enum ProposedChange {
     /// landings follow. Blocked when it is no stair, the line lacks the point or piece or would
     /// lose one of its last two points, or it then has no room for the landings and treads.
     EditWalkingLine(WalkingLineEdit),
+    /// „Detail fördern“ (Promotion): the detail `part` of the window or door `entityId` becomes
+    /// a Subblock of the kind part with an ID and a file of its own; the answer names the ID,
+    /// e.g. part-001, for the entries after it. It looks the same. Only to name the detail or
+    /// to put something into it: its values change with changeObjectParameters anyway. Blocked
+    /// when the ID is no window or door, it has no such detail (e.g. a sill that is off), the
+    /// detail is promoted already or the window or door is locked.
+    PromotePart(PartPromotion),
+    /// „Detail zurücknehmen“: the part `entityId` (its ID, e.g. part-001) goes back into its
+    /// window or door with its values; its ID never comes back. Blocked when the ID is no part,
+    /// a component still sits in it or its window or door is locked.
+    #[serde(rename_all = "camelCase")]
+    DemotePart { entity_id: String },
 }
 
 /// The input of the tool „Änderung vorschlagen“.
@@ -493,6 +516,7 @@ impl ProposedChange {
             Self::ChangeOpeningTypes { edits } => {
                 ProjectChange::ChangeOpeningTypes(edits.iter().map(Into::into).collect())
             }
+            Self::MoveIntoBlock(change) => ProjectChange::MoveIntoBlock(change.into()),
             Self::CreateSavedView(saved_view) => saved_view.for_kernel(snapshot),
             Self::ChangeSavedView(edit) => edit.for_kernel(snapshot),
             Self::CreateFloorPlanView { storey_id } => {
@@ -502,6 +526,8 @@ impl ProposedChange {
             Self::ResetViewOverrides(reset) => reset.for_kernel(),
             Self::CreateStair(stair) => ProjectChange::CreateStair(stair.for_kernel(snapshot).0),
             Self::EditWalkingLine(edit) => ProjectChange::EditWalkingLine(edit.for_kernel()),
+            Self::PromotePart(promotion) => ProjectChange::PromotePart(promotion.into()),
+            Self::DemotePart { entity_id } => ProjectChange::DemotePart(entity_id.clone()),
         }
     }
 }

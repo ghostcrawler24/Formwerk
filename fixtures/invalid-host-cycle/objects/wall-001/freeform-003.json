@@ -1,0 +1,17 @@
+{
+  "id": "freeform-003",
+  "recordSchemaVersion": 1,
+  "type": "freeform",
+  "role": "subblock",
+  "name": "Hangs On The Circle",
+  "layerRef": "layer-001",
+  "references": {
+    "hostRef": "freeform-001"
+  },
+  "placement": {
+    "coordinateFrame": "host"
+  },
+  "parameters": {
+    "size": [0.8, 0.2, 0.2]
+  }
+}

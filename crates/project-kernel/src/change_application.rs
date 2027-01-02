@@ -151,7 +151,8 @@ pub enum ProjectChange {
     /// transformation in plan, e.g. „Drehen“ about a centre by an angle in degrees
     /// counter-clockwise (see [`crate::Transformation`]). As with „Verschieben“, only x and y
     /// of their axes change, rounded to 1e-9 m, the arc angle stays, their Subblocks go
-    /// along unchanged, and a connection to a wall not transformed dissolves in both walls.
+    /// along unchanged, but for the windows and doors of a mirrored wall, which are mirrored
+    /// too, and a connection to a wall not transformed dissolves in both walls.
     /// A rotation by a multiple of 360° changes no record. With `copies` ≥ 1 the components
     /// stay and that many copies are written, copy `i` transformed `i` times, with new IDs
     /// and connected among themselves like the originals (see `transform.rs`). A Subblock
@@ -295,7 +296,8 @@ pub enum ProjectChange {
     MoveOpenings(Vec<OpeningMove>),
     /// „Öffnung multiplizieren“ (#339): `count` copies of a window or door along its wall at
     /// `distance` from each other, each a file of its own with a new ID in the folder of the
-    /// wall (in [`ChangeOutcome::new_entity_ids`]); only the centre differs from the original.
+    /// wall (in [`ChangeOutcome::new_entity_ids`]); only the centre differs from the original,
+    /// and what sits in it at any depth is copied into each copy.
     /// An ID that is no window or door, no copy at all and a distance that is not finite are
     /// an invalid change; a copy that does not touch the wall or overlaps another opening is a
     /// Validation Error that blocks the whole change, one that reaches beyond it is allowed
@@ -303,7 +305,8 @@ pub enum ProjectChange {
     MultiplyOpening(MultiplyOpening),
     /// „In andere Wand verschieben“ (#338): a window or door goes into another wall and keeps
     /// its ID and values. `references.hostRef` names the new wall, its file goes into the
-    /// folder of that wall (the old file is gone) and its centre along the new wall is given.
+    /// folder of that wall (the old file is gone), with those of all that sits in it at any
+    /// depth, and its centre along the new wall is given.
     /// A wall running the other way swaps the sides, so that the side in the room stays. An ID
     /// that is no window or door, a host that is no wall and a centre that is not finite are an
     /// invalid change; a new Validation Error blocks it, an opening not touching the new wall
@@ -411,7 +414,29 @@ pub enum ProjectChange {
     /// change of a type touches no 3D Object, deleting a type gives its values to the windows
     /// and doors that name it, and a locked one of them blocks it.
     ChangeOpeningTypes(Vec<CadAttributeEdit>),
-
+    /// „In Block aufnehmen“ and „Aus Block lösen“ (#642): Freiformen and Objekte go into another
+    /// component of any kind or out of theirs (see [`crate::MoveIntoBlock`]), each with all that
+    /// sits in it at any depth: role, `references.hostRef`, Storey and the folder of the files.
+    /// No component, one of another kind, an unknown host and taking out what sits in none are
+    /// an invalid change; a host that is the component itself or sits in it, and a chain without
+    /// a topmost Block are refused with a message for the user ([`ProjectKernelError::Refused`]).
+    /// The host keeps its record, but the locks hold for it as if it changed: nothing goes into
+    /// one on a locked Layer, and the AI puts nothing into one locked for it. Only an error it
+    /// would add blocks it, so that it mends a Block that names a host.
+    MoveIntoBlock(crate::MoveIntoBlock),
+    /// „Detail fördern“ (#643, ADR 0022): a detail of a window or door, e.g. its frame, becomes
+    /// a Subblock of the kind `part` (see [`crate::PartPromotion`]) with a new ID in
+    /// [`ChangeOutcome::new_entity_ids`] and a file of its own in the folder of the topmost
+    /// Block, into which its own values go; the opening looks as before. An ID that is no
+    /// window or door, a detail it does not have and one promoted already are an invalid
+    /// change.
+    PromotePart(crate::PartPromotion),
+    /// „Detail zurücknehmen“ (#643): the `part` with this ID goes back into its window or door,
+    /// whose file is then as if it had never been promoted; its own file is gone and its ID is
+    /// not given out again. An ID that is no `part` and one other components sit in are an
+    /// invalid change. Only an error it would add blocks it, so that it mends a `part` its host
+    /// cannot have.
+    DemotePart(String),
     /// „Saved View anlegen“ (#580): a new Saved View `saved-views/<id>.json` (see
     /// [`crate::NewSavedView`]) with a new ID in [`ChangeOutcome::new_entity_ids`]; no other
     /// record changes but `id-counters.json`. A name of only spaces, an ID that is no View and
@@ -693,7 +718,18 @@ pub fn apply_change_to(
     change: &ProjectChange,
     source: &ChangeSource,
 ) -> Result<ChangeCheck, ProjectKernelError> {
-    let check = check_change(snapshot, change, source)?;
+    apply_change_with_report(snapshot, None, change, source)
+}
+
+/// [`apply_change_to`] with the validation `known` of `snapshot` or of an earlier state of the
+/// project, as [`check_change_with_report`] takes it.
+pub fn apply_change_with_report(
+    snapshot: &ProjectSnapshot,
+    known: Option<&ValidationReport>,
+    change: &ProjectChange,
+    source: &ChangeSource,
+) -> Result<ChangeCheck, ProjectKernelError> {
+    let check = check_change_with_report(snapshot, known, change, source)?;
     write_accepted(snapshot, &check)?;
     Ok(check)
 }
@@ -712,7 +748,7 @@ pub fn complete_loaded_project(
     if work.changed_records.is_empty() {
         return Ok(None);
     }
-    let check = check_work(snapshot, &description, work, &ChangeSource::User);
+    let check = check_work(snapshot, None, &description, work, &ChangeSource::User);
     write_accepted(snapshot, &check)?;
     Ok(Some(check))
 }
@@ -791,15 +827,29 @@ pub fn check_change(
     change: &ProjectChange,
     source: &ChangeSource,
 ) -> Result<ChangeCheck, ProjectKernelError> {
+    check_change_with_report(snapshot, None, change, source)
+}
+
+/// [`check_change`], with the same outcome, for a caller that has a validation `known` of
+/// `snapshot` or of an earlier state of the project: only the 3D Objects whose checks depend on
+/// what is another since are checked again ([`ValidationReport::after`], #632).
+pub fn check_change_with_report(
+    snapshot: &ProjectSnapshot,
+    known: Option<&ValidationReport>,
+    change: &ProjectChange,
+    source: &ChangeSource,
+) -> Result<ChangeCheck, ProjectKernelError> {
     let description = change.describe();
     let work = description.check(snapshot)?;
-    Ok(check_work(snapshot, &description, work, source))
+    Ok(check_work(snapshot, known, &description, work, source))
 }
 
 /// Checks what the change `description` makes of `snapshot`, its `work`: the validation of the
-/// state after it, whether it is blocked, the locks and its Change Entries.
+/// state after it, from the validation `known` of an earlier state if there is one, whether it
+/// is blocked, the locks and its Change Entries.
 fn check_work(
     snapshot: &ProjectSnapshot,
+    known: Option<&ValidationReport>,
     description: &ChangeDescription<'_>,
     work: ChangeWork,
     source: &ChangeSource,
@@ -811,7 +861,7 @@ fn check_work(
 
     let after = snapshot.with_changes(&changed_records);
     let mut validations = ValidationRuns::default();
-    let report = validations.validate(&after);
+    let report = validations.validate(&after, known);
     if description.blocks(snapshot, &report, &mut validations) {
         return ChangeCheck::blocked(report, validations);
     }

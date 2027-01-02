@@ -15,9 +15,11 @@ import {
   isTypeKind,
   mockSettingsProblem,
   nextTypeCode,
+  partMaterialErrors,
   typeErrors,
   withoutDeletedTypes,
 } from "../OpeningTypes";
+import { openingsOf } from "../Openings";
 import {
   blockedBy,
   changedTo,
@@ -153,12 +155,19 @@ export function changeCadAttributes(edits: CadAttributeEdit[]): MockChange {
     errors.push(...stairErrors({ ...state, attributes: after }));
     const layered = withChangedAssemblies({ ...state, attributes: after }, before);
     errors.push(...layered.errors);
-    if (errors.length > 0) {
-      return blockedBy(errors);
-    }
     // Deleting a used Window or Door Type gives its windows and doors its values, in the same
     // change (#346).
     const parameters = withoutDeletedTypes(state, deleted);
+    errors.push(
+      ...state.project.scenes
+        .flatMap(openingsOf)
+        .flatMap((opening) =>
+          partMaterialErrors(after, opening, parameters.get(opening.entityId) ?? {}),
+        ),
+    );
+    if (errors.length > 0) {
+      return blockedBy(errors);
+    }
     return changedTo(
       { ...state, project: layered.project, attributes: after, parameters },
       { numbers: { attributes: counters } },

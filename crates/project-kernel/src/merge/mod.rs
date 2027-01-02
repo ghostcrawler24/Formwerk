@@ -45,13 +45,16 @@
 //! deleted it and the incoming branch changed or added something in it ([`MergeItemKind::Restore`],
 //! „gelöscht lassen“ or „wiederherstellen wie hereinkommend“), or the incoming branch deleted
 //! what the target changed or added something in ([`MergeItem::against`], „löschen“ or
-//! „behalten“). A wall kept or restored gets its joins from the common state back. Beside the
+//! „behalten“). A wall kept or restored gets its joins from the common state back. A detail of a
+//! window or door one side has promoted is compared at its `part`, wherever the other side has
+//! its values (`details.rs`, #645). Beside the
 //! 3D Objects the merge takes in everything else in the project (`parts.rs`, #370): CAD
 //! Attributes and Storeys per entry and field, the Project Settings per field, a Project
 //! Record without host (a Comment Thread, #395, a View, #577) per field as an entry without host, the
 //! Provenance files united, every other file as a whole.
 
 mod arrival;
+mod details;
 mod items;
 mod moved;
 mod outcome;
@@ -130,9 +133,12 @@ pub struct MergeSession {
     parts: parts::Parts,
     /// The own new Main IDs of the target that moved up to the next free number (#463).
     moved: Vec<IdMove>,
-    /// The new IDs of old Freeforms (#553) that the Zuordnungstabelle of neither side lists yet,
-    /// e.g. of a branch pulled that nobody migrated: the finish lists them.
-    freeforms: Vec<MainId>,
+    /// The new IDs that the Zuordnungstabelle of neither side lists yet: of old Freeforms (#553),
+    /// e.g. of a branch pulled that nobody migrated, and of a `part` that went into that of the
+    /// other side (#645). The finish lists them.
+    new_ids: Vec<MainId>,
+    /// The details of windows and doors a side has promoted (#645).
+    details: details::Details,
     /// The target as it lies in the project folder when the start gave it other IDs
     /// (recognised by `branchId`, #459, an old Freeform, #553, or moved up, #463) or Views and
     /// supplied entries it lacked (#579), against which the finish gives the records to write;
@@ -666,7 +672,7 @@ impl MergeSession {
         let mut loaded_target = None;
         let listed = listed_freeform_ids(&[&target, &incoming]);
         let mut new_ids = freeform_ids(&[&target, &incoming]);
-        let freeforms = new_ids
+        let mut listed_ids: Vec<MainId> = new_ids
             .iter()
             .filter(|(old, _)| !listed.contains_key(*old))
             .map(|(old, new)| MainId::new(old.clone(), new.clone()))
@@ -694,6 +700,23 @@ impl MergeSession {
             let before = std::mem::replace(&mut target, renamed);
             loaded_target.get_or_insert(before);
         }
+        let keeps = if into_main {
+            details::Keeps::Incoming
+        } else {
+            details::Keeps::Target
+        };
+        let one_part = details::one_part_each([&base, &target, &incoming], keeps)
+            .map_err(|entity_id| MergeError::SameNewId { entity_id })?;
+        let [in_base, in_target, in_incoming] = one_part.changes;
+        let base = base.after_changes(&in_base).into_owned();
+        let incoming = incoming.after_changes(&in_incoming).into_owned();
+        if !in_target.is_empty() {
+            let renamed = target.with_changes(&in_target);
+            let before = std::mem::replace(&mut target, renamed);
+            loaded_target.get_or_insert(before);
+        }
+        listed_ids.extend(one_part.main_ids);
+        let same_parts = one_part.same;
         // A Storey has the same View on both sides, also where a state is from before the Views.
         let before = target.clone();
         let incoming_is_main = info.source == MAIN
@@ -706,9 +729,9 @@ impl MergeSession {
         if shared.target_changed {
             loaded_target.get_or_insert(before);
         }
-        let mut moved = shared.moved;
+        let mut moved = provenance::moved_on(one_part.moved, shared.moved);
         if into_main {
-            let (own, changes) = moved::move_own_new_ids([&base, &target, &incoming]);
+            let (own, changes) = moved::move_own_new_ids([&base, &target, &incoming], &same_parts);
             if !own.is_empty() {
                 moved = provenance::moved_on(moved, own);
                 let moved_target = target.with_changes(&changes);
@@ -727,7 +750,7 @@ impl MergeSession {
                 &incoming_side.records,
             ],
             |_| true,
-            other_entities,
+            |left, right| other_entities(left, right, &same_parts),
         )
         .or_else(|| {
             same_new_id(
@@ -738,6 +761,14 @@ impl MergeSession {
         }) {
             return Err(MergeError::SameNewId { entity_id });
         }
+        let details = details::Details::of(
+            [&base, &target, &incoming],
+            [
+                &base_side.records,
+                &target_side.records,
+                &incoming_side.records,
+            ],
+        );
         Ok(Self {
             base: base_side,
             target: target_side,
@@ -749,7 +780,8 @@ impl MergeSession {
             notes: Vec::new(),
             parts,
             moved,
-            freeforms,
+            new_ids: listed_ids,
+            details,
             loaded_target,
         })
     }
@@ -909,7 +941,7 @@ impl MergeSession {
             &self.info,
             &state,
             None,
-            &self.freeforms,
+            &self.new_ids,
             &self.moved,
             ProvenanceStamp { time, short_id },
         )))
@@ -917,8 +949,8 @@ impl MergeSession {
 
     /// Finishes the merge into `main` like [`MergeSession::finish`], where every entity of the
     /// result with a Branch ID arrives for the first time and gets its Main ID (ADR 0019): the
-    /// hosts and the entities without host first, then the subblocks, each group by its time
-    /// of creation in `creation_times` (by Branch ID, in seconds; one without a time after
+    /// hosts and the entities without host first, then the subblocks level by level, so each
+    /// after its host, each group by its time of creation in `creation_times` (by Branch ID, in seconds; one without a time after
     /// those with one), at equal times by Branch ID. Each gets the next number of its prefix,
     /// one more than the highest counter of the three states and every Main ID of the result.
     /// Its folder or entry, its `id` and every reference to it follow, with the Branch ID as
@@ -936,7 +968,7 @@ impl MergeSession {
             &self.info,
             &state,
             Some(creation_times),
-            &self.freeforms,
+            &self.new_ids,
             &self.moved,
             ProvenanceStamp { time, short_id },
         )))
@@ -1135,12 +1167,18 @@ struct Derived {
 
 impl MergeSession {
     fn derive(&self) -> Derived {
-        let mut raw1 = items::side_items(&self.base.records, &self.target.records);
+        let apart = self.details.step1(&self.base.records, &self.target.records);
+        let mut raw1 = items::side_items(&apart.base, &apart.target);
+        apart.describe(&mut raw1);
         raw1.extend(parts::side_items(&self.parts.base, &self.parts.target));
         let step1 = items::with_status(raw1, &self.answers, STEP1, items::removes_in_step1);
-        let target = items::after_step1(&self.base.records, &self.target.records, &step1);
+        let target = self.target_after(&step1);
         let parts_target = items::after_step1(&self.parts.base, &self.parts.target, &step1);
-        let mut raw2 = items::incoming_items(&self.base.records, &target, &self.incoming.records);
+        let apart = self
+            .details
+            .step2(&self.base.records, &target, &self.incoming.records);
+        let mut raw2 = items::incoming_items(&apart.base, &apart.target, &apart.incoming);
+        apart.describe(&mut raw2);
         raw2.extend(self.parts.incoming_items(&parts_target));
         let step2 = items::with_status(raw2, &self.answers, STEP2, items::removes_in_step2);
         let mut state = MergeState {
@@ -1157,11 +1195,11 @@ impl MergeSession {
                 .iter()
                 .cloned()
                 .partition(|item| self.parts.has(&item.entity_id));
-            let records = items::result_records(
-                &self.base.records,
-                &target,
-                &self.incoming.records,
-                &object_items,
+            let records =
+                items::result_records(&apart.base, &apart.target, &apart.incoming, &object_items);
+            let records = items::with_hosts(
+                apart.joined(records, &object_items),
+                [&target, &self.incoming.records],
             );
             let part_records = items::result_records(
                 &self.parts.base,
@@ -1187,7 +1225,7 @@ impl MergeSession {
             state.result = Some(outcome::result(
                 &self.target_snapshot,
                 sides,
-                &self.base.records,
+                &self.details,
                 &records,
                 &state,
                 fixes,
@@ -1196,6 +1234,14 @@ impl MergeSession {
             unfixed = Some(check);
         }
         Derived { state, unfixed }
+    }
+
+    /// The 3D Objects of the target after the answers to the entries `step1`.
+    fn target_after(&self, step1: &[MergeItem]) -> Records {
+        let (base, target) = (&self.base.records, &self.target.records);
+        let apart = self.details.step1(base, target);
+        let records = items::after_step1(&apart.base, &apart.target, step1);
+        items::with_hosts(apart.joined(records), [target, base])
     }
 }
 
@@ -1220,12 +1266,16 @@ fn same_new_id(
         .map(|(id, _)| id.clone())
 }
 
-/// Whether two 3D Objects with the same ID are different entities: unless both have the same
+/// Whether two 3D Objects with the same ID are different entities: unless they are the same
+/// detail of the same opening, promoted on both sides (`same_parts`, #645), or both have the same
 /// `branchId`, as a component taken over into `main` (#460) and its branch have it after
 /// recognising. A take-over makes no merge commit, so a later merge has it new on both sides,
 /// with different records once one side changed it (#453): it is one component, whose
 /// differences are contradictions, no reason to stop.
-fn other_entities(left: &Record, right: &Record) -> bool {
+fn other_entities(left: &Record, right: &Record, same_parts: &BTreeSet<String>) -> bool {
+    if (left.json.get("id").and_then(Value::as_str)).is_some_and(|id| same_parts.contains(id)) {
+        return false;
+    }
     let left = left.json.get("branchId").and_then(Value::as_str);
     left.is_none() || left != right.json.get("branchId").and_then(Value::as_str)
 }

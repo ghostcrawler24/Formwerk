@@ -4,14 +4,14 @@
 //! filter, so it also brings back what the filter hides, and a View Override after the rules, but
 //! they only change the drawing of the plan: 3D goes by the Layers and the filter alone, and a
 //! hidden Layer stays hidden. A window or door the filter hides is not built, or gone, in the
-//! state the plan shows, so its wall is whole there (#587); one that anything else hides leaves
-//! its hole.
+//! state the view shows, so its wall is whole there, in the plan (#587) and in 3D (#655); one that
+//! anything else hides leaves its hole.
 
 use std::collections::BTreeSet;
 
 use project_kernel::{
-    ProjectSnapshot, objects_on_hidden_layers, objects_on_layers_hidden_in,
-    objects_with_renovation_status, renovation_plan_status,
+    HostChain, ProjectSnapshot, component_module, objects_on_hidden_layers,
+    objects_on_layers_hidden_in, objects_with_renovation_status, renovation_plan_status,
 };
 
 use super::appearance::Looks;
@@ -68,10 +68,16 @@ impl<'s> ShownComponents<'s> {
         !self.on_hidden_layers.contains(id) && !self.filtered.contains(id)
     }
 
+    /// The windows and doors whose hole the 3D view does not show, by their IDs: those the
+    /// Umbau-Filter hides, whatever their Layer, and with them other components, which have none.
+    pub(crate) fn closed_in_model(&self) -> &BTreeSet<String> {
+        &self.filtered
+    }
+
     /// Whether the floor plan shows the component `id`: as its View Override says, else that of
     /// its host, also against a rule; else as the last rule says that names its visibility; else
     /// as the filter says for its own status; else like its host, so that a window goes with its
-    /// wall.
+    /// wall. A promoted detail has no status of its own, so it goes with its opening (ADR 0022).
     pub(crate) fn in_plan(&self, id: &str) -> bool {
         !self.on_hidden_layers.contains(id) && self.without_layers(id) == InPlan::Shown
     }
@@ -106,6 +112,7 @@ impl<'s> ShownComponents<'s> {
                 return by_override(visible);
             }
             if self.filtered.contains(current)
+                && self.has_own_status(current)
                 && self
                     .hidden_statuses
                     .contains(&renovation_plan_status(self.snapshot, current))
@@ -116,13 +123,19 @@ impl<'s> ShownComponents<'s> {
         InPlan::Shown
     }
 
+    /// Whether the component `id` says its Renovation Status itself; a promoted detail has that
+    /// of its opening.
+    fn has_own_status(&self, id: &str) -> bool {
+        self.snapshot
+            .first_object(id)
+            .and_then(|object| component_module(object.kind()))
+            .is_none_or(|module| !module.inherits_from_host())
+    }
+
     /// The component `id`, its host, the host of that and so on.
     fn with_hosts<'a>(&'a self, id: &'a str) -> impl Iterator<Item = &'a str> {
-        // A project with an error may have hosts in a circle.
-        let mut seen = BTreeSet::from([id]);
-        std::iter::successors(Some(id), move |id| {
-            let host = self.snapshot.first_object(id)?.host_reference()?;
-            seen.insert(host).then_some(host)
-        })
+        let object = self.snapshot.first_object(id);
+        let hosts = object.map(|object| HostChain::of(self.snapshot, object).hosts().to_vec());
+        std::iter::once(id).chain(hosts.into_iter().flatten().map(|host| host.id()))
     }
 }

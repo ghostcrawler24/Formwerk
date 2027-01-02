@@ -15,8 +15,10 @@
 //! registration.
 
 mod door;
+mod freeform;
 mod general;
 mod opening;
+mod part;
 mod slab;
 mod stair;
 mod view;
@@ -197,8 +199,7 @@ impl RecordKind {
 }
 
 /// The registrations of all kinds. General stays first, as [`command_for_field`] looks at the
-/// commands of a kind before the general ones; a new kind goes at the end, before the kinds
-/// without commands of their own.
+/// commands of a kind before the general ones; a new kind goes at the end.
 static REGISTRATIONS: &[&AiRegistration] = &[
     &general::GENERAL,
     &wall::WALL,
@@ -206,18 +207,11 @@ static REGISTRATIONS: &[&AiRegistration] = &[
     &slab::SLAB,
     &door::DOOR,
     &opening::OPENING,
+    &freeform::FREEFORM,
     &stair::STAIR,
+    &part::PART,
     &view::VIEW,
-    &WITHOUT_COMMANDS,
 ];
-
-/// The kinds with no command of their own yet: the AI changes their components with the
-/// general ones. A kind that gets a command leaves this list for a file of its own.
-static WITHOUT_COMMANDS: AiRegistration = AiRegistration {
-    kinds: &[ComponentKind::Freeform, ComponentKind::GenericObject],
-    listed_first: false,
-    commands: &[],
-};
 
 /// What the AI can do with each Component Kind, and what belongs to none.
 pub fn ai_registrations() -> &'static [&'static AiRegistration] {

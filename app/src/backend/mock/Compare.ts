@@ -16,8 +16,10 @@ import type {
   StoreyScene,
   WorkingChange,
 } from "../BackendClient";
+import { componentsOf } from "../../viewport/MeshOwners";
 import type { MockAttributeEntry } from "./Attributes";
 import { storeyMissingOnBranch } from "./Branches";
+import { withTheirOpenings } from "./MeshParts";
 import type { MockProjectState } from "./MockProject";
 import type { MockPlans } from "./SavedViews";
 import { derivedState } from "./Scene";
@@ -46,21 +48,19 @@ function withLayersOf(base: MockProjectState, view: MockProjectState): MockProje
   return { ...base, attributes: { ...base.attributes, layer } };
 }
 
-/** The mark of every component in `changes`, a deleted host followed by its subblocks. */
+/** The mark of every component in `changes`. */
 function marksOf(changes: readonly WorkingChange[]): CompareMark[] {
   return changes
     .filter(({ entityKind }) => entityKind === "object3d")
-    .flatMap(({ entityId, operation, deletedSubblocks }): CompareMark[] =>
-      [entityId, ...deletedSubblocks].map((id) => ({ entityId: id, change: MARK_CHANGES[operation] })),
-    );
+    .map(({ entityId, operation }) => ({ entityId, change: MARK_CHANGES[operation] }));
 }
 
 /**
  * The floor plan of the Storey `storeyId` in the state of `subject` compared with `committed`, a
  * commit (`null` before the first: an empty project): the Change Summary, the marks of the
- * components of the Storey in either state, a deleted host followed by its subblocks, and what
- * was deleted or changed as `committed` draws it. `subject` is the state now or, with its
- * `branch` (#394), that of a view on another branch. The core's message for an unknown Storey.
+ * components of the Storey in either state, and what was deleted or changed as `committed` draws
+ * it. `subject` is the state now or, with its `branch` (#394), that of a view on another branch.
+ * The core's message for an unknown Storey.
  */
 export function compareScene(
   storeyId: string,
@@ -81,7 +81,7 @@ export function compareScene(
   const base = committed === null ? undefined : sceneOf(withLayersOf(committed.state, subject.state));
   const changes = workingChanges(committed?.state ?? null, subject.state).entries;
   const ids = (of: StoreyScene | undefined) => [
-    ...(of?.meshes ?? []).map(({ entityId }) => entityId),
+    ...(of?.meshes ?? []).flatMap(componentsOf),
     ...(of?.walls ?? []).map(({ entityId }) => entityId),
   ];
   const onStorey = new Set([...ids(scene), ...ids(base)]);
@@ -89,11 +89,12 @@ export function compareScene(
   const fromBase = new Set(
     marks.filter(({ change }) => change !== "added").map(({ entityId }) => entityId),
   );
+  const drawn = withTheirOpenings(fromBase, base?.meshes ?? []);
   return {
     baseCommitId: committed?.id ?? null,
     changes,
-    baseMeshes: (base?.meshes ?? []).filter(({ entityId }) => fromBase.has(entityId)),
-    baseOutlines: (base?.outlines ?? []).filter(({ entityId }) => fromBase.has(entityId)),
+    baseMeshes: (base?.meshes ?? []).filter(({ entityId }) => drawn.has(entityId)),
+    baseOutlines: (base?.outlines ?? []).filter(({ entityId }) => drawn.has(entityId)),
     marks,
   };
 }
@@ -115,17 +116,16 @@ export function compareModelScene(
   const scene = modelOf(current);
   const base = committed === null ? undefined : modelOf(withLayersOf(committed.state, current));
   const changes = workingChanges(committed?.state ?? null, current).entries;
-  const shown = new Set(
-    [...scene.meshes, ...(base?.meshes ?? [])].map(({ entityId }) => entityId),
-  );
+  const shown = new Set([...scene.meshes, ...(base?.meshes ?? [])].flatMap(componentsOf));
   const marks = marksOf(changes).filter(({ entityId }) => shown.has(entityId));
   const fromBase = new Set(
     marks.filter(({ change }) => change !== "added").map(({ entityId }) => entityId),
   );
+  const drawn = withTheirOpenings(fromBase, base?.meshes ?? []);
   return {
     baseCommitId: committed?.id ?? null,
     changes,
-    baseMeshes: (base?.meshes ?? []).filter(({ entityId }) => fromBase.has(entityId)),
+    baseMeshes: (base?.meshes ?? []).filter(({ entityId }) => drawn.has(entityId)),
     marks,
   };
 }

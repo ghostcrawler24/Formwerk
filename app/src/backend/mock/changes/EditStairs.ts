@@ -20,12 +20,12 @@ import {
   highestNumber,
   invalid,
   noChange,
-  numberedId,
   type MockChange,
   type MockIdNumbers,
   type MockOutcome,
   type MockProjectState,
 } from "../MockProject";
+import { idsOfCopies, undrawnCopies, type CopyIds, type MockCopySource } from "../HostedCopies";
 import { newParameters } from "../PresetFallbacks";
 import {
   MOCK_STAIR_PARAMETERS,
@@ -43,6 +43,7 @@ import {
   withStairs,
   type MockStair,
 } from "../Stairs";
+import { insideOf, undrawnAmong } from "../Undrawn";
 import { overrideNumber, withoutOverrides } from "../ViewOverrides";
 
 /** The parameters whose side „Spiegeln“ swaps. */
@@ -97,22 +98,31 @@ export function withChanged(
   return errors.length > 0 ? blockedBy(errors) : changedTo(after, { notice });
 }
 
-/** The outcome with the copies `copies` beside the stairs of `state`, each with the next ID. */
+/**
+ * The outcome with the copies `rounds` of the stairs of `source` beside those of `state`, round by
+ * round, each with the next ID, or that of `given`, and with copies of what sits in its original,
+ * at any depth.
+ */
 function withCopies(
   state: MockProjectState,
   numbers: MockIdNumbers,
-  copies: readonly MockStair[],
+  rounds: readonly (readonly MockStair[])[],
+  given: CopyIds | undefined,
+  source: MockCopySource = state,
 ): MockOutcome {
-  let number = highestNumber(
-    stairsOf(state).map(({ id }) => id),
-    "stair",
-    numbers.stair ?? 0,
+  const ids = (rounds[0] ?? []).map(({ id }) => id);
+  const copied = idsOfCopies(state, source, ids, rounds.length, numbers, given);
+  const added = rounds.flatMap((copies, round) =>
+    copies.map((stair): MockStair => ({ ...stair, id: copied.renamed[round].get(stair.id)! })),
   );
-  const added = copies.map((stair): MockStair => {
-    number += 1;
-    return { ...stair, id: numberedId("stair", number) };
-  });
-  const after = withStairs(state, [...stairsOf(state), ...added]);
+  const parameters = new Map(state.parameters);
+  const inside = copied.renamed.flatMap((names) => undrawnCopies(source, names, parameters));
+  const after = withStairs(
+    inside.length === 0
+      ? state
+      : { ...state, parameters, components: [...(state.components ?? []), ...inside] },
+    [...stairsOf(state), ...added],
+  );
   const errors = [
     ...stairLockErrors(state.attributes, added),
     ...stairErrors(
@@ -120,7 +130,7 @@ function withCopies(
       added.map(({ id }) => id),
     ),
   ];
-  return errors.length > 0 ? blockedBy(errors) : changedTo(after, { numbers: { stair: number } });
+  return errors.length > 0 ? blockedBy(errors) : changedTo(after, { numbers: copied.numbers });
 }
 
 /**
@@ -163,12 +173,13 @@ export function moveStairs(entityIds: string[], offset: [number, number]): MockC
 
 /**
  * „Transformieren“ of the stairs `entityIds`; with `copies` ≥ 1 they stay and copies are made,
- * round by round.
+ * round by round, with the IDs `given` where others are copied with them.
  */
 export function transformStairs(
   entityIds: string[],
   transformation: Transformation,
   copies: number,
+  given?: CopyIds,
 ): MockChange {
   return (state, numbers) => {
     if (entityIds.length === 0) {
@@ -186,9 +197,10 @@ export function transformStairs(
       return withCopies(
         state,
         numbers,
-        Array.from({ length: copies }, (_, round) => timesOver(transformation, round + 1)).flatMap(
+        Array.from({ length: copies }, (_, round) => timesOver(transformation, round + 1)).map(
           (step) => stairs.map((stair) => transformedStair(stair, step)),
         ),
+        given,
       );
     }
     const identity =
@@ -222,8 +234,16 @@ function onStorey(
   return { ...stair, values: { ...stair.values, baseStorey: storey, topStorey: top.id } };
 }
 
-/** „Auf Geschoss verschieben“ or, with `copy`, „Auf Geschoss kopieren“ of the stairs `entityIds`. */
-export function stairsToStoreys(entityIds: string[], storeys: string[], copy: boolean): MockChange {
+/**
+ * „Auf Geschoss verschieben“ or, with `copy`, „Auf Geschoss kopieren“ of the stairs `entityIds`,
+ * with the IDs `given` where others are copied with them.
+ */
+export function stairsToStoreys(
+  entityIds: string[],
+  storeys: string[],
+  copy: boolean,
+  given?: CopyIds,
+): MockChange {
   return (state, numbers) => {
     if (entityIds.length === 0) {
       return invalid(
@@ -260,7 +280,8 @@ export function stairsToStoreys(entityIds: string[], storeys: string[], copy: bo
       ? withCopies(
           state,
           numbers,
-          storeys.flatMap((_, target) => there.map((copies) => copies[target])),
+          storeys.map((_, target) => there.map((copies) => copies[target])),
+          given,
         )
       : withChanged(
           state,
@@ -378,9 +399,15 @@ export function sprayStair(
 
 /**
  * „Einfügen“ of the stairs `stairs`, as they were when they were copied, on the Storey `storey`:
- * their Top Storey as many Storeys away as before, in the Storeys the project has now.
+ * their Top Storey as many Storeys away as before, in the Storeys the project has now, with what
+ * sat in them in `source`, the state they were copied from, and the IDs `given`.
  */
-export function pasteStairs(stairs: readonly MockStair[], storey: string): MockChange {
+export function pasteStairs(
+  stairs: readonly MockStair[],
+  storey: string,
+  source: MockCopySource,
+  given: CopyIds,
+): MockChange {
   return (state, numbers) => {
     const { storeys } = state.project;
     const placed: MockStair[] = [];
@@ -402,13 +429,13 @@ export function pasteStairs(stairs: readonly MockStair[], storey: string): MockC
       }
       placed.push(there);
     }
-    return withCopies(state, numbers, placed);
+    return withCopies(state, numbers, [placed], given, source);
   };
 }
 
 /**
- * „Löschen“ of the stairs `entityIds` with their View Overrides (#591); like `id-counters.json`, no
- * ID comes back.
+ * „Löschen“ of the stairs `entityIds` with all that sits in them and the View Overrides of all
+ * that goes (#591); like `id-counters.json`, no ID comes back.
  */
 export function deleteStairs(entityIds: string[]): MockChange {
   return (state, numbers) => {
@@ -421,12 +448,26 @@ export function deleteStairs(entityIds: string[]): MockChange {
       return blockedBy(locked);
     }
     const all = stairsOf(state);
-    const project = withoutOverrides(state.project, ({ entityId }) =>
-      stairs.some(({ id }) => id === entityId),
+    const inside = new Set(
+      insideOf(
+        undrawnAmong(state.components),
+        stairs.map(({ id }) => id),
+      ).map(({ id }) => id),
+    );
+    const project = withoutOverrides(
+      state.project,
+      ({ entityId }) =>
+        entityId !== null && (inside.has(entityId) || stairs.some(({ id }) => id === entityId)),
     );
     return changedTo(
       withStairs(
-        { ...state, project },
+        inside.size === 0
+          ? { ...state, project }
+          : {
+              ...state,
+              project,
+              components: state.components?.filter(({ id }) => !inside.has(id)),
+            },
         all.filter((stair) => !stairs.includes(stair)),
       ),
       {

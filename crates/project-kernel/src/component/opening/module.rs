@@ -6,18 +6,21 @@ use std::collections::BTreeMap;
 
 use serde_json::Value;
 
-use super::{bounding_box, height, inputs, mirrored_in_host, plan_parts, quantities};
+use super::details::{edit_values, lost_part, promoted_detail_stays};
+use super::mirror::mirrored_in_host;
+use super::{bounding_box, height, inputs, plan_parts, quantities, slab_below};
 use crate::component::ComponentModule;
-use crate::component::cache_inputs::CacheInput;
+use crate::component::cache_inputs::{CacheInput, hosted_ids};
 use crate::component::types::{self, ComponentTypes};
 use crate::component_kind::{ComponentKind, ComponentRole};
 use crate::connection::RecordEdits;
 use crate::derived_outputs::BoundingBox;
 use crate::model_view_options::PlanDisplay;
 use crate::object_parameters::{
-    ParameterDefinition, ParameterSetting, ParameterValue, check_condition, component, values_of,
+    ParameterDefinition, ParameterSetting, ParameterValue, check_condition, component,
 };
 use crate::plan_area::PlanPart;
+use crate::representation::string_field;
 use crate::validation::ValidationDiagnostic;
 use crate::{ChangedRecord, DerivedModel, ProjectKernelError, ProjectRecord, ProjectSnapshot};
 
@@ -57,8 +60,8 @@ impl<O: Opening> ComponentModule for O {
         O::types().component.record_text()
     }
 
-    fn role(&self) -> ComponentRole {
-        ComponentRole::Subblock
+    fn roles(&self) -> &'static [ComponentRole] {
+        &[ComponentRole::Subblock]
     }
 
     fn rules(&self) -> &'static [&'static str] {
@@ -85,19 +88,15 @@ impl<O: Opening> ComponentModule for O {
         Some(O::types().schema().preset_values(snapshot))
     }
 
-    /// Its Building Materials are those of its parts, e.g. frame and glazing.
-    fn drops_missing_preset_material(&self) -> bool {
-        false
-    }
-
     /// The value of the opening, else of its type, else the standard value (#344).
     fn read(&self, snapshot: &ProjectSnapshot, json: &Value, key: &str) -> Option<ParameterValue> {
         (O::types().fields.read)(key, &types::resolved(snapshot, json))
     }
 
-    /// The settings written into the records of the openings at the paths of their fields,
+    /// The settings written into the openings at the paths of their fields ([`edit_values`]),
     /// the type as „Typ zuweisen“ (see [`types::assign`]); a setting whose condition does not
-    /// hold afterwards is an invalid change.
+    /// hold afterwards is an invalid change, and one that takes a promoted detail off the opening
+    /// is refused.
     fn write(
         &self,
         snapshot: &ProjectSnapshot,
@@ -107,23 +106,34 @@ impl<O: Opening> ComponentModule for O {
         let mut edits = RecordEdits::new(snapshot);
         for id in entity_ids {
             let (_, list, _) = component(snapshot, id)?;
-            let json = edits
-                .object_mut(id)
-                .expect("a component with a readable record can be edited");
-            height::keep_fixed_edge(json, settings);
-            for setting in O::types().schema().in_field_order(settings) {
-                if setting.key == types::TYPE_REF {
-                    types::assign(snapshot, O::types(), json, setting.value.as_ref());
-                } else {
-                    // What the opening holds and the condition of a field by the values with
-                    // its type (#344, #345), e.g. the sill of the type whose thickness the
-                    // window overrides, the share of the active leaf of a door whose type is
-                    // double.
-                    let reads = types::resolved(snapshot, json).into_owned();
-                    (O::types().fields.write)(json, setting, &reads);
+            let (values, lost) = edit_values(&mut edits, id, |json| {
+                height::keep_fixed_edge(json, settings);
+                for setting in O::types().schema().in_field_order(settings) {
+                    if setting.key == types::TYPE_REF {
+                        types::assign(snapshot, O::types(), json, setting.value.as_ref());
+                    } else {
+                        // What the opening holds and the condition of a field by the values
+                        // with its type (#344, #345), e.g. the sill of the type whose thickness
+                        // the window overrides, the share of the active leaf of a door whose
+                        // type is double.
+                        let reads = types::with_type(snapshot, json).into_owned();
+                        (O::types().fields.write)(json, setting, &reads);
+                    }
                 }
+                let reads = types::with_type(snapshot, json);
+                let values = list
+                    .iter()
+                    .map(|parameter| ParameterSetting {
+                        key: parameter.key.clone(),
+                        value: (O::types().fields.read)(&parameter.key, &reads),
+                    })
+                    .collect::<Vec<_>>();
+                (values, lost_part(snapshot, id, &reads))
+            })
+            .expect("a component with a readable record can be edited");
+            if let Some((detail, part)) = lost {
+                return Err(promoted_detail_stays(id, detail, &part));
             }
-            let values = values_of(self, snapshot, &list, json);
             for setting in settings.iter().filter(|setting| setting.value.is_some()) {
                 check_condition(&list, &values, id, &setting.key)?;
             }
@@ -146,6 +156,11 @@ impl<O: Opening> ComponentModule for O {
         O::check(snapshot, record, json)
     }
 
+    /// Its hole is in the body of the wall (#331).
+    fn shapes_host(&self) -> bool {
+        true
+    }
+
     fn shape_inputs(&self, snapshot: &ProjectSnapshot, json: &Value) -> Vec<CacheInput> {
         inputs::shape_inputs(snapshot, json)
     }
@@ -160,12 +175,28 @@ impl<O: Opening> ComponentModule for O {
         inputs::cache_inputs(snapshot, json, materials)
     }
 
+    /// What in it changes its shape, e.g. its promoted details, and the slab its height is
+    /// measured from.
+    fn searched_components(&self, snapshot: &ProjectSnapshot, json: &Value) -> Option<Vec<String>> {
+        let mut found = hosted_ids(snapshot, string_field(json, "id")?);
+        if let Some(slab) = slab_below::searched_slab(snapshot, &types::resolved(snapshot, json)) {
+            found.push(String::new());
+            found.extend(slab);
+        }
+        Some(found)
+    }
+
     fn output_inputs(&self, snapshot: &ProjectSnapshot, json: &Value) -> Vec<CacheInput> {
         inputs::output_inputs(snapshot, json)
     }
 
-    fn mirror_hosted(&self, json: &Value, host: &Value) -> Option<Value> {
-        mirrored_in_host(json, host)
+    fn mirror_hosted(
+        &self,
+        snapshot: &ProjectSnapshot,
+        values: &Value,
+        host: &Value,
+    ) -> Option<Value> {
+        mirrored_in_host(snapshot, values, host)
     }
 
     fn bounding_box(&self, snapshot: &ProjectSnapshot, json: &Value) -> Option<BoundingBox> {

@@ -1,14 +1,24 @@
-import { measureSince, PROFILE_MEASURES } from "../profile";
+import { invoke } from "@tauri-apps/api/core";
+
+import { receivedState } from "../profile";
 import type { BackendClient } from "./BackendClient";
 import { commands, events } from "./bindings";
+import { meshesFromBytes } from "./MeshBytes";
 
 /**
  * {@link BackendClient} of the desktop app: the commands generated from Rust, which call the
- * Rust side through Tauri's IPC, plus the event at the end of an AI order. A command that
+ * Rust side through Tauri's IPC, `meshes`, whose bytes it reads here, plus the event at the end
+ * of an AI order. A command that
  * answers with the state of the project leaves an entry of the profile (#491).
  */
 export const tauriBackendClient: BackendClient = {
   ...withProfile(commands),
+
+  async meshes(keys) {
+    const answer = await invoke<ArrayBuffer | number[]>("meshes", { keys });
+    // A list where the webview blocks Tauri's own protocol and the answer comes as text.
+    return meshesFromBytes(Array.isArray(answer) ? Uint8Array.from(answer).buffer : answer);
+  },
 
   onAiOrderEnded(listener) {
     const listening = events.aiOrderEnded.listen((event) => listener(event.payload));
@@ -31,7 +41,7 @@ function withProfile<Commands extends object>(all: Commands): Commands {
         const start = performance.now();
         const answer = await command(...input);
         if (holdsProjectState(answer)) {
-          measureSince(PROFILE_MEASURES.receiveState, start, name);
+          receivedState({ command: name, start });
         }
         return answer;
       },

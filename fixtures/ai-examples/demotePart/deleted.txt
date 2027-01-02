@@ -1,0 +1,1 @@
+objects/wall-001/part-001.json

@@ -2627,7 +2627,6 @@
               "name": "Wand",
               "operation": "updated",
               "hostId": null,
-              "deletedSubblocks": [],
               "parameters": [
                 {
                   "path": "parameters.height",
@@ -2651,7 +2650,6 @@
               "name": "Wand",
               "operation": "updated",
               "hostId": null,
-              "deletedSubblocks": [],
               "parameters": [
                 {
                   "path": "parameters.height",
@@ -2703,7 +2701,6 @@
               "name": "Wand",
               "operation": "updated",
               "hostId": null,
-              "deletedSubblocks": [],
               "parameters": [
                 {
                   "path": "parameters.height",
@@ -2727,7 +2724,6 @@
               "name": "Wand",
               "operation": "updated",
               "hostId": null,
-              "deletedSubblocks": [],
               "parameters": [
                 {
                   "path": "parameters.height",
@@ -2784,7 +2780,6 @@
               "name": "Wand",
               "operation": "updated",
               "hostId": null,
-              "deletedSubblocks": [],
               "parameters": [
                 {
                   "path": "parameters.height",
@@ -2808,7 +2803,6 @@
               "name": "Wand",
               "operation": "updated",
               "hostId": null,
-              "deletedSubblocks": [],
               "parameters": [
                 {
                   "path": "parameters.height",

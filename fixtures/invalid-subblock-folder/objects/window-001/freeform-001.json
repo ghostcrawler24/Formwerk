@@ -1,0 +1,17 @@
+{
+  "id": "freeform-001",
+  "recordSchemaVersion": 1,
+  "type": "freeform",
+  "role": "subblock",
+  "name": "In The Folder Of Its Host",
+  "layerRef": "layer-001",
+  "references": {
+    "hostRef": "window-001"
+  },
+  "placement": {
+    "coordinateFrame": "host"
+  },
+  "parameters": {
+    "size": [0.8, 0.2, 0.2]
+  }
+}

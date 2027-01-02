@@ -1,5 +1,3 @@
-import { useEffect, useState } from "react";
-
 import type {
   CadAttributeList,
   ObjectParameter,
@@ -8,11 +6,11 @@ import type {
   ProjectUnits,
   SceneStair,
 } from "../backend/BackendClient";
-import { useBackend } from "../backend/BackendContext";
 import { useInfobox, type InfoboxField, type LengthFormat } from "../layout/contract";
 import { appearanceFields } from "./AppearanceInfobox";
 import { useCadAttributeLists } from "./AttributePreviews";
 import type { ChangeHandler } from "./Changes";
+import { useComponentParameters } from "./InfoboxSettings";
 import { valueOf } from "./ParameterForm";
 import { useProjectFields } from "./ReadOnlyField";
 import type { Selection } from "./Selection";
@@ -193,8 +191,8 @@ export function stepText(metres: number, units: ProjectUnits): string {
 
 /**
  * The fields of the infobox for the selected stair (#609): with exactly one component selected
- * and that one a stair of `stairs`, the fields of {@link stairFields} for it, loaded anew with
- * every new scene; a change goes to the core as `changeObjectParameters` (the Undo Step
+ * and that one a stair of `stairs`, the fields of {@link stairFields} for it, loaded anew
+ * whenever they may have changed; a change goes to the core as `changeObjectParameters` (the Undo Step
  * „Einstellungen ändern“), after `onChange`, and the answer to `handleChange`. Otherwise nothing,
  * and nothing while `hidden` (the tool „Treppe“ is on and shows the next one).
  */
@@ -211,40 +209,19 @@ export function useStairInfobox({
   onChange: () => void;
   handleChange: ChangeHandler;
 }): void {
-  const backend = useBackend();
   const units = useUnits();
   const [selectedId] = !hidden && selection.ids.size === 1 ? selection.ids : [];
   const stairId = stairs?.find((candidate) => candidate.entityId === selectedId)?.entityId ?? null;
-  const [loaded, setLoaded] = useState<(StairSource & { readonly stairId: string }) | null>(null);
-  useEffect(() => {
-    if (stairId === null) {
-      return;
-    }
-    let current = true;
-    void Promise.all([backend.parameterList("stair"), backend.objectParameters([stairId])]).then(
-      ([parameters, values]) => {
-        if (current) {
-          setLoaded(
-            parameters.status === "ok" && values.status === "ok"
-              ? { stairId, parameters: parameters.data, values: values.data }
-              : null,
-          );
-        }
-      },
-    );
-    return () => {
-      current = false;
-    };
-  }, [backend, stairId, stairs]);
-  const attributes = useCadAttributeLists(stairId !== null, stairs);
+  const loaded = useComponentParameters({
+    objectType: "stair",
+    entityId: stairId,
+    onChange,
+    handleChange,
+  });
+  const attributes = useCadAttributeLists(stairId !== null);
   const fields =
-    stairId === null || loaded === null || loaded.stairId !== stairId
+    loaded === null
       ? []
-      : stairFields({ ...loaded, attributes }, units, {
-          parameter: async (key, value) => {
-            onChange();
-            handleChange(await backend.changeObjectParameters([stairId], [{ key, value }]));
-          },
-        });
+      : stairFields({ ...loaded, attributes }, units, { parameter: loaded.change });
   useInfobox(useProjectFields(fields));
 }

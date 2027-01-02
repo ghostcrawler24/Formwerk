@@ -1583,7 +1583,6 @@
               "name": "Wand",
               "operation": "updated",
               "hostId": null,
-              "deletedSubblocks": [],
               "parameters": [
                 {
                   "path": "parameters.height",
@@ -1607,7 +1606,6 @@
               "name": "Wand",
               "operation": "created",
               "hostId": null,
-              "deletedSubblocks": [],
               "parameters": [],
               "validation": "valid"
             },
@@ -1617,9 +1615,15 @@
               "name": "Wand",
               "operation": "deleted",
               "hostId": null,
-              "deletedSubblocks": [
-                "window-001"
-              ],
+              "parameters": [],
+              "validation": "valid"
+            },
+            {
+              "entityId": "window-001",
+              "entityKind": "object3d",
+              "name": "Fenster",
+              "operation": "deleted",
+              "hostId": "wall-002",
               "parameters": [],
               "validation": "valid"
             }
@@ -1828,7 +1832,6 @@
               "name": "Wand",
               "operation": "updated",
               "hostId": null,
-              "deletedSubblocks": [],
               "parameters": [
                 {
                   "path": "parameters.height",
@@ -1852,9 +1855,15 @@
               "name": "Wand",
               "operation": "deleted",
               "hostId": null,
-              "deletedSubblocks": [
-                "window-001"
-              ],
+              "parameters": [],
+              "validation": "valid"
+            },
+            {
+              "entityId": "window-001",
+              "entityKind": "object3d",
+              "name": "Fenster",
+              "operation": "deleted",
+              "hostId": "wall-002",
               "parameters": [],
               "validation": "valid"
             }

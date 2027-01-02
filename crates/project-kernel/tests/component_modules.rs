@@ -8,7 +8,7 @@ use std::collections::BTreeMap;
 use project_kernel::{
     BoundingBox, ComponentKind, ComponentModule, ComponentRole, CriteriaValues, DerivedModel,
     ParameterSetting, ParameterValue, ProjectRecord, ProjectSnapshot, component_module,
-    load_project,
+    load_project, opening_details,
 };
 use serde_json::{Value, json};
 
@@ -84,6 +84,7 @@ fn the_registry_has_a_module_for_every_known_kind_and_none_for_an_unknown_one() 
         ComponentKind::Door,
         ComponentKind::Freeform,
         ComponentKind::GenericObject,
+        ComponentKind::Part,
     ] {
         assert_eq!(module(kind.clone()).kind(), kind);
     }
@@ -316,7 +317,7 @@ fn a_door_has_its_bounding_box_in_the_wall_and_its_quantities() {
 
 #[test]
 fn every_known_kind_names_its_checks_across_records_as_short_sentences() {
-    assert_eq!(ComponentKind::KNOWN.len(), 7);
+    assert_eq!(ComponentKind::KNOWN.len(), 8);
     for kind in ComponentKind::KNOWN {
         let rules = module(kind.clone()).rules();
         assert!(!rules.is_empty(), "{kind:?} names no rule");
@@ -346,24 +347,45 @@ fn kinds_where(holds: impl Fn(&dyn ComponentModule) -> bool) -> Vec<ComponentKin
 }
 
 #[test]
-fn every_kind_names_its_role_its_connections_and_whether_the_list_shows_its_quantities() {
+fn every_kind_names_its_roles_its_connections_and_whether_the_list_shows_its_quantities() {
     assert_eq!(
-        kinds_where(|module| module.role() == ComponentRole::Subblock),
-        [ComponentKind::Window, ComponentKind::Door]
+        kinds_where(|module| module.roles() == [ComponentRole::Subblock]),
+        [
+            ComponentKind::Window,
+            ComponentKind::Door,
+            ComponentKind::Part
+        ]
     );
     assert_eq!(
-        kinds_where(|module| module.role() == ComponentRole::Block),
+        kinds_where(|module| module.roles() == [ComponentRole::Block]),
         [
             ComponentKind::Wall,
             ComponentKind::Slab,
-            ComponentKind::Freeform,
-            ComponentKind::GenericObject,
             ComponentKind::Stair
         ]
     );
     assert_eq!(
+        kinds_where(|module| { module.roles() == [ComponentRole::Block, ComponentRole::Subblock] }),
+        [ComponentKind::Freeform, ComponentKind::GenericObject]
+    );
+    assert_eq!(
         kinds_where(|module| module.has_connections()),
         [ComponentKind::Wall]
+    );
+    // The hole of an opening is in the shape of its wall (#640), a promoted detail in that of
+    // its opening (#643).
+    assert_eq!(
+        kinds_where(|module| module.shapes_host()),
+        [
+            ComponentKind::Window,
+            ComponentKind::Door,
+            ComponentKind::Part
+        ]
+    );
+    // Its Layer, Storey and Renovation Status are those of its host.
+    assert_eq!(
+        kinds_where(|module| module.inherits_from_host()),
+        [ComponentKind::Part]
     );
     assert_eq!(
         kinds_where(|module| module.lists_quantities()),
@@ -378,10 +400,6 @@ fn every_kind_names_its_role_its_connections_and_whether_the_list_shows_its_quan
 
 #[test]
 fn a_kind_says_where_a_reference_of_the_presets_falls_back_differently() {
-    assert_eq!(
-        kinds_where(|module| !module.drops_missing_preset_material()),
-        [ComponentKind::Window, ComponentKind::Door]
-    );
     assert_eq!(
         kinds_where(|module| module.keeps_preset_thickness()),
         [ComponentKind::Wall]
@@ -508,18 +526,38 @@ fn an_opening_counts_from_the_new_start_of_its_mirrored_wall() {
 
     for kind in [ComponentKind::Window, ComponentKind::Door] {
         let mirrored = module(kind.clone())
-            .mirror_hosted(door, wall)
+            .mirror_hosted(&snapshot, door, wall)
             .expect("an opening with a readable centre");
         let mut expected = door.clone();
         *expected.pointer_mut(centre).expect("the centre") = json!(3.3);
+        // It is mirrored itself, a door without a hinge side has its hinge on the left (#654).
+        expected["parameters"]["hingeSide"] = json!("right");
         assert_eq!(mirrored, expected);
 
         // Without a readable centre or length it stays, for validation to report.
-        assert_eq!(module(kind.clone()).mirror_hosted(&json!({}), wall), None);
-        assert_eq!(module(kind).mirror_hosted(door, &json!({})), None);
+        assert_eq!(
+            module(kind.clone()).mirror_hosted(&snapshot, &json!({}), wall),
+            None
+        );
+        assert_eq!(
+            module(kind).mirror_hosted(&snapshot, door, &json!({})),
+            None
+        );
     }
     assert_eq!(
-        module(ComponentKind::GenericObject).mirror_hosted(door, wall),
+        module(ComponentKind::GenericObject).mirror_hosted(&snapshot, door, wall),
         None
     );
+}
+
+/// The rule texts name each detail a window or door can promote, from its entry (ADR 0022).
+#[test]
+fn the_rules_name_every_detail_with_its_label() {
+    let part_rules = module(ComponentKind::Part).rules().join(" ");
+    for detail in opening_details() {
+        let named = format!("{} ({})", detail.name(), detail.label());
+        let host_rules = module(detail.host().clone()).rules().join(" ");
+        assert!(host_rules.contains(&named), "{host_rules}");
+        assert!(part_rules.contains(&named), "{part_rules}");
+    }
 }

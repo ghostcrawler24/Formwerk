@@ -1,0 +1,17 @@
+{
+  "id": "freeform-002",
+  "recordSchemaVersion": 1,
+  "type": "freeform",
+  "role": "subblock",
+  "name": "Hook On The Flower Box",
+  "layerRef": "layer-001",
+  "references": {
+    "hostRef": "freeform-001"
+  },
+  "placement": {
+    "coordinateFrame": "host"
+  },
+  "parameters": {
+    "size": [0.05, 0.05, 0.1]
+  }
+}

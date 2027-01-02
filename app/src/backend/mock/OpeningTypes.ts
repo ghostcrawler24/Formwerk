@@ -15,6 +15,7 @@ import type {
   ParameterSetting,
   ParameterValue,
   ProjectDiagnostic,
+  SceneOpening,
 } from "../BackendClient";
 import {
   MOCK_ATTRIBUTE_KINDS,
@@ -27,7 +28,12 @@ import {
 } from "./Attributes";
 import { MOCK_DOOR_PARAMETERS, MOCK_DOOR_PRESETS } from "./Doors";
 import type { MockProjectState } from "./MockProject";
-import { MOCK_WINDOW_PARAMETERS, MOCK_WINDOW_PRESETS, type MockWindowParameters } from "./Openings";
+import {
+  MOCK_WINDOW_PARAMETERS,
+  MOCK_WINDOW_PRESETS,
+  openingRecordPath,
+  type MockWindowParameters,
+} from "./Openings";
 
 /** The key of the type of a window or door. */
 export const TYPE_REF = "typeRef";
@@ -296,6 +302,41 @@ export function typeUsages(state: MockProjectState, id: string): number {
   return [...state.parameters.values()].filter((own) => own.typeRef === id).length;
 }
 
+/**
+ * The Building Materials `values` name for the parts of a window or door whose types are of
+ * `kind`, each with its key, e.g. `frame.materialRef` (#638).
+ */
+function materialReferences(
+  kind: keyof typeof TYPE_KINDS,
+  values: MockWindowParameters,
+): (readonly [key: string, id: string])[] {
+  return openingParametersOf(kind).flatMap((parameter) => {
+    const id = values[parameter.key];
+    return parameter.attributeKind === "buildingMaterial" && typeof id === "string" && id !== ""
+      ? [[parameter.key, id] as const]
+      : [];
+  });
+}
+
+/**
+ * The kernel's errors of the Building Materials `own`, what the record of `opening` keeps of its
+ * values, names for its parts and `attributes` lack (#638).
+ */
+export function partMaterialErrors(
+  attributes: MockAttributes,
+  opening: Pick<SceneOpening, "entityId" | "hostId" | "kind">,
+  own: MockWindowParameters,
+): ProjectDiagnostic[] {
+  return materialReferences(typeKindOf(opening.kind), own)
+    .filter(([, material]) => !attributes.buildingMaterial.some(({ id }) => id === material))
+    .map(([key, material]) => ({
+      severity: "error",
+      entityId: opening.entityId,
+      recordPath: openingRecordPath(opening),
+      message: `${opening.kind} ${opening.entityId} parameters.${key} references missing Building Material ${material}`,
+    }));
+}
+
 /** `values` of a window or door of `opening` without the values a type holds. */
 export function withoutTypeValues(
   values: MockWindowParameters,
@@ -332,23 +373,31 @@ export function typeRefError(
   };
 }
 
-/** The kernel's errors of the types of `attributes`: a code twice in a kind. */
+/**
+ * The kernel's errors of the types of `attributes`: a code twice in a kind, a Building Material
+ * of a part the project lacks (#638).
+ */
 export function typeErrors(attributes: MockAttributes): ProjectDiagnostic[] {
   return (["windowType", "doorType"] as const).flatMap((kind) => {
     const label = kind === "doorType" ? "Door Type" : "Window Type";
     const entries = attributes[kind];
     return entries.flatMap((entry, index) => {
+      const error = (message: string): ProjectDiagnostic => ({
+        severity: "error",
+        entityId: entry.id,
+        recordPath: mockRecordPath(kind),
+        message: `${label} ${entry.id} ${message}`,
+      });
       const first = entries.find(({ values }) => values.code === entry.values.code);
-      return first !== undefined && entries.indexOf(first) < index
-        ? [
-            {
-              severity: "error" as const,
-              entityId: entry.id,
-              recordPath: mockRecordPath(kind),
-              message: `${label} ${entry.id} code ${String(entry.values.code)} is already used by ${first.id}`,
-            },
-          ]
-        : [];
+      const codeTwice = first !== undefined && entries.indexOf(first) < index;
+      return [
+        ...(codeTwice
+          ? [error(`code ${String(entry.values.code)} is already used by ${first.id}`)]
+          : []),
+        ...materialReferences(kind, entry.values)
+          .filter(([, id]) => !attributes.buildingMaterial.some((material) => material.id === id))
+          .map(([key, id]) => error(`values.${key} references missing Building Material ${id}`)),
+      ];
     });
   });
 }

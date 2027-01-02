@@ -32,9 +32,18 @@ import {
   withWindowValue,
   type MockWindowParameters,
 } from "./Openings";
-import { typeKeys, typeKindOf, typeRefError, typeValues, TYPE_REF } from "./OpeningTypes";
+import {
+  partMaterialErrors,
+  typeKeys,
+  typeKindOf,
+  typeRefError,
+  typeValues,
+  TYPE_REF,
+} from "./OpeningTypes";
+import { findPart, hasDetail, lostPart, partStays } from "./PartDetails";
 import { MOCK_RENOVATION_STATUS, renovationStatusError } from "./RenovationStatus";
 import { revealErrors, revealValues, sceneReveal } from "./Reveal";
+import { objectRecordPath, undrawnAmong } from "./Undrawn";
 import { sceneShape } from "./WindowShape";
 import { referenceAboveFloor } from "./SlabBelow";
 import {
@@ -190,6 +199,98 @@ export function cornerWindowErrors(state: MockProjectState): ProjectDiagnostic[]
         : [],
     ),
   );
+}
+
+/** The heights of an opening, which the scene has as its edges above the floor of its wall. */
+const EDGE_HEIGHTS: readonly string[] = ["sillHeight", "thresholdHeight", "headHeight"];
+
+/**
+ * The own values of the opening `id` for a comparison of two states: as they read, by key, but
+ * those it has from its type and its heights, which the scene holds while they are measured from
+ * the floor of its wall. The mock gives an opening the values it reads with its first change,
+ * which changes none of them.
+ */
+export function comparedValues(state: MockProjectState, id: string): MockWindowParameters {
+  const values = openingParameters(state, id) ?? {};
+  const own = state.parameters.get(id) ?? {};
+  const kind = findOpening(state, id)?.opening.kind ?? "window";
+  const typed = own[TYPE_REF] == null ? [] : typeKeys(typeKindOf(kind));
+  const computed = rulesOf(kind)
+    .parameters.filter(({ readOnly }) => readOnly === true)
+    .map(({ key }) => key);
+  const inScene = (own.heightReference ?? "wallBase") === "wallBase" ? EDGE_HEIGHTS : [];
+  return Object.fromEntries(
+    Object.keys(values)
+      .filter((key) => !typed.includes(key) || key in own)
+      .filter((key) => !inScene.includes(key) && !computed.includes(key))
+      .sort()
+      .map((key) => [key, values[key] ?? null]),
+  );
+}
+
+/**
+ * `state` with the Layer and the Renovation Status each promoted detail has from its opening
+ * (#647) at its entry in the Bauteil-Liste, for what asks every component for them.
+ */
+export function withInherited(state: MockProjectState): MockProjectState {
+  const components = state.components?.map((entry) => {
+    const host = findPart(state, entry.id)?.hostId;
+    const values = host === undefined ? null : openingParameters(state, host);
+    return values === null
+      ? entry
+      : {
+          ...entry,
+          layerRef: String(values.layerRef ?? ""),
+          renovationStatus: String(values[MOCK_RENOVATION_STATUS] ?? "new"),
+        };
+  });
+  return components === undefined ? state : { ...state, components };
+}
+
+/**
+ * The kernel's Validation Errors of the promoted details of `state` (#647) its opening has not
+ * got, e.g. because its type became one of empty windows, and of a second one of the same detail,
+ * at the larger ID.
+ */
+export function partErrors(state: MockProjectState): ProjectDiagnostic[] {
+  const parts = undrawnAmong(state.components)
+    .map(({ id }) => findPart(state, id))
+    .filter((part) => part !== null);
+  return parts.flatMap(({ id, hostId, detail }): ProjectDiagnostic[] => {
+    const values = openingParameters(state, hostId);
+    const kind = findOpening(state, hostId)?.opening.kind;
+    if (values === null) {
+      return [];
+    }
+    const error = (message: string): ProjectDiagnostic => ({
+      severity: "error",
+      entityId: id,
+      recordPath: objectRecordPath(state, id),
+      message: `part ${id} ${message}`,
+    });
+    const earlier = parts.find(
+      (other) => other.hostId === hostId && other.detail === detail && other.id < id,
+    );
+    return [
+      ...(hasDetail(detail, values)
+        ? []
+        : [
+            error(
+              `is the detail ${detail.name}, which its ${kind} ${hostId} does not have: „Detail zurücknehmen“ takes it back`,
+            ),
+          ]),
+      ...(earlier === undefined
+        ? []
+        : [
+            {
+              ...error(
+                `is the detail ${detail.name} of ${kind} ${hostId} a second time, beside part ${earlier.id}`,
+              ),
+              code: "duplicatePart",
+            },
+          ]),
+    ];
+  });
 }
 
 /**
@@ -363,6 +464,10 @@ export function changeOpenings(entityIds: string[], settings: ParameterSetting[]
       if (message !== null) {
         return invalid(message);
       }
+      const lost = lostPart(state, id, rules.read(next));
+      if (lost !== undefined) {
+        return invalid(partStays(lost));
+      }
       // The top edge is stored once it is set or the anchor moves to the top (#334); until
       // then the core reads it from the bottom edge and the height.
       if (
@@ -478,6 +583,7 @@ export function changeOpenings(entityIds: string[], settings: ParameterSetting[]
       if (missingType !== null) {
         errors.push(missingType);
       }
+      errors.push(...partMaterialErrors(state.attributes, opening, after.get(id) ?? {}));
     }
     if (errors.length > 0) {
       return blockedBy(errors, { ...state, project: { ...state.project, scenes }, parameters: after });

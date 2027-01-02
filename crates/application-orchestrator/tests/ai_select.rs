@@ -274,14 +274,18 @@ fn the_tool_selects_the_windows_of_a_wall_and_names_all_fields_of_a_criterion() 
             "doorType",
             "typeRef",
             "host",
+            "block",
             "id",
+            "part",
             "connectedTo",
             "insideArea",
             "touchesArea"
         ]
     );
     assert!(tool.description.contains("typeRef") && tool.description.contains("host"));
+    assert!(tool.description.contains("block (ID des obersten Blocks"));
     assert!(tool.description.contains("id (ID des Bauteils"));
+    assert!(tool.description.contains("part (welches geförderte Detail"));
     for field in ["connectedTo", "insideArea", "touchesArea"] {
         assert!(tool.description.contains(field), "{}", tool.description);
     }
