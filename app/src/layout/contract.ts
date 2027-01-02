@@ -457,8 +457,8 @@ export interface LengthFormat {
 /**
  * A length, shown and typed as `format` says. Enter or leaving the field commits what was
  * typed, rounded to millimetres, to `onCommit` if it is a number greater than 0 (any number
- * with `signed`) and another than `value`; anything else marks the field and commits nothing.
- * Escape drops what was typed. A field with `readOnly` only shows `value`.
+ * with `signed`, what `allows` says if given) and another than `value`; anything else marks the
+ * field and commits nothing. Escape drops what was typed. A field with `readOnly` only shows `value`.
  */
 export interface InfoboxLengthField {
   readonly kind: "length";
@@ -476,6 +476,8 @@ export interface InfoboxLengthField {
   readonly inherited?: boolean;
   /** Whether it takes 0 and less as well, e.g. „Versatz“ to the Storey. */
   readonly signed?: boolean;
+  /** Which lengths it takes, in metres, instead of `signed`: the bounds of its parameter (#652). */
+  readonly allows?: (metres: number) => boolean;
   /** For a value that overrides the type of a window or door (#345): marked, see {@link InfoboxOverride}. */
   readonly override?: InfoboxOverride;
   /**

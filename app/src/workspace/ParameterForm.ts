@@ -425,7 +425,8 @@ function text(
   return String(value);
 }
 
-function withinBounds(parameter: ParameterDefinition, number: number): boolean {
+/** Whether `number` lies within the bounds of `parameter`; without any, every number does. */
+export function withinBounds(parameter: ParameterDefinition, number: number): boolean {
   const { min, max } = parameter;
   if (min !== null && (min.inclusive ? number < min.value : number <= min.value)) {
     return false;

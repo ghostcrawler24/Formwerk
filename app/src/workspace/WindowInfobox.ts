@@ -19,15 +19,15 @@ import {
 import { useProjectFields } from "./ReadOnlyField";
 import { hasPreviews, previewOptions, useCadAttributeLists } from "./AttributePreviews";
 import type { ChangeHandler } from "./Changes";
-import { valueOf } from "./ParameterForm";
+import { valueOf, withinBounds } from "./ParameterForm";
 import type { Selection } from "./Selection";
 import { infoboxLengthFormat } from "./WallInfobox";
 import { useUnits } from "./Units";
 
 /**
  * The fields of the infobox for a window with the parameter list `parameters` and the values
- * `values` (#332), in the order of the list: each length as a length (the sill height also 0
- * and less, which the check of the kernel only warns), each choice and each Layer as a choice,
+ * `values` (#332), in the order of the list: each length as a length (within the bounds
+ * of its definition, so the sill height also 0 and less, which the check of the kernel only warns), each choice and each Layer as a choice,
  * of those whose condition holds. The description, fields of other kinds and computed lengths
  * (the frame size, #333) are left out; the dialog has them. A computed choice, the direction
  * of rotation after DIN of a door (#335), shows greyed out. The type (#344) is a choice with
@@ -72,7 +72,7 @@ export function windowFields(
             label,
             value: current,
             format,
-            signed: key === "sillHeight",
+            allows: (metres) => withinBounds(definition, metres),
             onCommit: (metres) => parameter(key, metres),
             ...overridden(key),
           },
