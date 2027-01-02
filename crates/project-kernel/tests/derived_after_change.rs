@@ -398,6 +398,60 @@ fn a_detail_that_is_promoted_taken_back_or_moved_derives_its_opening_and_the_wal
     );
 }
 
+/// A window in a slab or a stair is a Validation Error, but it is in the cache key like in that of
+/// a wall (#640), and nothing but its own record names the two together. So they are derived again
+/// when it comes into them, by another host or as a new record, also through a component between.
+#[test]
+fn an_opening_that_comes_into_a_slab_or_a_stair_or_leaves_it_derives_it_again() {
+    const WINDOW: &str = "objects/wall-001/window-001.json";
+    for host in ["slab-002", "stair-001"] {
+        let hosted_by = |id: &'static str| {
+            move |records: &mut every_dependency::Records| {
+                records.get_mut(WINDOW).unwrap()["references"]["hostRef"] = json!(id);
+            }
+        };
+        let mut inside = every_dependency::records();
+        hosted_by(host)(&mut inside);
+        let window = inside[WINDOW].clone();
+        let mut without = inside.clone();
+        without.remove(WINDOW);
+        let mut nested = window.clone();
+        nested["id"] = json!("window-003");
+        nested["references"]["hostRef"] = json!("window-001");
+
+        for (what, derived) in [
+            ("moved in", derived_after(hosted_by(host))),
+            (
+                "moved out",
+                derived_after_in(inside.clone(), hosted_by("wall-001")),
+            ),
+            (
+                "new",
+                derived_after_in(without, |records| {
+                    records.insert(WINDOW.to_string(), window.clone());
+                }),
+            ),
+            (
+                "new in the window in it",
+                derived_after_in(inside.clone(), |records| {
+                    records.insert("objects/wall-001/window-003.json".to_string(), nested);
+                }),
+            ),
+            (
+                "deleted",
+                derived_after_in(inside, |records| {
+                    records.remove(WINDOW);
+                }),
+            ),
+        ] {
+            assert!(
+                derived.contains(&host.to_string()),
+                "{what}, {host}: {derived:?}"
+            );
+        }
+    }
+}
+
 const STAIR: &str = "objects/stair-001/object.json";
 
 /// A stair (#603) reaches from its Base Storey to its Top Storey, and nothing meets it.

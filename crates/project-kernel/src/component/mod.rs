@@ -35,7 +35,7 @@ use std::collections::BTreeMap;
 
 use serde_json::Value;
 
-use cache_inputs::{CacheInput, hosted_inputs, met_inputs, record_inputs};
+use cache_inputs::{CacheInput, hosted_ids, hosted_inputs, met_inputs, record_inputs};
 use types::ComponentTypes;
 
 use crate::component_kind::{ComponentKind, ComponentRole};
@@ -299,14 +299,12 @@ pub trait ComponentModule: Sync {
     /// asks again and derives the component where the answer is another one (#631,
     /// [`crate::DerivedModel::after`]). The answers are only compared with each other. Where
     /// several searches make one, an empty ID stands between what each found, so that a component
-    /// another search finds now is another answer. `None`, the default, for a component nothing
-    /// is searched for, as its own values and its type tell.
-    fn searched_components(
-        &self,
-        _snapshot: &ProjectSnapshot,
-        _json: &Value,
-    ) -> Option<Vec<String>> {
-        None
+    /// another search finds now is another answer. `None` for a component nothing is searched
+    /// for. By default what in it changes its shape, like the default of
+    /// [`ComponentModule::cache_inputs`]: a module with its own inputs there names here whatever
+    /// of them is searched for.
+    fn searched_components(&self, snapshot: &ProjectSnapshot, json: &Value) -> Option<Vec<String>> {
+        Some(hosted_ids(snapshot, string_field(json, "id")?))
     }
 
     /// What [`ComponentModule::cache_inputs`] is for the typed parameters, for the cache keys of
