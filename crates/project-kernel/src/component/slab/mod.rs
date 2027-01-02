@@ -23,7 +23,7 @@ use std::collections::BTreeMap;
 
 use serde_json::{Map, Value, json};
 
-use super::cache_inputs::{CacheInput, storey_output_inputs};
+use super::cache_inputs::{CacheInput, met_inputs, storey_output_inputs};
 use super::contour::contour_key_values;
 use super::placement::turn_bulges;
 use super::shape::{aabb_from_points, plan_point, round_length};
@@ -281,6 +281,21 @@ impl ComponentModule for Slab {
                 .collect()
         });
         Some(rings.unwrap_or_default())
+    }
+
+    /// Its shape, the walls it is cut against and the openings in these whose holes reach into
+    /// it ([`typed::holes_in`]).
+    fn cache_inputs(
+        &self,
+        snapshot: &ProjectSnapshot,
+        json: &Value,
+        partners: &[String],
+    ) -> Vec<CacheInput> {
+        let mut inputs = self.shape_inputs(snapshot, json);
+        inputs.extend(met_inputs(snapshot, partners));
+        let holes = typed::holes_in(snapshot, json, partners);
+        inputs.extend(holes.into_iter().flat_map(|(_, inputs)| inputs));
+        inputs
     }
 
     /// Its top follows its Base Storey too.

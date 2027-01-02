@@ -4,7 +4,8 @@
 
 use serde_json::Value;
 
-use super::corner::{corner_inputs, corner_partner, legs_in};
+use super::Coverage;
+use super::corner::{corner_inputs, corner_partner, legs_in, partner_end};
 use super::slab_below::slab_below_inputs;
 use crate::ProjectSnapshot;
 use crate::ai_access::text_without_ai_access;
@@ -12,9 +13,12 @@ use crate::component::cache_inputs::{
     CacheInput, cad_inputs, material_inputs, storey_inputs, wall_inputs,
 };
 use crate::component::door::pocket;
-use crate::component::types::type_input;
+use crate::component::types::{resolved, type_input};
 use crate::component::{ComponentModule, component_module};
 use crate::component_kind::ComponentRole;
+use crate::connection::WallEnd;
+use crate::numerical_interpretation::wall_axis;
+use crate::plane::TOLERANCE;
 use crate::representation::{Object3d, object_host_reference};
 
 /// What the hole of the opening `json` depends on beside its record and its wall: its type
@@ -87,52 +91,110 @@ fn position_inputs(snapshot: &ProjectSnapshot, json: &Value) -> Vec<CacheInput> 
     inputs
 }
 
-/// The components the wall `wall_id` hosts, in the order of the snapshot's 3D Objects: the text
-/// of each Project Record of a Subblock whose `references.hostRef` names the wall, readable or
-/// not, with its [`ComponentModule::shape_inputs`](crate::component::ComponentModule::shape_inputs);
-/// then each corner window whose second leg the wall cuts out of itself, being its partner
-/// wall (#440), with the same: the leg lies as high as the window, also over a slab below it.
-/// Nothing for a wall without openings, so that its cache key stays as it was.
+/// A hole in a wall: the opening that cuts it out, and what it gives to a cache key.
+struct Hole<'s> {
+    opening: &'s Object3d,
+    /// From and to in project coordinates (metres), at least as far as the hole reaches;
+    /// `None` where its values do not tell.
+    heights: Option<[f64; 2]>,
+    inputs: Vec<CacheInput>,
+}
+
+/// The holes in the wall `wall_id`: of each component it hosts, in the order of the snapshot's
+/// 3D Objects, the text of each Project Record of a Subblock whose `references.hostRef` names
+/// the wall with its
+/// [`ComponentModule::shape_inputs`](crate::component::ComponentModule::shape_inputs); then of
+/// each corner window whose second leg the wall cuts out of itself, being its partner wall
+/// (#440), the same and at which end of the wall the corner lies, which only the wall of the
+/// window tells: the leg lies as high as the window, also over a slab below it.
+fn holes<'s>(snapshot: &'s ProjectSnapshot, wall_id: &str) -> Vec<Hole<'s>> {
+    let hosted = hosted_by(snapshot, wall_id).filter_map(|(opening, module)| {
+        let (record, json) = snapshot.object_record(opening)?;
+        let id = opening.id();
+        let text = format!("\n# hosts {id}\n{}", text_without_ai_access(record));
+        let mut inputs = vec![CacheInput::new(id, text)];
+        inputs.extend(module.shape_inputs(snapshot, json));
+        Some(Hole {
+            opening,
+            heights: heights_in(snapshot, wall_id, json),
+            inputs,
+        })
+    });
+    let legs = legs_in(snapshot, wall_id)
+        .into_iter()
+        .filter_map(|(opening, leg)| {
+            let (record, json) = snapshot.object_record(opening)?;
+            let id = opening.id();
+            let end = partner_end(snapshot, json).map_or("", WallEnd::key);
+            let text = format!(
+                "\n# leg of {id} at {end}\n{}",
+                text_without_ai_access(record)
+            );
+            let mut inputs = vec![CacheInput::new(id, text)];
+            inputs.extend(shape_inputs(snapshot, json));
+            Some(Hole {
+                opening,
+                heights: heights_in(snapshot, wall_id, &leg),
+                inputs,
+            })
+        });
+    hosted.chain(legs).collect()
+}
+
+/// The [`Hole::heights`] of the opening `json` in the wall `wall_id`. A head or sill that slants
+/// (#343) has no end here: how far it goes depends on the thickness and the lean of the wall.
+fn heights_in(snapshot: &ProjectSnapshot, wall_id: &str, json: &Value) -> Option<[f64; 2]> {
+    let (_, wall) = snapshot.object_record(snapshot.first_object(wall_id)?)?;
+    let json = resolved(snapshot, json);
+    let floor = wall_axis(wall)?[0][2];
+    let [bottom, top] = Coverage::of(snapshot, wall, &json)?.up;
+    let slants = |angle: &str| {
+        json.pointer(&format!("/parameters/reveal/{angle}"))
+            .is_some_and(|angle| angle.as_f64() != Some(0.0))
+    };
+    Some([
+        if slants("sillAngle") {
+            f64::NEG_INFINITY
+        } else {
+            floor + bottom
+        },
+        if slants("headAngle") {
+            f64::INFINITY
+        } else {
+            floor + top
+        },
+    ])
+}
+
+/// What the openings of the wall `wall_id` give to its cache key, whose body has their
+/// [`holes`]. Nothing for a wall without openings, so that its cache key stays as it was.
 pub(in crate::component) fn hosted_inputs(
     snapshot: &ProjectSnapshot,
     wall_id: &str,
 ) -> Vec<CacheInput> {
-    let mut inputs = Vec::new();
-    for (object, module) in hosted_by(snapshot, wall_id) {
-        let Some((record, json)) = snapshot
-            .record(object.record_path())
-            .and_then(|record| Some((record, record.json()?)))
-        else {
-            continue;
-        };
-        inputs.push(CacheInput::new(
-            object.id(),
-            format!(
-                "\n# hosts {}\n{}",
-                object.id(),
-                text_without_ai_access(record)
-            ),
-        ));
-        inputs.extend(module.shape_inputs(snapshot, json));
-    }
-    for (object, _) in legs_in(snapshot, wall_id) {
-        let Some((record, json)) = snapshot
-            .record(object.record_path())
-            .and_then(|record| Some((record, record.json()?)))
-        else {
-            continue;
-        };
-        inputs.push(CacheInput::new(
-            object.id(),
-            format!(
-                "\n# leg of {}\n{}",
-                object.id(),
-                text_without_ai_access(record)
-            ),
-        ));
-        inputs.extend(shape_inputs(snapshot, json));
-    }
-    inputs
+    holes(snapshot, wall_id)
+        .into_iter()
+        .flat_map(|hole| hole.inputs)
+        .collect()
+}
+
+/// The openings of the walls `wall_ids` whose holes reach between the heights `bottom` and
+/// `top` of a slab these walls cut (#633), each by its ID with what it gives to the cache key:
+/// there the wall takes nothing from the slab. Also one whose heights cannot be read.
+pub(in crate::component) fn holes_between(
+    snapshot: &ProjectSnapshot,
+    wall_ids: &[String],
+    [bottom, top]: [f64; 2],
+) -> Vec<(String, Vec<CacheInput>)> {
+    wall_ids
+        .iter()
+        .flat_map(|wall| holes(snapshot, wall))
+        .filter(|hole| {
+            hole.heights
+                .is_none_or(|[from, to]| to.min(top) - from.max(bottom) > TOLERANCE)
+        })
+        .map(|hole| (hole.opening.id().to_string(), hole.inputs))
+        .collect()
 }
 
 /// The Subblocks of a known kind the wall `wall_id` hosts, each with the module of its kind.

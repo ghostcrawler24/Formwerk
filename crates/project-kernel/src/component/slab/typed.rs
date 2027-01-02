@@ -9,6 +9,7 @@ use serde_json::Value;
 use super::super::cache_inputs::{CacheInput, input_text};
 use super::super::component_module;
 use super::super::contour::CUT_CONTOUR_LINE_TYPE_REF;
+use super::super::opening::inputs::holes_between;
 use super::cover_hatch::{CoverHatch, read_cover_hatch};
 use super::cutouts::slab_cutouts;
 use super::outline::{OutlinePoint, outline_area, slab_outline, vertices};
@@ -102,8 +103,28 @@ pub(crate) fn slab_with_inputs(
             DerivedOutputKind::SlabParameters,
             &input_text(&text_without_ai_access(record), inputs),
         ),
+        holes: holes_in(snapshot, json, &intersected_walls)
+            .into_iter()
+            .map(|(id, _)| id)
+            .collect(),
         intersected_walls,
     })
+}
+
+/// The windows and doors in the walls `wall_ids`, which the slab `json` is cut against, whose
+/// holes reach into its height (#633), each by its ID with what it gives to the cache key of the
+/// slab; all of these walls where the height of the slab cannot be read.
+pub(super) fn holes_in(
+    snapshot: &ProjectSnapshot,
+    json: &Value,
+    wall_ids: &[String],
+) -> Vec<(String, Vec<CacheInput>)> {
+    let heights = component_module(&ComponentKind::Slab)
+        .and_then(|module| module.bounding_box(snapshot, json))
+        .map_or([f64::NEG_INFINITY, f64::INFINITY], |bounds| {
+            [bounds.min[2], bounds.max[2]]
+        });
+    holes_between(snapshot, wall_ids, heights)
 }
 
 /// The height of the reference line of the slab `json`: the elevation of its Base Storey
@@ -160,8 +181,10 @@ pub(crate) fn slab_top_at(snapshot: &ProjectSnapshot, json: &Value, point: Point
 /// Record's text, of the entries of its Assembly, Building Materials and their Surfaces, of
 /// the ID and elevation of its Base Storey and of the intersection group and visibility of
 /// its Layer, and since #316 of the same of every wall it meets
-/// ([`SlabParameters::intersected_walls`]) and of the walls connected to it: it changes
-/// whenever one of them changes, and only then, not with another component.
+/// ([`SlabParameters::intersected_walls`]), of the values of the walls connected to it and,
+/// since #633, of the windows and doors in it whose holes reach into the slab
+/// ([`SlabParameters::holes`]): it changes whenever one of them changes, and only then, not with
+/// another component.
 #[derive(Debug, Clone, PartialEq)]
 pub struct SlabParameters {
     entity_id: String,
@@ -181,6 +204,7 @@ pub struct SlabParameters {
     slope_dividers: Vec<[Point; 2]>,
     metadata: DerivedOutputMetadata,
     intersected_walls: Vec<String>,
+    holes: Vec<String>,
 }
 
 impl SlabParameters {
@@ -307,5 +331,12 @@ impl SlabParameters {
     /// (`WallParameters::intersected_slabs`). Nothing of it is stored.
     pub fn intersected_walls(&self) -> &[String] {
         &self.intersected_walls
+    }
+
+    /// IDs of the windows and doors in these walls whose holes reach into the height of the slab
+    /// (#633), e.g. a door down to the foot of a wall that stands in it: there the wall takes
+    /// nothing from the slab. The holes of all others lie above or below and do not matter to it.
+    pub fn holes(&self) -> &[String] {
+        &self.holes
     }
 }

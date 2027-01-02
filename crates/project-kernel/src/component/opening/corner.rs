@@ -499,6 +499,12 @@ pub(super) fn corner_inputs(snapshot: &ProjectSnapshot, json: &Value) -> Vec<Cac
         .collect()
 }
 
+/// Which end of its partner wall makes the corner of the corner window `json`, as the wall of
+/// the window names it: from there the second leg is measured. `None` like [`corner_partner`].
+pub(super) fn partner_end(snapshot: &ProjectSnapshot, json: &Value) -> Option<WallEnd> {
+    Corner::of(snapshot, json).map(|corner| corner.partner_end)
+}
+
 /// The corner windows whose second leg lies in the wall `wall_id`, with the record of each
 /// read as that leg ([`Corner::leg_json`]): the windows with a corner hosted by the walls
 /// connected to it whose partner it is.

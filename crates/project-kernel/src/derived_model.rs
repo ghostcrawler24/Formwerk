@@ -188,8 +188,13 @@ impl DerivedModel {
 
         let join_bodies = JoinBodies::after(snapshot, &self.join_bodies, &kept);
         for (position, object) in objects() {
+            // A slab is cut by its walls with their holes (#633).
             let has_others = |kept: &usize| {
                 walls_with_others.contains(object.id())
+                    || join_bodies
+                        .all_partners(position)
+                        .iter()
+                        .any(|partner| walls_with_others.contains(partner))
                     || !join_bodies.has_partners_of(position, &self.join_bodies, *kept)
             };
             let has_a_body = matches!(object.kind(), ComponentKind::Wall | ComponentKind::Slab);

@@ -121,8 +121,9 @@ pub(crate) fn wall_with_inputs(
 /// the wall's ID plus the hash of its Project Record's text, of the entries of its
 /// Assembly, Building Materials and their Surfaces and of the Surfaces of its sides
 /// (`parameters.sideSurfaces`, `parameters.surface`), of the ID and elevation of its Base
-/// and Top Storey, and of the Project Record, CAD entries and Storeys of every wall it is
-/// connected to (its corners depend on them): it changes whenever one of them changes, and only then.
+/// and Top Storey, and of the values, CAD entries and Storeys of every wall it is connected to
+/// (its corners depend on them, not on what such a wall is connected to besides, #633): it
+/// changes whenever one of them changes, and only then.
 /// Since #173 it also holds the intersection group and the visibility of the Layer of the
 /// wall and of each wall it is connected to, but nothing else of a Layer. Since #316 it holds
 /// the same of every slab the wall meets ([`WallParameters::intersected_slabs`]), and not of

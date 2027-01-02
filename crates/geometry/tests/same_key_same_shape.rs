@@ -91,6 +91,22 @@ fn a_component_that_keeps_its_key_keeps_its_shape() {
     records
         .get_mut("cad/layers.json")
         .expect("the Layers are in the project")["entries"] = json!(layers);
+    // `wall-001` ranks above `slab-001`, so that it takes its foot out of the slab.
+    records
+        .get_mut("cad/building-materials.json")
+        .expect("the Building Materials are in the project")["entries"][0]["priority"] = json!(700);
+    // The walls that butt into `wall-010` rank above it, so that they reach into it and are cut
+    // against each other there; `wall-012` is so short that its other end lies within reach of
+    // `wall-011` too, and only which of them stands in `wall-010` tells how.
+    for id in ["wall-011", "wall-012", "wall-013"] {
+        records
+            .get_mut(&format!("objects/{id}/object.json"))
+            .unwrap_or_else(|| panic!("{id} is in the project"))["parameters"]["materialRef"] =
+            json!("material-001");
+    }
+    records
+        .get_mut("objects/wall-012/object.json")
+        .expect("wall-012 is in the project")["placement"]["axis"][0][1] = json!(49.4);
     let walls: Vec<String> = records
         .iter()
         .filter(|(_, record)| record["type"] == "wall")
@@ -159,6 +175,49 @@ fn a_component_that_keeps_its_key_keeps_its_shape() {
                 let_go(&one_side, other, id),
             ));
             changes.push((format!("{id} lets go of {other}"), one_side));
+            // The joint at the other end of the other wall, named by this side only.
+            changes.push((
+                format!("{id} at the other end of {other}"),
+                changed(&records, id, |wall| {
+                    let ends = wall["references"]["connections"]
+                        .as_object_mut()
+                        .expect("connections");
+                    for end in ends
+                        .values_mut()
+                        .flat_map(|ends| ends.as_array_mut().expect("a list"))
+                        .filter(|end| end["wallRef"] == *other)
+                    {
+                        end["end"] = match end["end"].as_str() {
+                            Some("start") => json!("end"),
+                            Some("end") => json!("start"),
+                            _ => continue,
+                        };
+                    }
+                }),
+            ));
+        }
+    }
+    // Each window and door of `wall-001` moved, and lowered into the slab its foot lies in,
+    // where the wall is above the slab.
+    for id in ["window-001", "window-002", "door-001"] {
+        for (what, lowered) in [("moved", false), ("lowered", true)] {
+            let mut records = records.clone();
+            let opening = records
+                .get_mut(&format!("objects/wall-001/{id}.json"))
+                .unwrap_or_else(|| panic!("{id} is in the project"));
+            let parameters = &mut opening["parameters"];
+            if lowered {
+                parameters["heightReference"] = json!("wallBase");
+                let bottom = ["sillHeight", "thresholdHeight"]
+                    .into_iter()
+                    .find(|key| parameters.get(key).is_some())
+                    .expect("a height");
+                parameters[bottom] = json!(0.0);
+            } else {
+                let along = &mut parameters["opening"]["centerDistanceAlongHost"];
+                *along = json!(along.as_f64().expect("a number") - 0.25);
+            }
+            changes.push((format!("{id} {what}"), records));
         }
     }
     // The wall that butts into another stands in it with its other end.

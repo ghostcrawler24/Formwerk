@@ -274,13 +274,13 @@ fn a_wall_that_comes_to_cross_another_in_a_third_or_leaves_it_derives_the_other_
 
 #[test]
 fn a_change_of_the_project_settings_a_material_or_an_assembly_derives_what_depends_on_it() {
-    // Only a pocket door reads the clearance, and its wall has the hole.
+    // Only a pocket door reads the clearance, its wall has the hole, and that wall cuts the slab.
     assert_eq!(
         derived_after(|records| {
             records.get_mut("project.json").unwrap()["settings"] =
                 json!({ "pocketClearance": 0.02 });
         }),
-        ["door-001", "wall-001"]
+        ["door-001", "slab-001", "wall-001"]
     );
     // `material-002` is that of `wall-002` and of the slabs; `wall-001` meets `slab-001`.
     let of_material = derived_after(|records| {
@@ -399,7 +399,7 @@ fn an_entity_a_reference_led_nowhere_to_is_noticed_when_it_comes() {
     assert!(derived.model() == &DerivedModel::of(&after));
     let mut components = derived.components().to_vec();
     components.sort();
-    assert_eq!(components, ["wall-001", "window-001"]);
+    assert_eq!(components, ["slab-001", "wall-001", "window-001"]);
 }
 
 /// A model of only some walls belongs to no state, so nothing is taken from it.

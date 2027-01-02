@@ -85,7 +85,7 @@ fn a_project_keeps_its_cache_keys() {
         cache_keys(&snapshot),
         [
             "wall-001:wall-parameters:497e81a466ae321b",
-            "wall-002:wall-parameters:b5694b6abf1bb46c",
+            "wall-002:wall-parameters:c91e927d7a135cb1",
             "wall-003:wall-parameters:90f0481592e818e5",
             "wall-004:wall-parameters:0b0a3472d801e0be",
             "slab-001:slab-parameters:864204b544bd341d",
