@@ -65,6 +65,38 @@ async projectState() : Promise<Result<ProjectState, ErrorMessage>> {
 }
 },
 /**
+ * Tells what the App shows now (#667): `places` are the floor plans of the active tabs and what
+ * shows through them, `model` says whether a 3D view is visible. The answer to a change has
+ * these floor plans at once, and `draw_pending` computes them first. Nothing is computed here,
+ * and the state stays as it is. What shows through names its place also where
+ * `ProjectState` has no scene of its own for it. It holds until the next call; a project just
+ * opened shows the Erdgeschoss (elevation 0) or the lowest Storey. An error without an open
+ * project.
+ */
+async showPlans(places: ScenePlace[], model: boolean) : Promise<Result<null, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("show_plans", { places, model }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Computes the next piece of `ProjectState.pending` (#667): a floor plan shown, else the bodies
+ * if 3D is visible, else the floor plan nearest to those shown, else the bodies. Bodies come in
+ * short steps, and their scenes with the last one; until then the answer has the
+ * `sceneRevision` it is based on. Its `pending` is what is missing after it; with nothing
+ * missing it changes nothing. An error without an open project.
+ */
+async drawPending() : Promise<Result<DisplayChange, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("draw_pending") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
  * Creates a straight wall in the open project („Wand anlegen“) on the Storey
  * `wall.baseStorey`, with its axis from `wall.start` to `wall.end` (project coordinates in
  * metres) and the parameters `wall.parameters` of its Main Node, e.g. the
@@ -4095,6 +4127,10 @@ gone: ScenePlace[];
  */
 model?: ModelDisplay | null; 
 /**
+ * As `ProjectState.pending`, after this change; left out when nothing is missing any more.
+ */
+pending?: PendingScenes | null; 
+/**
  * As in `ProjectState`, like the fields below: a Layer Combination can have other joins.
  */
 geometryHints: GeometryHint[]; storeys: ProjectStorey[]; views: ProjectView[]; savedViews: ProjectSavedView[]; renovationFilter: string }
@@ -5335,6 +5371,21 @@ export type ParameterState = { state: "missing" } | { state: "set"; value: JsonV
  */
 export type ParameterValue = number | string | boolean | ParameterSetting[][]
 /**
+ * What of the scenes of a state is not computed yet (#667).
+ */
+export type PendingScenes = { 
+/**
+ * The floor plans without their pieces, in the order of `ProjectState`. Each stands in the state
+ * all the same, with its walls, slabs, openings, stairs and `parts`, but without meshes and
+ * tables.
+ */
+plans: ScenePlace[]; 
+/**
+ * Whether bodies are missing: the meshes and geometry hints there are are those of the bodies
+ * built so far.
+ */
+model: boolean }
+/**
  * An action that reports its progress, as the UI knows it.
  */
 export type ProgressAction = 
@@ -5532,6 +5583,11 @@ scenesBelow?: SceneBelow[];
  * The scene of all Storeys together, for the 3D view.
  */
 allStoreysScene: AllStoreysScene; 
+/**
+ * What of the scenes is not computed yet (#667): [`crate::Orchestrator::draw_pending`] brings it
+ * piece by piece. Left out when nothing is missing.
+ */
+pending?: PendingScenes | null; 
 /**
  * Name of the Undo Step that Rückgängig takes back next, e.g. „Wand anlegen“; `null`
  * if there is none.
@@ -5953,7 +6009,11 @@ planKeys: ScenePlanKey[];
  * The IDs of all components shown, in their order, if some of them have no floor plan because
  * the engine rejects them; left out, those of `planKeys` are all.
  */
-shown?: string[] | null; surfaces: SceneSurface[]; hatchPatterns: SceneHatchPattern[]; pens: ScenePen[]; lineTypes: SceneLineType[]; penSetId: string | null; appearances?: SceneAppearance[] | null; 
+shown?: string[] | null; 
+/**
+ * As [`StoreyScene::parts`].
+ */
+parts: ScenePart[]; surfaces: SceneSurface[]; hatchPatterns: SceneHatchPattern[]; pens: ScenePen[]; lineTypes: SceneLineType[]; penSetId: string | null; appearances?: SceneAppearance[] | null; 
 /**
  * The data of components shown that the UI does not have, or has otherwise.
  */
@@ -6246,6 +6306,22 @@ pen: number;
  * Whether it is the outline of a cut area or a view line of a wall below the cut plane.
  */
 kind: OutlineKind }
+/**
+ * A component a floor plan shows, whether its body is built yet or not (#667).
+ */
+export type ScenePart = { 
+/**
+ * ID of the component's 3D Object.
+ */
+entityId: string; 
+/**
+ * Whether its Layer is locked (#171).
+ */
+locked: boolean; 
+/**
+ * Whether the AI may change it (#225).
+ */
+aiAccess: AiAccess }
 /**
  * A pen of the Pen Set.
  */
@@ -6733,6 +6809,12 @@ export type StoreyScene = {
  * ID of the Storey.
  */
 storeyId: string; 
+/**
+ * Every component the floor plan shows (#667), in the order it draws them: to select them, for
+ * their locks and the lists, also where the floor plan or the bodies are not computed yet. A
+ * component the engine is known to reject is missing, like its meshes, except a window or door.
+ */
+parts: ScenePart[]; 
 /**
  * One display mesh per layer of each wall of the Storey with typed wall parameters,
  * in the order of the project's 3D Objects and then of the layers. A wall the engine
