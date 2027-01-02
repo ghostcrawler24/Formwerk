@@ -14,7 +14,6 @@ import type {
   SceneOpening,
   SceneWall,
 } from "../backend/BackendClient";
-import { useMeshStore } from "../backend/BackendContext";
 import type { ActionIcon, InfoboxField, LengthFormat } from "../layout/contract";
 import {
   alongAndAcross,
@@ -163,7 +162,6 @@ export function useOpeningTool(
 ): OpeningToolState {
   const { tool, label, subject, title, onlyInAWall, bottomKey, standard, byClick } = description;
   const { scene, on, elevation, handleChange } = context;
-  const meshStore = useMeshStore();
   const units = useUnits();
   const format = useMemo(() => infoboxLengthFormat(units), [units]);
   const [anchor, setAnchor] = useSessionSetting(description.anchor);
@@ -210,7 +208,6 @@ export function useOpeningTool(
       centre,
       scene,
       elevation,
-      meshStore.geometry,
     );
     return above === null
       ? null

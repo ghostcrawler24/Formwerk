@@ -1,5 +1,6 @@
 import { vi } from "vitest";
 
+import { mockSlabMesh } from "../src/backend/mock/Scene";
 import { MockBackendClient, mockProject, mockStoreyScene } from "../src/backend/MockBackendClient";
 
 // Projects whose core puts off what nobody sees (#667), for the tests of its deliveries.
@@ -11,11 +12,13 @@ export const OTHER_FOLDER = "C:\\Projekte\\Gartenhaus";
 /**
  * Musterhaus with a wall on each of three Storeys: wall-001 on the Erdgeschoss, wall-002 on the
  * Obergeschoss and wall-003 on the Dachgeschoss. With `defersDrawing`, the mock answers like the
- * desktop app; without it, every answer has all. With `cellar`, wall-004 stands on a Keller below.
+ * desktop app; without it, every answer has all. With `cellar`, wall-004 stands on a Keller below;
+ * with `freeform`, freeform-001 on the Erdgeschoss, of which a scene has nothing but its body.
  */
 export function musterhausBackend({
   defersDrawing = true,
   cellar = false,
+  freeform = false,
 } = {}): MockBackendClient {
   const project = mockProject(FOLDER, "Musterhaus");
   project.storeys = [
@@ -42,6 +45,17 @@ export function musterhausBackend({
     mockStoreyScene("storey-roof", [wall("wall-003", 6)]),
     ...(cellar ? [mockStoreyScene("storey-cellar", [wall("wall-004", -3)])] : []),
   ];
+  if (freeform) {
+    const box: [number, number][] = [
+      [1, 1],
+      [3, 1],
+      [3, 2],
+      [1, 2],
+    ];
+    const [ground] = project.scenes;
+    const meshes = [...ground.meshes, mockSlabMesh("freeform-001", box, 1, 1)];
+    project.scenes[0] = { ...ground, meshes };
+  }
   const other = mockProject(OTHER_FOLDER, "Gartenhaus");
   other.scenes = [mockStoreyScene("storey-ground", [wall("wall-001", 0)])];
   return new MockBackendClient({
@@ -53,6 +67,9 @@ export function musterhausBackend({
           { id: "wall-001", objectType: "wall", storeyId: "storey-ground" },
           { id: "wall-002", objectType: "wall", storeyId: "storey-upper" },
           { id: "wall-003", objectType: "wall", storeyId: "storey-roof" },
+          ...(freeform
+            ? [{ id: "freeform-001", objectType: "freeform", storeyId: "storey-ground" }]
+            : []),
         ],
       },
       [OTHER_FOLDER]: { project: other },

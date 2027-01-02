@@ -15,7 +15,7 @@ import { findToolButton } from "./shellButtons";
 
 // Der Bezug der Höhe in den Werkzeugen *Fenster* und *Tür* (#556): Was die Öffnung an einer Stelle
 // überschneidet und worauf sie fängt, richtet sich nach der Höhe, auf der sie wirklich liegt, z. B.
-// ab der Oberkante der Decke unter ihr. Gibt die Szene sie nicht her, entscheidet der Kern.
+// ab der Oberkante der Decke unter ihr, auch solange die Wand keinen Körper hat (#667).
 
 const FOLDER = "C:\\Projekte\\Musterhaus";
 
@@ -67,19 +67,22 @@ function slab(top: number, right = 6, more: Partial<SceneSlab> = {}): SceneSlab 
 
 /**
  * The mock with Musterhaus: wall-001, its floor at `floor`, with `there`, over the `slabs`, and
- * the presets `toolPresets`. With `cut` its mesh ends below its top, as cut by a slab.
+ * the presets `toolPresets`. With `cut` its mesh ends below its top, as cut by a slab; with
+ * `defersDrawing` its body comes later, as in the desktop app (#667).
  */
 function musterhausBackend({
   there,
   slabs = [],
   floor = 0,
   cut = false,
+  defersDrawing = false,
   toolPresets = {},
 }: {
   there: SceneOpening;
   slabs?: SceneSlab[];
   floor?: number;
   cut?: boolean;
+  defersDrawing?: boolean;
   toolPresets?: Record<string, Record<string, ParameterValue | null>>;
 }): MockBackendClient {
   const project = mockProject(FOLDER, "Musterhaus");
@@ -95,6 +98,7 @@ function musterhausBackend({
     recentProjects: [{ folder: FOLDER, name: "Musterhaus", lastOpened: "2026-12-29T09:30:00Z" }],
     toolPresets,
     folders: { [FOLDER]: { project } },
+    defersDrawing,
   });
 }
 
@@ -198,18 +202,38 @@ test.each(["projectZero", "storey"])(
   },
 );
 
-test("where the scene does not tell the height the click goes in and the core decides", async () => {
+test("the height also counts where a slab cuts the body of the wall", async () => {
+  const plan = await openTool(
+    musterhausBackend({
+      there: opening(0.9, 2.15),
+      cut: true,
+      toolPresets: { window: { heightReference: "projectZero" } },
+    }),
+    "Fenster",
+  );
+
+  expect(await blockedAt(plan, 2)).toBe(true);
+});
+
+test.each([
+  ["projectZero", []],
+  ["slabTop", [slab(1.9)]],
+])("the height from %s is checked before the body of the wall is built", async (heightReference, slabs) => {
+  // Each 0.9 m above the floor of the wall at 1 m, where window-001 is; above its project zero
+  // or without the floor, the window would lie over it.
+  const sillHeight = heightReference === "slabTop" ? 0 : 1.9;
   const backend = musterhausBackend({
-    there: opening(0.9, 2.15),
-    cut: true,
-    toolPresets: { window: { heightReference: "projectZero" } },
+    there: opening(0.9, 1.5),
+    floor: 1,
+    slabs,
+    defersDrawing: true,
+    toolPresets: { window: { heightReference, sillHeight } },
   });
-  const createWindow = vi.spyOn(backend, "createWindow");
+  vi.spyOn(backend, "drawPending").mockReturnValue(new Promise(() => {}));
   const plan = await openTool(backend, "Fenster");
+  const state = await backend.projectState();
+  expect(state.status === "ok" && state.data.allStoreysScene.meshes).toEqual([]);
 
-  expect(await blockedAt(plan, 2)).toBe(false);
-  click(plan, 2);
-  click(plan, 2, 0.6);
-
-  await waitFor(() => expect(createWindow).toHaveBeenCalledOnce());
+  expect(await blockedAt(plan, 2)).toBe(true);
+  expect(await blockedAt(plan, 4.5)).toBe(false);
 });

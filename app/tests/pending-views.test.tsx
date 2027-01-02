@@ -114,15 +114,16 @@ test("3D füllt sich nach, seine Bauteile sind schon vorher wählbar", async () 
 });
 
 test("ein Bauteil ohne Körper steht in der Liste und gilt nicht als eines ohne Zeichenwerkzeug", async () => {
-  const { backend, drawing } = await openPlan();
-  const asked = vi.spyOn(backend, "selectByCriteria");
+  const shown = musterhausBackend({ freeform: true });
+  const asked = vi.spyOn(shown, "selectByCriteria");
+  const { drawing } = await openPlan(shown);
 
-  await selectInPanel("wall-001");
+  await selectInPanel("freeform-001");
 
-  await expectHint("wall-001");
+  await expectHint("freeform-001");
   expect(asked).not.toHaveBeenCalled();
   drawing.deliverAll();
-  await expectHint("wall-001");
+  await expectHint("freeform-001");
 });
 
 test("nach einem Fehler holt der Wechsel auf ein fehlendes Geschoss es trotzdem", async () => {
@@ -153,15 +154,13 @@ test("Strg+A in 3D nimmt ohne Körper nur, was der Umbau-Filter zeigt", async ()
   fireEvent.keyDown(document.body, { key: "F3" });
   await screen.findByRole("img", { name: "3D" });
 
-  // „Neu und Bestand“
-  fireEvent.change(
-    within(screen.getByRole("main")).getByRole("combobox", { name: "Umbau-Filter" }),
-    { target: { value: "renovation-filter-002" } },
-  );
-  await waitFor(() => {
-    fireEvent.keyDown(document.body, { key: "a", ctrlKey: true });
-    expect(document.querySelector(".statusbar-hint")).toHaveTextContent("2 Bauteile ausgewählt");
-  });
+  const filter = within(screen.getByRole("main")).getByRole("combobox", { name: "Umbau-Filter" });
+  fireEvent.change(filter, { target: { value: "renovation-filter-002" } });
+  await waitFor(() => expect(filter).toHaveDisplayValue("Neu und Bestand"));
+
+  fireEvent.keyDown(document.body, { key: "a", ctrlKey: true });
+
+  await expectHint("2 Bauteile ausgewählt");
 });
 
 /** Draws a Markierungsbereich from `from` to `to` in the plan around the middle of wall-001. */

@@ -282,6 +282,14 @@ export function partsOf({ meshes, openings }: Pick<StoreyScene, "meshes" | "open
   return [...parts.values()];
 }
 
+/** The floor of `wall` of `scene`: the lowest z of its mesh, which the changes keep up to date. */
+function floorOf({ meshes }: MockStoreyScene, wall: SceneWall): number {
+  const heights = (
+    meshes.find(({ entityId }) => entityId === wall.entityId)?.positions ?? []
+  ).filter((_, index) => index % 3 === 2);
+  return heights.length === 0 ? wall.floor : Math.min(...heights);
+}
+
 /** The data of a straight wall from `start` to `end` without connections, as the core sends it. */
 export function mockSceneWall(
   entityId: string,
@@ -290,6 +298,7 @@ export function mockSceneWall(
   {
     thickness = 0.24,
     height = 2.8,
+    elevation = 0,
     referenceOffset = thickness / 2,
     arcAngle = 0,
   }: MockWallMeasures = {},
@@ -303,6 +312,7 @@ export function mockSceneWall(
     arcAngle,
     thickness,
     height,
+    floor: elevation,
     referenceOffset,
     connections: { start: [], end: [] },
   };
@@ -867,6 +877,7 @@ export function derivedState(
           ),
         walls: scene.walls
           .filter((wall) => shown(wall.entityId))
+          .map((wall) => ({ ...wall, floor: floorOf(scene, wall) }))
           .map((wall) => withAiAccess(withLock(wall, locked), state.lockedForAi)),
         slabs: scene.slabs
           ?.filter((slab) => shown(slab.entityId))
@@ -1151,11 +1162,7 @@ function windowMeshes(state: MockProjectState, scene: MockStoreyScene): MockMesh
       x: from[0] + ((to[0] - from[0]) / length) * distance,
       y: from[1] + ((to[1] - from[1]) / length) * distance,
     });
-    // The floor of the wall: the lowest z of its mesh.
-    const heights = (
-      scene.meshes.find(({ entityId }) => entityId === wall.entityId)?.positions ?? []
-    ).filter((_, index) => index % 3 === 2);
-    const elevation = heights.length === 0 ? 0 : Math.min(...heights);
+    const elevation = floorOf(scene, wall);
     return [
       mockWallMesh(opening.entityId, along(gap), along(length - gap), {
         thickness: wall.thickness + 0.02,

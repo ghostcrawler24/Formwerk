@@ -31,6 +31,7 @@ function wall(entityId: string, start: [number, number], end: [number, number]):
     connections: { start: [], end: [] },
     thickness: 0.24,
     height: 2.8,
+    floor: 0,
     referenceOffset: 0.12,
   };
 }

@@ -193,11 +193,12 @@ function placedWall(
   // The offset of the floor of the wall above its Storey, which the cut plane and the height
   // of its openings count from (#302).
   const baseOffset = typeof values.baseOffset === "number" ? values.baseOffset : null;
+  const floor = storey.elevation + (baseOffset ?? 0);
   const mesh = mockWallMesh(
     entityId,
     { x: wall.start[0], y: wall.start[1] },
     { x: wall.end[0], y: wall.end[1] },
-    { thickness, height, elevation: storey.elevation + (baseOffset ?? 0), referenceOffset, arcAngle },
+    { thickness, height, elevation: floor, referenceOffset, arcAngle },
   );
   const newWall: SceneWall = {
     entityId,
@@ -205,6 +206,7 @@ function placedWall(
     arcAngle,
     thickness,
     height,
+    floor,
     referenceOffset,
     connections,
   };
