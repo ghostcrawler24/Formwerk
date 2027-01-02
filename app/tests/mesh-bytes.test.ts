@@ -3,7 +3,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, test } from "vitest";
 
-import { meshesFromBytes, trianglesOfPolygon } from "../src/backend/MeshBytes";
+import { meshesFromBytes } from "../src/backend/MeshBytes";
 import { areaOf } from "./planGeometrySupport";
 
 /*
@@ -73,9 +73,9 @@ test("the reader gives the floor plans the core wrote, by their Plan-Geometrie-S
   expect(plans.size).toBe(2);
   const [wall, slab] = [...plans.values()];
   const areas = [wall, slab].map((plan) => ({
-    fills: plan.fills.map((polygon) => areaOf(trianglesOfPolygon(plan, polygon))),
-    outlines: plan.outlines.map((polygon) => areaOf(trianglesOfPolygon(plan, polygon))),
-    areas: plan.areas.map((polygon) => areaOf(trianglesOfPolygon(plan, polygon))),
+    fills: plan.fills.map((polygon) => areaOf(plan, polygon)),
+    outlines: plan.outlines.map((polygon) => areaOf(plan, polygon)),
+    areas: plan.areas.map((polygon) => areaOf(plan, polygon)),
   }));
   // The wall is 4 m long and 0.24 m thick, the slab 4 × 2 m.
   expect(areas[0].fills).toEqual([expect.closeTo(0.96, 5)]);
@@ -87,8 +87,8 @@ test("the reader gives the floor plans the core wrote, by their Plan-Geometrie-S
   expect(areas[1].areas).toEqual([expect.closeTo(7, 5)]);
   // The positions count from the first corner of the outline.
   for (const plan of [wall, slab]) {
-    const [outline] = plan.outlines;
-    expect([...trianglesOfPolygon(plan, outline).positions.slice(0, 2)]).toEqual([0, 0]);
+    const first = 2 * plan.outlines[0].firstVertex;
+    expect([...plan.positions.slice(first, first + 2)]).toEqual([0, 0]);
     expect([plan.positions.buffer, plan.indices.buffer]).toEqual([bytes, bytes]);
   }
   expect(slab.anchor).toEqual([0, 1]);

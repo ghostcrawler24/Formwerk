@@ -16,9 +16,11 @@ import {
   viewportDrawCount,
   type DrawCounts,
   type ViewportOptions,
+  type ViewportPlanTriangles,
   type ViewportScene,
 } from "../src/viewport";
 import { showingMocks } from "./meshSupport";
+import { backendTriangles } from "./planAreas";
 import { lineMesh, planMesh, planMeshes } from "./planLines";
 import { type Copy, renderers, watchCopies } from "./rendererStandIn";
 
@@ -35,6 +37,8 @@ vi.mock("three", async (importOriginal) => ({
  */
 
 const opened: { viewport: Viewport; host: HTMLElement }[] = [];
+/** The triangles the backend gives for the scenes shown, by Plan-Geometrie-Schlüssel. */
+const triangles = new Map<string, ViewportPlanTriangles>();
 let copies: Copy[] = [];
 /** The tabs of the test, open until they are aborted. */
 const tabs: AbortController[] = [];
@@ -60,7 +64,10 @@ function open(options: Partial<ViewportOptions> = {}, size?: { width: number; he
     Object.defineProperty(host, "clientHeight", { value: size.height });
   }
   document.body.append(host);
-  const viewport = new Viewport(host, options);
+  const viewport = new Viewport(host, {
+    planGeometryOf: (geometryKey) => triangles.get(geometryKey),
+    ...options,
+  });
   const view = { viewport, host };
   opened.push(view);
   return view;
@@ -95,6 +102,8 @@ function scene(id: string, y = 0): ViewportScene {
     [4, y + 0.4],
     [0, y + 0.4],
   ];
+  const geometryKey = `${id} ${y}`;
+  triangles.set(geometryKey, backendTriangles([points], [points]));
   return {
     cutPolygons: [
       { entityId: id, points, layers: [0], hatchPatternId: "solid", foregroundPen: 1, backgroundPen: 1 },
@@ -103,7 +112,7 @@ function scene(id: string, y = 0): ViewportScene {
     lines: [{ entityId: id, points, pen: 1, kind: "contour", layer: null }],
     hatchPatterns: [{ id: "solid", kind: "solid", lines: [], scale: "paper", opacity: 60 }],
     pens: [{ number: 1, color: "#101010", width: 0.5 }],
-    planKeys: [{ entityId: id, planKey: `${id} ${y}`, geometryKey: `${id} ${y}` }],
+    planKeys: [{ entityId: id, planKey: `${id} ${y}`, geometryKey }],
   };
 }
 

@@ -6,7 +6,6 @@ import { expect, test } from "vitest";
 import type { ErrorMessage, MeshGeometry, Result } from "../src/backend/BackendClient";
 import {
   meshesFromBytes,
-  trianglesOfPolygon,
   type PlanGeometry,
   type PlanPolygon,
 } from "../src/backend/MeshBytes";
@@ -82,7 +81,7 @@ test("of the same polygons the mock gives the floor plans the core gives (#662)"
         plan[name].map((polygon) => [
           polygon.firstVertex,
           polygon.vertexCount,
-          expect.closeTo(areaOf(trianglesOfPolygon(plan, polygon)), 5),
+          expect.closeTo(areaOf(plan, polygon), 5),
         ]),
       ]),
     ),
@@ -96,7 +95,7 @@ test("of the same polygons the mock gives the floor plans the core gives (#662)"
         plan[name].map((polygon) => [
           polygon.firstVertex,
           polygon.vertexCount,
-          areaOf(trianglesOfPolygon(plan, polygon)),
+          areaOf(plan, polygon),
         ]),
       ]),
     ),
@@ -125,7 +124,7 @@ test("like the core, the mock names the area of a slab beside its cut-outs, and 
 
   const filledBy = (plan: PlanGeometry) =>
     (["outlines", "areas"] as const).map((name) =>
-      plan[name].map((polygon) => areaOf(trianglesOfPolygon(plan, polygon)).toFixed(4)),
+      plan[name].map((polygon) => areaOf(plan, polygon).toFixed(4)),
     );
   expect([...plans.values()].map(filledBy)).toEqual(golden.map(filledBy));
   expect(filledBy(plans.get("slab")!)).toEqual([["8.0000"], ["7.0000"]]);
@@ -153,7 +152,7 @@ test("the mock gives the triangles of every floor plan its scenes name (#662)", 
         own.map(({ points }) => points.length),
       );
       for (const polygon of [...plan.outlines, ...plan.fills]) {
-        expect(areaOf(trianglesOfPolygon(plan, polygon))).toBeGreaterThan(0);
+        expect(areaOf(plan, polygon)).toBeGreaterThan(0);
       }
       if (cutPolygons !== null) {
         expect(plan.fills).toHaveLength(

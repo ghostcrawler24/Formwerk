@@ -31,7 +31,7 @@ export class PlanDrawing {
   /** The floor plan's cut of the scene. */
   readonly plan: PlanShapes;
   /** Everything drawn by its outlines beside the scene, by its source. */
-  readonly layers: Readonly<
+  readonly sources: Readonly<
     Record<"underlay" | "overlays" | "proposed" | "marks" | "comparison", PlanOutlines>
   >;
   /** What the viewport on it draws itself, and removes again when it goes. */
@@ -56,7 +56,7 @@ export class PlanDrawing {
     this.plan = new PlanShapes({ origin, pens }, planGeometryOf, colours);
     this.#outlineMaterials = new OutlineMaterials(pens);
     const shared = { origin, materials: this.#outlineMaterials, planGeometryOf };
-    this.layers = {
+    this.sources = {
       underlay: new PlanOutlines({ name: "underlay", order: UNDERLAY_ORDER }, shared),
       overlays: new PlanOutlines({ name: "overlays", order: OVERLAY_ORDER }, shared),
       proposed: new PlanOutlines({ name: "proposed", order: OVER_SCENE_ORDER }, shared),
@@ -67,12 +67,12 @@ export class PlanDrawing {
     this.referenceLines.name = "referenceLines";
     this.scene.add(
       this.grid,
-      this.layers.underlay.group,
-      this.layers.overlays.group,
+      this.sources.underlay.group,
+      this.sources.overlays.group,
       this.plan.buffers,
-      this.layers.proposed.group,
-      this.layers.marks.group,
-      this.layers.comparison.group,
+      this.sources.proposed.group,
+      this.sources.marks.group,
+      this.sources.comparison.group,
       this.referenceLines,
       this.preview,
     );
@@ -96,11 +96,11 @@ export class PlanDrawing {
     this.#drawCount ??= new DrawCount(this.scene, this.camera, () => this.calls, {
       storey: [this.plan.buffers],
       grid: [this.grid],
-      underlay: [this.layers.underlay.group],
-      overlays: [this.layers.overlays.group],
-      proposed: [this.layers.proposed.group],
-      marks: [this.layers.marks.group],
-      comparison: [this.layers.comparison.group],
+      underlay: [this.sources.underlay.group],
+      overlays: [this.sources.overlays.group],
+      proposed: [this.sources.proposed.group],
+      marks: [this.sources.marks.group],
+      comparison: [this.sources.comparison.group],
       referenceLines: [this.referenceLines],
       preview: [this.preview],
     });
@@ -114,13 +114,13 @@ export class PlanDrawing {
 
   /** Leaves the view: only the buffers of the plan and of what lies beside it stay. */
   rest(): void {
-    Object.values(this.layers).forEach((layer) => layer.show([]));
+    Object.values(this.sources).forEach((source) => source.show([]));
     this.plan.setHighlighted(new Set());
   }
 
   /** Frees all it draws. */
   dispose(): void {
-    Object.values(this.layers).forEach((layer) => layer.clear());
+    Object.values(this.sources).forEach((source) => source.clear());
     this.#outlineMaterials.dispose();
     this.plan.dispose();
     this.#renderer?.release();

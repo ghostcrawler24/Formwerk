@@ -2041,7 +2041,7 @@ Vor und nach [#625](https://github.com/ghostcrawler24/Formwerk/issues/625), 5000
 
 Die Strecke für die Abnahmekriterien des Grundrisses ([#658](https://github.com/ghostcrawler24/Formwerk/issues/658)), aufgenommen mit `app/e2e/plan-baseline.e2e.ts` (Aufruf in [`app/README.md`](../../app/README.md#grundriss-messen-und-vergleichen)). **Noch nicht gemessen:** Die Tabellen kommen aus `zeiten.md` und `zaehler.md` des Laufs, die Umstände aus `bedingungen.md`.
 
-- **Zoom:** 60 Ereignisse des Mausrads über der Mitte, eines je Bild, zehn Läufe abwechselnd hinein und hinaus. Gemessen ist der Abstand zweier Animation Frames, dazu der längste Abstand je Lauf und der längste in der Sekunde danach, in der die Linien neu gebaut werden. Die Ereignisse erzeugt das Skript in der Seite.
+- **Zoom:** 60 Ereignisse des Mausrads über der Mitte, eines je Bild, zehn Läufe abwechselnd hinein und hinaus. Gemessen ist der Abstand zweier Animation Frames, dazu der längste Abstand je Lauf und der längste in der Sekunde danach. In ihr wurden vor M29 die Linien neu gebaut; seit [#660](https://github.com/ghostcrawler24/Formwerk/issues/660) baut der Zoom nichts. Die Ereignisse erzeugt das Skript in der Seite.
 - **Geschosswechsel:** vom Klick im Geschoss-Umschalter bis zum Animation Frame nach dem, der die Szene gerendert hat.
 - **Stiftset und Umbau-Filter:** von der Auswahl bis zum Ende von `formwerk-profile:command-to-frame`.
 - **Vergleich:** vom Klick auf *Vergleich* bis zum Animation Frame nach dem, der ihn gerendert hat, also mit der Antwort des Backends.

@@ -249,7 +249,7 @@ export class Viewport {
   /** What the Compare Mode draws from its base, over the scene. */
   readonly #comparisonShapes: ComparisonShapes;
   /** Everything drawn by its outlines beside the scene, by its source. */
-  readonly #layers: PlanDrawing["layers"];
+  readonly #sources: PlanDrawing["sources"];
 
   /** What the view shows: the project point in its middle and the scale. */
   #centre: ProjectPoint = { x: 0, y: 0 };
@@ -308,7 +308,7 @@ export class Viewport {
     });
     this.#drawing.planGeometryOf = options.planGeometryOf;
     this.#plan = this.#drawing.plan;
-    this.#layers = this.#drawing.layers;
+    this.#sources = this.#drawing.sources;
     this.#gridShapes = this.#drawing.grid;
     this.#referenceShapes = this.#drawing.referenceLines;
     this.#previewShapes = this.#drawing.preview;
@@ -373,14 +373,14 @@ export class Viewport {
     this.#gridMajorMaterial = gridMaterial(1);
     this.#gridMinorMaterial = gridMaterial(0.45);
     this.#underlayColour = colour("--dim", "#86868b").getStyle();
-    this.#overlays = new OverlayShapes(this.#layers.overlays, (value) => this.#cssColour(value));
+    this.#overlays = new OverlayShapes(this.#sources.overlays, (value) => this.#cssColour(value));
     this.#proposed = new ProposedOutlines(
-      this.#layers.proposed,
+      this.#sources.proposed,
       colour("--accent", "#0a84ff").getStyle(),
       colour("--dim", "#86868b").getStyle(),
     );
-    this.#marks = new MarkShapes(this.#layers.marks);
-    this.#comparisonShapes = new ComparisonShapes(this.#layers.comparison);
+    this.#marks = new MarkShapes(this.#sources.marks);
+    this.#comparisonShapes = new ComparisonShapes(this.#sources.comparison);
 
     this.#listen();
     onPixelRatioChange(this.#listening.signal, () => {
@@ -428,7 +428,7 @@ export class Viewport {
    * hotspot or a highlight never finds it, and a new scene keeps it.
    */
   setUnderlay(underlay: ViewportUnderlay | null): void {
-    this.#layers.underlay.show(
+    this.#sources.underlay.show(
       underlay === null ? [] : underlayOutlines(underlay, this.#underlayColour),
     );
     this.#requestRender();
@@ -669,7 +669,7 @@ export class Viewport {
    */
   reveal(entityIds: readonly string[], places: readonly ProjectPoint[] = []): void {
     const wanted = new Set(entityIds);
-    const box = this.#plan.boxOf(wanted).union(this.#layers.proposed.boxOf(wanted));
+    const box = this.#plan.boxOf(wanted).union(this.#sources.proposed.boxOf(wanted));
     for (const { x, y } of places) {
       box.expandByPoint(new Vector3(x, y, 0));
     }
@@ -704,7 +704,7 @@ export class Viewport {
       pixelsPerMetre: this.#pixelsPerMetre,
       centre: this.#centre,
       objectIds: this.#plan.entityIds,
-      underlayIds: this.#layers.underlay.components.map(({ entityId }) => entityId),
+      underlayIds: this.#sources.underlay.components.map(({ entityId }) => entityId),
       overlays: this.#overlays.content(),
       preview: this.#preview.map((shape) =>
         shape.kind === "outlines"

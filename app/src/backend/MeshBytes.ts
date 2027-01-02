@@ -275,26 +275,6 @@ function planFitsTogether(plan: PlanGeometry): boolean {
   );
 }
 
-/** The triangles of one polygon, ready for a buffer of its own. */
-export interface PolygonTriangles {
-  /** Its points as consecutive x, y, from the anchor of its component on. */
-  readonly positions: Float32Array<ArrayBuffer>;
-  /** Every three indices into these points form one triangle, counter-clockwise. */
-  readonly indices: Uint32Array<ArrayBuffer>;
-}
-
-/**
- * The triangles of `polygon`, one of the `fills`, `outlines` or `areas` of `plan`. Its positions are
- * a view into those of `plan`, its indices are its own.
- */
-export function trianglesOfPolygon(plan: PlanGeometry, polygon: PlanPolygon): PolygonTriangles {
-  const { firstVertex, vertexCount, start, count } = polygon;
-  return {
-    positions: plan.positions.subarray(2 * firstVertex, 2 * (firstVertex + vertexCount)),
-    indices: plan.indices.slice(start, start + count).map((index) => index - firstVertex),
-  };
-}
-
 function damaged(reason: string): Error {
   return new Error(`Die Mesh-Daten sind beschädigt: ${reason}.`);
 }

@@ -7,8 +7,8 @@
  *    Bauteile“ up to the end (#502), the project is opened once.
  * 2. meanwhile the window reacts (#501): it is maximised and restored before the bar is through.
  *    The start screen has no menu; that one is opened in step 5.
- * 3. the wheel over one of the houses: the camera follows at once, the floor plan is built anew
- *    once, after the last event (#505).
+ * 3. the wheel over one of the houses: the camera follows at once, and nothing of the storey is
+ *    built or written anew for it (#660).
  * 4. a partition wall moved by 1 m, Strg+Z sent before the answer to it: they take effect in this
  *    order, also Wiederholen, Rückgängig, Wiederholen in one go; the history and the files on disk
  *    follow.
@@ -18,8 +18,9 @@
  *
  * What passes too fast to be read from outside, e.g. the bar, a recorder in the window notes from
  * before the click on ({@link startRecorder}). The time of a command comes from the measures the
- * app leaves itself (`formwerk-profile:receive-state`, #491). There is none for the new floor plan
- * after zooming, so the recorder watches what the view hands to WebGL.
+ * app leaves itself (`formwerk-profile:receive-state`, #491). There is none for the frames of the
+ * floor plan, so the recorder watches what its renderer hands to WebGL and copies into the view. What
+ * was built for them the view counts itself (`DrawCount`), in an app with `FORMWERK_PROFILE=1`.
  *
  * The demo waits for states, never for a time, so it holds on a busy computer too. It leaves
  * pictures in `target/demo-m26/`.
@@ -37,6 +38,7 @@ import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { Key, type ChainablePromiseElement } from "webdriverio";
 
+import type { DrawCounts } from "../src/viewport/DrawCount";
 import { cargoTarget, startDesktopApp, type DesktopApp } from "./desktopApp";
 import { chooseLeftTab, menuButton, panelSwitch, titleBar, toolButton } from "./shellButtons";
 import { step } from "./step";
@@ -105,6 +107,8 @@ beforeAll(async () => {
   // An empty global Git configuration for the test's own Git calls.
   writeFileSync(path.join(temporary, "gitconfig"), "");
   generateProject();
+  // The counter of the floor plan is there with it.
+  process.env.FORMWERK_PROFILE = "1";
   app = await startDesktopApp({
     pickedFolder: projectFolder,
     userDataFolder: path.join(temporary, "user-data"),
@@ -124,7 +128,7 @@ afterAll(async () => {
 /** The entries of „Projekt“ that stay greyed out while the tab shown is no Saved View (#581). */
 const WITHOUT_SAVED_VIEW = ["Saved View speichern", "Saved View zurücksetzen"] as const;
 
-test("the demo of M26: a project of 1000 components opens with a bar while the window stays usable, zooming builds the plan once, Verschieben and Rückgängig keep their order, and a branch switch shows its bar", async () => {
+test("the demo of M26: a project of 1000 components opens with a bar while the window stays usable, zooming builds nothing of the plan, Verschieben and Rückgängig keep their order, and a branch switch shows its bar", async () => {
   await step(`1. „Projekt öffnen“ clicked three times: the bar counts to ${COMPONENTS} Bauteile, 2. meanwhile the window is maximised and restored; the project is opened once`, async () => {
     const open = await browser().$("button=Projekt öffnen").getElement();
     await open.waitForEnabled();
@@ -162,32 +166,28 @@ test("the demo of M26: a project of 1000 components opens with a bar while the w
     console.log(`  opened in ${seconds(opening)}`);
   });
 
-  await step("3. the wheel over a house: the camera follows at once, the floor plan is built anew once, after the last event", async () => {
+  await step("3. the wheel over a house: the camera follows at once, up to the last event, and nothing of the storey is built anew", async () => {
     // The right panel makes room for the plan.
     await panelSwitch(browser(), "Rechtes Panel").click();
     await browser().$("aside.shell-right").waitForDisplayed({ reverse: true });
     const plan = await mainPlan();
     await savePicture("3a-uebersicht");
     const { wheel, frames } = await zoomIn(plan);
-    const last = wheel.at(-1)!;
-    const built = frames.filter(isBuilt);
-    // The driver waits for the app between two events; only a pause may bring a plan before the last.
-    const pauses = pausesOf(wheel).filter((pause) => pause >= REDRAW_AFTER_MS).length;
-    expect(built.length, "the new floor plans").toBeLessThanOrEqual(pauses + 1);
-    const after = built.filter(({ at }) => at > last);
-    expect(after, "the new floor plans after the last event").toHaveLength(1);
-    expect(after[0].at - last).toBeGreaterThanOrEqual(REDRAW_AFTER_MS);
-    // The camera is there before the new plan, closer with every frame.
+    const { storey } = (await drawCounts(plan)).sources;
+    expect(storey, "what zooming builds and writes of the storey").toMatchObject({
+      built: 0,
+      written: 0,
+      painted: 0,
+    });
+    expect(storey.calls).toBeGreaterThan(0);
+    // The camera goes closer with every frame, not only with the last.
     const followed = frames.filter(({ camera }) => camera !== null);
-    expect(followed[0].at).toBeLessThan(built[0].at);
-    expect(followed.at(-1)!.at).toBeLessThan(after[0].at);
-    expect(followed.length, "the frames with the camera moved").toBeGreaterThanOrEqual(BURST);
+    expect(followed.length, "the frames with the camera moved").toBeGreaterThanOrEqual(3);
+    expect(followed[0].at, "the first of them").toBeLessThan(wheel.at(-1)!);
     const scales = followed.map(({ camera }) => camera!);
     expect(scales).toEqual([...scales].sort((a, b) => a - b));
     await savePicture("3b-herangezoomt");
-    console.log(
-      `  ${wheel.length} events, the camera in ${followed.length} frames, ${built.length} new plans with ${pauses} pauses of the driver`,
-    );
+    console.log(`  ${wheel.length} events, the camera in ${followed.length} frames, nothing built`);
   });
 
   await step(`4. ${PARTITION.id} moved by 1 m and Strg+Z before the answer: it stands at its old place, Wiederholen is next, the files are those of the commit`, async () => {
@@ -360,11 +360,9 @@ interface Shown {
   readonly maximized: boolean;
 }
 
-/** One frame the floor plan drew. */
+/** One picture of the floor plan, copied from the canvas of the shared renderer (#665). */
 interface Frame {
   readonly at: number;
-  /** The buffers it handed to WebGL: many once the plan is built anew, a few for the grid. */
-  readonly buffers: number;
   /** The scale of the camera, up to a factor; `null` if it is that of the frame before. */
   readonly camera: number | null;
 }
@@ -379,18 +377,10 @@ interface Recorder {
   readonly frames: Frame[];
 }
 
-/** How long after the last zoom the app builds the floor plan anew (`Viewport.ts`). */
-const REDRAW_AFTER_MS = 150;
-
-/** Whether the floor plan was built anew for `frame`. */
-function isBuilt({ buffers }: Frame): boolean {
-  return buffers > 100;
-}
-
 /**
  * Starts the recorder in the window, or starts it anew: from now on it notes every change of the
- * bar, of the open menu and of the window button, every event of the wheel and every frame of the
- * floor plan. It only watches; the app does not know of it.
+ * bar, of the open menu and of the window button, every event of the wheel and every picture of
+ * the floor plan. It only watches; the app does not know of it.
  */
 async function startRecorder(): Promise<void> {
   await browser().execute(() => {
@@ -473,42 +463,35 @@ async function startRecorder(): Promise<void> {
       passive: true,
     });
 
-    // The frame drawn now, by the time all its callbacks share.
-    let drawnAt: unknown = null;
+    // One renderer draws all floor plans on a canvas outside the document, each then copied at once
+    // into the canvas of its view (#665). The 3D view draws on a canvas in the document.
+    const isShared = (canvas: unknown) => canvas instanceof HTMLCanvasElement && !canvas.isConnected;
+    let camera = 0;
     let cameraBefore = 0;
-    const frameOf = (context: WebGL2RenderingContext) => {
-      const canvas = context.canvas as HTMLCanvasElement;
-      if (canvas.closest?.('[role="img"][aria-label^="Grundriss"]') == null) {
-        return null;
-      }
-      const { frames } = watched.recorder!;
-      const time = document.timeline.currentTime;
-      if (time !== drawnAt || frames.length === 0) {
-        drawnAt = time;
-        frames.push({ at: performance.now(), buffers: 0, camera: null });
-      }
-      return frames.at(-1) as { at: number; buffers: number; camera: number | null };
-    };
-    const webgl = WebGL2RenderingContext.prototype;
-    const { bufferData, uniformMatrix4fv } = webgl;
-    webgl.bufferData = function (this: WebGL2RenderingContext, ...input: unknown[]) {
-      const frame = frameOf(this);
-      if (frame !== null) {
-        frame.buffers += 1;
-      }
-      return (bufferData as (...input: unknown[]) => void).apply(this, input);
-    } as typeof bufferData;
-    webgl.uniformMatrix4fv = function (this: WebGL2RenderingContext, ...input: unknown[]) {
+    const { uniformMatrix4fv } = WebGL2RenderingContext.prototype;
+    WebGL2RenderingContext.prototype.uniformMatrix4fv = function (
+      this: WebGL2RenderingContext,
+      ...input: unknown[]
+    ) {
       const matrix = input[2] as ArrayLike<number>;
       // The projection of the camera is the only matrix here that scales.
-      if (matrix[0] !== 1 && matrix[0] !== cameraBefore) {
-        const frame = frameOf(this);
-        if (frame !== null) {
-          frame.camera = cameraBefore = matrix[0];
-        }
+      if (matrix[0] !== 1 && isShared(this.canvas)) {
+        camera = matrix[0];
       }
       return (uniformMatrix4fv as (...input: unknown[]) => void).apply(this, input);
     } as typeof uniformMatrix4fv;
+    const { drawImage } = CanvasRenderingContext2D.prototype;
+    CanvasRenderingContext2D.prototype.drawImage = function (
+      this: CanvasRenderingContext2D,
+      ...input: unknown[]
+    ) {
+      if (isShared(input[0]) && this.canvas.closest('[role="img"][aria-label^="Grundriss"]') !== null) {
+        const moved = camera !== cameraBefore;
+        cameraBefore = camera;
+        watched.recorder!.frames.push({ at: performance.now(), camera: moved ? camera : null });
+      }
+      return (drawImage as (...input: unknown[]) => void).apply(this, input);
+    } as typeof drawImage;
   });
 }
 
@@ -606,41 +589,30 @@ async function backendIdle(): Promise<void> {
   });
 }
 
-/** How many events of the wheel have to come without a pause to show that they are taken together. */
-const BURST = 3;
-
-/** The time between each event of the wheel and the next, in ms. */
-function pausesOf(wheel: readonly number[]): number[] {
-  return wheel.slice(1).map((at, index) => at - wheel[index]);
-}
-
 /**
- * Turns the wheel over {@link PARTITION} until it can be clicked, and returns what the recorder
- * saw until the floor plan was built anew. If the driver paused before one of the last
- * {@link BURST} events, as on a busy computer, it turns back and tries again.
+ * Turns the wheel over {@link PARTITION} until it can be clicked, and returns what the recorder saw
+ * until the floor plan was drawn after the last event. Its counter starts anew before the first.
  */
 async function zoomIn(plan: WebdriverIO.Element): Promise<Recorder> {
-  for (let attempt = 1; ; attempt += 1) {
-    const frame = await readFrame(plan);
-    const offset = pixels(frame, PARTITION.body);
-    const events = Math.ceil(Math.log(CLOSE_PIXELS_PER_METRE / frame.pixelsPerMetre) / WHEEL_ZOOM);
-    await startRecorder();
-    await turnWheel(plan, offset, -WHEEL_DELTA, events);
-    await waitForPlan(events);
-    // Until the status bar has followed the pointer to two places, a second plan would be there.
-    await readFrame(plan);
-    const seen = await recording();
-    const pauses = pausesOf(seen.wheel);
-    if (pauses.slice(1 - BURST).every((pause) => pause < REDRAW_AFTER_MS)) {
-      return seen;
-    }
-    if (attempt === 10) {
-      throw new Error(`the driver turns the wheel with pauses of ${pauses.map(Math.round).join(", ")} ms`);
-    }
-    await startRecorder();
-    await turnWheel(plan, offset, WHEEL_DELTA, events);
-    await waitForPlan(events);
-  }
+  const frame = await readFrame(plan);
+  const events = Math.ceil(Math.log(CLOSE_PIXELS_PER_METRE / frame.pixelsPerMetre) / WHEEL_ZOOM);
+  await startRecorder();
+  await browser().execute((element) => {
+    window.__FORMWERK_DRAW_COUNT__!(element as unknown as Element)!.reset();
+  }, plan);
+  await turnWheel(plan, pixels(frame, PARTITION.body), -WHEEL_DELTA, events);
+  await waitForPlan(events);
+  // Until the status bar has followed the pointer to two places, a plan built later would be there.
+  await readFrame(plan);
+  return recording();
+}
+
+/** What `plan` draws, and what it built since its counter started anew, see `DrawCount`. */
+async function drawCounts(plan: WebdriverIO.Element): Promise<DrawCounts> {
+  return browser().execute(
+    (element) => window.__FORMWERK_DRAW_COUNT__!(element as unknown as Element)!.read(),
+    plan,
+  );
 }
 
 /** One notch of the wheel, and by how much it zooms, as a power of e (`Gestures.ts`). */
@@ -661,14 +633,14 @@ async function turnWheel(
   await wheel.perform();
 }
 
-/** Waits until the floor plan is built anew after the last of `events` events of the wheel. */
+/** Waits until the floor plan is drawn closer after the last of `events` events of the wheel. */
 async function waitForPlan(events: number): Promise<void> {
   await browser().waitUntil(
     async () => {
       const { wheel, frames } = await recording();
-      return wheel.length === events && frames.some((frame) => isBuilt(frame) && frame.at > wheel.at(-1)!);
+      return wheel.length === events && frames.some(({ at, camera }) => camera !== null && at > wheel.at(-1)!);
     },
-    { timeout: LONG_TIMEOUT_MS, timeoutMsg: "the floor plan is not built anew after zooming" },
+    { timeout: LONG_TIMEOUT_MS, timeoutMsg: "the floor plan is not drawn after the last event of the wheel" },
   );
 }
 

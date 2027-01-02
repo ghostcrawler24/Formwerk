@@ -17,7 +17,14 @@ export { FaceMaterials } from "./FaceMaterials";
 export { LINE_LAYOUT, type PlanLine } from "./LineLayout";
 export { LineMaterials } from "./LineMaterials";
 export { OutlineMaterials } from "./OutlineMaterials";
-export { middleOf, type PlanLayer, PlanOrigin } from "./PlanOrigin";
+export { middleOf, PlanOrigin, type PlanSource } from "./PlanOrigin";
 export { enableSamples, PenUniforms, type PenView } from "./PlanShader";
-export { type Block, type Look, type Place, type RangeWrites, StoreyBuffer } from "./StoreyBuffer";
+export {
+  type Block,
+  type Look,
+  type Place,
+  type PlanRole,
+  type RangeWrites,
+  StoreyBuffer,
+} from "./StoreyBuffer";
 export { SOLID } from "./TableRows";

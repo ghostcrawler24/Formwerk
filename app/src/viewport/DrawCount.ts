@@ -12,7 +12,7 @@ import {
   type Scene,
 } from "three";
 
-import type { RangeWrites } from "./plan2d";
+import type { PlanRole, RangeWrites } from "./plan2d";
 
 /**
  * What a part of the floor plan belongs to. Only `storey`, the cut of the scene itself, counts
@@ -46,8 +46,8 @@ export interface DrawTally {
 /** What {@link DrawCount.read} gives, as plain data. */
 export interface DrawCounts {
   readonly sources: Readonly<Record<DrawSource, DrawTally>>;
-  /** The parts of the source `storey` by their role in the plan (`PlanRole`). */
-  readonly roles: Readonly<Partial<Record<string, DrawTally>>>;
+  /** The parts of the source `storey` by their role in the plan. */
+  readonly roles: Readonly<Partial<Record<PlanRole, DrawTally>>>;
   /** The draw calls of all sources for the view as it is: the renderer leaves out the rest. */
   readonly callsInView: number;
   /** The draw calls of the last frame as the renderer counted them; `null` without WebGL. */

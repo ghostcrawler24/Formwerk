@@ -105,15 +105,15 @@ export class PlanOutlines {
       readonly planGeometryOf: ViewportOptions["planGeometryOf"];
     },
   ) {
-    const layer = origin.layer(name);
-    this.group = layer.group;
+    const source = origin.source(name);
+    this.group = source.group;
     this.#origin = origin;
     this.#materials = materials;
     this.#planGeometryOf = planGeometryOf ?? (() => undefined);
-    this.#fills = new StoreyBuffer(BACKGROUND_LAYOUT, layer, {
+    this.#fills = new StoreyBuffer(BACKGROUND_LAYOUT, source, {
       drawn: { name: "fills", role: "fill", material: materials.fills, order },
     });
-    this.#lines = new StoreyBuffer(LINE_LAYOUT, layer, {
+    this.#lines = new StoreyBuffer(LINE_LAYOUT, source, {
       drawn: { name: "lines", role: "line", material: materials.lines, order },
     });
     // What is hidden follows once it is shown again.
@@ -185,9 +185,7 @@ export class PlanOutlines {
     }
     let fills = same?.fills ?? null;
     if (fills === null) {
-      const triangles = trianglesFrom(
-        geometryKey === null ? undefined : this.#planGeometryOf(geometryKey),
-      );
+      const triangles = trianglesFrom(geometryKey, this.#planGeometryOf);
       fills = {
         items: outlines.map((points, index) => ({
           triangles: triangles("areas", index, points),

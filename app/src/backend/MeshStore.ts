@@ -94,8 +94,8 @@ export class MeshStore {
   /**
    * The triangles of the floor plan of the component whose `ScenePlanKey` has `geometryKey`, always
    * there for a state that {@link holds}: its n-th fill is that of the n-th of the component's
-   * `cutPolygons` in the scene, its n-th outline that of the n-th of its `outlines`
-   * (`trianglesOfPolygon` in `MeshBytes.ts`). Bound like {@link geometry}.
+   * `cutPolygons` in the scene, its n-th outline that of the n-th of its `outlines`.
+   * Bound like {@link geometry}.
    */
   readonly planGeometry = (geometryKey: string): PlanGeometry | undefined =>
     this.#meshes.get(geometryKey)?.plan;

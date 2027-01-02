@@ -5767,7 +5767,7 @@ Schlüssel des Grundrisses eines Bauteils (`planKey`): Hash aus seiner ID, seine
 _Avoid_: Cache Key (sagt, wann neu gerechnet wird, nicht, was gezeichnet wird), Mesh Key (gilt für 3D)
 
 **Mesh-Store**:
-Speicher der Geometrie der zuletzt gelieferten Szenen unter ihrem Mesh Key, einer für Projekt, Compare Mode, Branches, Merge und Vorschau der KI. Ein unbekannter Mesh Key ist kein Fehler, er wird als fehlend genannt. Die Oberfläche hat ihren eigenen: Er holt nur, was ihm fehlt, und gibt einen Zustand erst weiter, wenn alle seine Meshes da sind.
+Speicher der Geometrie der zuletzt gelieferten Szenen, einer für Projekt, Compare Mode, Branches, Merge und Vorschau der KI: die Anzeige-Meshes unter ihrem Mesh Key, die Dreiecke der Grundrisse unter ihrem Plan-Geometrie-Schlüssel. Ein unbekannter Schlüssel ist kein Fehler, er wird als fehlend genannt. Die Oberfläche hat ihren eigenen: Er holt nur, was ihm fehlt, und gibt einen Zustand erst weiter, wenn alle seine Meshes und Dreiecke da sind.
 _Avoid_: Mesh-Cache (rechnet und behält die Meshes eines Zustands)
 
 **Plan Geometry Key (Plan-Geometrie-Schlüssel)**:
@@ -5788,7 +5788,7 @@ _Avoid_: Layer (ist ein CAD Attribute), Ebene
 
 **View-Cache**:
 Gemerkte Ergebnisse von Schnitt und Ansicht, je Bauteil unter einem Schlüssel aus den Parametern der View, seinem Cache Key und denen der Bauteile, die es verdecken können. Wird nur berechnet, nie im Projekt gespeichert. Kommt mit M25 ([ADR 0024](docs/adr/0024-2d-renderer-und-view-cache.md#schlüssel-und-caches)).
-_Avoid_: Mesh-Store (hält Geometrie für 3D)
+_Avoid_: Mesh-Store (hält Meshes und Dreiecke des Grundrisses, keine Ergebnisse von Schnitt und Ansicht)
 
 **Plan Drawing (Zeichnung einer View)**:
 Was eine offene 2D-Ansicht zeichnet: ihre Puffer und Materialien. Sie gehört der View, bleibt liegen, solange deren Tab offen ist, auch hinter einem anderen, und wird mit ihm frei. Ausschnitt, Zoom und Auswahl gehören nicht dazu ([ADR 0024](docs/adr/0024-2d-renderer-und-view-cache.md)).

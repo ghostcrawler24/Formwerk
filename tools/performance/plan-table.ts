@@ -65,7 +65,7 @@ export function countsTable(storeys: readonly PlanCounts[]): string {
       label,
       sources.storey.calls,
       sources.storey.parts,
-      ...["fill", "pick", "line"].map((role) => roles[role]?.calls ?? 0),
+      ...(["fill", "pick", "line"] as const).map((role) => roles[role]?.calls ?? 0),
       sources.underlay.calls,
       sources.grid.calls,
       OTHERS.reduce((sum, source) => sum + sources[source].calls, 0),
@@ -82,7 +82,7 @@ export function builtTable(changes: readonly PlanCounts[]): string {
     changes.map(({ label, counts: { sources, roles } }) => [
       label,
       sources.storey.built,
-      ...["fill", "pick", "line"].map((role) => roles[role]?.built ?? 0),
+      ...(["fill", "pick", "line"] as const).map((role) => roles[role]?.built ?? 0),
       sources.underlay.built,
       sources.comparison.built,
     ]),

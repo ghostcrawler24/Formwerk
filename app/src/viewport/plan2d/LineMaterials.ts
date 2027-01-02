@@ -1,8 +1,9 @@
-import { Color, type RawShaderMaterial, Vector4 } from "three";
+import { type RawShaderMaterial, Vector4 } from "three";
 
 import type { ViewportLineType } from "../ViewportTypes";
 import { LineTypeTable } from "./LineTypeTable";
 import { PEN_WIDTH, type PenUniforms, planShader, samplesAlong } from "./PlanShader";
+import { srgbBytesOf } from "./Srgb";
 
 /*
  * The shader of the lines (ADR 0024). No test runs it: `cornerOf` and `inDash` below are the same
@@ -103,9 +104,9 @@ export class LineMaterials {
         lineTypes: this.#lineTypes.uniform,
         highlight: { value: highlight },
       });
-    const { r, g, b } = srgbOf(highlightColour);
+    const [red, green, blue] = srgbBytesOf(highlightColour).map((value) => value / 255);
     this.drawn = material(new Vector4(0, 0, 0, 0));
-    this.highlighted = material(new Vector4(r, g, b, 1));
+    this.highlighted = material(new Vector4(red, green, blue, 1));
   }
 
   /** Takes the Line Types of a scene instead of those before, see {@link LineTypeTable}. */
@@ -123,12 +124,6 @@ export class LineMaterials {
     this.highlighted.dispose();
     this.#lineTypes.dispose();
   }
-}
-
-/** The colour `colour` as the shader hands it out, in sRGB. */
-function srgbOf(colour: string): { r: number; g: number; b: number } {
-  const hex = new Color(colour).getHex();
-  return { r: ((hex >> 16) & 255) / 255, g: ((hex >> 8) & 255) / 255, b: (hex & 255) / 255 };
 }
 
 /** Where the vertex shader puts a vertex at `position` with the attribute `direction`. */
