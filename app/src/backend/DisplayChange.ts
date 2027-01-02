@@ -85,26 +85,24 @@ export function piecesOf(scene: StoreyScene): ComponentPieces[] {
 
 /**
  * `state`, with the bodies of `before` in 3D for components whose own are not built yet (#667), so
- * that a changed wall does not vanish from the model until its new body is there. Only for those a
- * floor plan still shows: a deleted one goes at once. With another Umbau-Filter for 3D nobody can
- * tell what it hides from what is missing, so there nothing is kept.
+ * that a changed wall does not vanish from the model until its new body is there. Only for those 3D
+ * still shows, so a deleted or hidden one goes at once, and only with every body of it that `has`
+ * the geometry: without it no view could show the state.
  */
-function withBodiesOf(before: ProjectState | null, state: ProjectState): ProjectState {
-  if (
-    state.pending?.model !== true ||
-    before?.folder !== state.folder ||
-    before.renovationFilter !== state.renovationFilter
-  ) {
+function withBodiesOf(
+  before: ProjectState | null,
+  state: ProjectState,
+  has: (meshKey: string) => boolean,
+): ProjectState {
+  if (state.pending?.model !== true || before?.folder !== state.folder) {
     return state;
   }
-  const { meshes, surfaces } = state.allStoreysScene;
-  const built = new Set(meshes.map(({ entityId }) => entityId));
-  const there = new Set(
-    state.scenes.flatMap(({ parts }) => parts.map(({ entityId }) => entityId)),
-  );
-  const kept = before.allStoreysScene.meshes.filter(
-    ({ entityId }) => there.has(entityId) && !built.has(entityId),
-  );
+  const { parts, meshes, surfaces } = state.allStoreysScene;
+  const missing = new Set(parts.map(({ entityId }) => entityId));
+  meshes.forEach(({ entityId }) => missing.delete(entityId));
+  const old = before.allStoreysScene.meshes.filter(({ entityId }) => missing.has(entityId));
+  old.filter(({ meshKey }) => !has(meshKey)).forEach(({ entityId }) => missing.delete(entityId));
+  const kept = old.filter(({ entityId }) => missing.has(entityId));
   if (kept.length === 0) {
     return state;
   }
@@ -177,21 +175,46 @@ export class LastState {
   #known: KnownComponents | null = null;
   /** The same for the views, see {@link shown}. */
   #shown: ProjectState | null = null;
+  /** The last one before it with the geometry of all its bodies, see {@link #show}. */
+  #withBodies: ProjectState | null = null;
+  readonly #hasGeometry: (meshKey: string) => boolean;
+
+  /** `hasGeometry` says whether the numbers of a mesh are there, see {@link take}. */
+  constructor(hasGeometry: (meshKey: string) => boolean = () => true) {
+    this.#hasGeometry = hasGeometry;
+  }
 
   /** What the views show of it, the same object until the next one; `null` without a project. */
   get shown(): ProjectState | null {
     return this.#shown;
   }
 
-  /** The whole state `state` came; what the views show of it. */
-  take(state: ProjectState): ProjectState {
+  /**
+   * The whole state `state` came; what the views show of it. If it `continues` the last one, as
+   * after a change, 3D keeps the old bodies of what it builds anew (#667). Any other state, e.g. of
+   * another branch, may have quite another component under the same ID.
+   */
+  take(state: ProjectState, continues = false): ProjectState {
     this.#known = null;
-    return this.#show(state);
+    return this.#show(state, continues);
   }
 
-  #show(state: ProjectState): ProjectState {
+  #show(state: ProjectState, continues: boolean): ProjectState {
     this.#state = state;
-    this.#shown = withBodiesOf(this.#shown, state);
+    const before = this.#shown;
+    if (!continues) {
+      this.#withBodies = null;
+      this.#shown = state;
+      return state;
+    }
+    if (before?.allStoreysScene.meshes.every(({ meshKey }) => this.#hasGeometry(meshKey))) {
+      this.#withBodies = before;
+    }
+    // The one before may have a new body that is still on its way here: then the one before that.
+    this.#shown = [before, this.#withBodies].reduce<ProjectState>(
+      (shown, from) => withBodiesOf(from, shown, this.#hasGeometry),
+      state,
+    );
     return this.#shown;
   }
 
@@ -199,6 +222,7 @@ export class LastState {
   forget(): void {
     this.#state = null;
     this.#shown = null;
+    this.#withBodies = null;
     this.#known = null;
   }
 
@@ -212,18 +236,18 @@ export class LastState {
     if (before === null || change.basedOn !== before.sceneRevision) {
       return null;
     }
+    if (change.sceneRevision === change.basedOn && samePending(before, change)) {
+      // Only some bodies more, whose scenes come with the last of them (#667).
+      return this.#shown;
+    }
     if (change.knownSince === before.sceneRevision) {
       this.#known = new KnownComponents(before);
     }
     if (this.#known?.since !== change.knownSince) {
       return null;
     }
-    if (change.sceneRevision === change.basedOn && samePending(before, change)) {
-      // Only some bodies more, whose scenes come with the last of them (#667).
-      return this.#shown;
-    }
     try {
-      return this.#show(applied(before, change, this.#known));
+      return this.#show(applied(before, change, this.#known), true);
     } catch (error) {
       if (!(error instanceof Unknown)) {
         throw error;
@@ -234,9 +258,12 @@ export class LastState {
   }
 }
 
-/** Whether after `change` the same is missing as in `before`. */
-function samePending(before: ProjectState, change: DisplayChange): boolean {
-  const [was, is] = [before.pending ?? null, change.pending ?? null];
+/** Whether the same is missing in both. */
+export function samePending(
+  before: Pick<ProjectState, "pending">,
+  after: Pick<ProjectState, "pending">,
+): boolean {
+  const [was, is] = [before.pending ?? null, after.pending ?? null];
   return was === null || is === null
     ? was === is
     : was.model === is.model &&
@@ -319,6 +346,7 @@ function modelOf(
     known(components.record(id).opening),
   );
   return {
+    parts: model.parts,
     meshes: model.shown.flatMap((id) => components.record(id).meshes),
     surfaces: model.surfaces,
     ...(planHiddenSlabs.length === 0 ? {} : { planHiddenSlabs }),

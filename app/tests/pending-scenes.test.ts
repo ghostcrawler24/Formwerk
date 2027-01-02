@@ -2,9 +2,10 @@ import { afterEach, expect, test, vi } from "vitest";
 
 import type { ErrorMessage, ProjectState, Result } from "../src/backend/BackendClient";
 import { BackendGuard } from "../src/backend/BackendGuard";
+import { LastState } from "../src/backend/DisplayChange";
 import type { MockBackendClient } from "../src/backend/MockBackendClient";
 import { complete } from "./displaySupport";
-import { FOLDER, holdDrawing, musterhausBackend } from "./pendingSupport";
+import { FOLDER, holdDrawing, musterhausBackend, OTHER_FOLDER } from "./pendingSupport";
 
 /*
  * Das gezeigte Geschoss zuerst, die übrigen im Hintergrund (#667): Die Antwort hat den gezeigten
@@ -46,6 +47,10 @@ const missing = ({ pending }: ProjectState) => pending?.plans.map(({ id }) => id
 const drawnWalls = (state: ProjectState) =>
   state.scenes.map(({ outlines }) => [...new Set(outlines.map(({ entityId }) => entityId))]);
 
+/** The IDs of the components with a body in 3D in `state`, sorted. */
+const idsOf = ({ allStoreysScene }: ProjectState) =>
+  allStoreysScene.meshes.map(({ entityId }) => entityId).sort();
+
 /** `state` as far as it does not count the answers before it. */
 const content = ({ sceneRevision: _, ...state }: ProjectState) =>
   complete({ sceneRevision: 0, ...state });
@@ -66,12 +71,22 @@ test("der erste Zustand hat den Grundriss des Erdgeschosses, die übrigen nur ih
 });
 
 test("ohne jemanden, der sie nimmt, wird nichts nachgeholt", async () => {
-  const { backend } = await opened();
+  const { backend, drawn, listen } = await opened();
   const drawing = vi.spyOn(backend, "drawPending");
 
   await new Promise((resolve) => setTimeout(resolve, 20));
 
   expect(drawing).not.toHaveBeenCalled();
+  listen();
+  await vi.waitFor(() => expect(drawn.at(-1)?.pending).toBeUndefined());
+  expect(drawing).toHaveBeenCalled();
+});
+
+test("der erste Zustand hat auch die Unterlage des gezeigten Grundrisses", async () => {
+  const { state } = await opened(musterhausBackend({ cellar: true }));
+
+  expect(missing(state)).toEqual(["storey-upper", "storey-roof"]);
+  expect(drawnWalls(state)).toEqual([["wall-001"], [], [], ["wall-004"]]);
 });
 
 test("der Rest kommt nacheinander, nie zwei zugleich, und ergibt den vollständigen Zustand", async () => {
@@ -88,7 +103,7 @@ test("der Rest kommt nacheinander, nie zwei zugleich, und ergibt den vollständi
   }
 
   expect(drawn.map(missing).slice(0, 2)).toEqual([["storey-roof"], []]);
-  const complete = await opened(musterhausBackend(false));
+  const complete = await opened(musterhausBackend({ defersDrawing: false }));
   expect(content(drawn.at(-1)!)).toEqual(content(complete.state));
   const calls = drawing.spy.mock.calls.length;
   await new Promise((resolve) => setTimeout(resolve, 20));
@@ -153,8 +168,6 @@ test("nach einer Änderung behält 3D die Körper, bis die neuen da sind", async
     await guard.client.changeObjectParameters(["wall-001"], [{ key: "height", value: 2.5 }]),
   );
 
-  const idsOf = ({ allStoreysScene }: ProjectState) =>
-    allStoreysScene.meshes.map(({ entityId }) => entityId).sort();
   expect(state.pending?.model).toBe(true);
   expect(idsOf(state)).toEqual(["wall-001", "wall-002", "wall-003"]);
   drawing.deliverAll();
@@ -167,10 +180,13 @@ test("ein gelöschtes Bauteil behält 3D nicht", async () => {
   listen();
   await vi.waitFor(() => expect(drawn.at(-1)?.pending).toBeUndefined());
   holdDrawing(backend);
+  const height = [{ key: "height", value: 2.5 }];
+  ok(await guard.client.changeObjectParameters(["wall-001", "wall-002"], height));
 
   const { state } = ok(await guard.client.deleteObjects(["wall-002"]));
 
-  expect(state.allStoreysScene.meshes.map(({ entityId }) => entityId)).not.toContain("wall-002");
+  // The old body of wall-001 stays, as its new one is not built yet.
+  expect(idsOf(state)).toEqual(["wall-001", "wall-003"]);
 });
 
 test("nach einem Fehler fragt niemand weiter, der nächste Zustand versucht es wieder", async () => {
@@ -216,5 +232,204 @@ test("die Lieferungen zeigen keinen Fortschritt und sperren nichts", async () =>
   expect(guard.shown()).toBeNull();
   expect(guard.refusal()).toBeNull();
   expect(guard.changePending()).toBe(false);
+  // Nor does a change wait for the delivery.
+  const { state } = ok(await guard.client.createWall(wall(3)));
+  expect(state.scenes[0]!.walls).toHaveLength(2);
+  expect(drawing.waiting()).toBe(1);
   disconnect();
+});
+
+test("nach einem Fehler holt auch ein Wechsel der Ansicht das Geschoss, mit einem Versuch", async () => {
+  const { backend, guard, drawn, listen } = await opened();
+  const drawing = vi
+    .spyOn(backend, "drawPending")
+    .mockResolvedValue({ status: "error", error: { message: "Nein." } });
+  listen();
+  await vi.waitFor(() => expect(drawing).toHaveBeenCalledOnce());
+  const roof = { places: [{ kind: "storey", id: "storey-roof" } as const], model: false };
+
+  const hide = guard.show(roof);
+  await vi.waitFor(() => expect(drawing).toHaveBeenCalledTimes(2));
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  expect(drawing).toHaveBeenCalledTimes(2);
+
+  drawing.mockRestore();
+  hide();
+  guard.show(roof);
+  await vi.waitFor(() => expect(missing(drawn[0]!)).toEqual(["storey-upper"]));
+});
+
+test("ein Stand, dessen Meshes fehlten, kommt beim nächsten Anlass noch einmal", async () => {
+  const { backend, guard, drawn, listen } = await opened();
+  const drawing = vi.spyOn(backend, "drawPending");
+  const real = backend.meshes.bind(backend);
+  let broken = true;
+  vi.spyOn(backend, "meshes").mockImplementation((keys) =>
+    broken && drawing.mock.calls.length >= 4 ? Promise.reject(new Error("Nein.")) : real(keys),
+  );
+  const failures = vi.fn();
+  guard.meshStore.onFailure(failures);
+  listen();
+
+  // Two floor plans and two steps for the three bodies, whose meshes cannot be had.
+  await vi.waitFor(() => expect(failures).toHaveBeenCalledOnce());
+  expect(drawing).toHaveBeenCalledTimes(4);
+  expect(drawn.at(-1)?.pending).toMatchObject({ plans: [], model: true });
+
+  broken = false;
+  guard.show({ places: [], model: true });
+
+  await vi.waitFor(() => expect(drawn.at(-1)?.pending).toBeUndefined());
+  expect(idsOf(drawn.at(-1)!)).toEqual(["wall-001", "wall-002", "wall-003"]);
+  expect(drawing).toHaveBeenCalledTimes(4);
+});
+
+test("antwortet der Core ohne jeden Fortschritt, hört das Nachholen auf", async () => {
+  const { backend, state, drawn, listen } = await opened();
+  const { sceneRevision, pending, geometryHints, storeys } = state;
+  const drawing = vi.spyOn(backend, "drawPending").mockResolvedValue({
+    status: "ok",
+    data: {
+      sceneRevision,
+      basedOn: sceneRevision,
+      knownSince: sceneRevision,
+      scenes: [],
+      gone: [],
+      pending,
+      geometryHints,
+      storeys,
+      views: [],
+      savedViews: [],
+      renovationFilter: "",
+    },
+  });
+  listen();
+
+  // Three components in the floor plans and in 3D: a step builds one body at least.
+  await vi.waitFor(() => expect(drawing).toHaveBeenCalledTimes(7));
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  expect(drawing).toHaveBeenCalledTimes(7);
+  expect(drawn).toEqual([]);
+});
+
+test("Schließen während einer Lieferung: nichts kommt mehr", async () => {
+  const { backend, guard, drawn, listen } = await opened();
+  const drawing = holdDrawing(backend);
+  listen();
+  await vi.waitFor(() => expect(drawing.waiting()).toBe(1));
+
+  await guard.client.closeProject();
+  drawing.deliverAll();
+  await new Promise((resolve) => setTimeout(resolve, 20));
+
+  expect(drawn).toEqual([]);
+  expect(drawing.spy).toHaveBeenCalledOnce();
+});
+
+test("ein anderes Projekt während einer Lieferung: nur seine Stücke kommen noch", async () => {
+  const { backend, guard, drawn, listen } = await opened();
+  const drawing = holdDrawing(backend);
+  listen();
+  await vi.waitFor(() => expect(drawing.waiting()).toBe(1));
+
+  const other = ok(await guard.client.openProject(OTHER_FOLDER));
+  drawing.deliverAll();
+
+  expect(idsOf(other)).toEqual([]);
+  await vi.waitFor(() => expect(drawn.at(-1)).toMatchObject({ folder: OTHER_FOLDER }));
+  await vi.waitFor(() => expect(drawn.at(-1)?.pending).toBeUndefined());
+  expect(drawn.every(({ folder }) => folder === OTHER_FOLDER)).toBe(true);
+});
+
+test("Rückgängig während einer Lieferung gilt, und 3D behält dabei seine Körper", async () => {
+  const { backend, guard, drawn, listen } = await opened();
+  listen();
+  await vi.waitFor(() => expect(drawn.at(-1)?.pending).toBeUndefined());
+  const drawing = holdDrawing(backend);
+  ok(await guard.client.createWall(wall(3)));
+  await vi.waitFor(() => expect(drawing.waiting()).toBe(1));
+
+  const { state } = ok(await guard.client.undo());
+  const before = drawn.length;
+  drawing.deliverAll();
+
+  expect(state.scenes[0]!.walls).toHaveLength(1);
+  expect(idsOf(state)).toEqual(["wall-001", "wall-002", "wall-003"]);
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  expect(drawn.slice(before).every(({ scenes }) => scenes[0]!.walls.length === 1)).toBe(true);
+});
+
+test("ein Pull während einer Lieferung gilt, und die Lieferung bringt nichts Altes zurück", async () => {
+  const { backend, guard, drawn, listen } = await opened();
+  const drawing = holdDrawing(backend);
+  listen();
+  await vi.waitFor(() => expect(drawing.waiting()).toBe(1));
+  vi.spyOn(backend, "pullRemote").mockImplementation(async () => ({
+    status: "ok",
+    data: { kind: "fastForwarded", project: ok(await backend.createWall(wall(3))).state },
+  }));
+
+  ok(await guard.client.pullRemote(null));
+  drawing.deliverAll();
+
+  await vi.waitFor(() => expect(drawn.at(-1)?.pending).toBeUndefined());
+  expect(drawn.every(({ scenes }) => scenes[0]!.walls.length === 2)).toBe(true);
+});
+
+test("ein anderer Branch zeigt in 3D keine Körper des letzten", async () => {
+  const { backend, guard, drawn, listen } = await opened();
+  listen();
+  await vi.waitFor(() => expect(drawn.at(-1)?.pending).toBeUndefined());
+  holdDrawing(backend);
+  // On the other branch wall-001 is lower.
+  vi.spyOn(backend, "switchBranch").mockImplementation(async () => ({
+    status: "ok",
+    data: ok(
+      await backend.changeObjectParameters(["wall-001"], [{ key: "height", value: 2.5 }]),
+    ).state,
+  }));
+
+  const state = ok(await guard.client.switchBranch("variante", "takeAlong"));
+
+  expect(state.pending?.model).toBe(true);
+  expect(idsOf(state)).toEqual(["wall-002", "wall-003"]);
+  expect(state.allStoreysScene.parts.map(({ entityId }) => entityId)).toContain("wall-001");
+});
+
+test("alte Körper ohne Geometrie bleiben nicht, sonst ließe sich der Stand nicht zeigen", async () => {
+  const backend = musterhausBackend();
+  await backend.openProject(FOLDER);
+  while (ok(await backend.drawPending()).pending != null);
+  const before = ok(await backend.projectState());
+  const after = ok(
+    await backend.changeObjectParameters(["wall-001"], [{ key: "height", value: 2.5 }]),
+  ).state;
+  const old = before.allStoreysScene.meshes.find(({ entityId }) => entityId === "wall-001")!;
+
+  const shownWith = (has: (meshKey: string) => boolean) => {
+    const last = new LastState(has);
+    last.take(before);
+    return idsOf(last.take(after, true));
+  };
+
+  expect(shownWith(() => true)).toEqual(["wall-001", "wall-002", "wall-003"]);
+  expect(shownWith((key) => key !== old.meshKey)).toEqual(["wall-002", "wall-003"]);
+});
+
+test("eine geöffnete Saved View bekommt ihren Grundriss, der Rest kommt danach", async () => {
+  const { guard, drawn, listen } = await opened();
+  const created = ok(
+    await guard.client.createSavedView({ viewId: "view-003", name: "Umbau", scale: 50 }),
+  );
+  const { id } = created.state.savedViews![0]!;
+
+  const state = ok(await guard.client.openSavedView(id));
+
+  const wallsIn = ({ viewScenes }: ProjectState) =>
+    viewScenes!.map(({ scene }) => [...new Set(scene.outlines.map(({ entityId }) => entityId))]);
+  expect(wallsIn(state)).toEqual([["wall-003"]]);
+  expect(state.pending).toBeDefined();
+  listen();
+  await vi.waitFor(() => expect(drawn.at(-1)?.pending).toBeUndefined());
+  expect(wallsIn(drawn.at(-1)!)).toEqual([["wall-003"]]);
 });

@@ -73,7 +73,7 @@ export function mockProject(folder: string, name: string): MockContent {
     diagnostics: [],
     geometryHints: [],
     scenes: [mockStoreyScene("storey-ground")],
-    allStoreysScene: { meshes: [], surfaces: [] },
+    allStoreysScene: { parts: [], meshes: [], surfaces: [] },
     undo: null,
     undoSteps: [],
     redo: null,
@@ -97,7 +97,11 @@ export function mockAllStoreysScene(
   }
   const meshes = scenes.flatMap((scene) => scene.meshes);
   const used = usedSurfaces(meshes);
-  return { meshes, surfaces: used.flatMap((id) => surfaces.get(id) ?? []) };
+  return {
+    parts: scenes.flatMap(partsOf),
+    meshes,
+    surfaces: used.flatMap((id) => surfaces.get(id) ?? []),
+  };
 }
 
 /**

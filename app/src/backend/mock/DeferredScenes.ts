@@ -34,6 +34,12 @@ export class MockDeferredScenes {
     this.#shown = shown;
   }
 
+  /** The Saved View `id` is opened and so shown, beside what is shown until the app says more. */
+  showView(id: string): void {
+    const { places = [], model = false } = this.#shown ?? {};
+    this.#shown = { places: [...places, { kind: "view", id }, { kind: "belowView", id }], model };
+  }
+
   /** The answer with the complete state `full`: the floor plans shown are drawn for it. */
   answer(full: ProjectState): ProjectState {
     const shown = new Set(this.#places(full).map(placeName));

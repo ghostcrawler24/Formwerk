@@ -19,6 +19,7 @@ import type { PreviewShape, ProjectPoint, ViewportDrag, ViewportPointer } from "
 import { drawingAid, snapRadiusAt } from "./DrawingAid";
 import type { InputAids } from "./InputAids";
 import { meshCoordinate, type GeometryOf } from "./MeshNumbers";
+import { planAreasOf, type PlanArea, type PlannedScene } from "./PlanArea";
 import type { Selection } from "./Selection";
 import { sessionSetting, useSessionSetting } from "./SessionSettings";
 import type { ToolContext, ToolDescription, ToolInstance } from "./ToolRegistry";
@@ -423,7 +424,7 @@ export function markedOf(
 }
 
 /** What {@link touchedBy} needs of a scene. */
-export interface TouchableScene {
+export interface TouchableScene extends PlannedScene {
   readonly meshes: readonly SceneMesh[];
   /** The outlines of the floor plan; those of an opening are the area of its hole. */
   readonly outlines: readonly SceneOutline[];
@@ -434,11 +435,13 @@ export interface TouchableScene {
  * whole component even if only a part of it does: a triangle of its display mesh, seen from
  * above, overlaps it or meets its edge. A component without a mesh, e.g. an empty window
  * without sills, counts by its outline in the floor plan instead, the area a click hits, and so
- * does one whose geometry `geometryOf` does not have.
+ * does one whose geometry `geometryOf` does not have; also by where its data puts it
+ * ({@link planAreasOf}), so that no command leaves it out while its body is not built yet (#667)
+ * and the floor plan does not show all of it, e.g. a wall above the cut plane or a stair.
  */
 export function touchedBy(
   points: readonly ProjectPoint[],
-  { meshes, outlines }: TouchableScene,
+  { meshes, outlines, ...planned }: TouchableScene,
   geometryOf: GeometryOf,
 ): ReadonlySet<string> {
   const touched = new Set<string>();
@@ -461,7 +464,21 @@ export function touchedBy(
       touched.add(outline.entityId);
     }
   }
+  const isOpen = (entityId: string) => !withMesh.has(entityId) && !touched.has(entityId);
+  for (const area of planAreasOf(planned, isOpen)) {
+    if (areaTouches(area, points)) {
+      touched.add(area.entityId);
+    }
+  }
   return touched;
+}
+
+/** Whether `area` without its holes overlaps the outline `points` or meets it. */
+function areaTouches({ points, holes }: PlanArea, outline: readonly ProjectPoint[]): boolean {
+  const inHole = (hole: readonly ProjectPoint[]) =>
+    outline.every((point) => liesIn(point, hole)) &&
+    !edgesOf(outline).some(([from, to]) => edgesOf(hole).some(([c, d]) => meet(from, to, c, d)));
+  return overlap(points, outline) && !holes.some(inHole);
 }
 
 /** Whether a triangle of a mesh, seen from above, overlaps `area` or meets its edge. */

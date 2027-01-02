@@ -5,19 +5,31 @@ import { MockBackendClient, mockProject, mockStoreyScene } from "../src/backend/
 // Projects whose core puts off what nobody sees (#667), for the tests of its deliveries.
 
 export const FOLDER = "C:\\Projekte\\Musterhaus";
+/** A second project of the mock, with wall-001 alone. */
+export const OTHER_FOLDER = "C:\\Projekte\\Gartenhaus";
 
 /**
  * Musterhaus with a wall on each of three Storeys: wall-001 on the Erdgeschoss, wall-002 on the
  * Obergeschoss and wall-003 on the Dachgeschoss. With `defersDrawing`, the mock answers like the
- * desktop app; without it, every answer has all.
+ * desktop app; without it, every answer has all. With `cellar`, wall-004 stands on a Keller below.
  */
-export function musterhausBackend(defersDrawing = true): MockBackendClient {
+export function musterhausBackend({
+  defersDrawing = true,
+  cellar = false,
+} = {}): MockBackendClient {
   const project = mockProject(FOLDER, "Musterhaus");
   project.storeys = [
     { id: "storey-ground", name: "Erdgeschoss", elevation: 0, height: 3 },
     { id: "storey-upper", name: "Obergeschoss", elevation: 3, height: 3 },
     { id: "storey-roof", name: "Dachgeschoss", elevation: 6, height: 3 },
+    ...(cellar ? [{ id: "storey-cellar", name: "Keller", elevation: -3, height: 3 }] : []),
   ];
+  project.views = project.storeys.map(({ id, name }, index) => ({
+    id: `view-00${index + 1}`,
+    viewType: "floorPlan",
+    name,
+    storeyId: id,
+  }));
   const wall = (entityId: string, elevation: number) => ({
     entityId,
     start: { x: 0, y: 0 },
@@ -28,7 +40,10 @@ export function musterhausBackend(defersDrawing = true): MockBackendClient {
     mockStoreyScene("storey-ground", [wall("wall-001", 0)]),
     mockStoreyScene("storey-upper", [wall("wall-002", 3)]),
     mockStoreyScene("storey-roof", [wall("wall-003", 6)]),
+    ...(cellar ? [mockStoreyScene("storey-cellar", [wall("wall-004", -3)])] : []),
   ];
+  const other = mockProject(OTHER_FOLDER, "Gartenhaus");
+  other.scenes = [mockStoreyScene("storey-ground", [wall("wall-001", 0)])];
   return new MockBackendClient({
     recentProjects: [{ folder: FOLDER, name: "Musterhaus", lastOpened: "2026-10-18T09:30:00Z" }],
     folders: {
@@ -40,6 +55,7 @@ export function musterhausBackend(defersDrawing = true): MockBackendClient {
           { id: "wall-003", objectType: "wall", storeyId: "storey-roof" },
         ],
       },
+      [OTHER_FOLDER]: { project: other },
     },
     defersDrawing,
   });

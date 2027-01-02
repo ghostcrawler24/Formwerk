@@ -19,7 +19,7 @@ export interface ModelViewportViewProps {
   scene: ModelScene;
   /**
    * Whether `scene` lacks bodies that are not built yet (#667): once all are there, it shows all
-   * again if nobody has moved the camera since. Without it, it is complete.
+   * again if the user has not moved the camera since. Without it, it is complete.
    */
   pending?: boolean;
   /** See {@link ModelViewportOptions.geometryOf}. */
@@ -91,8 +91,16 @@ export function ModelViewportView({
   const host = useRef<HTMLDivElement>(null);
   const viewport = useRef<ModelViewport | null>(null);
   const showAll = useRef(false);
-  // Whether the camera moved since the view showed all.
+  // Whether the user moved the camera, and whether the view itself moves it now.
   const moved = useRef(false);
+  const moving = useRef(false);
+  const move = (work: (viewport: ModelViewport) => void) => {
+    moving.current = true;
+    if (viewport.current !== null) {
+      work(viewport.current);
+    }
+    moving.current = false;
+  };
   // The latest handlers, so that new functions on every render reach the same viewport.
   const handlers = useRef({ geometryOf, onPick, onOpen, onCamera });
   useLayoutEffect(() => {
@@ -109,7 +117,7 @@ export function ModelViewportView({
       onPick: (entityId, modifiers) => handlers.current.onPick?.(entityId, modifiers),
       onOpen: (entityId) => handlers.current.onOpen?.(entityId),
       onCamera: (camera) => {
-        moved.current = true;
+        moved.current ||= !moving.current;
         handlers.current.onCamera?.(camera);
       },
     });
@@ -133,8 +141,7 @@ export function ModelViewportView({
     }
     // A coupled view (#379) shows what `camera` says instead, see below.
     if (camera === null && !(waited.current && (pending || moved.current))) {
-      viewport.current?.showAll();
-      moved.current = false;
+      move((viewport) => viewport.showAll());
     }
     if (pending) {
       waited.current = true;
@@ -143,7 +150,7 @@ export function ModelViewportView({
     showAll.current = false;
     // What was to be seen meanwhile had no body yet.
     if (waited.current && reveal !== null) {
-      viewport.current?.reveal(reveal.entityIds);
+      move((viewport) => viewport.reveal(reveal.entityIds));
     }
     // Only the first scene shows all, not a new camera.
   }, [scene, pending]);
@@ -163,7 +170,7 @@ export function ModelViewportView({
   // After the scene and the proposal, whose components it finds.
   useLayoutEffect(() => {
     if (reveal !== null) {
-      viewport.current?.reveal(reveal.entityIds);
+      move((viewport) => viewport.reveal(reveal.entityIds));
     }
   }, [reveal]);
 

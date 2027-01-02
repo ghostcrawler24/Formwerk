@@ -39,6 +39,11 @@ export class MockSentState {
     this.#deferred?.show(shown);
   }
 
+  /** The Saved View `id` is opened. */
+  showView(id: string): void {
+    this.#deferred?.showView(id);
+  }
+
   /** The next piece of the complete state `full` that did not go out yet. */
   next(full: ProjectState): DisplayChange {
     return this.#changeTo(this.#deferred?.next(full) ?? full);
@@ -141,12 +146,13 @@ class Known {
   }
 
   model(state: ProjectState): NonNullable<DisplayChange["model"]> {
-    const { meshes, surfaces, planHiddenSlabs, planHiddenOpenings } = state.allStoreysScene;
+    const { parts, meshes, surfaces, planHiddenSlabs, planHiddenOpenings } = state.allStoreysScene;
     const idsOf = (parts: readonly { entityId: string }[] = []) => [
       ...new Set(parts.map(({ entityId }) => entityId)),
     ];
     return {
       shown: idsOf(meshes),
+      parts,
       surfaces,
       planHiddenSlabs: idsOf(planHiddenSlabs),
       planHiddenOpenings: idsOf(planHiddenOpenings),

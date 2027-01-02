@@ -18,7 +18,6 @@ import { useMeshStore } from "../backend/BackendContext";
 import type { ActionIcon, InfoboxField, LengthFormat } from "../layout/contract";
 import {
   alongAndAcross,
-  facesAcrossAxis,
   pointBeside,
   roundCoordinate,
   wallLength,
@@ -38,6 +37,7 @@ import {
   type OpeningSnapFound,
 } from "./OpeningSnap";
 import { valueOf } from "./ParameterForm";
+import { openingArea } from "./PlanArea";
 import { EMPTY_TEXTS, type PointerField, type TrackerField } from "./PointerField";
 import { readOnlyField } from "./ReadOnlyField";
 import { useSessionSetting, type SessionSetting } from "./SessionSettings";
@@ -491,25 +491,9 @@ function nextOpeningFields(
     });
 }
 
-/**
- * The opening `width` wide with its centre `centre` along `wall`, in plan: the rectangle of its
- * chord across the wall, from its right face to its left one.
- */
+/** The {@link openingArea} as a preview. */
 export function openingPreview(wall: SceneWall, centre: number, width: number): PreviewShape[] {
-  const [right, left] = facesAcrossAxis(wall);
-  const length = wallLength(wall);
-  const from = Math.max(0, centre - width / 2);
-  const to = Math.min(length, centre + width / 2);
-  const point = (along: number, across: number) => {
-    const [x, y] = pointBeside(wall, along, across);
-    return { x, y };
-  };
-  return [
-    {
-      kind: "polygon",
-      points: [point(from, right), point(to, right), point(to, left), point(from, left)],
-    },
-  ];
+  return [{ kind: "polygon", points: openingArea(wall, centre, width) }];
 }
 
 /** The anchor points of the field „Ankerpunkt“, in its order, each a symbol button. */

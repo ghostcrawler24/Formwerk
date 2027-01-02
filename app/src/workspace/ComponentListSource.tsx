@@ -11,7 +11,6 @@ import type {
 import { useBackend } from "../backend/BackendContext";
 import { useAnswerEffect, useLoad, useProject, useProjectStore } from "../project/ProjectContext";
 import { COMPONENT_LIST } from "../project/questions";
-import { isDrawnKind } from "./ComponentKinds";
 import { shownSettings } from "./SavedViews";
 
 /**
@@ -125,8 +124,8 @@ export function useComponentListLoader(): ComponentListLoader {
  * component, the core says which it would select (`selectByCriteria` without a criterion); most
  * projects have none, and nothing more is asked. That is asked for 3D and for each floor plan that
  * may show others: with something chosen for it (#599, #593), or once 3D has another Umbau-Filter
- * than the standard. While bodies are missing (#667), a component of a kind a tool draws may only
- * wait for its own, so it is not among them. `null` if the core does not answer;
+ * than the standard. One whose body is not built yet (#667) has a part all the same; if the engine
+ * rejects it then, the last body brings the scenes without it. `null` if the core does not answer;
  * `onError` is called then, and also if only a floor plan has no answer.
  */
 async function undrawnOf(
@@ -143,6 +142,7 @@ async function undrawnOf(
   const viewScenes = project.viewScenes ?? [];
   const drawn = new Set(
     [
+      ...project.allStoreysScene.parts,
       ...project.allStoreysScene.meshes,
       ...[...project.scenes, ...viewScenes.map(({ scene }) => scene)].flatMap((scene) => [
         ...scene.parts,
@@ -154,10 +154,7 @@ async function undrawnOf(
       ]),
     ].map((part) => part.entityId),
   );
-  const waits = lacksBodies(project);
-  const undrawn = listed.data.filter(
-    ({ id, objectType }) => !drawn.has(id) && !(waits && isDrawnKind(objectType)),
-  );
+  const undrawn = listed.data.filter(({ id }) => !drawn.has(id));
   if (undrawn.length === 0) {
     return NONE_IN_VIEWS;
   }

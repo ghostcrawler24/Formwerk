@@ -6,9 +6,10 @@ import type {
   ModelBranch,
   ProjectRenovationFilter,
   ProjectState,
+  StoreyScene,
 } from "../backend/BackendClient";
 import { useMeshStore, useShownPlans } from "../backend/BackendContext";
-import type { ScenePart, ScenePlace } from "../backend/bindings";
+import type { ScenePlace } from "../backend/bindings";
 import { useAction, useLayoutContract } from "../layout/contract";
 import { useProject } from "../project/ProjectContext";
 import { useShortcuts } from "../shortcuts/useShortcuts";
@@ -27,8 +28,8 @@ import { useUndrawnIds } from "./ComponentListSource";
 import { useViewportComparison, type Compared, type ViewCompare } from "./CompareMode";
 import { useObjectSettingsDialog } from "./ObjectSettingsDialog";
 import { componentIds, useSelection, type SelectableScene } from "./Selection";
+import type { PlannedScene } from "./PlanArea";
 import { useReveal, useSelectionTarget, type SelectionTargets } from "./SelectionTarget";
-import { sceneOf } from "./StoreyScenes";
 import { ViewChoice } from "./ViewChoice";
 import { ViewHead } from "./ViewHead";
 import { ViewPending } from "./ViewPending";
@@ -46,9 +47,24 @@ const NO_UNDRAWN: readonly string[] = [];
 /** It shows no floor plan. */
 const NO_PLACES: readonly ScenePlace[] = [];
 
-/** While bodies are missing (#667), the components of all floor plans; `null` with every body. */
-const partsWithoutBodiesOf = (project: ProjectState): readonly ScenePart[] | null =>
-  project.pending?.model === true ? project.scenes.flatMap(({ parts }) => parts) : null;
+/** Whether bodies are missing (#667). */
+const lacksBodies = (project: ProjectState): boolean => project.pending?.model === true;
+
+/** The data of the components of `storeys`, and of those only 3D shows, if `model` is given. */
+function plannedOf(
+  storeys: readonly StoreyScene[],
+  model: AllStoreysScene | null,
+): Required<PlannedScene> {
+  return {
+    walls: storeys.flatMap(({ walls }) => walls),
+    slabs: [...storeys.flatMap(({ slabs }) => slabs ?? []), ...(model?.planHiddenSlabs ?? [])],
+    openings: [
+      ...storeys.flatMap(({ openings }) => openings ?? []),
+      ...(model?.planHiddenOpenings ?? []),
+    ],
+    stairs: storeys.flatMap(({ stairs }) => stairs ?? []),
+  };
+}
 
 const allStoreysOf = (project: ProjectState): AllStoreysScene => project.allStoreysScene;
 const storeyScenesOf = (project: ProjectState) => project.scenes;
@@ -148,32 +164,36 @@ export function ThreeDView({
   const contract = useLayoutContract();
   const meshStore = useMeshStore();
   const scene = useProject(allStoreysOf);
-  const unbuilt = useProject(partsWithoutBodiesOf);
+  const unbuilt = useProject(lacksBodies);
   useShownPlans(NO_PLACES, true);
   // Where Kopieren finds the originals (#426).
   const storeyScenes = useProject(storeyScenesOf);
   // The Umbau-Filters of the project and the one of 3D, which hides components (#326).
   const renovationFilters = useProject(renovationFiltersOf);
   const renovationFilter = useProject(renovationFilterOf);
-  // The meshes the Markierungsbereich can take, `null` without one.
-  const markable = useProject((project) =>
-    marquee === null || marqueeStoreyId === null
-      ? null
-      : (marquee.scope === "single" ? sceneOf(project, marqueeStoreyId) : project.allStoreysScene)
-          .meshes,
-  );
-  const marked = useMemo(
-    () =>
-      marquee === null || markable === null
-        ? null
-        : touchedBy(
-            marquee.points,
-            // What has no mesh does not show in 3D, wherever its outline lies.
-            { meshes: markable, outlines: [] },
-            meshStore.geometry,
-          ),
-    [marquee, markable, meshStore],
-  );
+  // What the Markierungsbereich takes, `null` without one. Until all bodies are there (#667), one
+  // that is missing counts by where its data puts it; afterwards what has no mesh does not show in
+  // 3D, wherever its outline lies.
+  const marked = useMemo(() => {
+    if (marquee === null || marqueeStoreyId === null) {
+      return null;
+    }
+    const single = marquee.scope === "single";
+    const storeys = storeyScenes.filter(
+      ({ storeyId }) => !single || storeyId === marqueeStoreyId,
+    );
+    const own = new Set(storeys.flatMap(({ parts }) => parts.map(({ entityId }) => entityId)));
+    const touched = touchedBy(
+      marquee.points,
+      {
+        meshes: single ? scene.meshes.filter(({ entityId }) => own.has(entityId)) : scene.meshes,
+        outlines: [],
+        ...(unbuilt ? plannedOf(storeys, single ? null : scene) : {}),
+      },
+      meshStore.geometry,
+    );
+    return new Set(scene.parts.map(({ entityId }) => entityId).filter((id) => touched.has(id)));
+  }, [marquee, marqueeStoreyId, scene, storeyScenes, unbuilt, meshStore]);
   const shown = useMemo(
     (): AllStoreysScene =>
       marked === null
@@ -185,13 +205,13 @@ export function ThreeDView({
   // Markierungsbereich.
   const everyUndrawn = useUndrawnIds(null);
   const undrawn = marked === null ? everyUndrawn : NO_UNDRAWN;
-  // A Markierungsbereich takes what touches it, which only a body tells.
+  // What 3D shows, also without its body yet (#667).
   const selectable = useMemo(
     (): SelectableScene =>
-      unbuilt === null || marked !== null
-        ? { meshes: shown.meshes }
-        : { meshes: shown.meshes, parts: [...shown.meshes, ...unbuilt] },
-    [shown, unbuilt, marked],
+      marked === null
+        ? scene
+        : { ...shown, parts: scene.parts.filter(({ entityId }) => marked.has(entityId)) },
+    [scene, shown, marked],
   );
   const selection = useSelection(selectable, "touched", undrawn);
   // The preview of an open AI Change Set (#223), drawn with the model.
@@ -257,7 +277,7 @@ export function ThreeDView({
         <ModelViewportView
           label={label}
           scene={shown}
-          pending={unbuilt !== null}
+          pending={unbuilt}
           geometryOf={meshStore.geometry}
           highlighted={selection.ids}
           proposed={proposal}
@@ -276,7 +296,7 @@ export function ThreeDView({
             }
           }}
         />
-        {unbuilt !== null && scene.meshes.length === 0 && (
+        {unbuilt && scene.meshes.length === 0 && (
           <ViewPending>Das Modell wird gezeichnet …</ViewPending>
         )}
         <div className="three-d-modes" role="radiogroup" aria-label="Darstellungsart">

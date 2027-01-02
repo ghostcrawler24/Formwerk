@@ -1914,7 +1914,11 @@ export class MockBackendClient implements CoreClient {
   openSavedView(id: string): Promise<Result<ProjectState, ErrorMessage>> {
     return this.#query((project) => {
       const refusal = project.viewSessions.open(project.state.project, id);
-      return refusal === null ? project.answer() : failure(refusal);
+      if (refusal !== null) {
+        return failure(refusal);
+      }
+      this.#sent.showView(id);
+      return project.answer();
     });
   }
 
