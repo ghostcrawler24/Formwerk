@@ -599,7 +599,9 @@ fn a_change_answers_with_the_floor_plans_shown_and_only_what_it_concerns_is_pend
     let house = House::new();
     let engine = FakeEngine::new();
     let (mut orchestrator, state) = house.open(&engine);
-    finish(&mut orchestrator, &mut Ui::of(state));
+    let mut ui = Ui::of(state);
+    finish(&mut orchestrator, &mut ui);
+    let before = keys(&ui.state);
     let built = engine.built_walls().len();
 
     // On the Storey shown: its plan at once, its body later; the others are as they were.
@@ -607,8 +609,11 @@ fn a_change_answers_with_the_floor_plans_shown_and_only_what_it_concerns_is_pend
     assert_eq!(pending(&state), (vec![], true));
     assert_eq!(engine.built_walls().len(), built);
     assert_eq!(computed(&orchestrator).1, 0);
-    let mut ui = Ui::of(state);
+    ui = Ui::of(state);
     finish(&mut orchestrator, &mut ui);
+    // However many pieces came, the state before the change stays to be fetched.
+    let missing = orchestrator.mesh_store().meshes(&before).missing;
+    assert!(missing.is_empty(), "{missing:?}");
 
     // On another Storey.
     let state = raise(&mut orchestrator, "wall-004", 2.5);
