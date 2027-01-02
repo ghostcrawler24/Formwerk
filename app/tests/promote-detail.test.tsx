@@ -9,10 +9,11 @@ import {
   petPaletteActions,
   type OfferedEditAction,
 } from "../src/workspace/EditActions";
+import type { UndrawnKind } from "../src/workspace/ComponentKinds";
 import { selectInPanel } from "./branchSupport";
 import { openThreeD } from "./compareSupport";
 import { clientPoint, openFloorPlan } from "./planSupport";
-import { findToolButton, showOtherPanels } from "./shellButtons";
+import { findToolButton, showAiTab, showOtherPanels } from "./shellButtons";
 
 /*
  * „Detail fördern“ und „Detail zurücknehmen“ in der App (#647): in der Topbar, in der Pet Palette,
@@ -384,11 +385,14 @@ test("a detail selected with its window or its wall refuses nothing they can", (
   );
 });
 
-test("with its wall selected too the keys of „Drehen“ and „Multiplizieren“ start, and the wall alone is sent", async () => {
-  const backend = backendWith([FRAME]);
+test.each(["part-001", "freeform-001"])("with the wall %s sits in selected too the keys of „Drehen“ and „Multiplizieren“ start, and the wall alone is sent", async (hosted) => {
+  const backend = backendWith([
+    FRAME,
+    { id: "freeform-001", objectType: "freeform", hostId: "part-001" },
+  ]);
   const transform = vi.spyOn(backend, "transformObjects");
   const plan = await opened(backend);
-  await selectAll(backend, ["wall-001", "part-001"]);
+  await selectAll(backend, ["wall-001", hosted]);
 
   fireEvent.keyDown(document.body, { key: "u", ctrlKey: true });
   const dialog = await screen.findByRole("dialog", { name: "Multiplizieren" });
@@ -428,6 +432,69 @@ test.each([
     "Nicht möglich mit einem Bauteil ohne Zeichenwerkzeug in der Auswahl.",
   );
   expect(hint()).toContain("part-001");
+});
+
+test("a Freiform or an Objekt selected with a host at any distance above it refuses nothing either", () => {
+  const { walls } = mockStoreyScene("storey-ground", [
+    { entityId: "wall-001", start: { x: 0, y: 0 }, end: { x: 6, y: 0 } },
+    { entityId: "wall-002", start: { x: 0, y: 3 }, end: { x: 6, y: 3 } },
+  ]);
+  const at = (ids: string[]) => {
+    const place = {
+      hotspot: { kind: "body", entityId: ids[0]! },
+      slabs: [],
+      openings: [windowAt("window-001", 3)],
+      details: {
+        openings: new Set(["window-001"]),
+        parts: new Map([["part-001", { hostId: "window-001", subblocks: ["freeform-001"] }]]),
+      },
+      // generic-001 in freeform-001 in part-001; freeform-008 and freeform-009 in a circle.
+      nestable: new Map<string, { kind: UndrawnKind; hostId: string }>([
+        ["freeform-001", { kind: "freeform", hostId: "part-001" }],
+        ["generic-001", { kind: "genericObject", hostId: "freeform-001" }],
+        ["freeform-008", { kind: "freeform", hostId: "freeform-009" }],
+        ["freeform-009", { kind: "freeform", hostId: "freeform-008" }],
+      ]),
+    } as const;
+    const of = (offered: readonly OfferedEditAction[]) =>
+      offered
+        .filter(({ action }) => !action.kinds.includes("freeform"))
+        .map(({ action, reason }) => [action.name, reason]);
+    const selection = new Set(ids);
+    return {
+      palette: of(petPaletteActions("body", selection, walls, undefined, place)),
+      menu: of(contextMenuActions(selection, walls, undefined, place)),
+    };
+  };
+
+  for (const hosted of ["freeform-001", "generic-001"]) {
+    expect(at(["wall-001", hosted])).toEqual(at(["wall-001"]));
+    expect(at(["window-001", hosted])).toEqual(at(["window-001"]));
+  }
+  for (const other of ["generic-001", "freeform-008"]) {
+    expect(new Set(at(["wall-002", other]).palette.map(([, reason]) => reason))).toEqual(
+      new Set(["Nicht möglich mit einem Bauteil ohne Zeichenwerkzeug in der Auswahl."]),
+    );
+  }
+});
+
+test("choosing an entry of the open menu ends the choice of a host", async () => {
+  const inWindow = { id: "freeform-001", objectType: "freeform", hostId: "window-001" };
+  const backend = backendWith([inWindow]);
+  await opened(backend);
+  // The Freiform goes with its window, so the window alone counts.
+  await selectAll(backend, ["window-001", "freeform-001"]);
+  await showAiTab();
+
+  fireEvent.contextMenu(await row("window-001"));
+  const entry = await screen.findByRole("menuitem", { name: "Rahmen fördern" });
+  fireEvent.click(command("In Block aufnehmen"));
+  await waitFor(() => expect(hint()).toContain("Host für 1 Bauteil anklicken"));
+  fireEvent.click(entry);
+
+  await waitFor(async () => expect(await partsIn(backend)).toEqual(["part-001"]));
+  await waitFor(() => expect(hint()).toContain("part-001"));
+  expect(hint()).not.toContain("Host für");
 });
 
 test("with its window selected too „Detail fördern“ works for the window, in the plan and in 3D", async () => {

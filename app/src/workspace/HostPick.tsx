@@ -81,6 +81,11 @@ export function HostPickProvider({
       return {
         ...NO_HOST_PICK,
         start,
+        // For a menu that was open before the choice began and so still holds this one.
+        cancel: () => {
+          setBegun(null);
+          return false;
+        },
       };
     }
     const count = waiting.entityIds.length;

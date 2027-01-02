@@ -294,6 +294,23 @@ test("3D shows the infobox of a promoted detail too", async () => {
   expect(within(infobox()).queryByRole("textbox", { name: "Glasdicke" })).toBeNull();
 });
 
+test("the settings dialog says that the host of a detail cannot be read, and shows no fields", async () => {
+  const backend = musterhaus();
+  const read = backend.objectParameters.bind(backend);
+  vi.spyOn(backend, "objectParameters").mockImplementation((ids, ...rest) =>
+    ids.includes("window-001")
+      ? Promise.resolve({ status: "error", error: { message: "window-001 ist nicht lesbar" } })
+      : read(ids, ...rest),
+  );
+  await opened(backend);
+  await selectInPanel("part-001");
+  const dialog = await openDialog();
+
+  expect(await within(dialog).findByRole("alert")).toHaveTextContent("window-001 ist nicht lesbar");
+  expect(groups(dialog)).toEqual([]);
+  expect(within(dialog).queryByRole("button", { name: "OK" })).toBeNull();
+});
+
 test("the settings dialog of a promoted detail has its fields alone, marks and resets what overrides the type, and selects the host", async () => {
   const backend = musterhaus();
   const plan = await opened(backend);
