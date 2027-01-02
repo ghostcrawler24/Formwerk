@@ -241,13 +241,14 @@ fn moving_a_wall_derives_only_it_and_what_follows_its_shape_again() {
         }),
         ["wall-004"]
     );
-    // In a corner with `wall-002`, in which the second leg of `window-002` of `wall-001` lies.
+    // In a corner with `wall-002`; what `wall-002` is joined to at its other end, `wall-001`
+    // with `window-002` over the corner, does not follow it (#633).
     assert_eq!(
         derived_after(|records| {
             records.get_mut("objects/wall-003/object.json").unwrap()["placement"]["axis"] =
                 json!([[6.0, 4.0, 0.0], [12.0, 5.0, 0.0]]);
         }),
-        ["wall-001", "wall-002", "wall-003", "window-002"]
+        ["wall-002", "wall-003"]
     );
     assert_eq!(derived_after(|_| {}), Vec::<String>::new());
 }
