@@ -6,7 +6,7 @@ import type { PlanCoordinates } from "../PlanGeometry";
 const MAX_DISTANCE = 250;
 
 /** Buffers of one source, e.g. the scene or the underlay: what draws them, and their origin. */
-export interface PlanLayer {
+export interface PlanSource {
   /** What draws the buffers, for the scene of three.js; its matrix carries the origin. */
   readonly group: Group;
   /** The very same point until it moves; then every buffer has to be written anew. */
@@ -16,7 +16,7 @@ export interface PlanLayer {
 /**
  * The project point all buffers of a storey count from (ADR 0024): whole metres near the middle of
  * the plan, so that f32 is exact enough. The scene, the underlay, the overlaid branches and what a
- * comparison, a merge or a proposal draws share it, each as a {@link PlanLayer}.
+ * comparison, a merge or a proposal draws share it, each as a {@link PlanSource}.
  */
 export class PlanOrigin {
   readonly #groups: Group[] = [];
@@ -27,8 +27,8 @@ export class PlanOrigin {
   /** Whether the scene draws anything, which it then lies near. */
   #led = false;
 
-  /** The layer with the name `name`, a new one with every call. */
-  layer(name: string): PlanLayer {
+  /** The source with the name `name`, a new one with every call. */
+  source(name: string): PlanSource {
     const group = new Group();
     group.name = name;
     group.matrixAutoUpdate = false;

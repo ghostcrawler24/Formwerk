@@ -11,7 +11,7 @@ Stellen, die gegen die Spezifikation oder den Quelltext von three.js 0.186.1 gep
 ## Ein Kontext für alle 2D-Ansichten
 
 - **Ein Renderer auf einem unsichtbaren Canvas.** Jede Ansicht hat nur ein gewöhnliches Canvas mit 2D-Kontext. Im Frame zeichnet der Renderer jede geänderte, sichtbare Ansicht nacheinander in eine Ecke seines Canvas (Viewport und Scissor) und kopiert sie sofort mit `drawImage` in das Canvas der Ansicht. Zeichnen und Kopieren stehen im selben `requestAnimationFrame`, denn nach der Anzeige ist der Zeichenpuffer leer (`preserveDrawingBuffer` bleibt aus) **[belegt]**. Das gemeinsame Canvas ist so groß wie die größte sichtbare Ansicht und wächst nur.
-- **React und Tabs.** Der Renderer gehört keiner Komponente, sondern einem Modul in `app/src/viewport`; er entsteht mit der ersten 2D-Ansicht und endet mit dem Projekt. Eine Ansicht meldet sich mit Canvas, Kamera und Darstellung an und ab. Die Puffer gehören der **offenen View**, nicht der gemounteten Komponente: Ein Tab-Wechsel hängt die Komponente aus und behält die Puffer, das Schließen der View gibt frei, was keine andere braucht. Geteilte Ansichten sind einfach mehrere angemeldete.
+- **React und Tabs.** Der Renderer gehört keiner Komponente, sondern einem Modul in `app/src/viewport`; er entsteht mit der ersten 2D-Ansicht und endet mit der letzten offenen View. Eine Ansicht meldet sich mit Canvas, Kamera und Darstellung an und ab. Die Puffer gehören der **offenen View**, nicht der gemounteten Komponente: Ein Tab-Wechsel hängt die Komponente aus und behält die Puffer, das Schließen der View gibt frei, was keine andere braucht. Geteilte Ansichten sind einfach mehrere angemeldete.
 - **Ohne Renderer** (`renderer: "none"`, jsdom) bauen Puffer und Reihenfolge wie sonst, nur das Zeichnen entfällt.
 - **Kontextverlust.** three.js ruft im Ereignis `preventDefault` auf, sonst käme der Kontext nie zurück, und legt danach seinen GL-Zustand neu an; die Puffer lädt es beim nächsten Zeichnen aus den Arrays im Speicher **[belegt]**. Darum bleiben diese Arrays nach dem Hochladen erhalten. Die Ansichten behalten ihr letztes Bild und zeichnen nach der Rückkehr alle neu. Bedienung und Treffer laufen ohne GPU weiter. Kommt der Kontext nicht zurück, sagt die Ansicht das und bietet an, den Renderer neu anzulegen.
 - **Die 3D-View behält ihren eigenen Kontext.** Zwei Kontexte liegen weit unter jeder Grenze der Browser. Chromium verwirft den ältesten, wenn es zu viele werden **[belegt]**.
@@ -24,10 +24,10 @@ Stellen, die gegen die Spezifikation oder den Quelltext von three.js 0.186.1 gep
 
 | Teil | Inhalt | Gehört zu |
 |---|---|---|
-| Geometrie | Position (x, y und Tiefe, im Grundriss 0), Richtung und Seite, Lauflänge, Koordinaten der Schraffur | Geschoss, geteilt von allen Ansichten |
+| Geometrie | Position (x, y und Tiefe, im Grundriss 0), Richtung und Seite, Lauflänge, Koordinaten der Schraffur | Geschoss; geteilt von allen Ansichten ab M14 |
 | Darstellung | je Vertex Farbe, Deckkraft, Stiftbreite, Zeile von Linientyp oder Muster; dazu der **Index** | Geschoss × Darstellung (Stiftset, Filter, Overrides, Vergleich) |
 
-Zwei Ansichten mit gleicher Darstellung teilen beide Teile. Zoom, Maßstab und *Dünne Linien* sind Uniforms je Ansicht, die Tabellen der Muster und Linientypen kleine Texturen.
+Zwei Ansichten mit gleicher Darstellung teilen beide Teile, aber erst mit den Layouts (M14): In M29 hat jede offene View eines Geschosses noch eigene Puffer. Zoom, Maßstab und *Dünne Linien* sind Uniforms je Ansicht, die Tabellen der Muster und Linientypen kleine Texturen.
 
 - **Bereiche.** Jedes Bauteil hat je Rolle einen zusammenhängenden Vertex-Bereich unter seinem Geometrie-Schlüssel. Eine Änderung schreibt nur ihn (`updateRanges` lädt genau diese Abschnitte **[belegt]**). Sind zwei Fassungen eines Bauteils in Gebrauch, z. B. eine Wand mit und ohne geschlossenes Loch, hat jede ihren Bereich.
 - **Reihenfolge.** Innerhalb einer Rolle gilt die Reihenfolge der Szene. Sie steht **nur im Index**: Er nennt die Dreiecke in Szenen-Reihenfolge, wo immer ihre Vertices liegen. Eine gewachsene Wand rückt also nicht nach vorn. Ein ausgeblendetes Bauteil fehlt im Index, seine Vertices bleiben; Zurückschalten schreibt nur den Index.
@@ -38,9 +38,9 @@ Zwei Ansichten mit gleicher Darstellung teilen beide Teile. Zoom, Maßstab und *
 
 ## Shader
 
-Ein eigenes `ShaderMaterial`, eine Instanz je Ansicht; gleiche Quelltexte teilen das Programm. Alles bleibt transparent, ohne Tiefentest im Grundriss. Farben gehen als sRGB mit 8 Bit hinein und unverändert hinaus.
+Ein eigenes `RawShaderMaterial`, eine Instanz je Ansicht (roh, weil `#extension` vor allen Zeilen stehen muss, die three.js sonst davorsetzt); gleiche Quelltexte teilen das Programm. Alles bleibt transparent, ohne Tiefentest im Grundriss. Farben gehen als sRGB mit 8 Bit hinein und unverändert hinaus.
 
-**Linie.** Ein Stück sind vier Vertices. Der Vertex-Shader schiebt sie um die halbe Breite nach außen: Stift-mm × Maßstab, mindestens 1 px (CSS-Pixel wie heute), bei *Dünne Linien* genau 1 px. Beide Enden werden wie in `strokeOf` um die halbe Breite verlängert. Es gibt also **keine Gehrung**: Ecken schließen sich durch die überstehenden Enden, wie heute. Die Kanten glättet weiter MSAA. Linien sind deckend, Überlagerungen darum unsichtbar.
+**Linie.** Ein Stück sind vier Vertices. Der Vertex-Shader schiebt sie um die halbe Breite nach außen: Stift-mm × Maßstab, mindestens 1 px (CSS-Pixel wie heute), bei *Dünne Linien* genau 1 px. Was neben der Szene liegt (Unterlage, Vergleich, Marken …), ist einen Gerätepixel breit, wie die Linien von WebGL vorher. Beide Enden werden wie in `strokeOf` um die halbe Breite verlängert. Es gibt also **keine Gehrung**: Ecken schließen sich durch die überstehenden Enden, wie heute. Die Kanten glättet weiter MSAA. Linien sind deckend, Überlagerungen darum unsichtbar.
 
 **Striche.** Jedes Stück trägt die Lauflänge seiner beiden Enden über die ganze Polylinie, gerechnet in f64. Der Fragment-Shader sucht den Strich im Muster. Heute ist auch jeder Strich an beiden Enden um die halbe Breite länger. Der Shader bildet das nach: Er schneidet die Striche erst auf das Stück zu und verlängert sie dann. Sonst ragte ein Strich, der erst hinter der Ecke beginnt, in das Stück davor.
 
@@ -51,13 +51,13 @@ Ein eigenes `ShaderMaterial`, eine Instanz je Ansicht; gleiche Quelltexte teilen
 - **Deckkraft und Selbstüberlagerung.** Heute mischt sich eine Schraffur mit Deckkraft α an jeder Kreuzung doppelt, und Linien, die breiter sind als ihr Abstand, liegen mehrfach übereinander. Das bleibt so. Bei Breite *b* und Abstand *a* liegen überall *n* = ⌊*b*/*a*⌋ Linien, dazu ein Streifen der Restbreite *b* − *n·a* mit einer weiteren (bei geradem *n* auf der Linie, bei ungeradem dazwischen). Mit seiner Deckung *d* gilt je Schar 1 − (1 − α)ⁿ · (1 − α·*d*), mehrere Scharen multiplizieren ihre Durchlässigkeit.
 - **Rand.** Die Schraffur endet an der Fläche. Heute ragt sie um die halbe Stiftbreite darüber hinaus, meist unter der Umrisslinie. Das ist die einzige gewollte Abweichung.
 
-**Maß für „gleich“** ist der Bildvergleich des Specs: je Bild höchstens 0,5 % der Pixel mit mehr als 8/255 Unterschied. Hält die Schraffur ihn nicht ein, sind zwei Auswege vorgesehen, in dieser Reihenfolge: die Deckung an den Abtastpunkten von MSAA rechnen (`OES_sample_variables`, falls vorhanden), oder die Segmente aus [#625](https://github.com/ghostcrawler24/Formwerk/issues/625) als Stücke durch den Linien-Shader zeichnen. Auch dann kostet der Zoom keine Geometrie. Die Grenze wird nicht gelockert. **Gebaut ist der erste Ausweg** (#661), er hält die Grenze im Fenster ein ([Zahlen](../../Documentation/software-architektur/performance.md#74-schraffuren)).
+**Maß für „gleich“** ist der Bildvergleich des Specs: je Bild höchstens 0,5 % der Pixel mit mehr als 8/255 Unterschied. Hält die Schraffur ihn nicht ein, sind zwei Auswege vorgesehen, in dieser Reihenfolge: die Deckung an den Abtastpunkten von MSAA rechnen (`OES_sample_variables`, falls vorhanden), oder die Segmente aus [#625](https://github.com/ghostcrawler24/Formwerk/issues/625) als Stücke durch den Linien-Shader zeichnen. Auch dann kostet der Zoom keine Geometrie. Die Grenze wird nicht gelockert. **Gebaut ist der erste Ausweg** (#661): Der Shader setzt `gl_SampleMask` und zeichnet so nur die gedeckten Abtastpunkte, bei Strichen ebenso. Ohne die Erweiterung oder ohne MSAA mit vier Punkten wird der Anteil zur Deckkraft. Er hält die Grenze im Fenster ein ([Zahlen](../../Documentation/software-architektur/performance.md#74-schraffuren)).
 
 ## Genauigkeit
 
 Die Grafikkarte rechnet in float32. Bei 250 m Abstand vom Nullpunkt liegen zwei Zahlen 0,015 mm auseinander, bei 1 km 0,06 mm, bei Landeskoordinaten um 5 000 km 0,5 m. Der größte Zoom zeigt 20 000 px je Meter.
 
-- **Ursprung je Geschoss.** Alle Puffer eines Geschosses haben einen gemeinsamen Ursprung in f64: die Mitte der Zeichnung, auf ganze Meter gerundet. Im Puffer steht der Abstand dazu. Den Ursprung trägt die Matrix des Objekts; three.js verrechnet sie mit der Kamera in f64 und lädt erst das Ergebnis als float32 **[belegt]**. Der Shader nutzt darum nur `modelViewMatrix`, nie `modelMatrix` und `viewMatrix` einzeln. Verdichten setzt den Ursprung neu, wenn die Mitte über 250 m gewandert ist.
+- **Ursprung je Geschoss.** Alle Puffer eines Geschosses haben einen gemeinsamen Ursprung in f64: die Mitte der Zeichnung, auf ganze Meter gerundet. Im Puffer steht der Abstand dazu. Den Ursprung trägt die Matrix des Objekts; three.js verrechnet sie mit der Kamera in f64 und lädt erst das Ergebnis als float32 **[belegt]**. Der Shader nutzt darum nur `modelViewMatrix`, nie `modelMatrix` und `viewMatrix` einzeln. Liegt die Mitte einer neuen Szene über 250 m vom Ursprung entfernt, rückt er mit diesem Wechsel nach, und alle Puffer werden neu geschrieben, auch die neben der Szene. Verdichten allein ändert ihn nicht.
 - **Vom Backend.** Dreiecke in float32 sind nur relativ zu einem Anker des Bauteils genau genug (sein erster Umrisspunkt, f64 im Kopf des Binärformats). Das Frontend rechnet Anker minus Ursprung in f64.
 - **Schraffur.** *Am Element* zählt die Musterkoordinate ab dem Ursprung des Elements, sie bleibt klein. *Global* zählt sie ab dem Ursprung des Geschosses; der Rest zum Projektursprung steht als Phase je Schar in der Tabelle der Muster, in f64 gerechnet und je Maßstab neu.
 
@@ -124,7 +124,7 @@ Ein Layout zeichnet seine Views nacheinander in dasselbe Bild. Die Mindestbreite
 
 ## Consequences
 
-- Der Renderer hängt an WebGL2: `ShaderMaterial` läuft nur mit `WebGLRenderer` **[belegt]**. Ein Wechsel auf WebGPU heißt, die Shader neu zu schreiben; Puffer, Schlüssel und Caches bleiben.
+- Der Renderer hängt an WebGL2: `ShaderMaterial` und `RawShaderMaterial` laufen nur mit `WebGLRenderer` **[belegt]**. Ein Wechsel auf WebGPU heißt, die Shader neu zu schreiben; Puffer, Schlüssel und Caches bleiben.
 - Vitest führt keinen Shader aus. Puffer, Bereiche, Index und Zähler prüft die Seam am Viewport, das Bild nur der Bildvergleich im echten Fenster.
 - Die Arrays der Puffer liegen doppelt vor, im Speicher und auf der Grafikkarte.
 - Wer etwas einführt, das die Form im Plan ändert, nimmt es in den Plan-Geometrie-Schlüssel auf; was nur das Aussehen ändert, in die Darstellung. Im Zweifel hilft die Frage, ob sich ein Vertex bewegt.

@@ -1,7 +1,6 @@
 import {
   BufferAttribute,
   BufferGeometry,
-  Color,
   DynamicDrawUsage,
   type Material,
   Mesh,
@@ -9,8 +8,9 @@ import {
 } from "three";
 
 import type { PlanCoordinates } from "../PlanGeometry";
-import type { PlanLayer } from "./PlanOrigin";
+import type { PlanSource } from "./PlanOrigin";
 import { Ranges } from "./Ranges";
+import { srgbBytesOf } from "./Srgb";
 
 /** The least room of a buffer, in places; below it, gaps are not worth a thought. */
 const MIN_CAPACITY = 1024;
@@ -74,11 +74,18 @@ export interface BufferLayout<Item extends BufferItem, Name extends string> {
   write(attributes: Attributes<Name>, first: number, item: Item, origin: PlanCoordinates): void;
 }
 
+/**
+ * What a buffer of the floor plan draws: the backgrounds of the cut areas, all solid fills and
+ * hatches (`"fill"`), all lines, and over them, of the highlighted components alone, the areas a
+ * click hits (`"pick"`) and the lines again (`"highlight"`).
+ */
+export type PlanRole = "background" | "fill" | "line" | "pick" | "highlight";
+
 /** How a mesh draws a buffer. */
 export interface BufferMesh {
   readonly name: string;
-  /** The `PlanRole` it counts under, see `DrawCount`. */
-  readonly role: string;
+  /** What it counts under, see `DrawCount`. */
+  readonly role: PlanRole;
   readonly material: Material;
   /** Its render order. */
   readonly order: number;
@@ -106,11 +113,11 @@ type Placed = readonly number[];
  * A block keeps its range as long as it is shown, so a change writes only the ranges of new
  * blocks. The order in which items are drawn, and whether they are, is in the index alone, wherever
  * their vertices lie; nothing points at a gap. Positions are relative to the origin of its
- * {@link PlanLayer}.
+ * {@link PlanSource}.
  */
 export class StoreyBuffer<Item extends BufferItem, Name extends string> {
   readonly #layout: BufferLayout<Item, Name>;
-  readonly #layer: PlanLayer;
+  readonly #source: PlanSource;
   readonly #drawn: Mesh | null;
   readonly #highlighted: Mesh | null;
   readonly #writes: RangeWrites = { written: 0, painted: 0 };
@@ -127,11 +134,11 @@ export class StoreyBuffer<Item extends BufferItem, Name extends string> {
 
   /**
    * Draws all as `drawn` and what is highlighted as `highlighted`, either only if given, in the
-   * group of `layer`.
+   * group of `source`.
    */
   constructor(
     layout: BufferLayout<Item, Name>,
-    layer: PlanLayer,
+    source: PlanSource,
     { drawn, highlighted }: { readonly drawn?: BufferMesh; readonly highlighted?: BufferMesh },
   ) {
     const meshOf = (of: BufferMesh | undefined): Mesh | null => {
@@ -147,11 +154,11 @@ export class StoreyBuffer<Item extends BufferItem, Name extends string> {
       mesh.visible = false;
       // It is as large as the plan, and three.js would measure the gaps too.
       mesh.frustumCulled = false;
-      layer.group.add(mesh);
+      source.group.add(mesh);
       return mesh;
     };
     this.#layout = layout;
-    this.#layer = layer;
+    this.#source = source;
     this.#drawn = meshOf(drawn);
     this.#highlighted = meshOf(highlighted);
     // The buffer counts once, though two meshes draw it.
@@ -177,7 +184,7 @@ export class StoreyBuffer<Item extends BufferItem, Name extends string> {
       0,
     );
     if (
-      this.#writtenFrom !== this.#layer.at ||
+      this.#writtenFrom !== this.#source.at ||
       indices > this.#indices ||
       !this.#add(blocks) ||
       this.#hasTooManyGaps()
@@ -237,7 +244,7 @@ export class StoreyBuffer<Item extends BufferItem, Name extends string> {
       if (this.#attributes !== null && sizeOf(places) > 0) {
         for (const [index, item] of block.items.entries()) {
           const first = places[index] * this.#layout.vertices;
-          this.#layout.write(this.#attributes, first, item, this.#layer.at);
+          this.#layout.write(this.#attributes, first, item, this.#source.at);
         }
         this.#writeLooks(this.#attributes, block, places);
         this.#upload(Object.keys(this.#attributes) as (Name | LookName)[], places);
@@ -259,7 +266,7 @@ export class StoreyBuffer<Item extends BufferItem, Name extends string> {
   #rebuild(blocks: readonly Block<Item>[], indices: number): void {
     this.#free();
     this.#placed.clear();
-    this.#writtenFrom = this.#layer.at;
+    this.#writtenFrom = this.#source.at;
     const places = blocks
       .flatMap(({ items }) => items)
       .reduce((sum, item) => sum + this.#layout.placesOf(item), 0);
@@ -285,9 +292,7 @@ export class StoreyBuffer<Item extends BufferItem, Name extends string> {
         return;
       }
       // sRGB in and out: the shader hands the bytes on as they are.
-      const hex = new Color(look.color).getHex();
-      const alpha = Math.round(look.opacity * 255);
-      const rgba = [(hex >> 16) & 255, (hex >> 8) & 255, hex & 255, alpha];
+      const rgba = [...srgbBytesOf(look.color), Math.round(look.opacity * 255)];
       for (
         let vertex = places[item] * vertices;
         vertex < places[item + 1] * vertices;

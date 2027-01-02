@@ -32,9 +32,10 @@ import {
   type PlanArea,
   type PlanBackground,
   type PlanFace,
-  type PlanLayer,
   type PlanLine,
   type PlanOrigin,
+  type PlanRole,
+  type PlanSource,
   SOLID,
   StoreyBuffer,
   trianglesFrom,
@@ -80,13 +81,6 @@ const NO_LOOK: Look = { color: "#000000", opacity: 1, penWidth: 0, row: SOLID };
 export interface PlanStyle extends PenView {
   readonly comparison: ComparisonColouring | null;
 }
-
-/**
- * What a buffer of the floor plan draws of the storey: the backgrounds of its cut areas, all solid
- * fills and hatches (`"fill"`), all lines, and over them, of the highlighted components alone, the
- * areas a click hits (`"pick"`) and the lines again (`"highlight"`).
- */
-export type PlanRole = "background" | "fill" | "line" | "pick" | "highlight";
 
 /** The entries of the tables of a scene by the names its pieces use. */
 interface PlanTables {
@@ -161,7 +155,7 @@ export class PlanShapes {
   /** The colour of a pen the scene does not have. */
   readonly #penFallbackColour: string;
   readonly #origin: PlanOrigin;
-  readonly #layer: PlanLayer;
+  readonly #source: PlanSource;
   readonly #pens: PenUniforms;
   readonly #faceMaterials: FaceMaterials;
   readonly #areaMaterials: AreaMaterials;
@@ -209,7 +203,7 @@ export class PlanShapes {
     },
   ) {
     this.#origin = origin;
-    this.#layer = origin.layer("planBuffers");
+    this.#source = origin.source("planBuffers");
     this.#pens = pens;
     this.#areaMaterials = new AreaMaterials(pens);
     this.#planGeometryOf = planGeometryOf ?? (() => undefined);
@@ -222,13 +216,13 @@ export class PlanShapes {
       material,
       order,
     });
-    this.#backgrounds = new StoreyBuffer(BACKGROUND_LAYOUT, this.#layer, {
+    this.#backgrounds = new StoreyBuffer(BACKGROUND_LAYOUT, this.#source, {
       drawn: mesh("backgrounds", "background", this.#faceMaterials.drawn, BACKGROUND_ORDER),
     });
-    this.#areas = new StoreyBuffer(AREA_LAYOUT, this.#layer, {
+    this.#areas = new StoreyBuffer(AREA_LAYOUT, this.#source, {
       drawn: mesh("areas", "fill", this.#areaMaterials.drawn, FOREGROUND_ORDER),
     });
-    this.#picks = new StoreyBuffer(PICK_LAYOUT, this.#layer, {
+    this.#picks = new StoreyBuffer(PICK_LAYOUT, this.#source, {
       highlighted: mesh(
         "highlightedAreas",
         "pick",
@@ -236,7 +230,7 @@ export class PlanShapes {
         PICK_ORDER + HIGHLIGHTED_ORDER,
       ),
     });
-    this.#lines = new StoreyBuffer(LINE_LAYOUT, this.#layer, {
+    this.#lines = new StoreyBuffer(LINE_LAYOUT, this.#source, {
       drawn: mesh("lines", "line", this.#lineMaterials.drawn, LINE_ORDER),
       highlighted: mesh(
         "highlightedLines",
@@ -249,7 +243,7 @@ export class PlanShapes {
 
   /** What draws the buffers of the storey, for the scene of three.js. */
   get buffers(): Group {
-    return this.#layer.group;
+    return this.#source.group;
   }
 
   /** What a click can hit, in the order of the scene. */
@@ -293,7 +287,7 @@ export class PlanShapes {
   /** Shows `scene` in `style` instead of the previous one, writing only what is new. */
   show(scene: ViewportScene, style: PlanStyle): void {
     const before = this.#components.size > 0 ? this.#components : this.#waiting;
-    this.#layer.group.visible = !isEmpty(scene);
+    this.#source.group.visible = !isEmpty(scene);
     if (isEmpty(scene)) {
       this.#scene = scene;
       this.#components = new Map();
@@ -343,7 +337,7 @@ export class PlanShapes {
           entityId,
           geometryKey,
           places,
-          trianglesFrom(geometryKey === null ? undefined : this.#planGeometryOf(geometryKey)),
+          trianglesFrom(geometryKey, this.#planGeometryOf),
         );
         component.planKey = planKey;
         component.tint = undefined;
@@ -355,8 +349,8 @@ export class PlanShapes {
       this.#components.set(entityId, component);
     }
     // It may also have moved for what lies beside while the scene had nothing to draw.
-    const written = this.#layer.at === this.#writtenAt;
-    this.#writtenAt = this.#layer.at;
+    const written = this.#source.at === this.#writtenAt;
+    this.#writtenAt = this.#source.at;
     if (!written) {
       // All has to be written anew: nothing would be won with what is not shown.
       this.#unshown.clear();
@@ -604,7 +598,7 @@ export class PlanShapes {
     this.#style = style;
     this.#content = null;
     this.#pens.set(style);
-    this.#areaMaterials.setView({ paperScale: style.paperScale, origin: this.#layer.at });
+    this.#areaMaterials.setView({ paperScale: style.paperScale, origin: this.#source.at });
   }
 
   /** Brings all components of `scene` up to date with `style`. */

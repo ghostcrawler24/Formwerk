@@ -665,8 +665,8 @@ export interface ViewportOptions {
   readonly renderer?: "webgl" | "none";
   /**
    * The triangles of the floor plan of a component under its Plan-Geometrie-Schlüssel
-   * ({@link ViewportPlanKey.geometryKey}). Without it, or where it gives none, the viewport cuts
-   * them itself.
+   * ({@link ViewportPlanKey.geometryKey}). Where it gives none under a key, that is an error; only
+   * components without a key the viewport cuts itself.
    */
   readonly planGeometryOf?: (geometryKey: string) => ViewportPlanTriangles | undefined;
   /**

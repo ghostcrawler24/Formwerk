@@ -271,10 +271,15 @@ test("a cut area whose Hatch Pattern the scene lacks is not drawn, and those aft
   expect(bottomsOf(drawnTriangles(host))).toEqual([6, 6]);
 });
 
-test("a component the backend gives no triangles for is cut by the viewport", () => {
+test("triangles missing under a key are an error, not cut by the viewport, which knows no cut-outs", () => {
   const { shown } = withBackend(sceneOf([{ id: "a", points: strip(0) }]));
-  const { host } = openPlan(shown, { planGeometryOf: () => undefined });
-  expect(areaOfTriangles(drawnFaces(host, "backgrounds"))).toBeCloseTo(1.6, 6);
+  const [{ geometryKey }] = shown.planKeys;
+  const missing = `Zum Plan-Geometrie-Schlüssel „${geometryKey}“ fehlen Dreiecke.`;
+
+  expect(() => openPlan(shown, { planGeometryOf: () => undefined })).toThrow(missing);
+  // Those of the outline alone are not enough for the cut area.
+  const outlineOnly = backendTriangles([], [strip(0)]);
+  expect(() => openPlan(shown, { planGeometryOf: () => outlineOnly })).toThrow(missing);
 });
 
 test("the outlines the preview moves are exact far from the project origin, and follow the scene", () => {

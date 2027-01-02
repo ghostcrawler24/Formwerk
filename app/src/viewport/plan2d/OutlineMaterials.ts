@@ -18,8 +18,9 @@ export class OutlineMaterials {
   readonly #lines: LineMaterials;
   readonly #fills = new FaceMaterials();
 
-  constructor(pens: PenUniforms) {
-    this.#lines = new LineMaterials(pens);
+  /** With the pens of the view, but lines one pixel of the screen thin, not one CSS pixel. */
+  constructor({ uniforms }: PenUniforms) {
+    this.#lines = new LineMaterials({ uniforms: { ...uniforms, pixel: uniforms.devicePixel } });
     this.#lines.setLineTypes([DELETED]);
   }
 

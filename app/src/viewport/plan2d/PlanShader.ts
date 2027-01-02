@@ -15,7 +15,7 @@ export interface PenView {
 /** The values of a view all shaders of the plan share; the zoom and the paper scale are in them. */
 export class PenUniforms {
   readonly uniforms = {
-    /** Metres per CSS pixel, which no line is thinner than, and per pixel of the screen. */
+    /** Metres per CSS pixel, which no line of the scene is thinner than, and per pixel of the screen. */
     pixel: { value: 1 },
     devicePixel: { value: 1 },
     /** Metres in the model per millimetre on paper. */

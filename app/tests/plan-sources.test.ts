@@ -11,7 +11,7 @@ import {
 } from "../src/viewport";
 import { trianglesOf } from "../src/viewport/Triangulation";
 import { areaOfTriangles, backendTriangles, drawnFaces } from "./planAreas";
-import { drawnLayers, drawnPieces, planMesh, planMeshes, planOrigin, type PlanLayerName } from "./planLines";
+import { drawnSources, drawnPieces, planMesh, planMeshes, planOrigin, type PlanSourceName } from "./planLines";
 
 vi.mock("../src/viewport/Triangulation", { spy: true });
 
@@ -101,10 +101,10 @@ const manyWalls = (count: number) =>
     ),
   );
 
-/** The colour, opacity and dashes of all pieces `layer` draws, each look once. */
-const lineLooks = (host: Element, layer: PlanLayerName) => [
+/** The colour, opacity and dashes of all pieces `source` draws, each look once. */
+const lineLooks = (host: Element, source: PlanSourceName) => [
   ...new Set(
-    drawnPieces(host, "lines", layer).map(({ color, opacity, penWidth, pattern }) =>
+    drawnPieces(host, "lines", source).map(({ color, opacity, penWidth, pattern }) =>
       [
         color,
         opacity.toFixed(2),
@@ -115,15 +115,15 @@ const lineLooks = (host: Element, layer: PlanLayerName) => [
   ),
 ];
 
-const fillLooks = (host: Element, layer: PlanLayerName) => [
+const fillLooks = (host: Element, source: PlanSourceName) => [
   ...new Set(
-    drawnFaces(host, "fills", layer).map(({ color, opacity }) => `${color}, ${opacity.toFixed(2)}`),
+    drawnFaces(host, "fills", source).map(({ color, opacity }) => `${color}, ${opacity.toFixed(2)}`),
   ),
 ];
 
-/** The least x and y of all lines `layer` draws. */
-const cornerOf = (host: Element, layer: PlanLayerName): Point => {
-  const points = drawnPieces(host, "lines", layer).flatMap(({ from, to }) => [from, to]);
+/** The least x and y of all lines `source` draws. */
+const cornerOf = (host: Element, source: PlanSourceName): Point => {
+  const points = drawnPieces(host, "lines", source).flatMap(({ from, to }) => [from, to]);
   return [Math.min(...points.map(([x]) => x)), Math.min(...points.map(([, y]) => y))];
 };
 
@@ -341,7 +341,7 @@ test("the underlay is pale and an overlaid branch in its colour, each under the 
     "#00ff00, 0.85, 0, solid",
   ]);
   const orders = (["underlay", "overlays", "planBuffers"] as const).map(
-    (layer) => planMesh(host, "lines", layer).renderOrder,
+    (source) => planMesh(host, "lines", source).renderOrder,
   );
   expect(orders).toEqual([-0.5, -0.4, 0.75]);
   const [left, bottom] = cornerOf(host, "underlay");
@@ -365,7 +365,7 @@ test("the preview of the AI, marks and a comparison lie over the scene and its h
   viewport.setScene(plan);
   viewport.setHighlighted(new Set(["wall"]));
 
-  const order = drawnLayers(host);
+  const order = drawnSources(host);
 
   const ofScene = order.filter((name) => name.startsWith("planBuffers"));
   expect(ofScene).toEqual(
@@ -415,9 +415,9 @@ test("where the scene moves far away, everything else moves to the new origin wi
 
   viewport.setScene(planOf({ wall: [x, y] }));
 
-  for (const layer of ["underlay", "overlays", "marks"] as const) {
-    expect(planOrigin(host, layer)).toEqual(planOrigin(host));
-    expect(cornerOf(host, layer)[0]).toBeCloseTo(x + 0.7, 4);
+  for (const source of ["underlay", "overlays", "marks"] as const) {
+    expect(planOrigin(host, source)).toEqual(planOrigin(host));
+    expect(cornerOf(host, source)[0]).toBeCloseTo(x + 0.7, 4);
   }
   expect(areaOfTriangles(drawnFaces(host, "fills", "marks"))).toBeCloseTo(1.6, 4);
 });
@@ -461,14 +461,14 @@ test("switched off, each of them draws nothing; on again as it was, it builds an
   const plan = planOf({ one: [0, 0], two: [0, 1] });
   viewport.setScene(plan);
   showBeside(viewport, plan);
-  const drawn = BESIDE.map((layer) => count.read().sources[layer].calls);
+  const drawn = BESIDE.map((source) => count.read().sources[source].calls);
   expect(drawn).toEqual([1, 1, 2, 2, 1]);
   count.reset();
 
   showBeside(viewport, null);
 
   const { sources } = count.read();
-  expect(BESIDE.map((layer) => sources[layer].calls)).toEqual([0, 0, 0, 0, 0]);
+  expect(BESIDE.map((source) => sources[source].calls)).toEqual([0, 0, 0, 0, 0]);
   expect(viewportContent(host)).toMatchObject({
     underlayIds: [],
     overlays: [],
@@ -480,8 +480,8 @@ test("switched off, each of them draws nothing; on again as it was, it builds an
   showBeside(viewport, plan);
 
   const again = count.read().sources;
-  for (const [index, layer] of BESIDE.entries()) {
-    expect(again[layer], layer).toMatchObject({
+  for (const [index, source] of BESIDE.entries()) {
+    expect(again[source], source).toMatchObject({
       calls: drawn[index],
       built: 0,
       written: 0,
@@ -503,8 +503,8 @@ test("switched on again with something else, each of them writes only what diffe
 
   const { sources } = count.read();
   // The one that is new, in the buffer of the lines and in that of the fills.
-  expect(BESIDE.map((layer) => sources[layer].written)).toEqual([1, 1, 2, 2, 1]);
-  expect(BESIDE.map((layer) => sources[layer].built)).toEqual([0, 0, 0, 0, 0]);
+  expect(BESIDE.map((source) => sources[source].written)).toEqual([1, 1, 2, 2, 1]);
+  expect(BESIDE.map((source) => sources[source].built)).toEqual([0, 0, 0, 0, 0]);
   expect(viewportContent(host)?.comparison?.fromBase).toEqual(["two", "three"]);
   expect(cornerOf(host, "comparison")).toEqual([0, 1]);
 });
@@ -520,8 +520,8 @@ test("switched on again after the scene moved far away, each of them lies where 
   viewport.setScene(planOf({ wall: [x, y] }));
   showBeside(viewport, other);
 
-  for (const layer of BESIDE) {
-    expect(cornerOf(host, layer)[0], layer).toBeCloseTo(x + 0.7, 4);
+  for (const source of BESIDE) {
+    expect(cornerOf(host, source)[0], source).toBeCloseTo(x + 0.7, 4);
   }
 });
 
@@ -531,7 +531,7 @@ test("closed, the view frees all of them, those switched off too", () => {
   viewport.setScene(plan);
   showBeside(viewport, plan);
   const freed = vi.fn();
-  const meshes = BESIDE.flatMap((layer) => planMeshes(host, layer).filter(({ visible }) => visible));
+  const meshes = BESIDE.flatMap((source) => planMeshes(host, source).filter(({ visible }) => visible));
   expect(meshes).toHaveLength(7);
   for (const { geometry } of meshes) {
     geometry.addEventListener("dispose", freed);

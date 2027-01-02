@@ -16,10 +16,12 @@ import {
   viewportDrawCount,
   type DrawCounts,
   type ViewportOptions,
+  type ViewportPlanTriangles,
   type ViewportScene,
 } from "../src/viewport";
 import { showingMocks } from "./meshSupport";
-import { lineMesh, planMeshes } from "./planLines";
+import { backendTriangles } from "./planAreas";
+import { lineMesh, planMesh, planMeshes } from "./planLines";
 import { type Copy, renderers, watchCopies } from "./rendererStandIn";
 
 // jsdom kann nicht mit WebGL zeichnen; der Ersatz zählt, wie oft three.js einen Renderer anlegt.
@@ -35,6 +37,8 @@ vi.mock("three", async (importOriginal) => ({
  */
 
 const opened: { viewport: Viewport; host: HTMLElement }[] = [];
+/** The triangles the backend gives for the scenes shown, by Plan-Geometrie-Schlüssel. */
+const triangles = new Map<string, ViewportPlanTriangles>();
 let copies: Copy[] = [];
 /** The tabs of the test, open until they are aborted. */
 const tabs: AbortController[] = [];
@@ -60,7 +64,10 @@ function open(options: Partial<ViewportOptions> = {}, size?: { width: number; he
     Object.defineProperty(host, "clientHeight", { value: size.height });
   }
   document.body.append(host);
-  const viewport = new Viewport(host, options);
+  const viewport = new Viewport(host, {
+    planGeometryOf: (geometryKey) => triangles.get(geometryKey),
+    ...options,
+  });
   const view = { viewport, host };
   opened.push(view);
   return view;
@@ -95,6 +102,8 @@ function scene(id: string, y = 0): ViewportScene {
     [4, y + 0.4],
     [0, y + 0.4],
   ];
+  const geometryKey = `${id} ${y}`;
+  triangles.set(geometryKey, backendTriangles([points], [points]));
   return {
     cutPolygons: [
       { entityId: id, points, layers: [0], hatchPatternId: "solid", foregroundPen: 1, backgroundPen: 1 },
@@ -103,7 +112,7 @@ function scene(id: string, y = 0): ViewportScene {
     lines: [{ entityId: id, points, pen: 1, kind: "contour", layer: null }],
     hatchPatterns: [{ id: "solid", kind: "solid", lines: [], scale: "paper", opacity: 60 }],
     pens: [{ number: 1, color: "#101010", width: 0.5 }],
-    planKeys: [{ entityId: id, planKey: `${id} ${y}`, geometryKey: `${id} ${y}` }],
+    planKeys: [{ entityId: id, planKey: `${id} ${y}`, geometryKey }],
   };
 }
 
@@ -334,6 +343,24 @@ test("on a screen with another scaling all plans are drawn sharply again, each t
   changeTo(2);
   await frame();
   expect(copies).toHaveLength(drawn + 1);
+});
+
+test("the lines beside the scene are one pixel of the screen wide, those of the scene at least one CSS pixel, on every scaling (#664)", () => {
+  const changeTo = onScreen(1.5);
+  const { viewport, host } = open();
+  viewport.setUnderlay(scene("wall-below"));
+  viewport.setScene(scene("wall-above"));
+  /** The least width of a line of `source`, in CSS pixels. */
+  const thinnest = (source?: "underlay") =>
+    (planMesh(host, "lines", source).material.uniforms.pixel.value as number) *
+    viewportContent(host)!.pixelsPerMetre;
+
+  for (const ratio of [1.5, 2, 1]) {
+    changeTo(ratio);
+
+    expect(thinnest("underlay"), `scaling ${ratio}`).toBeCloseTo(1 / ratio, 9);
+    expect(thinnest(), `scaling ${ratio}`).toBeCloseTo(1, 9);
+  }
 });
 
 test("on a screen with another scaling the 3D view is drawn sharply again, and nothing is built", async () => {

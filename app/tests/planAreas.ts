@@ -1,6 +1,6 @@
 import { hatchSegments, type HatchOrientation, type PlanSegment } from "../src/viewport/PlanGeometry";
 import type { ViewportPlanTriangles } from "../src/viewport";
-import { isDrawn, planMesh, planOrigin, type LineMesh, type PlanLayerName } from "./planLines";
+import { isDrawn, planMesh, planOrigin, type LineMesh, type PlanSourceName } from "./planLines";
 
 /*
  * What the buffers of the faces of the floor plan hold (#661, #663), read as WebGL reads them:
@@ -126,20 +126,20 @@ export interface DrawnFace {
 
 /**
  * The triangles of all backgrounds, of the tint of what is highlighted or of the fills of another
- * `layer` than the storey, in the order drawn.
+ * `source` than the storey, in the order drawn.
  */
 export function drawnFaces(
   host: Element,
   name: "backgrounds" | "highlightedAreas" | "fills",
-  layer: PlanLayerName = "planBuffers",
+  source: PlanSourceName = "planBuffers",
 ): DrawnFace[] {
-  const mesh = planMesh(host, name, layer);
-  if (!isDrawn(host, mesh, layer)) {
+  const mesh = planMesh(host, name, source);
+  if (!isDrawn(host, mesh, source)) {
     return [];
   }
   const { geometry, material } = mesh;
   const { position, paint } = geometry.attributes;
-  const [originX, originY] = planOrigin(host, layer);
+  const [originX, originY] = planOrigin(host, source);
   const tint = material as unknown as {
     readonly color: { getHexString(): string };
     readonly opacity: number;

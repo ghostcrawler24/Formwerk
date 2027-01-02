@@ -94,31 +94,26 @@ export class PlanOutlines {
   #shown = new Map<string, Shown>();
 
   /**
-   * Draws at the render order `order`, over everything of the scene and its highlight with
-   * `overScene`, with what the plan of the view shares.
+   * Draws at the render order `order`, with what the plan of the view shares. The order is that of
+   * the meshes: one of the group would go before the order of everything outside it.
    */
   constructor(
-    { name, order, overScene = false }: {
-      readonly name: string;
-      readonly order: number;
-      readonly overScene?: boolean;
-    },
+    { name, order }: { readonly name: string; readonly order: number },
     { origin, materials, planGeometryOf }: {
       readonly origin: PlanOrigin;
       readonly materials: OutlineMaterials;
       readonly planGeometryOf: ViewportOptions["planGeometryOf"];
     },
   ) {
-    const layer = origin.layer(name);
-    this.group = layer.group;
-    this.group.renderOrder = overScene ? order : 0;
+    const source = origin.source(name);
+    this.group = source.group;
     this.#origin = origin;
     this.#materials = materials;
     this.#planGeometryOf = planGeometryOf ?? (() => undefined);
-    this.#fills = new StoreyBuffer(BACKGROUND_LAYOUT, layer, {
+    this.#fills = new StoreyBuffer(BACKGROUND_LAYOUT, source, {
       drawn: { name: "fills", role: "fill", material: materials.fills, order },
     });
-    this.#lines = new StoreyBuffer(LINE_LAYOUT, layer, {
+    this.#lines = new StoreyBuffer(LINE_LAYOUT, source, {
       drawn: { name: "lines", role: "line", material: materials.lines, order },
     });
     // What is hidden follows once it is shown again.
@@ -173,7 +168,7 @@ export class PlanOutlines {
     const lineLook = {
       color: line.color,
       opacity: line.opacity,
-      // Thinner than any pixel: the shader draws it 1 px wide.
+      // Thinner than any pixel: the shader draws it one pixel of the screen wide.
       penWidth: 0,
       row: this.#materials.rowOf(line.dashed),
     };
@@ -190,9 +185,7 @@ export class PlanOutlines {
     }
     let fills = same?.fills ?? null;
     if (fills === null) {
-      const triangles = trianglesFrom(
-        geometryKey === null ? undefined : this.#planGeometryOf(geometryKey),
-      );
+      const triangles = trianglesFrom(geometryKey, this.#planGeometryOf);
       fills = {
         items: outlines.map((points, index) => ({
           triangles: triangles("areas", index, points),
