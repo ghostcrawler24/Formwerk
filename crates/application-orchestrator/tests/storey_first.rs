@@ -370,8 +370,8 @@ fn opening_computes_the_floor_plan_shown_and_no_body_and_names_the_rest() {
     );
     let list = orchestrator.component_list().unwrap();
     assert_eq!(list.len(), 5);
-    let wall = list.iter().find(|entry| entry.id == "wall-004").unwrap();
-    assert!(wall.quantities.is_some());
+    let window = list.iter().find(|entry| entry.id == "window-001").unwrap();
+    assert!(window.quantities.is_some());
 }
 
 #[test]
@@ -726,7 +726,7 @@ fn saved_views_with_combinations_filters_and_view_overrides_come_piece_by_piece_
         .unwrap();
     let overridden = orchestrator
         .set_view_override(
-            UMBAU,
+            "view-001",
             &["wall-001".to_string()],
             vec![text("color", "#1d4ed8")],
         )
@@ -782,7 +782,7 @@ fn what_only_3d_shows_is_among_its_parts_at_once_and_each_filter_acts_in_its_sce
     // The floor plan hides what is new, the window; 3D shows it, still without a body.
     let without_new = combination(CadAttributeKind::RenovationFilter, WITHOUT_NEW);
     let change = orchestrator
-        .change_saved_view("view-001", &[without_new.clone()])
+        .change_saved_view("view-001", std::slice::from_ref(&without_new))
         .unwrap();
     ui.take(&change);
     assert_eq!(parts(&ui.state.scenes[0]), ["wall-001", "wall-002"]);
@@ -924,7 +924,8 @@ fn a_branch_a_merge_and_a_comparison_compute_the_storey_shown_alone() {
     let compared = orchestrator
         .compare_scene(GROUND, &CompareBase::LastCommit, None, None)
         .unwrap();
-    assert_eq!(compared.marks.len(), 2);
+    // That of wall-003 stands on its own Storey.
+    assert_eq!(compared.marks.len(), 1);
     assert!(!compared.base_meshes.is_empty());
     only_ground(since(built));
 
