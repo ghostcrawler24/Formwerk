@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import type { BackendClient, ProjectState } from "./backend/BackendClient";
+import type { CoreClient, ProjectState } from "./backend/BackendClient";
 import {
   BackendProvider,
   useBackend,
@@ -29,7 +29,7 @@ import "./App.css";
  * The window buttons of the title bar go to `appWindow` (#206); without one they do
  * nothing.
  */
-export function App({ backend, appWindow }: { backend: BackendClient; appWindow?: AppWindow }) {
+export function App({ backend, appWindow }: { backend: CoreClient; appWindow?: AppWindow }) {
   const content = (
     <BackendProvider backend={backend}>
       <OpenProjectOrStart />

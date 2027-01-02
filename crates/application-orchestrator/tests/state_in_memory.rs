@@ -24,7 +24,7 @@ use project_kernel::{is_branch_id, load_project};
 mod support;
 use support::{
     ProjectFixture, RemovalLock, UserDataFolder, assert_accepted, assert_as_on_disk,
-    hide_machine_git_configuration, orchestrator, set_test_author, wall_from,
+    hide_machine_git_configuration, orchestrator, set_test_author, wall_from, without_revision,
 };
 
 const WALL_001: &str = "objects/wall-001/object.json";
@@ -181,13 +181,14 @@ fn edit_everything(orchestrator: &mut Orchestrator) -> usize {
     state.undo_steps.len() - before
 }
 
-/// The state `state` without what only the session knows: its Undo Steps.
+/// The state `state` without what only the session knows: its Undo Steps and the number of
+/// its drawing.
 fn without_steps(state: ProjectState) -> ProjectState {
     ProjectState {
         undo: None,
         undo_steps: Vec::new(),
         redo: None,
-        ..state
+        ..without_revision(state)
     }
 }
 

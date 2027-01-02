@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { expect, test, vi } from "vitest";
 
 import type {
-  BackendClient,
+  CoreClient,
   ChangeEntry,
   ErrorMessage,
   ProjectState,
@@ -31,7 +31,7 @@ const entry = (recordPath: string, operation: ChangeEntry["operation"] = "update
 
 /** A guard whose backend answers every method called with `answer`. */
 function guardAnswering(answer: unknown): BackendGuard {
-  const backend = new Proxy({} as BackendClient, {
+  const backend = new Proxy({} as CoreClient, {
     get: (_, name) =>
       name === "branches"
         ? async () => ({ status: "ok", data: [] })
@@ -101,8 +101,6 @@ test.each([
   ["createBranchAt", PROJECT],
   ["migrateCurrentBranch", PROJECT],
   ["mergeFinish", PROJECT],
-  ["changeSavedView", PROJECT],
-  ["chooseRenovationFilter", PROJECT],
   ["pullRemote", { kind: "fastForwarded", project: PROJECT }],
   ["mergeIntoMainStart", { kind: "finished", project: PROJECT }],
   ["mergeIntoMainFinish", { kind: "finished", project: PROJECT }],
@@ -110,6 +108,20 @@ test.each([
   const guard = guardAnswering(answer);
   await (guard.client[method] as (...input: unknown[]) => Promise<unknown>)("x", "y", null, null);
   expect(sorted(guard.takeChanged())).toEqual(EVERYTHING);
+});
+
+test("another setting of a view does not say what it changed either", async () => {
+  const backend = new MockBackendClient({ folders: { [PROJECT.folder]: { project: PROJECT } } });
+  const guard = new BackendGuard(backend);
+  await guard.client.openProject(PROJECT.folder);
+  for (const change of [
+    () => guard.client.changeSavedView("storey-ground", []),
+    () => guard.client.chooseRenovationFilter("renovation-filter-002"),
+  ]) {
+    guard.takeChanged();
+    expect((await change()).status).toBe("ok");
+    expect(sorted(guard.takeChanged())).toEqual(EVERYTHING);
+  }
 });
 
 test.each([
@@ -259,7 +271,7 @@ test("a question that failed runs anew after the next state, whatever that chang
 
 test("a shared question is asked once until its answer can be another one, and an error is not kept", async () => {
   const { store, take } = storeWith();
-  const backend = new MockBackendClient({});
+  const backend = new BackendGuard(new MockBackendClient({})).client;
   const ask = vi.fn(async (): Promise<Result<number, ErrorMessage>> => ({ status: "ok", data: 1 }));
   const kept: Question<number> = { key: "kept", of: ["components"], keep: true, ask };
 
@@ -286,7 +298,7 @@ test("a shared question is asked once until its answer can be another one, and a
 
 test("an answer on its way from before a change is not given for the state after it", async () => {
   const { store, take } = storeWith();
-  const backend = new MockBackendClient({});
+  const backend = new BackendGuard(new MockBackendClient({})).client;
   const answers: ((result: Result<string, ErrorMessage>) => void)[] = [];
   const question: Question<string> = {
     key: "branches",

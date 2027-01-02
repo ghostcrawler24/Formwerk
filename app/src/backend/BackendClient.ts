@@ -1,4 +1,5 @@
 import type { AiOrder, AiOrderAttachments, AiOrderEnded, CadAttributeEdit } from "./bindings";
+import type { ErrorMessage, ProjectState, Result } from "./bindings";
 import type { BackendProgress, NewWall, WallChain } from "./bindings";
 import type { commands } from "./bindings";
 import type { FoundMeshes } from "./MeshBytes";
@@ -17,6 +18,7 @@ export type {
   CornerMove,
   Criterion,
   DiagnosticSeverity,
+  DisplayChange,
   DisplayStyle,
   EdgeAngleSetting,
   ErrorMessage,
@@ -182,6 +184,23 @@ export type {
 /** The commands generated from Rust, each with the documentation of its Tauri command. */
 type Commands = typeof commands;
 
+/** The settings of a view, which answer only with what is drawn otherwise (#666, ADR 0024). */
+type DisplayMethod = "changeSavedView" | "resetSavedView" | "chooseRenovationFilter";
+
+/** These methods for the components, which get the whole state of the project. */
+type WithWholeState = {
+  [Name in DisplayMethod]: (
+    ...input: Parameters<Commands[Name]>
+  ) => Promise<Result<ProjectState, ErrorMessage>>;
+};
+
+/**
+ * The {@link CoreClient} as the components get it, behind the `BackendGuard`: it puts a
+ * {@link DisplayChange} into the last state, so that every answer that changes what is shown has a
+ * whole `ProjectState`.
+ */
+export interface BackendClient extends Omit<CoreClient, DisplayMethod>, WithWholeState {}
+
 /**
  * The only connection between the UI and the core: every component that reads data or
  * changes the project goes through this interface, never through Tauri itself. So the
@@ -197,7 +216,7 @@ type Commands = typeof commands;
  * app and {@link MockBackendClient} in tests and in the browser. An operation that did not
  * take place answers with `status: "error"` and the message for the user.
  */
-export interface BackendClient
+export interface CoreClient
   extends Omit<
     Commands,
     "changeCadAttributes" | "sendAiOrder" | "createWall" | "createWalls"

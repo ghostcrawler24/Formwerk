@@ -18,11 +18,11 @@ import { drawnPieces, planMeshes } from "./planLines";
 import { clientPoint } from "./planSupport";
 
 /*
- * Der Grundriss zeichnet nur geänderte Bauteile neu (#625, Seam C): Ein Bauteil mit demselben Plan
- * Key behält seine Bereiche in den Puffern der Linien (#660), der Vollflächen und Schraffuren (#661),
- * der Hintergründe und der Flächen, die ein Klick trifft (#663). Das Bild ist immer das eines
- * Viewports, der die Szene zum ersten Mal zeichnet,
- * samt der Reihenfolge, in der WebGL zeichnet.
+ * Der Grundriss zeichnet nur geänderte Bauteile neu (#625, Seam C): Ein Bauteil mit demselben
+ * Plan-Geometrie-Schlüssel behält, auch wenn es eine Weile ausgeblendet ist (#666), seine Bereiche in
+ * den Puffern der Linien (#660), der Vollflächen und Schraffuren (#661), der Hintergründe und der
+ * Flächen, die ein Klick trifft (#663). Das Bild ist immer das eines Viewports, der die Szene zum
+ * ersten Mal zeichnet, samt der Reihenfolge, in der WebGL zeichnet.
  */
 
 /** What the test reads of a thing of three.js in the scene of the viewport. */
@@ -226,6 +226,20 @@ const LINE_TYPES: NonNullable<ViewportScene["lineTypes"]> = [
   { id: "dashed", kind: "dashed", dashes: [{ dash: 3, gap: 2 }], scale: "paper" },
 ];
 
+/** The same pens in another Pen Set. */
+const OTHER_PENS: typeof PENS = [
+  { number: 1, color: "#aa5500", width: 0.7 },
+  { number: 2, color: "#005500", width: 0.25 },
+  { number: 9, color: "#eeeeee", width: 0.1 },
+];
+
+/** What a view draws the same walls with. */
+interface TestDisplay {
+  readonly pens?: typeof PENS;
+  /** The fill of some of them. */
+  readonly fills?: Readonly<Record<string, string>>;
+}
+
 /**
  * The floor plan of `walls` in their order, frozen; with `statuses`, the status of some of them,
  * in the colours of „Umbau“. A Plan Key is all that is drawn of a wall, as text.
@@ -233,6 +247,7 @@ const LINE_TYPES: NonNullable<ViewportScene["lineTypes"]> = [
 function sceneOf(
   walls: readonly TestWall[],
   statuses: Readonly<Record<string, string>> | null = null,
+  { pens = PENS, fills = {} }: TestDisplay = {},
 ): ViewportScene {
   const drawn = walls.map(({ entityId, x, y, length, hatch, pen, dashed }) => {
     const points: [number, number][] = [
@@ -281,14 +296,18 @@ function sceneOf(
     outlines: drawn.flatMap(({ outlines }) => outlines),
     lines: drawn.flatMap(({ lines }) => lines),
     hatchPatterns: HATCH_PATTERNS,
-    pens: PENS,
+    pens,
     lineTypes: LINE_TYPES,
     appearances:
-      statuses === null
+      statuses === null && Object.keys(fills).length === 0
         ? null
         : walls.map(({ entityId }) => ({
             entityId,
-            color: STATUSES.find(({ status }) => status === statusOf(entityId))!.color,
+            color:
+              statuses === null
+                ? null
+                : STATUSES.find(({ status }) => status === statusOf(entityId))!.color,
+            fill: fills[entityId] ?? null,
           })),
     planKeys: walls.flatMap(({ entityId, keyed, triangulated }, index) =>
       keyed
@@ -300,6 +319,8 @@ function sceneOf(
                 entityId,
                 drawn[index],
                 statuses === null ? null : statusOf(entityId),
+                pens,
+                fills[entityId] ?? null,
               ]),
             },
           ]
@@ -402,14 +423,90 @@ test("highlighting, marks and the Compare Mode build no geometry of the plan", (
   });
 });
 
-test("another status in the colours of „Umbau“ writes only its component", () => {
+test("another Pen Set writes only colours and widths, no geometry (#666)", () => {
+  const { viewport, host } = openViewport();
+  viewport.setScene(sceneOf(walls(3)));
+  viewportDrawCount(host)!.reset();
+  const other = sceneOf(walls(3), null, { pens: OTHER_PENS });
+
+  viewport.setScene(other);
+
+  expect(writesOf(host)).toEqual({
+    background: [0, 0, 3],
+    fill: [0, 0, 3],
+    pick: [0, 0, 0],
+    line: [0, 0, 3],
+  });
+  const fresh = openViewport();
+  fresh.viewport.setScene(other);
+  expect(pictureOf(host)).toEqual(pictureOf(fresh.host));
+  expect(viewportContent(host)).toEqual(viewportContent(fresh.host));
+});
+
+test("an Umbau-Filter there and back writes nothing, also where a hole is closed the second time (#666)", () => {
+  const { viewport, host } = openViewport();
+  const all = walls(4);
+  // It hides wall-2, and wall-3 has another form.
+  const filtered = changed(all, "wall-3", { length: 5 }).filter(
+    ({ entityId }) => entityId !== "wall-2",
+  );
+  viewport.setScene(sceneOf(all));
+  const picture = pictureOf(host);
+  viewportDrawCount(host)!.reset();
+
+  viewport.setScene(sceneOf(filtered));
+  expect(writesOf(host)).toEqual(onlyWritten(1));
+  expect(viewportContent(host)!.objectIds).toEqual(["wall-1", "wall-3", "wall-4"]);
+  const hidden = pictureOf(host);
+  viewportDrawCount(host)!.reset();
+
+  viewport.setScene(sceneOf(all));
+  expect(pictureOf(host)).toEqual(picture);
+  viewport.setScene(sceneOf(filtered));
+  expect(pictureOf(host)).toEqual(hidden);
+  expect(writesOf(host)).toEqual(onlyWritten(0));
+
+  // In another Pen Set meanwhile it comes back in the new one.
+  viewport.setScene(sceneOf(filtered, null, { pens: OTHER_PENS }));
+  viewportDrawCount(host)!.reset();
+  viewport.setScene(sceneOf(all, null, { pens: OTHER_PENS }));
+  expect(writesOf(host)).toMatchObject({ fill: [0, 0, 2], pick: [0, 0, 0], line: [0, 0, 2] });
+  const fresh = openViewport();
+  fresh.viewport.setScene(sceneOf(all, null, { pens: OTHER_PENS }));
+  expect(pictureOf(host)).toEqual(pictureOf(fresh.host));
+});
+
+test("a fill in the place of hatch and background writes no geometry, nor does its end (#666)", () => {
+  const { viewport, host } = openViewport();
+  const plain = sceneOf(walls(2));
+  const filled = sceneOf(walls(2), null, { fills: { "wall-1": "#eeeeee" } });
+  viewport.setScene(plain);
+  const picture = pictureOf(host);
+  viewportDrawCount(host)!.reset();
+
+  viewport.setScene(filled);
+  // The two triangles of the other wall.
+  expect(drawnFaces(host, "backgrounds")).toHaveLength(2);
+  expect(writesOf(host)).toMatchObject({ background: [0, 0, 0], fill: [0, 0, 1] });
+  viewport.setScene(plain);
+
+  expect(pictureOf(host)).toEqual(picture);
+  expect(writesOf(host)).toMatchObject({ background: [0, 0, 0], fill: [0, 0, 2] });
+});
+
+test("another status in the colours of „Umbau“ paints only its component", () => {
   const { viewport, host } = openViewport();
   viewport.setScene(sceneOf(walls(3), {}));
   viewportDrawCount(host)!.reset();
 
   viewport.setScene(sceneOf(walls(3), { "wall-2": "demolish" }));
 
-  expect(writesOf(host)).toEqual(onlyWritten(1));
+  expect(writesOf(host)).toEqual({
+    background: [0, 0, 0],
+    fill: [0, 0, 1],
+    pick: [0, 0, 0],
+    line: [0, 0, 1],
+  });
   const colours = viewportContent(host)!.plan!.lines.map(({ color }) => color);
   expect(colours).toEqual(["#ff0000", "#ff0000", "#ffcc00", "#ffcc00", "#ff0000", "#ff0000"]);
 });
@@ -515,6 +612,8 @@ test.each([1, 2, 3, 4, 5, 6])(
     let list = walls(6);
     let next = list.length + 1;
     let statuses: Record<string, string> | null = null;
+    let hidden = new Set<string>();
+    let display: TestDisplay = {};
     let withLines = true;
     let lineWeight: ViewportLineWeight = "pen";
     let paperScale = 100;
@@ -523,7 +622,8 @@ test.each([1, 2, 3, 4, 5, 6])(
     let view = { centre: { x: 2, y: 2 }, pixelsPerMetre: 50 };
 
     const shown = (): ViewportScene => {
-      const { lines, ...scene } = sceneOf(list, statuses);
+      const seen = list.filter(({ entityId }) => !hidden.has(entityId));
+      const { lines, ...scene } = sceneOf(seen, statuses, display);
       return withLines ? { ...scene, lines } : scene;
     };
     const someWall = (entityId: string) =>
@@ -576,6 +676,23 @@ test.each([1, 2, 3, 4, 5, 6])(
             : Object.fromEntries(
                 list.map(({ entityId }) => [entityId, pick(["new", "demolish", "existing"])]),
               );
+        showScene();
+      },
+      () => {
+        // An Umbau-Filter or a Layer, and back.
+        hidden =
+          hidden.size > 0
+            ? new Set()
+            : new Set(list.map(({ entityId }) => entityId).filter(() => random() < 0.5));
+        showScene();
+      },
+      () => {
+        display = {
+          pens: pick([PENS, OTHER_PENS]),
+          fills: Object.fromEntries(
+            list.flatMap(({ entityId }) => (random() < 0.3 ? [[entityId, "#eeeeee"]] : [])),
+          ),
+        };
         showScene();
       },
       () => {

@@ -14,7 +14,8 @@ use std::sync::{Arc, Mutex, Once};
 
 use application_orchestrator::{
     CadAttributeKind, ChangeResult, ChangeStatus, MeshGeometry, MeshStore, NewWall, Orchestrator,
-    ParameterSetting, ProjectState, SavedViewSetting, SceneMesh, WorkingChange, WorkingChanges,
+    OrchestratorError, ParameterSetting, ProjectState, SavedViewSetting, SceneMesh, WorkingChange,
+    WorkingChanges,
 };
 use geometry::{DisplayMesh, FaceGroup, GeometryEngine, GeometryError, Solid};
 use git2::{
@@ -69,6 +70,45 @@ pub fn orchestrator_over(
     orchestrator.set_after_change(Arc::new(assert_as_on_disk));
     orchestrator.set_after_working_changes(Arc::new(assert_fresh_working_changes));
     orchestrator
+}
+
+/// The settings of the views with the whole state of the project after them. The operations
+/// themselves answer with what is drawn otherwise only (#666); what the UI makes of that is in
+/// `display_change.rs`.
+pub trait WholeState {
+    /// [`Orchestrator::change_saved_view`].
+    fn show_view(
+        &mut self,
+        id: &str,
+        settings: &[SavedViewSetting],
+    ) -> Result<ProjectState, OrchestratorError>;
+
+    /// [`Orchestrator::reset_saved_view`].
+    fn show_view_as_saved(&mut self, id: &str) -> Result<ProjectState, OrchestratorError>;
+
+    /// [`Orchestrator::choose_renovation_filter`].
+    fn show_in_model(&mut self, filter_id: &str) -> Result<ProjectState, OrchestratorError>;
+}
+
+impl WholeState for Orchestrator {
+    fn show_view(
+        &mut self,
+        id: &str,
+        settings: &[SavedViewSetting],
+    ) -> Result<ProjectState, OrchestratorError> {
+        self.change_saved_view(id, settings)?;
+        self.project_state()
+    }
+
+    fn show_view_as_saved(&mut self, id: &str) -> Result<ProjectState, OrchestratorError> {
+        self.reset_saved_view(id)?;
+        self.project_state()
+    }
+
+    fn show_in_model(&mut self, filter_id: &str) -> Result<ProjectState, OrchestratorError> {
+        self.choose_renovation_filter(filter_id)?;
+        self.project_state()
+    }
 }
 
 /// The open state `snapshot` with its validation `report` is what a fresh load of its folder
@@ -657,6 +697,15 @@ pub fn geometry_of(store: &MeshStore, mesh: &SceneMesh) -> Arc<MeshGeometry> {
         .pop()
         .unwrap_or_else(|| panic!("no geometry of {}", mesh.entity_id));
     geometry
+}
+
+/// `state` to compare with that of another orchestrator: without its `scene_revision`, as each
+/// counts its own drawings (#666).
+pub fn without_revision(state: ProjectState) -> ProjectState {
+    ProjectState {
+        scene_revision: 0,
+        ..state
+    }
 }
 
 /// The display mesh of `entity_id` in the scenes of `state`.

@@ -209,8 +209,8 @@ impl PlanViews {
 
 impl Orchestrator {
     /// The state of the open project with its scenes, and the preview of an open AI Change Set,
-    /// drawn anew after something they are drawn with has changed, e.g. a setting of a view or
-    /// the Umbau-Filter of 3D. Nothing is loaded, derived or written, and only a component not
+    /// drawn anew after another Saved View was opened or what a view is shown with went back; a
+    /// setting alone answers with [`Self::redraw_display`]. Nothing is loaded, derived or written, and only a component not
     /// shown before goes to the engine. An error means there is no open project.
     pub(crate) fn redraw(&mut self) -> Result<ProjectState, OrchestratorError> {
         let mut project = self

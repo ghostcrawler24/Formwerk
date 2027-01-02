@@ -443,6 +443,8 @@ impl Orchestrator {
         self.scene_tools
             .mesh_store
             .project_goes_out(&project.scenes.geometry);
+        // The UI knows the components of this state now (`display_change.rs`).
+        self.known_components.replace(None);
         let rechecked = self.rechecked(project);
         let (_, report) = project.state_or(rechecked.as_deref());
         let working_changes = self.working_changes_of(project, folder);

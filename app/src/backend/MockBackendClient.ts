@@ -19,7 +19,6 @@ import type {
   AiRates,
   AiUsage,
   AvailableUpdate,
-  BackendClient,
   BackendProgress,
   CadAttributeEdit,
   CadAttributeKind,
@@ -29,6 +28,8 @@ import type {
   CompareBase,
   CompareModelScene,
   CompareScene,
+  CoreClient,
+  DisplayChange,
   NewSavedView,
   SavedViewSetting,
   Note,
@@ -136,6 +137,7 @@ import {
   type MockIdNumbers,
   type MockProjectState,
 } from "./mock/MockProject";
+import { MockSentState } from "./mock/DisplayChange";
 import { meshesFromBytes } from "./MeshBytes";
 import { MockMeshes } from "./mock/Meshes";
 import { branchMissing } from "./mock/Branches";
@@ -411,7 +413,7 @@ const MOCK_PRESET_TOOLS: Readonly<
 };
 
 /**
- * {@link BackendClient} without Rust, for UI tests and for the UI in the browser
+ * {@link CoreClient} without Rust, for UI tests and for the UI in the browser
  * (`npm run dev`). It keeps its data in memory and answers like the core would, with the
  * core's messages. Tests pass the state they need and watch calls with `vi.spyOn`.
  *
@@ -419,7 +421,7 @@ const MOCK_PRESET_TOOLS: Readonly<
  * is a module of its own in `mock/changes/`, and this class applies it with the name of its
  * Undo Step and the reason it was not done, like the orchestrator.
  */
-export class MockBackendClient implements BackendClient {
+export class MockBackendClient implements CoreClient {
   #recentProjects: RecentProject[];
   /** The branches each view stands on, by project folder and View ID (#585). */
   readonly #viewBranches = new Map<string, Map<string, Set<string>>>();
@@ -443,6 +445,8 @@ export class MockBackendClient implements BackendClient {
   #intoMain: { source: string; answers: MockAnswers; rejected: number } | null = null;
   /** Runs between the merge commit of „In main mergen“ and its Push; see {@link beforeMergePush}. */
   #beforeMergePush: (() => void) | null = null;
+  /** What the UI has of the open project (#666); its `sceneRevision` outlasts closing it. */
+  readonly #sent = new MockSentState();
   /** The IDs given out, like `id-counters.json`; they outlast closing the project. */
   readonly #counters: MockIdCounters = {
     walls: new Map(),
@@ -1808,10 +1812,10 @@ export class MockBackendClient implements BackendClient {
   changeSavedView(
     id: string,
     settings: SavedViewSetting[],
-  ): Promise<Result<ProjectState, ErrorMessage>> {
+  ): Promise<Result<DisplayChange, ErrorMessage>> {
     return this.#query((project) => {
       const refusal = project.viewSessions.set(project.state, id, settings);
-      return refusal === null ? project.answer() : failure(refusal);
+      return refusal === null ? project.displayChange() : failure(refusal);
     });
   }
 
@@ -1880,10 +1884,10 @@ export class MockBackendClient implements BackendClient {
   }
 
   /** „Zurücksetzen“ of a Saved View (#581). */
-  resetSavedView(id: string): Promise<Result<ProjectState, ErrorMessage>> {
+  resetSavedView(id: string): Promise<Result<DisplayChange, ErrorMessage>> {
     return this.#query((project) => {
       project.viewSessions.reset(id);
-      return project.answer();
+      return project.displayChange();
     });
   }
 
@@ -2327,10 +2331,10 @@ export class MockBackendClient implements BackendClient {
    * Like the core (#326): the Umbau-Filter of 3D, for the session only: its scene lacks the
    * components it hides, and no selection there takes them; no Working Change, no Undo Step.
    */
-  chooseRenovationFilter(filterId: string): Promise<Result<ProjectState, ErrorMessage>> {
+  chooseRenovationFilter(filterId: string): Promise<Result<DisplayChange, ErrorMessage>> {
     return this.#query((project) => {
       project.chooseRenovationFilter(filterId);
-      return project.answer();
+      return project.displayChange();
     });
   }
 
@@ -2785,6 +2789,7 @@ export class MockBackendClient implements BackendClient {
     this.#project = new MockProject(project.folder, this.#folders, {
       attributes,
       counters: this.#counters,
+      sent: this.#sent,
       idRandom: this.#idRandom,
     });
     const entry: RecentProject = {

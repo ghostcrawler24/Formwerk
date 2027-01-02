@@ -23,6 +23,7 @@ use std::path::PathBuf;
 use application_orchestrator::AllStoreysScene;
 use application_orchestrator::CommentThread;
 use application_orchestrator::ComponentIssue;
+use application_orchestrator::DisplayChange;
 use application_orchestrator::GithubIssue;
 use application_orchestrator::NewStair;
 use application_orchestrator::Note;
@@ -677,9 +678,10 @@ backend_commands! {
     /// plan View (#583), or a Storey that has none yet (#579), which takes every setting but the
     /// scale and the region, e.g. the Pen Set or the Umbau-Filter (#593), until the project is
     /// closed; `ProjectState.views` and `storeys` name what is shown. Own values (#594) are
-    /// edited only where a Saved View has some of the kind.
+    /// edited only where a Saved View has some of the kind. The answer is not the state of the
+    /// project but what is drawn otherwise (#666): the tables, the colours and what is shown.
     fn change_saved_view(id: String, settings: Vec<SavedViewSetting>)
-        -> Result<ProjectState, ErrorMessage>
+        -> Result<DisplayChange, ErrorMessage>
         => change_saved_view(&id, &settings);
 
     /// „Saved View speichern“ (#581): writes everything set of the Saved View `id` as one Undo
@@ -714,8 +716,9 @@ backend_commands! {
         => save_as_combination(&id, kind, &names);
 
     /// „Zurücksetzen“ (#581): shows the Saved View `id` as it is
-    /// saved. An ID with nothing unsaved changes nothing. An error without an open project.
-    fn reset_saved_view(id: String) -> Result<ProjectState, ErrorMessage>
+    /// saved. An ID with nothing unsaved changes nothing. The answer is as with
+    /// `change_saved_view`. An error without an open project.
+    fn reset_saved_view(id: String) -> Result<DisplayChange, ErrorMessage>
         => reset_saved_view(&id);
 
     /// Opens the Saved View `id` (#583): `ProjectState.viewScenes` has a scene of its own for
@@ -1126,12 +1129,13 @@ backend_commands! {
 
     /// The Umbau-Filter of 3D (#326): chooses the Umbau-Filter `filter_id` of the project (#586; an
     /// ID it does not have stands for its first entry), which hides components by their
-    /// `renovationStatus` (a component without it is new). The state of the project, whose 3D scene
-    /// lacks the hidden components, which no selection there takes; a floor plan has the one of its
-    /// view (`change_saved_view`, #593). The choice holds for the session through every change, until
-    /// the project is opened or closed; nothing is written, so there is neither a Working Change nor
-    /// an Undo Step. An error without an open project.
-    fn choose_renovation_filter(filter_id: String) -> Result<ProjectState, ErrorMessage>
+    /// `renovationStatus` (a component without it is new). The 3D scene lacks the hidden
+    /// components, which no selection there takes; a floor plan has the one of its view
+    /// (`change_saved_view`, #593). The answer is what 3D shows otherwise, as with
+    /// `change_saved_view`. The choice holds for the session through every change, until the
+    /// project is opened or closed; nothing is written, so there is neither a Working Change nor an
+    /// Undo Step. An error without an open project.
+    fn choose_renovation_filter(filter_id: String) -> Result<DisplayChange, ErrorMessage>
         => choose_renovation_filter(&filter_id);
 
     /// Whether presets of the tool `tool` are saved in the user-local folder, e.g. by an earlier

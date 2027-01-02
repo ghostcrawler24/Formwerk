@@ -9,7 +9,7 @@ import {
   type ReactNode,
 } from "react";
 
-import type { BackendClient } from "./BackendClient";
+import type { BackendClient, CoreClient } from "./BackendClient";
 import {
   BackendGuard,
   IDLE,
@@ -21,14 +21,14 @@ import type { MeshHold, MeshStore } from "./MeshStore";
 const BackendContext = createContext<BackendGuard | null>(null);
 
 /**
- * Makes `backend` the {@link BackendClient} of every component inside, behind a
+ * Makes `backend`, the core or its mock, the {@link BackendClient} of every component inside, behind a
  * {@link BackendGuard}: while a long action runs, it refuses what would change the project.
  */
 export function BackendProvider({
   backend,
   children,
 }: {
-  backend: BackendClient;
+  backend: CoreClient;
   children: ReactNode;
 }) {
   const guard = useMemo(() => new BackendGuard(backend), [backend]);

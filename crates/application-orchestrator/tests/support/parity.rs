@@ -33,7 +33,7 @@ use git2::{Repository, RepositoryInitOptions};
 use serde::de::DeserializeOwned;
 use serde_json::{Map, Value, json};
 
-use super::{ProjectFixture, UserDataFolder, orchestrator, set_test_author};
+use super::{ProjectFixture, UserDataFolder, WholeState, orchestrator, set_test_author};
 
 /// The address of the Remote in the calls and answers of a Golden File (#405): the path of
 /// the bare repository of the test, which differs from run to run.
@@ -273,8 +273,8 @@ fn play(
     if let "changeSavedView" | "resetSavedView" | "openSavedView" | "closeSavedView" = method {
         let id = arg::<String>(args, 0);
         return match method {
-            "changeSavedView" => orchestrator.change_saved_view(&id, &arg::<Vec<_>>(args, 1)),
-            "resetSavedView" => orchestrator.reset_saved_view(&id),
+            "changeSavedView" => orchestrator.show_view(&id, &arg::<Vec<_>>(args, 1)),
+            "resetSavedView" => orchestrator.show_view_as_saved(&id),
             "openSavedView" => orchestrator.open_saved_view(&id),
             _ => orchestrator.close_saved_view(&id),
         }

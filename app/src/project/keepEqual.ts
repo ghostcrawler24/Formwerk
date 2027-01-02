@@ -3,12 +3,21 @@ import type { ScenePlanKey, StoreyScene } from "../backend/BackendClient";
 /** Any JSON object: what it holds under a name. */
 type Fields = Readonly<Record<string, unknown>>;
 
-/** The lists of a scene whose entries the Plan Key of their component covers with every field. */
+/** The lists of a scene whose entries the key of their component covers with every field. */
 const PLAN_PIECES: ReadonlySet<string> = new Set<keyof StoreyScene>([
   "cutPolygons",
   "outlines",
   "lines",
 ]);
+
+/** From how many entries on a list is worth an entry in {@link KEPT}. */
+const LONG = 100;
+
+/**
+ * What each scene and each long list became when it was compared last. Another setting of a view
+ * leaves all others as the very objects that came before (#666): nobody goes through them again.
+ */
+const KEPT = new WeakMap<object, unknown>();
 
 /**
  * `after`, with everything in it that equals its counterpart in `before` replaced by that one, so
@@ -18,7 +27,8 @@ const PLAN_PIECES: ReadonlySet<string> = new Set<keyof StoreyScene>([
  *
  * It knows no field of the state: it compares objects by their fields and lists by their entries,
  * one that got longer or shorter from both ends. Only for the pieces of the floor plan, by far
- * most of a state, it takes the word of the Plan Keys instead (#624), wherever a scene has them;
+ * most of a state, it takes the word of the key of the pieces instead (`piecesKey`, #666; the Plan
+ * Key without one, #624), wherever a scene has them: another Pen Set leaves the pieces the same;
  * all the rest of a scene (the order of its components, `locked`, `wireframe`, `aiAccess`, the
  * `appearances`) no key covers, so it is compared. The numbers of a mesh are
  * never here: the Mesh Key stands for them (#623).
@@ -31,6 +41,17 @@ function keep(before: unknown, after: unknown): unknown {
   if (before === after || !isObject(before) || !isObject(after)) {
     return after;
   }
+  if (KEPT.get(after) === before) {
+    return before;
+  }
+  const kept = keepObject(before, after);
+  if (Array.isArray(after) ? after.length >= LONG : "planKeys" in after) {
+    KEPT.set(after, kept);
+  }
+  return kept;
+}
+
+function keepObject(before: object, after: object): unknown {
   if (Array.isArray(before) || Array.isArray(after)) {
     return Array.isArray(before) && Array.isArray(after) ? keepList(before, after) : after;
   }
@@ -81,18 +102,19 @@ function keepList(before: readonly unknown[], after: readonly unknown[]): readon
 }
 
 /**
- * The IDs of the components with the same Plan Key in both scenes; `null` if these are no scenes
- * with Plan Keys.
+ * The IDs of the components with the same pieces in both scenes, by their keys; `null` if these are
+ * no scenes with Plan Keys.
  */
 function samePlanIn(before: Fields, after: Fields): ReadonlySet<string> | null {
   if (!Array.isArray(before.planKeys) || !Array.isArray(after.planKeys)) {
     return null;
   }
   const [old, now]: (readonly ScenePlanKey[])[] = [before.planKeys, after.planKeys];
-  const keys = new Map(old!.map(({ entityId, planKey }) => [entityId, planKey]));
+  const keyOf = ({ piecesKey, planKey }: ScenePlanKey) => piecesKey ?? planKey;
+  const keys = new Map(old!.map((key) => [key.entityId, keyOf(key)]));
   return new Set(
     now!
-      .filter(({ entityId, planKey }) => keys.get(entityId) === planKey)
+      .filter((key) => keys.get(key.entityId) === keyOf(key))
       .map(({ entityId }) => entityId),
   );
 }

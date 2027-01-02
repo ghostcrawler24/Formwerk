@@ -20,6 +20,7 @@ import { mockSavedView } from "../src/backend/mock/SavedViews";
 import { viewportContent } from "../src/viewport";
 import { clientPoint } from "./planSupport";
 import { findToolButton, showLeftPanels } from "./shellButtons";
+import { showView } from "./displaySupport";
 
 /*
  * Die Treppe in den Views (M24 mit M6) an Seam C: Der Mock zeichnet sie je View wie der Kern
@@ -140,7 +141,7 @@ async function shown(
   backend: MockBackendClient,
   settings: SavedViewSetting[],
 ): Promise<{ plan: StoreyScene; saved: StoreyScene }> {
-  const state = await ok(backend.changeSavedView(SAVED, settings));
+  const state = await ok(showView(backend, SAVED, settings));
   return scenes(state);
 }
 

@@ -23,7 +23,7 @@ use serde_json::{Value, json};
 mod support;
 use support::unreadable_branch::UnreadableBranch;
 use support::{
-    FakeEngine, ProjectFixture, UserDataFolder, assert_accepted, fixture_as_it_is,
+    FakeEngine, ProjectFixture, UserDataFolder, WholeState, assert_accepted, fixture_as_it_is,
     hide_machine_git_configuration, pen_set, set_author, set_test_author,
 };
 
@@ -680,7 +680,7 @@ fn after_the_migration_scenes_settings_and_overrides_go_by_the_new_views() {
     open(&mut orchestrator, &folder);
 
     let state = orchestrator
-        .change_saved_view("storey-upper", &[pen_set("pen-set-002")])
+        .show_view("storey-upper", &[pen_set("pen-set-002")])
         .unwrap();
     assert_eq!(shown_pen_sets(&state), ["pen-set-001", "pen-set-002"]);
     // The ID of the Storey stands for its View until it has one, also for what is chosen.
@@ -695,7 +695,7 @@ fn after_the_migration_scenes_settings_and_overrides_go_by_the_new_views() {
     assert_eq!(state.storeys[1].shown, None);
     let view = state.views.iter().find(|view| view.id == "view-001");
     assert_eq!(view.unwrap().shown, shown);
-    let state = orchestrator.reset_saved_view("view-001").unwrap();
+    let state = orchestrator.show_view_as_saved("view-001").unwrap();
     assert_eq!(shown_pen_sets(&state), ["pen-set-001", "pen-set-001"]);
 
     let state = orchestrator
@@ -746,7 +746,7 @@ fn an_old_project_without_a_chosen_filter_is_drawn_after_the_migration_as_before
     assert_eq!(waiting.id_migration_pending.as_deref(), Some("main"));
     assert!(!folder.path().join(FILTERS).exists());
     let drawn_with = |orchestrator: &mut Orchestrator, view: &str, id: &str| {
-        let state = orchestrator.change_saved_view(view, &[pen_set(id)]);
+        let state = orchestrator.show_view(view, &[pen_set(id)]);
         state.unwrap().scenes
     };
     let standard = drawn_with(&mut orchestrator, "storey-ground", "pen-set-001");

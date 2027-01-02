@@ -1,17 +1,17 @@
 import { invoke } from "@tauri-apps/api/core";
 
 import { receivedState } from "../profile";
-import type { BackendClient } from "./BackendClient";
+import type { CoreClient } from "./BackendClient";
 import { commands, events } from "./bindings";
 import { meshesFromBytes } from "./MeshBytes";
 
 /**
- * {@link BackendClient} of the desktop app: the commands generated from Rust, which call the
+ * {@link CoreClient} of the desktop app: the commands generated from Rust, which call the
  * Rust side through Tauri's IPC, `meshes`, whose bytes it reads here, plus the event at the end
  * of an AI order. A command that
  * answers with the state of the project leaves an entry of the profile (#491).
  */
-export const tauriBackendClient: BackendClient = {
+export const tauriBackendClient: CoreClient = {
   ...withProfile(commands),
 
   async meshes(keys) {
@@ -50,7 +50,10 @@ function withProfile<Commands extends object>(all: Commands): Commands {
   return Object.fromEntries(measured) as Commands;
 }
 
-/** Whether `answer` is an accepted one with a `ProjectState`, alone or in a `ChangeResult`. */
+/**
+ * Whether `answer` is an accepted one with a `ProjectState`, alone or in a `ChangeResult`, or with
+ * what is drawn otherwise in it (`DisplayChange`, #666).
+ */
 function holdsProjectState(answer: unknown): boolean {
   const data = field(answer, "data");
   return Array.isArray(field(data, "scenes")) || Array.isArray(field(field(data, "state"), "scenes"));

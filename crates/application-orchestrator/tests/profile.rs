@@ -16,7 +16,7 @@ use version_control_git::GitVersionControl;
 
 mod support;
 use support::{
-    FakeEngine, M2_WALL, ProjectFixture, UserDataFolder, assert_accepted, combination,
+    FakeEngine, M2_WALL, ProjectFixture, UserDataFolder, WholeState, assert_accepted, combination,
     fixture_project, hide_machine_git_configuration, orchestrator, orchestrator_with, pen_set,
     project_from_m2, set_test_author, wall_from,
 };
@@ -243,7 +243,7 @@ fn a_view_drawn_differently_derives_the_open_project_no_second_time() {
 
     orchestrator
         .profiled("change_saved_view", |orchestrator| {
-            orchestrator.change_saved_view("view-001", &[pen_set("pen-set-003")])
+            orchestrator.show_view("view-001", &[pen_set("pen-set-003")])
         })
         .unwrap();
     assert_eq!(counts(orchestrator.last_profile().unwrap())[2], 0);
@@ -251,7 +251,7 @@ fn a_view_drawn_differently_derives_the_open_project_no_second_time() {
     let state = orchestrator
         .profiled("change_saved_view", |orchestrator| {
             let filter = combination(CadAttributeKind::RenovationFilter, DEMOLITION_AND_EXISTING);
-            orchestrator.change_saved_view("view-001", &[filter])
+            orchestrator.show_view("view-001", &[filter])
         })
         .unwrap();
     assert_eq!(counts(orchestrator.last_profile().unwrap())[2], 0);
@@ -300,7 +300,7 @@ fn a_component_is_built_once_however_many_saved_views_are_open() {
     }
     let (_, [load, _, derive, occt, _]) = step(&mut orchestrator, &|orchestrator| {
         orchestrator
-            .change_saved_view("saved-view-001", &[pen_set("pen-set-003")])
+            .show_view("saved-view-001", &[pen_set("pen-set-003")])
             .unwrap()
     });
     assert_eq!([load, derive, occt], [0, 0, 0]);

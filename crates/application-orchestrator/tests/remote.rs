@@ -21,7 +21,7 @@ use project_kernel::{ProvenanceDecision, load_project};
 
 mod support;
 use support::{
-    ProjectFixture, UserDataFolder, assert_accepted, folder_contents,
+    ProjectFixture, UserDataFolder, WholeState, assert_accepted, folder_contents,
     hide_machine_git_configuration, set_test_author, wall_from, walls_on,
 };
 
@@ -455,9 +455,7 @@ fn on_a_pull_on_main_an_open_saved_view_that_moves_up_keeps_what_is_unsaved_of_i
         let mut orchestrator = orchestrator.lock().unwrap();
         orchestrator.model_commit("Meine Saved View", "").unwrap();
         orchestrator.open_saved_view("saved-view-001").unwrap();
-        orchestrator
-            .change_saved_view("saved-view-001", &[scale])
-            .unwrap();
+        orchestrator.show_view("saved-view-001", &[scale]).unwrap();
         orchestrator.remember_view_branch("saved-view-001", "main");
     }
 

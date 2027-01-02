@@ -9,16 +9,16 @@ import { afterEach, expect, test, vi } from "vitest";
 import type {
   AiOrder,
   AiOrderEnded,
-  BackendClient,
+  CoreClient,
   BackendProgress,
 } from "../src/backend/BackendClient";
 import { MockBackendClient } from "../src/backend/MockBackendClient";
 import { tauriBackendClient } from "../src/backend/TauriBackendClient";
 
 /*
- * Die Backend-Kette (#255): `BackendClient` ist der Typ der aus Rust erzeugten Commands plus
+ * Die Backend-Kette (#255): `CoreClient` ist der Typ der aus Rust erzeugten Commands plus
  * Ereignisse. Der Tauri-Adapter sind die Commands selbst plus das Ereignis am Ende eines
- * KI-Auftrags und das des Fortschritts (#502); der Mock ist eine Klasse mit echten Methoden. Dass beide `BackendClient`
+ * KI-Auftrags und das des Fortschritts (#502); der Mock ist eine Klasse mit echten Methoden. Dass beide `CoreClient`
  * erfüllen, belegt die Typprüfung (`npm run typecheck`) an den Zuweisungen unten.
  */
 
@@ -40,7 +40,7 @@ function invoked(answer: unknown): [string, unknown][] {
 }
 
 test("the Tauri adapter sends an order without attachments, the core takes none", async () => {
-  const backend: BackendClient = tauriBackendClient;
+  const backend: CoreClient = tauriBackendClient;
   const calls = invoked(7);
 
   const orderId = await backend.sendAiOrder(ORDER);
@@ -50,7 +50,7 @@ test("the Tauri adapter sends an order without attachments, the core takes none"
 });
 
 test("the Tauri adapter changes CAD Attributes without a step name as the core's own step", async () => {
-  const backend: BackendClient = tauriBackendClient;
+  const backend: CoreClient = tauriBackendClient;
   const calls = invoked({ status: "accepted" });
 
   await backend.changeCadAttributes([{ action: "delete", id: "layer-002" }]);
@@ -61,7 +61,7 @@ test("the Tauri adapter changes CAD Attributes without a step name as the core's
 });
 
 test("the Tauri adapter reads the bytes that `meshes` answers", async () => {
-  const backend: BackendClient = tauriBackendClient;
+  const backend: CoreClient = tauriBackendClient;
   const golden = readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), "parity/meshes.bin"));
   const calls = invoked(Uint8Array.from(golden).buffer);
 
@@ -78,7 +78,7 @@ test("the Tauri adapter reads the bytes that `meshes` answers", async () => {
 });
 
 test("the mock names the Mesh Keys it does not know as missing, each once", async () => {
-  const backend: BackendClient = new MockBackendClient();
+  const backend: CoreClient = new MockBackendClient();
 
   expect(await backend.meshes(["a", "b", "a"])).toEqual({
     meshes: new Map(),
@@ -90,7 +90,7 @@ test("the mock names the Mesh Keys it does not know as missing, each once", asyn
 test("the Tauri adapter calls the listener with the end of an order", async () => {
   mockIPC(() => undefined, { shouldMockEvents: true });
   const listener = vi.fn<(ended: AiOrderEnded) => void>();
-  const backend: BackendClient = tauriBackendClient;
+  const backend: CoreClient = tauriBackendClient;
   const ended: AiOrderEnded = { orderId: 1, end: { status: "answered", lines: [] } };
 
   const stop = backend.onAiOrderEnded(listener);
@@ -110,7 +110,7 @@ test("the Tauri adapter calls the listener with the progress of an action until 
   mockIPC(() => undefined, { shouldMockEvents: true });
   const listener = vi.fn<(progress: BackendProgress) => void>();
   const heard = vi.fn<(progress: BackendProgress) => void>();
-  const backend: BackendClient = tauriBackendClient;
+  const backend: CoreClient = tauriBackendClient;
   const progress: BackendProgress = { action: "openProject", done: 120, total: 501 };
 
   const stop = backend.onBackendProgress(listener);
@@ -135,7 +135,7 @@ test("the Tauri adapter calls the listener with the progress of an action until 
 test("the mock reports the opening of a project from 0 up to its components, until the listener stops", async () => {
   const folder = "C:\\Projekte\\Musterhaus";
   const mock = new MockBackendClient({ folders: { [folder]: { files: [] } } });
-  const backend: BackendClient = mock;
+  const backend: CoreClient = mock;
   const created = await backend.createProject(folder);
   if (created.status === "error") {
     throw new Error(created.error.message);
@@ -157,9 +157,9 @@ test("the mock reports the opening of a project from 0 up to its components, unt
   );
 });
 
-test("a spy on a method of the mock sees the call through BackendClient", async () => {
+test("a spy on a method of the mock sees the call through CoreClient", async () => {
   const mock = new MockBackendClient();
-  const backend: BackendClient = mock;
+  const backend: CoreClient = mock;
   const send = vi.spyOn(mock, "sendAiOrder");
 
   await backend.sendAiOrder(ORDER);

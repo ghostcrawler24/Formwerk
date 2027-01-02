@@ -20,13 +20,15 @@
 //! `mesh_bytes.rs` (the binary format in which that geometry goes to the UI),
 //! `plan.rs` (the floor plan of a Storey from the pieces of its components), `plan_cache.rs`
 //! (those pieces in memory, and the Plan Key of each component), `plan_geometry.rs` (their
-//! polygons as triangles, #662).
+//! polygons as triangles, #662), `display_change.rs` (what another Darstellung of a view changes
+//! in the scenes, #666).
 //!
 //! Only changed components are built again (ADR 0004): the meshes stay in memory under the
 //! cache key of the component, for a wall the kernel's, and only a component with a key the
 //! orchestrator does not know yet goes to the engine. `.cache/` on disk comes later.
 
 mod appearance;
+mod display_change;
 mod mesh_bytes;
 mod mesh_cache;
 mod mesh_store;
@@ -42,6 +44,10 @@ mod types;
 mod visibility;
 mod wall;
 
+pub(crate) use display_change::KnownComponents;
+pub use display_change::{
+    ComponentPieces, ComponentRecord, ModelDisplay, SceneDisplay, ScenePlace,
+};
 pub use mesh_bytes::MeshBytesError;
 pub(crate) use mesh_cache::{MeshCache, ProjectScenes};
 pub(crate) use mesh_store::SceneGeometry;

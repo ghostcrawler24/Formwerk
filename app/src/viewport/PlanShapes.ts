@@ -19,10 +19,10 @@ import {
   type Block,
   type ComponentTriangles,
   FaceMaterials,
-  type FaceTriangles,
   isGlobal,
   LINE_LAYOUT,
   LineMaterials,
+  type Look,
   middleOf,
   patternAxes,
   type PenUniforms,
@@ -67,7 +67,14 @@ const HIGHLIGHTED_ORDER = 1;
 /** The Hatch Pattern the scene brings along for a dot of a symbol, no hatch of a cut area. */
 const SOLID_FILL = "builtin:solid";
 
-const NO_TRIANGLES: FaceTriangles = { anchor: [0, 0], positions: [], indices: [], firstVertex: 0 };
+/**
+ * How many components, or earlier forms of one, stay in the buffers without being shown, those
+ * shown last: enough for a filter or a Layer of a large storey to come back without any geometry.
+ */
+const MAX_UNSHOWN = 5000;
+
+/** The look of what was never drawn yet. */
+const NO_LOOK: Look = { color: "#000000", opacity: 1, penWidth: 0, row: SOLID };
 
 /** What the floor plan is drawn with beside its scene; none of it is part of a Plan Key. */
 export interface PlanStyle extends PenView {
@@ -90,22 +97,25 @@ interface PlanTables {
 
 /** Where the pieces of a component stand in the lists of the scene, in their order. */
 interface PlanPlaces {
+  /** Of all its cut polygons, also those of which nothing is drawn. */
   readonly areas: number[];
-  /** Which of all cut polygons of the component each of {@link areas} is. */
-  readonly fills: number[];
   readonly outlines: number[];
   readonly lines: number[];
 }
 
-/** A component of the floor plan with all that is drawn of it, which lies in the buffers. */
+/**
+ * A component of the floor plan with all that can be drawn of it, which lies in the buffers: its
+ * geometry follows from the Plan-Geometrie-Schlüssel alone, the looks from the Plan Key too.
+ */
 interface PlanComponent {
   readonly entityId: string;
-  readonly planKey: string | undefined;
-  /** The backgrounds of its cut areas, as far as they have one. */
+  readonly geometryKey: string | null;
+  planKey: string | undefined;
+  /** The backgrounds of its cut areas, as far as they have a pen for one. */
   readonly backgrounds: Block<PlanBackground>;
   /** The index of each background among the {@link PlanPlaces.areas}. */
   readonly backgroundAreas: readonly number[];
-  /** The solid fills and hatches of its cut areas. */
+  /** The solid fills and hatches of all its cut areas. */
   readonly areas: Block<PlanArea>;
   /** The areas a click hits: those inside its outlines. */
   readonly picks: Block<PlanFace>;
@@ -129,9 +139,13 @@ interface PlanComponent {
  * drawn over all of it again: the lines, and as a tint the areas a click hits, which are not drawn
  * otherwise.
  *
- * It keeps the ranges of a component as long as its Plan Key stays the same, so a new scene writes
- * only what is new. What the key does not cover is brought up to date on what there is:
- * - its colour in the Compare Mode, also in the place of a fill: another look, no geometry,
+ * It keeps the ranges of a component as long as its Plan-Geometrie-Schlüssel stays the same, so a
+ * new scene writes only what is new, and for a while those of components it does not show
+ * ({@link MAX_UNSHOWN}). So another Pen Set or Umbau-Filter writes no geometry (#666). All else is
+ * brought up to date on what there is:
+ * - another Plan Key: the colours, widths, Line Types and hatches of its pieces, no geometry,
+ * - a fill in the place of hatch and background, and its colour in the Compare Mode: another look
+ *   and index, no geometry,
  * - the zoom, thin lines and another paper scale, for widths, dashes and hatches alike: values and
  *   tables of the shaders,
  * - its place among the other components: the index of each buffer,
@@ -163,8 +177,15 @@ export class PlanShapes {
   /** The fill of each component that has one of its own (#590). */
   #fills: ReadonlyMap<string, string> = new Map();
   #components = new Map<string, PlanComponent>();
+  /**
+   * Those not shown at the moment, by {@link formOf}, the one shown last at the end; all as the
+   * buffers are written now.
+   */
+  readonly #unshown = new Map<string, PlanComponent>();
   /** The components shown last while the scene has none: their buffers wait for the next one. */
   #waiting = new Map<string, PlanComponent>();
+  /** The origin the buffers are written from. */
+  #writtenAt: PlanCoordinates | null = null;
   #highlighted: ReadonlySet<string> = new Set();
   /** What the scene is drawn with. */
   #style: PlanStyle | null = null;
@@ -281,10 +302,12 @@ export class PlanShapes {
       this.#setStyle(style);
       return;
     }
-    this.#waiting = new Map();
     const outlinesAsLines = (scene.lines ?? null) === null;
-    // How a component is drawn, but for its key.
-    const sameRules = outlinesAsLines === this.#outlinesAsLines;
+    if (outlinesAsLines !== this.#outlinesAsLines) {
+      // Other lines, whatever the keys say.
+      this.#free();
+    }
+    this.#waiting = new Map();
     this.#scene = scene;
     this.#outlinesAsLines = outlinesAsLines;
     this.#tables = {
@@ -311,39 +334,66 @@ export class PlanShapes {
     for (const [entityId, places] of this.#placesOf(scene)) {
       const key = keys.get(entityId);
       const planKey = key?.planKey;
+      const geometryKey = key?.geometryKey ?? null;
       let component = before.get(entityId);
-      if (
-        component !== undefined &&
-        sameRules &&
-        planKey !== undefined &&
-        component.planKey === planKey
-      ) {
-        before.delete(entityId);
-      } else {
-        const geometryKey = key?.geometryKey ?? null;
-        const triangles = trianglesFrom(
-          geometryKey === null ? undefined : this.#planGeometryOf(geometryKey),
+      if (component === undefined || planKey === undefined || component.planKey !== planKey) {
+        component = this.#sameForm(scene, entityId, geometryKey, places, component);
+        component ??= this.#build(
+          scene,
+          entityId,
+          geometryKey,
+          places,
+          trianglesFrom(geometryKey === null ? undefined : this.#planGeometryOf(geometryKey)),
         );
-        component = this.#build(scene, entityId, planKey, places, triangles);
+        component.planKey = planKey;
+        component.tint = undefined;
+      }
+      if (before.get(entityId) === component) {
+        before.delete(entityId);
       }
       component.places = places;
       this.#components.set(entityId, component);
     }
-    for (const gone of before.values()) {
-      free(gone);
+    // It may also have moved for what lies beside while the scene had nothing to draw.
+    const written = this.#layer.at === this.#writtenAt;
+    this.#writtenAt = this.#layer.at;
+    if (!written) {
+      // All has to be written anew: nothing would be won with what is not shown.
+      this.#unshown.clear();
     }
+    before.forEach((gone) => this.#setAside(gone, written));
     this.#update(scene, style);
     const components = [...this.#components.values()];
+    const unshown = [...this.#unshown.values()];
+    const polygonAt = (place: number) => scene.cutPolygons![place];
     showIn(
       this.#backgrounds,
       components.map(({ backgrounds, backgroundAreas, places }) => [
         backgrounds,
-        backgroundAreas.map((area) => places.areas[area]),
+        backgroundAreas
+          .map((area) => places.areas[area])
+          .map((place) => (this.#showsBackground(polygonAt(place)) ? place : null)),
       ]),
+      unshown.map(({ backgrounds }) => backgrounds),
     );
-    showIn(this.#areas, components.map(({ areas, places }) => [areas, places.areas]));
-    showIn(this.#picks, components.map(({ picks, places }) => [picks, places.outlines]));
-    showIn(this.#lines, components.map(({ lines, places }) => [lines, places.lines]));
+    showIn(
+      this.#areas,
+      components.map(({ areas, places }) => [
+        areas,
+        places.areas.map((place) => (this.#draws(polygonAt(place)) ? place : null)),
+      ]),
+      unshown.map(({ areas }) => areas),
+    );
+    showIn(
+      this.#picks,
+      components.map(({ picks, places }) => [picks, places.outlines]),
+      unshown.map(({ picks }) => picks),
+    );
+    showIn(
+      this.#lines,
+      components.map(({ lines, places }) => [lines, places.lines]),
+      unshown.map(({ lines }) => lines),
+    );
     this.#highlight();
   }
 
@@ -385,10 +435,7 @@ export class PlanShapes {
 
   /** Removes the scene and frees the resources of three.js. */
   dispose(): void {
-    this.#components.forEach(free);
-    this.#components.clear();
-    this.#waiting.forEach(free);
-    this.#waiting.clear();
+    this.#free();
     this.#backgrounds.clear();
     this.#areas.clear();
     this.#picks.clear();
@@ -401,6 +448,51 @@ export class PlanShapes {
     this.#lineMaterials.dispose();
   }
 
+  /** Lets go of all components; the buffers forget them with what is shown next. */
+  #free(): void {
+    for (const components of [this.#components, this.#waiting]) {
+      components.forEach(freePreview);
+      components.clear();
+    }
+    this.#unshown.clear();
+  }
+
+  /** Keeps `component`, which the scene does not show like this any more, for when it does. */
+  #setAside(component: PlanComponent, written: boolean): void {
+    freePreview(component);
+    const { entityId, geometryKey } = component;
+    if (!written || geometryKey === null) {
+      return;
+    }
+    this.#unshown.set(formOf(entityId, geometryKey), component);
+    if (this.#unshown.size > MAX_UNSHOWN) {
+      const [longest] = this.#unshown.keys();
+      this.#unshown.delete(longest);
+    }
+  }
+
+  /**
+   * The component `entityId` with the geometry `geometryKey` as it lies in the buffers: `shown`, as
+   * it was shown last, or one set aside, which it is no longer; `undefined` if there is none.
+   */
+  #sameForm(
+    scene: ViewportScene,
+    entityId: string,
+    geometryKey: string | null,
+    { areas }: PlanPlaces,
+    shown: PlanComponent | undefined,
+  ): PlanComponent | undefined {
+    if (geometryKey === null) {
+      return undefined;
+    }
+    const form = formOf(entityId, geometryKey);
+    const component = shown?.geometryKey === geometryKey ? shown : this.#unshown.get(form);
+    this.#unshown.delete(form);
+    // Only which areas have a background is not in the key.
+    const backgrounds = backgroundAreasOf(areas.map((place) => scene.cutPolygons![place]));
+    return component?.backgroundAreas.join() === backgrounds.join() ? component : undefined;
+  }
+
   /**
    * The places of the pieces of each component drawn, the components in the order in which the
    * cut polygons, then the outlines and then the lines first name them.
@@ -410,22 +502,12 @@ export class PlanShapes {
     const placesOf = (entityId: string): PlanPlaces => {
       let places = byId.get(entityId);
       if (places === undefined) {
-        places = { areas: [], fills: [], outlines: [], lines: [] };
+        places = { areas: [], outlines: [], lines: [] };
         byId.set(entityId, places);
       }
       return places;
     };
-    const fills = new Map<string, number>();
-    scene.cutPolygons?.forEach((polygon, index) => {
-      const { entityId, hatchPatternId } = polygon;
-      const fill = fills.get(entityId) ?? 0;
-      fills.set(entityId, fill + 1);
-      if (this.#tables.patterns.has(hatchPatternId) || this.#fillOf(polygon) !== null) {
-        const places = placesOf(entityId);
-        places.areas.push(index);
-        places.fills.push(fill);
-      }
-    });
+    scene.cutPolygons?.forEach(({ entityId }, index) => placesOf(entityId).areas.push(index));
     scene.outlines.forEach(({ entityId }, index) => placesOf(entityId).outlines.push(index));
     this.#linesOf(scene).forEach(({ entityId }, index) => placesOf(entityId).lines.push(index));
     return byId;
@@ -440,94 +522,80 @@ export class PlanShapes {
     return hatchPatternId === SOLID_FILL ? null : (this.#fills.get(entityId) ?? null);
   }
 
+  /**
+   * Whether the cut area `polygon` shows its background: not under a fill, which stands in its
+   * place, and without its pattern in the scene nothing of it is drawn.
+   */
+  #showsBackground(polygon: ViewportCutPolygon): boolean {
+    return this.#fillOf(polygon) === null && this.#tables.patterns.has(polygon.hatchPatternId);
+  }
+
+  /**
+   * Whether the cut area `polygon` has a fill or a hatch: not without its pattern in the scene, and
+   * on axes that lie on one line a hatch has no lines.
+   */
+  #draws(polygon: ViewportCutPolygon): boolean {
+    const pattern = this.#tables.patterns.get(polygon.hatchPatternId);
+    return (
+      this.#fillOf(polygon) !== null ||
+      pattern?.kind === "solid" ||
+      (pattern !== undefined && patternAxes(orientationOf(polygon)) !== null)
+    );
+  }
+
   /** What is drawn in a pen: the lines of `scene`, without any its outlines. */
   #linesOf(scene: ViewportScene) {
     return this.#outlinesAsLines ? scene.outlines : (scene.lines ?? []);
   }
 
   /**
-   * What is drawn of the component `entityId` of `scene`, whose faces have `triangles`; its
-   * backgrounds in their pens, all else still without a colour.
+   * The geometry of the component `entityId` of `scene`, whose faces have `triangles`; still
+   * without its looks.
    */
   #build(
     scene: ViewportScene,
     entityId: string,
-    planKey: string | undefined,
+    geometryKey: string | null,
     places: PlanPlaces,
     triangles: ComponentTriangles,
   ): PlanComponent {
     const polygons = places.areas.map((index) => scene.cutPolygons![index]);
-    const fills = polygons.map(({ points }, area) =>
-      triangles("fills", places.fills[area], points),
-    );
-    const backgroundAreas = polygons.flatMap((polygon, area) =>
-      polygon.backgroundPen === null || this.#fillOf(polygon) !== null ? [] : [area],
-    );
-    const lines = places.lines.map((index): PlanLine => {
-      const { points, pen, ...piece } = this.#linesOf(scene)[index];
-      return {
-        pieces: this.#outlinesAsLines ? edges(points) : polylineSegments(points),
-        look: {
-          // Its colour comes when it is drawn.
-          color: this.#penFallbackColour,
-          opacity: 1,
-          penWidth: this.#tables.pens.get(pen)?.width ?? 0,
-          row: this.#lineMaterials.rowOf("lineType" in piece ? piece.lineType : null),
-        },
-      };
-    });
+    const fills = polygons.map(({ points }, area) => triangles("fills", area, points));
+    const backgroundAreas = backgroundAreasOf(polygons);
+    const linesInScene = this.#linesOf(scene);
     return {
       entityId,
-      planKey,
+      geometryKey,
+      planKey: undefined,
       backgrounds: {
-        items: backgroundAreas.map((area) => ({
-          triangles: fills[area],
-          look: {
-            color: this.#colourOf(polygons[area].backgroundPen!),
-            opacity: 1,
-            penWidth: 0,
-            row: 0,
-          },
-        })),
+        items: backgroundAreas.map((area) => ({ triangles: fills[area], look: NO_LOOK })),
       },
       backgroundAreas,
-      areas: { items: polygons.map((polygon, area) => this.#areaOf(polygon, fills[area])) },
+      areas: {
+        items: polygons.map((polygon, area) => ({
+          triangles: fills[area],
+          orientation: orientationOf(polygon),
+          look: NO_LOOK,
+        })),
+      },
       picks: {
         items: places.outlines.map((index, outline) => ({
           triangles: triangles("outlines", outline, scene.outlines[index].points),
         })),
       },
-      lines: { items: lines },
+      lines: {
+        items: places.lines.map((index) => {
+          const { points } = linesInScene[index];
+          return {
+            pieces: this.#outlinesAsLines ? edges(points) : polylineSegments(points),
+            look: NO_LOOK,
+          };
+        }),
+      },
       places,
       tint: undefined,
       compared: false,
       moved: null,
-    };
-  }
-
-  /**
-   * The fill of an Override-Regel, the solid fill or the hatch of `polygon` on `triangles`, still
-   * without its colour.
-   */
-  #areaOf(polygon: ViewportCutPolygon, triangles: FaceTriangles): PlanArea {
-    const { hatchPatternId, foregroundPen } = polygon;
-    const orientation = polygon.hatchOrientation ?? GLOBAL_HATCH_ORIENTATION;
-    if (this.#fillOf(polygon) !== null) {
-      const look = { color: this.#penFallbackColour, opacity: 1, penWidth: 0, row: SOLID };
-      return { triangles, orientation, look };
-    }
-    const { kind, opacity } = this.#tables.patterns.get(hatchPatternId)!;
-    // On axes that lie on one line a hatch has no lines.
-    const drawn = kind === "solid" || patternAxes(orientation) !== null;
-    return {
-      triangles: drawn ? triangles : NO_TRIANGLES,
-      orientation,
-      look: {
-        color: this.#penFallbackColour,
-        opacity: opacity / 100,
-        penWidth: this.#tables.pens.get(foregroundPen)?.width ?? 0,
-        row: this.#areaMaterials.rowOf(hatchPatternId, isGlobal(orientation)),
-      },
     };
   }
 
@@ -549,7 +617,7 @@ export class PlanShapes {
       if (component.tint !== tint || component.compared !== compared) {
         component.tint = tint;
         component.compared = compared;
-        this.#tint(scene, component);
+        this.#paint(scene, component);
       }
     }
   }
@@ -559,27 +627,49 @@ export class PlanShapes {
   }
 
   /**
-   * Draws `component` in its tint or, without one, in the colours of its pens; its backgrounds
-   * stay in those. A fill keeps its own colour but in the Compare Mode, where that of what was done
-   * to the component goes before.
+   * Gives `component` its looks from the tables of `scene`: in its tint or, without one, in the
+   * colours of its pens; its backgrounds stay in those. Only what looks otherwise is written.
    */
-  #tint(scene: ViewportScene, component: PlanComponent): void {
-    const { areas, lines, places, compared } = component;
-    const tint = component.tint ?? null;
-    areas.items.forEach((area, index) => {
-      const polygon = scene.cutPolygons![places.areas[index]];
-      const fill = this.#fillOf(polygon);
-      const color =
-        fill !== null && !compared ? fill : (tint ?? fill ?? this.#colourOf(polygon.foregroundPen));
-      area.look = { ...area.look, color };
-    });
-    this.#areas.paint(areas);
+  #paint(scene: ViewportScene, component: PlanComponent): void {
+    const { backgrounds, backgroundAreas, areas, lines, places } = component;
+    const polygons = places.areas.map((place) => scene.cutPolygons![place]);
+    paintIn(this.#backgrounds, backgrounds, (index) => ({
+      color: this.#colourOf(polygons[backgroundAreas[index]].backgroundPen!),
+      opacity: 1,
+      penWidth: 0,
+      row: 0,
+    }));
+    paintIn(this.#areas, areas, (index) => this.#lookOfArea(polygons[index], component));
     const linesInScene = this.#linesOf(scene);
-    lines.items.forEach((line, index) => {
-      const { pen } = linesInScene[places.lines[index]];
-      line.look = { ...line.look, color: tint ?? this.#colourOf(pen) };
+    paintIn(this.#lines, lines, (index) => {
+      const { pen, ...piece } = linesInScene[places.lines[index]];
+      return {
+        color: component.tint ?? this.#colourOf(pen),
+        opacity: 1,
+        penWidth: this.#tables.pens.get(pen)?.width ?? 0,
+        row: this.#lineMaterials.rowOf("lineType" in piece ? piece.lineType : null),
+      };
     });
-    this.#lines.paint(lines);
+  }
+
+  /**
+   * The look of the fill of an Override-Regel, the solid fill or the hatch of `polygon`. A fill of
+   * a rule keeps its own colour but in the Compare Mode, where that of what was done to the
+   * component goes before.
+   */
+  #lookOfArea(polygon: ViewportCutPolygon, { tint, compared }: PlanComponent): Look {
+    const { hatchPatternId, foregroundPen } = polygon;
+    const fill = this.#fillOf(polygon);
+    if (fill !== null) {
+      return { color: compared ? (tint ?? fill) : fill, opacity: 1, penWidth: 0, row: SOLID };
+    }
+    return {
+      color: tint ?? this.#colourOf(foregroundPen),
+      // Without its pattern it is not drawn.
+      opacity: (this.#tables.patterns.get(hatchPatternId)?.opacity ?? 0) / 100,
+      penWidth: this.#tables.pens.get(foregroundPen)?.width ?? 0,
+      row: this.#areaMaterials.rowOf(hatchPatternId, isGlobal(orientationOf(polygon))),
+    };
   }
 
   #movedOf({ places }: PlanComponent): PreviewOutline {
@@ -616,6 +706,9 @@ export class PlanShapes {
         const { hatchPatternId, backgroundPen, foregroundPen } = polygon;
         const filled = this.#fillOf(polygon) !== null;
         const pattern = this.#tables.patterns.get(hatchPatternId);
+        if (!filled && pattern === undefined) {
+          return;
+        }
         const hatch = filled || pattern?.kind !== "lines" ? null : pattern;
         areas.push([
           place,
@@ -660,20 +753,61 @@ export class PlanShapes {
   }
 }
 
-/** Shows `blocks` in `buffer`, each item in the order of its place in the scene. */
+/** Names a component with the geometry `geometryKey`. */
+const formOf = (entityId: string, geometryKey: string) => `${geometryKey} ${entityId}`;
+
+const orientationOf = ({ hatchOrientation }: ViewportCutPolygon) =>
+  hatchOrientation ?? GLOBAL_HATCH_ORIENTATION;
+
+/** Which of `polygons` have a background. */
+const backgroundAreasOf = (polygons: readonly ViewportCutPolygon[]): number[] =>
+  polygons.flatMap(({ backgroundPen }, area) => (backgroundPen === null ? [] : [area]));
+
+/** Gives the items of `block` in `buffer` the looks `lookOf`, writing them only if one changed. */
+function paintIn<Item extends { look: Look }, Name extends string>(
+  buffer: StoreyBuffer<Item, Name>,
+  block: Block<Item>,
+  lookOf: (index: number) => Look,
+): void {
+  let changed = false;
+  block.items.forEach((item, index) => {
+    const look = lookOf(index);
+    const { color, opacity, penWidth, row } = item.look;
+    if (
+      color !== look.color ||
+      opacity !== look.opacity ||
+      penWidth !== look.penWidth ||
+      row !== look.row
+    ) {
+      item.look = look;
+      changed = true;
+    }
+  });
+  if (changed) {
+    buffer.paint(block);
+  }
+}
+
+/**
+ * Shows `blocks` in `buffer`, each item in the order of its place in the scene, one without a place
+ * not at all; `unshown` only stay in it.
+ */
 function showIn<Item extends PlanFace | PlanLine, Name extends string>(
   buffer: StoreyBuffer<Item, Name>,
-  blocks: readonly (readonly [Block<Item>, readonly number[]])[],
+  blocks: readonly (readonly [Block<Item>, readonly (number | null)[]])[],
+  unshown: readonly Block<Item>[],
 ): void {
   const order: Place<Item>[] = [];
   for (const [block, places] of blocks) {
     places.forEach((place, item) => {
-      order[place] = { block, item };
+      if (place !== null) {
+        order[place] = { block, item };
+      }
     });
   }
   buffer.show(
-    blocks.map(([block]) => block),
-    // Without the places of areas whose pattern the scene lacks.
+    [...blocks.map(([block]) => block), ...unshown],
+    // Without the places of what is not drawn.
     order.filter(() => true),
   );
 }
@@ -710,9 +844,10 @@ function isEmpty({ outlines, lines, cutPolygons }: ViewportScene): boolean {
   return outlines.length === 0 && !lines?.length && !cutPolygons?.length;
 }
 
-/** Frees the geometry of `component` outside the buffers. */
-function free({ moved }: PlanComponent): void {
-  moved?.geometry.dispose();
+/** Frees the geometry of `component` outside the buffers, which the preview moves. */
+function freePreview(component: PlanComponent): void {
+  component.moved?.geometry.dispose();
+  component.moved = null;
 }
 
 /** The edges of the closed outlines `rings` as thin lines in the plane z = 0, from `from` on. */

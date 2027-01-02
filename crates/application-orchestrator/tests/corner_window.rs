@@ -12,8 +12,8 @@ use geometry::Solid;
 
 mod support;
 use support::{
-    FakeEngine, ProjectFixture, UserDataFolder, assert_accepted, combination, geometry_of,
-    orchestrator_with, wall_from,
+    FakeEngine, ProjectFixture, UserDataFolder, WholeState, assert_accepted, combination,
+    geometry_of, orchestrator_with, wall_from,
 };
 
 fn ground(state: &ProjectState) -> &StoreyScene {
@@ -167,12 +167,8 @@ fn both_walls_are_whole_where_the_umbau_filter_hides_a_new_corner_window() {
 
     // „Abbruch und Bestand“ hides the window, which is new without the field.
     let filter = combination(CadAttributeKind::RenovationFilter, "renovation-filter-003");
-    let closed = orchestrator
-        .change_saved_view("view-001", &[filter])
-        .unwrap();
-    let filtered = orchestrator
-        .choose_renovation_filter("renovation-filter-003")
-        .unwrap();
+    let closed = orchestrator.show_view("view-001", &[filter]).unwrap();
+    let filtered = orchestrator.show_in_model("renovation-filter-003").unwrap();
     let store = orchestrator.mesh_store();
     let bodies = ["wall-001", "wall-002"].map(|wall| {
         let meshes = &filtered.all_storeys_scene.meshes;

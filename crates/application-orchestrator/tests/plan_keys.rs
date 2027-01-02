@@ -23,8 +23,8 @@ use serde_json::{Value, json};
 
 mod support;
 use support::{
-    FakeEngine, ProjectFixture, UserDataFolder, assert_accepted, hide_machine_git_configuration,
-    orchestrator_with, set_test_author, wall_from,
+    FakeEngine, ProjectFixture, UserDataFolder, WholeState, assert_accepted,
+    hide_machine_git_configuration, orchestrator_with, set_test_author, wall_from,
 };
 
 /// The supplied Umbau-Filter „Neu und Bestand“.
@@ -171,7 +171,7 @@ fn draw(
         id: id.map(str::to_string),
     };
     orchestrator
-        .change_saved_view(view.map_or(storey_id, |view| view.id.as_str()), &[setting])
+        .show_view(view.map_or(storey_id, |view| view.id.as_str()), &[setting])
         .unwrap()
 }
 
@@ -998,6 +998,14 @@ fn a_floor_plan_is_kept_once_for_each_way_the_open_views_draw_it() {
         (second, options, None, 0, "that of the floor plan"),
         (
             second,
+            options,
+            Some(OVERVIEW),
+            0,
+            "kept while the others show another form (#666)",
+        ),
+        (second, options, None, 0, "that of the floor plan"),
+        (
+            second,
             filter,
             Some(DEMOLITION_AND_EXISTING),
             0,
@@ -1017,8 +1025,8 @@ fn a_floor_plan_is_kept_once_for_each_way_the_open_views_draw_it() {
             second,
             filter,
             Some(DEMOLITION_AND_EXISTING),
-            1,
-            "forgotten with the state before",
+            0,
+            "kept, although no view shows it any more (#666)",
         ),
     ] {
         draw(&mut orchestrator, view, kind, id);

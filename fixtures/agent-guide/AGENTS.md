@@ -1,5 +1,5 @@
 <!-- Erzeugt von Formwerk, nicht von Hand ändern. -->
-<!-- Version der Agent-Doku: 20 -->
+<!-- Version der Agent-Doku: 21 -->
 
 # Formwerk-Projekt für Agents
 
@@ -5769,6 +5769,30 @@ _Avoid_: Cache Key (sagt, wann neu gerechnet wird, nicht, was gezeichnet wird), 
 **Mesh-Store**:
 Speicher der Geometrie der zuletzt gelieferten Szenen unter ihrem Mesh Key, einer für Projekt, Compare Mode, Branches, Merge und Vorschau der KI. Ein unbekannter Mesh Key ist kein Fehler, er wird als fehlend genannt. Die Oberfläche hat ihren eigenen: Er holt nur, was ihm fehlt, und gibt einen Zustand erst weiter, wenn alle seine Meshes da sind.
 _Avoid_: Mesh-Cache (rechnet und behält die Meshes eines Zustands)
+
+**Plan Geometry Key (Plan-Geometrie-Schlüssel)**:
+Schlüssel der Form eines Bauteils in einer 2D-Ansicht: Hash aus seiner ID, seinen Schnittflächen, Umrissen und Linien und der Ausrichtung seiner Schraffur. Stifte, Muster, Linientypen, Farben und Sichtbarkeit ändern ihn nicht. Unter ihm liegen die Dreiecke im Mesh-Store. Der Grundriss im Viewport hängt nur an ihm; der Plan Key sagt weiter, ob die ganze Zeichnung gleich ist ([ADR 0024](docs/adr/0024-2d-renderer-und-view-cache.md#schlüssel-und-caches)).
+_Avoid_: Plan Key (enthält auch das Aussehen), Mesh Key (gilt für 3D)
+
+**Pieces Key (Stücke-Schlüssel)**:
+Schlüssel der Stücke eines Bauteils im Grundriss (`piecesKey`): Hash aus seinen Schnittflächen, Umrissen und Linien mit den Nummern und IDs, mit denen sie Stifte, Muster und Linientypen nennen, ohne deren Einträge. Ein anderes Stiftset ändert ihn nicht. Unter ihm nennt ein Display Change Stücke, die die Oberfläche schon hat.
+_Avoid_: Plan Key (enthält auch die Einträge der Tabellen), Plan Geometry Key (enthält nur die Form)
+
+**Display Change (Wechsel der Darstellung)**:
+Antwort auf eine andere Einstellung einer View (Stiftset, Umbau-Filter, Optionen, Override-Regeln, Stil, Layer Combination) und auf den Umbau-Filter in 3D: nur was anders gezeichnet wird, also Tabellen, Farben und Sichtbarkeit, mit den Daten eines Bauteils nur, wo sie der Oberfläche fehlen. Sie setzt daraus den ganzen Zustand zusammen ([ADR 0024](docs/adr/0024-2d-renderer-und-view-cache.md#der-wechsel-der-darstellung-so-gebaut)).
+_Avoid_: Change (ändert das Projekt), Delta
+
+**Plan Role (Rolle)**:
+Stufe, in der ein Teil einer 2D-Ansicht gezeichnet wird, von unten nach oben: Hintergrund, Vordergrund (Vollfläche oder Schraffur), Pick (Fläche, die ein Klick trifft), Linie. Je Rolle und Geschoss gibt es ab M29 einen Puffer ([ADR 0024](docs/adr/0024-2d-renderer-und-view-cache.md#puffer)).
+_Avoid_: Layer (ist ein CAD Attribute), Ebene
+
+**View-Cache**:
+Gemerkte Ergebnisse von Schnitt und Ansicht, je Bauteil unter einem Schlüssel aus den Parametern der View, seinem Cache Key und denen der Bauteile, die es verdecken können. Wird nur berechnet, nie im Projekt gespeichert. Kommt mit M25 ([ADR 0024](docs/adr/0024-2d-renderer-und-view-cache.md#schlüssel-und-caches)).
+_Avoid_: Mesh-Store (hält Geometrie für 3D)
+
+**Plan Drawing (Zeichnung einer View)**:
+Was eine offene 2D-Ansicht zeichnet: ihre Puffer und Materialien. Sie gehört der View, bleibt liegen, solange deren Tab offen ist, auch hinter einem anderen, und wird mit ihm frei. Ausschnitt, Zoom und Auswahl gehören nicht dazu ([ADR 0024](docs/adr/0024-2d-renderer-und-view-cache.md)).
+_Avoid_: Zeichnung (für das 2D-Element), View-Cache (Ergebnisse des Backends)
 
 **AI Interaction Mode**:
 Berechtigungsstufe der KI, vom Nutzer gewählt: Ask Mode, Approval Mode oder Full Access Mode.

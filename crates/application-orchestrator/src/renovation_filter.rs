@@ -9,22 +9,23 @@
 //! the components it keeps (#587) is in `scene/appearance.rs`.
 
 use crate::scene::RenovationDisplay;
-use crate::{Orchestrator, OrchestratorError, ProjectState};
+use crate::{DisplayChange, Orchestrator, OrchestratorError};
 
 impl Orchestrator {
     /// Shows in 3D only what the Umbau-Filter `filter_id` of the project keeps (#326, #586);
     /// an ID the project does not have stands for its first entry. The floor plans stay as their
     /// views say (#593): nothing is written and there is no Undo Step. The choice holds through
-    /// every change until another one, so a changed entry shows in the next state at once.
+    /// every change until another one, so a changed entry shows in the next state at once. The
+    /// answer has only what 3D shows otherwise (#666).
     pub fn choose_renovation_filter(
         &mut self,
         filter_id: &str,
-    ) -> Result<ProjectState, OrchestratorError> {
+    ) -> Result<DisplayChange, OrchestratorError> {
         if self.open_project.is_none() {
             return Err(OrchestratorError::NoOpenProject);
         }
         self.renovation_filter = Some(filter_id.to_string());
-        self.redraw()
+        self.redraw_display()
     }
 
     /// What the Umbau-Filter of 3D does in the open project, see [`RenovationDisplay`]; nothing

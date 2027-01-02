@@ -17,7 +17,7 @@ use application_orchestrator::{
 
 mod support;
 use support::{
-    FakeEngine, ProjectFixture, UserDataFolder, assert_accepted, combination,
+    FakeEngine, ProjectFixture, UserDataFolder, WholeState, assert_accepted, combination,
     hide_machine_git_configuration, orchestrator_with, pen_set, set_test_author, wall_from,
 };
 
@@ -265,7 +265,7 @@ fn another_pen_set_a_hatch_pattern_and_a_filter_cut_no_triangles() {
     // „Entwurf“ with other pens, „Umbau“ in the colours of the Renovation Status.
     for id in ["pen-set-003", "pen-set-004"] {
         let (drawn, cut) = cutting(&mut orchestrator, |orchestrator| {
-            orchestrator.change_saved_view(GROUND_VIEW, &[pen_set(id)])
+            orchestrator.show_view(GROUND_VIEW, &[pen_set(id)])
         });
         assert_ne!(plan_key(&drawn), plan_key(&state), "{id} draws anew");
         assert_eq!((keys(&drawn), cut), (before.clone(), 0), "{id}");
@@ -283,7 +283,7 @@ fn another_pen_set_a_hatch_pattern_and_a_filter_cut_no_triangles() {
     // Hidden for longer than the store remembers, wall-001 is back as it was.
     let filter = |id: &str| combination(CadAttributeKind::RenovationFilter, id);
     let (filtered, cut) = cutting(&mut orchestrator, |orchestrator| {
-        orchestrator.change_saved_view(GROUND_VIEW, &[filter(NEW_AND_EXISTING)])
+        orchestrator.show_view(GROUND_VIEW, &[filter(NEW_AND_EXISTING)])
     });
     assert_eq!(
         keys(&filtered).into_keys().collect::<Vec<_>>(),
@@ -294,7 +294,7 @@ fn another_pen_set_a_hatch_pattern_and_a_filter_cut_no_triangles() {
         wall(&mut orchestrator, [0.0, y], [4.0, y]);
     }
     let (back, cut) = cutting(&mut orchestrator, |orchestrator| {
-        orchestrator.change_saved_view(GROUND_VIEW, &[filter(ALL)])
+        orchestrator.show_view(GROUND_VIEW, &[filter(ALL)])
     });
     assert_eq!(keys(&back)["wall-001"], before["wall-001"]);
     assert_eq!(cut, 0);

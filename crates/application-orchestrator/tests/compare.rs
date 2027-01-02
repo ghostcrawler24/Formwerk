@@ -16,7 +16,7 @@ use application_orchestrator::{
 
 mod support;
 use support::{
-    FakeEngine, ProjectFixture, UserDataFolder, assert_accepted, combination,
+    FakeEngine, ProjectFixture, UserDataFolder, WholeState, assert_accepted, combination,
     hide_machine_git_configuration, pen_set, set_test_author, wall_from,
 };
 
@@ -156,7 +156,7 @@ fn what_the_umbau_filter_of_the_floor_plan_hides_is_hidden_in_the_commit_too() {
             .unwrap(),
     );
     orchestrator
-        .change_saved_view(
+        .show_view(
             "view-001",
             &[combination(
                 CadAttributeKind::RenovationFilter,
@@ -295,7 +295,7 @@ fn the_pen_set_of_the_view_holds_for_what_comes_from_the_commit() {
         .unwrap();
 
     let state = orchestrator
-        .change_saved_view("view-001", &[pen_set("pen-set-003")])
+        .show_view("view-001", &[pen_set("pen-set-003")])
         .unwrap();
     let mut draft = orchestrator
         .compare_scene("storey-ground", &CompareBase::LastCommit, None, None)

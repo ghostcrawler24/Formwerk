@@ -82,6 +82,7 @@ mod comment_threads;
 mod compare;
 mod components;
 mod criteria;
+mod display_change;
 mod door_creation;
 mod error;
 mod freeform_migration;
@@ -158,6 +159,7 @@ pub use compare::{CompareBase, CompareMark, CompareMarkChange, CompareModelScene
 pub use components::ComponentEntry;
 use components::ListedQuantities;
 pub use criteria::Criterion;
+pub use display_change::DisplayChange;
 pub use door_creation::NewDoor;
 pub use error::{ErrorMessage, OrchestratorError};
 pub use github::{
@@ -215,6 +217,7 @@ pub use scene::{
     SceneWall, StoreyScene, WallConnections, WallEnd, WallEndRef,
 };
 pub use scene::{ComponentMesh, ComponentSource, PlanAttributes, PlanPieces};
+pub use scene::{ComponentPieces, ComponentRecord, ModelDisplay, SceneDisplay, ScenePlace};
 pub use scene::{FoundMeshes, MeshBytesError, MeshGeometry, MeshStore, PlanGeometry, PlanPolygon};
 pub use scene::{LineKind, SceneLine};
 pub use scene::{LineTypeKind, LineTypeScale, SceneDash, SceneLineType};
@@ -253,6 +256,10 @@ pub struct Orchestrator {
     open_project: Option<OpenProject>,
     /// Display meshes of the open project's components under their cache key.
     mesh_cache: MeshCache,
+    /// What the UI knows of the components drawn since the last whole state that went out, for the
+    /// answers that only have what is drawn otherwise (#666, `display_change.rs`); `None` right
+    /// after a whole state. Behind a cell, because giving the state only reads the orchestrator.
+    known_components: RefCell<Option<scene::KnownComponents>>,
     /// Undo Steps of the open project. Kept here, not in [`OpenProject`], which every
     /// change replaces.
     history: History,
@@ -380,6 +387,7 @@ impl Orchestrator {
             user_data_folder: user_data_folder.into(),
             open_project: None,
             mesh_cache: MeshCache::default(),
+            known_components: RefCell::default(),
             history: History::default(),
             renovation_filter: None,
             view_sessions: ViewSessions::default(),

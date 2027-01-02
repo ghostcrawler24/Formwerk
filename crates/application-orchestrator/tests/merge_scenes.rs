@@ -14,8 +14,8 @@ use application_orchestrator::{
 
 mod support;
 use support::{
-    FakeEngine, ProjectFixture, UserDataFolder, assert_accepted, combination, geometry_of,
-    hide_machine_git_configuration, set_test_author, wall_from,
+    FakeEngine, ProjectFixture, UserDataFolder, WholeState, assert_accepted, combination,
+    geometry_of, hide_machine_git_configuration, set_test_author, wall_from,
 };
 
 #[test]
@@ -88,16 +88,14 @@ fn the_plans_of_a_merge_go_by_no_view() {
     let mut orchestrator = variante_deletes_main_adds(&user_data, &folder);
     // „Abbruch und Bestand“ hides the walls, which are new, in the floor plan and in 3D.
     let filter = "renovation-filter-003";
-    orchestrator.choose_renovation_filter(filter).unwrap();
+    orchestrator.show_in_model(filter).unwrap();
     let settings = [
         combination(CadAttributeKind::RenovationFilter, filter),
         SavedViewSetting::Style {
             value: DisplayStyle::Wireframe,
         },
     ];
-    let state = orchestrator
-        .change_saved_view("view-001", &settings)
-        .unwrap();
+    let state = orchestrator.show_view("view-001", &settings).unwrap();
     assert_eq!(state.scenes[0].walls, []);
 
     orchestrator.merge_start("variante").unwrap();

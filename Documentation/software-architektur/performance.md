@@ -1668,6 +1668,27 @@ dann ein anderer ist, wenn der Grundriss des Bauteils anders aussieht
 ([ADR 0004](../../docs/adr/0004-typisierte-wandparameter-vom-kernel.md#plan-key-und-gemerkter-grundriss)).
 Der Absatz unten beschreibt den Stand davor.
 
+**Gebaut mit [#666](https://github.com/ghostcrawler24/Formwerk/issues/666): Ein Wechsel der Darstellung schickt nur Tabellen.** Stiftset,
+Umbau-Filter, Optionen, Regeln und Stil einer View laufen weiter als Befehl über den Kernel, antworten
+aber mit einem `DisplayChange` statt mit dem ganzen `ProjectState`
+([ADR 0024](../../docs/adr/0024-2d-renderer-und-view-cache.md#der-wechsel-der-darstellung-so-gebaut)):
+
+- **Felder:** `scenes` (je anders gezeichneter Szene `place`, `planKeys`, `shown`, `hatchPatterns`,
+  `pens`, `lineTypes`, `surfaces`, `appearances`), `gone`, `model` (3D), dazu
+  `sceneRevision`, `basedOn` und `knownSince`, an denen die Oberfläche sieht, ob die Antwort zu ihrem
+  Stand passt; sonst liest sie den ganzen Zustand. `records`
+  und `pieces` tragen die Daten eines Bauteils nur, wenn die Oberfläche sie noch nicht hat.
+- **Schlüssel:** `planKeys[].geometryKey` für die Form, `piecesKey` für die Stücke, `planKey` für die
+  ganze Zeichnung. Stiftset, Filter und Umbau-Farbe ändern den ersten nicht.
+- **Cache:** Ausgeblendete Bauteile bleiben gemerkt. Eine Wand mit geschlossenem Loch ist ein eigenes
+  Stück neben dem mit Loch, zwei Views eines Geschosses verdrängen sich nicht. Ein Filter hin und
+  zurück rechnet 0 Körper und 0 Stücke neu.
+- **Frontend:** Der `BackendGuard` setzt die Antwort in den letzten Zustand ein (`LastState`), der
+  Viewport schreibt nur Farben, Breiten und Index.
+- **Suchen** nach Schraffur, Linientyp und Stift gehen über `HashMap`.
+
+Das Ziel (unter 200 ms je Wechsel) ist noch nicht gemessen.
+
 Heute berechnet `MeshCache::scenes` bei jedem Neuaufbau den Grundriss **aller** Geschosse
 ([mesh_cache.rs:111-150](../../crates/application-orchestrator/src/scene/mesh_cache.rs#L111-L150)),
 obwohl man eins sieht (plus das Geschoss darunter als Unterlage). `plan_pieces` baut dabei
@@ -1711,7 +1732,7 @@ flowchart LR
 - **Keine 3D-Meshes in der `StoreyScene`** für den Grundriss (siehe auch 4.1: Meshes nur einmal).
 - **Kleinigkeiten** in [plan.rs](../../crates/application-orchestrator/src/scene/plan.rs):
   `used_pens` ist seit #497 ein `HashSet` (6.4); `hatch_pattern`, `line_type` und `cut_fill`
-  suchen linear → `HashMap`.
+  suchten linear, seit #666 über `HashMap`.
 
 ### 7.8 Künftige 2D-Ansichten: Schnitt, Ansicht, Layout (M25, M14)
 

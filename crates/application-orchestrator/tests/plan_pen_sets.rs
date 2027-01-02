@@ -10,7 +10,7 @@ use application_orchestrator::{
 };
 
 mod support;
-use support::{FakeEngine, ProjectFixture, UserDataFolder, orchestrator_with, pen_set};
+use support::{FakeEngine, ProjectFixture, UserDataFolder, WholeState, orchestrator_with, pen_set};
 
 /// A wall of 4 m along x on the ground Storey of a new project.
 fn wall() -> NewWall {
@@ -49,7 +49,7 @@ fn the_floor_plan_is_drawn_with_the_pens_of_the_chosen_pen_set_and_without_a_cho
     let engine = FakeEngine::new();
     let mut orchestrator = orchestrator_with(engine.clone(), &user_data);
     assert_eq!(
-        orchestrator.change_saved_view("view-001", &[pen_set("pen-set-003")]),
+        orchestrator.show_view("view-001", &[pen_set("pen-set-003")]),
         Err(OrchestratorError::NoOpenProject)
     );
     orchestrator.create_project(folder.path()).unwrap();
@@ -86,7 +86,7 @@ fn the_floor_plan_is_drawn_with_the_pens_of_the_chosen_pen_set_and_without_a_cho
     let built = engine.built_walls().len();
 
     let chosen = orchestrator
-        .change_saved_view("view-001", &[pen_set("pen-set-003")])
+        .show_view("view-001", &[pen_set("pen-set-003")])
         .unwrap();
 
     // Pen 1 of „Entwurf“; nothing else of the scene changes but the Plan Key of the wall (#624).
@@ -112,10 +112,10 @@ fn the_floor_plan_is_drawn_with_the_pens_of_the_chosen_pen_set_and_without_a_cho
     assert_eq!(orchestrator.project_state().unwrap(), chosen);
 
     // Without a choice: the first. A Pen Set the project does not have changes nothing.
-    let first = orchestrator.reset_saved_view("view-001").unwrap();
+    let first = orchestrator.show_view_as_saved("view-001").unwrap();
     assert_eq!(first.scenes[0], standard);
     let unknown = orchestrator
-        .change_saved_view("view-001", &[pen_set("pen-set-999")])
+        .show_view("view-001", &[pen_set("pen-set-999")])
         .unwrap_err();
     assert_eq!(
         unknown.to_string(),
@@ -123,7 +123,7 @@ fn the_floor_plan_is_drawn_with_the_pens_of_the_chosen_pen_set_and_without_a_cho
     );
     // Its scale is up to its tab, and it cannot be saved.
     let scale = orchestrator
-        .change_saved_view("view-001", &[SavedViewSetting::Scale { value: 50.0 }])
+        .show_view("view-001", &[SavedViewSetting::Scale { value: 50.0 }])
         .unwrap_err();
     let saved = orchestrator.save_saved_view("view-001").unwrap_err();
     assert_eq!(
@@ -161,7 +161,7 @@ fn the_chosen_pen_set_holds_for_its_storey_through_changes_and_a_changed_pen_sho
     );
     orchestrator.create_wall(&wall()).unwrap();
     orchestrator
-        .change_saved_view("view-001", &[pen_set("pen-set-003")])
+        .show_view("view-001", &[pen_set("pen-set-003")])
         .unwrap();
     let built = engine.built_walls().len();
 
@@ -233,7 +233,7 @@ fn a_project_opened_anew_draws_with_the_first_pen_set_again() {
     orchestrator.create_project(folder.path()).unwrap();
     orchestrator.create_wall(&wall()).unwrap();
     orchestrator
-        .change_saved_view("view-001", &[pen_set("pen-set-003")])
+        .show_view("view-001", &[pen_set("pen-set-003")])
         .unwrap();
 
     let opened = orchestrator.open_project(folder.path()).unwrap();
@@ -290,7 +290,7 @@ fn the_pen_set_umbau_colours_the_floor_plan_by_the_renovation_status_and_keeps_t
     let built = engine.built_walls().len();
 
     let chosen = orchestrator
-        .change_saved_view("view-001", &[pen_set("pen-set-004")])
+        .show_view("view-001", &[pen_set("pen-set-004")])
         .unwrap();
 
     // Red new, yellow demolish, black existing, each component by its status.
@@ -312,7 +312,7 @@ fn the_pen_set_umbau_colours_the_floor_plan_by_the_renovation_status_and_keeps_t
 
     // Another Pen Set again draws by its pens.
     let back = orchestrator
-        .change_saved_view("view-001", &[pen_set("pen-set-001")])
+        .show_view("view-001", &[pen_set("pen-set-001")])
         .unwrap();
     assert_eq!(back.scenes[0], standard);
 }

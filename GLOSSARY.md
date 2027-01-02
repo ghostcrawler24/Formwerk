@@ -518,8 +518,16 @@ Speicher der Geometrie der zuletzt gelieferten Szenen unter ihrem Mesh Key, eine
 _Avoid_: Mesh-Cache (rechnet und behält die Meshes eines Zustands)
 
 **Plan Geometry Key (Plan-Geometrie-Schlüssel)**:
-Schlüssel der Form eines Bauteils in einer 2D-Ansicht: Hash aus seiner ID, seinen Schnittflächen, Umrissen und Linien und der Ausrichtung seiner Schraffur. Stifte, Muster, Linientypen, Farben und Sichtbarkeit ändern ihn nicht. Unter ihm liegen die Dreiecke im Mesh-Store. Im Lauf von M29 löst er den Plan Key ab ([ADR 0024](docs/adr/0024-2d-renderer-und-view-cache.md#schlüssel-und-caches)).
+Schlüssel der Form eines Bauteils in einer 2D-Ansicht: Hash aus seiner ID, seinen Schnittflächen, Umrissen und Linien und der Ausrichtung seiner Schraffur. Stifte, Muster, Linientypen, Farben und Sichtbarkeit ändern ihn nicht. Unter ihm liegen die Dreiecke im Mesh-Store. Der Grundriss im Viewport hängt nur an ihm; der Plan Key sagt weiter, ob die ganze Zeichnung gleich ist ([ADR 0024](docs/adr/0024-2d-renderer-und-view-cache.md#schlüssel-und-caches)).
 _Avoid_: Plan Key (enthält auch das Aussehen), Mesh Key (gilt für 3D)
+
+**Pieces Key (Stücke-Schlüssel)**:
+Schlüssel der Stücke eines Bauteils im Grundriss (`piecesKey`): Hash aus seinen Schnittflächen, Umrissen und Linien mit den Nummern und IDs, mit denen sie Stifte, Muster und Linientypen nennen, ohne deren Einträge. Ein anderes Stiftset ändert ihn nicht. Unter ihm nennt ein Display Change Stücke, die die Oberfläche schon hat.
+_Avoid_: Plan Key (enthält auch die Einträge der Tabellen), Plan Geometry Key (enthält nur die Form)
+
+**Display Change (Wechsel der Darstellung)**:
+Antwort auf eine andere Einstellung einer View (Stiftset, Umbau-Filter, Optionen, Override-Regeln, Stil, Layer Combination) und auf den Umbau-Filter in 3D: nur was anders gezeichnet wird, also Tabellen, Farben und Sichtbarkeit, mit den Daten eines Bauteils nur, wo sie der Oberfläche fehlen. Sie setzt daraus den ganzen Zustand zusammen ([ADR 0024](docs/adr/0024-2d-renderer-und-view-cache.md#der-wechsel-der-darstellung-so-gebaut)).
+_Avoid_: Change (ändert das Projekt), Delta
 
 **Plan Role (Rolle)**:
 Stufe, in der ein Teil einer 2D-Ansicht gezeichnet wird, von unten nach oben: Hintergrund, Vordergrund (Vollfläche oder Schraffur), Pick (Fläche, die ein Klick trifft), Linie. Je Rolle und Geschoss gibt es ab M29 einen Puffer ([ADR 0024](docs/adr/0024-2d-renderer-und-view-cache.md#puffer)).

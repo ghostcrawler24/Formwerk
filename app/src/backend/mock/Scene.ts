@@ -64,6 +64,7 @@ import { wallParameters } from "./WallParameters";
  */
 export function mockProject(folder: string, name: string): MockContent {
   return {
+    sceneRevision: 0,
     folder,
     name,
     units: { ...MOCK_DEFAULT_UNITS },
@@ -145,8 +146,8 @@ function keyOf(parts: readonly unknown[]): string {
  * `scene` with the Plan Key (#624) of each component it shows, made of its component, the pieces
  * of its floor plan, the Hatch Patterns, pens and Line Types they name and the colour and fill of
  * its own (`appearances`), so that like in the core the same key means the same floor plan in every
- * scene. Its Plan-Geometrie-Schlüssel (#662) is made of the form of these pieces alone; `meshes`
- * keeps their polygons under it.
+ * scene. Its `piecesKey` (#666) is made of the pieces alone, its Plan-Geometrie-Schlüssel (#662) of
+ * their form alone; `meshes` keeps their polygons under it.
  */
 export function withPlanKeys(scene: StoreyScene, meshes: MockMeshes): StoreyScene {
   const components = [
@@ -183,6 +184,7 @@ export function withPlanKeys(scene: StoreyScene, meshes: MockMeshes): StoreyScen
     return {
       entityId,
       geometryKey,
+      piecesKey: keyOf([entityId, cutPolygons, outlines, lines]),
       planKey: keyOf([
         entityId,
         cutPolygons,

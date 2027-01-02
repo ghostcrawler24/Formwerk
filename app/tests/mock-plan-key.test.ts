@@ -16,6 +16,7 @@ import {
 import { mockSavedView } from "../src/backend/mock/SavedViews";
 import { floorPlanView } from "../src/backend/mock/Views";
 import { windowAndSlabBackend } from "./branchSupport";
+import { showView } from "./displaySupport";
 
 const FOLDER = "C:\\Projekte\\Musterhaus";
 
@@ -108,7 +109,7 @@ test("another pen and the colours of „Umbau“ are part of the Plan Key of the
   const before = keys(start);
   const drawnWith = async (id: string | null) => {
     const state = ok(
-      await backend.changeSavedView("storey-ground", [
+      await showView(backend, "storey-ground", [
         { setting: "combination", kind: "penSet", id },
       ]),
     );
@@ -175,7 +176,7 @@ test("the open Saved View and what shows through a floor plan name their floor p
   ok(await backend.openSavedView("saved-view-001"));
   const drawnWith = async (id: string | null) =>
     ok(
-      await backend.changeSavedView("saved-view-001", [
+      await showView(backend, "saved-view-001", [
         { setting: "combination", kind: "penSet", id },
       ]),
     );

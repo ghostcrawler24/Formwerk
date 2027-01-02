@@ -14,6 +14,7 @@ import type {
   CompareBase,
   CompareModelScene,
   CompareScene,
+  DisplayChange,
   Note,
   ErrorMessage,
   HistoryCommit,
@@ -55,6 +56,7 @@ import {
 import { commentRecordPath, commentThreads } from "./Comments";
 import { branchCodeProblem, suggestBranchCode } from "./BranchCodes";
 import { compareModelScene, compareScene } from "./Compare";
+import { MockSentState } from "./DisplayChange";
 import { noteRecordPath, notes } from "./Notes";
 import {
   MockViewSessions,
@@ -471,6 +473,8 @@ export class MockProject {
   #renovationFilter: string | null = null;
   /** The open Saved Views and what was set of a view and is not saved, for the session (#581, #583). */
   readonly viewSessions = new MockViewSessions();
+  /** What of it the UI has. */
+  readonly #sent: MockSentState;
   /** What has another ID since the merge that gave the state `state` (#463, #579). */
   #moved: { readonly state: MockProjectState; readonly ids: MovedId[] } | null = null;
 
@@ -481,8 +485,15 @@ export class MockProject {
       attributes = MOCK_ATTRIBUTES,
       counters = { walls: new Map(), storeys: new Map(), attributes: new Map() },
       idRandom = MockIdRandom.seeded(1),
-    }: { attributes?: MockAttributes; counters?: MockIdCounters; idRandom?: MockIdRandom } = {},
+      sent = new MockSentState(),
+    }: {
+      attributes?: MockAttributes;
+      counters?: MockIdCounters;
+      idRandom?: MockIdRandom;
+      sent?: MockSentState;
+    } = {},
   ) {
+    this.#sent = sent;
     const contents = folders.get(folder);
     if (contents === undefined || !("project" in contents)) {
       throw new Error(`„${folder}“ holds no project of the mock.`);
@@ -2001,6 +2012,15 @@ export class MockProject {
    * scenes derived from it (see `derivedState`) and its Working Changes (#629).
    */
   answer(): ProjectState {
+    return this.#sent.whole(this.#shown());
+  }
+
+  /** The answer to another setting of a view: what is drawn otherwise since the last one (#666). */
+  displayChange(): DisplayChange {
+    return this.#sent.change(this.#shown());
+  }
+
+  #shown(): ProjectState {
     this.viewSessions.settle(this.#state, this.idAliases());
     const state = derivedState(this.#state, this.plans(), this.renovation, {
       undo: this.#undoSteps.at(-1)?.name ?? null,

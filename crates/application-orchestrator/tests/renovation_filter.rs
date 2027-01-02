@@ -17,8 +17,8 @@ use serde_json::json;
 
 mod support;
 use support::{
-    FakeEngine, ProjectFixture, UserDataFolder, assert_accepted, combination, geometry_of,
-    hide_machine_git_configuration, orchestrator_with, set_test_author,
+    FakeEngine, ProjectFixture, UserDataFolder, WholeState, assert_accepted, combination,
+    geometry_of, hide_machine_git_configuration, orchestrator_with, set_test_author,
 };
 
 /// The supplied Umbau-Filter „Alle“.
@@ -99,10 +99,10 @@ fn shown(state: &ProjectState) -> (Vec<String>, Vec<String>, Vec<String>) {
 /// Shows the floor plan of the ground Storey and 3D, which each have their own (#593), with the
 /// filter `id`.
 fn choose(orchestrator: &mut Orchestrator, id: &str) -> ProjectState {
-    let state = orchestrator.choose_renovation_filter(id).unwrap();
+    let state = orchestrator.show_in_model(id).unwrap();
     let filter = combination(CadAttributeKind::RenovationFilter, id);
     orchestrator
-        .change_saved_view(&state.views[0].id, &[filter])
+        .show_view(&state.views[0].id, &[filter])
         .unwrap()
 }
 
@@ -331,13 +331,9 @@ fn the_filter_of_a_floor_plan_and_that_of_3d_leave_each_other_alone() {
             .unwrap();
     }
 
-    orchestrator
-        .choose_renovation_filter(NEW_AND_EXISTING)
-        .unwrap();
+    orchestrator.show_in_model(NEW_AND_EXISTING).unwrap();
     let filter = combination(CadAttributeKind::RenovationFilter, DEMOLITION_AND_EXISTING);
-    let state = orchestrator
-        .change_saved_view("view-001", &[filter])
-        .unwrap();
+    let state = orchestrator.show_view("view-001", &[filter]).unwrap();
 
     let (plan, _, in_3d) = shown(&state);
     assert_eq!(plan, ["wall-002", "wall-003"]);
@@ -404,7 +400,7 @@ fn text(key: &str, value: &str) -> ParameterSetting {
 /// Shows the floor plan of the View or Saved View `id` with the Umbau-Filter `filter`; 3D stays.
 fn draw(orchestrator: &mut Orchestrator, id: &str, filter: &str) -> ProjectState {
     let filter = combination(CadAttributeKind::RenovationFilter, filter);
-    orchestrator.change_saved_view(id, &[filter]).unwrap()
+    orchestrator.show_view(id, &[filter]).unwrap()
 }
 
 /// „Fenster anlegen“ in `wall-001`, 1 m wide with its centre at `distance`, across the cut plane,
@@ -593,16 +589,12 @@ fn a_window_hidden_by_its_layer_a_rule_or_a_view_override_leaves_its_hole() {
         ids: ids.iter().map(|id| id.to_string()).collect(),
     };
     let by_rule = [rules(&["override-rule-001"])];
-    orchestrator
-        .change_saved_view("view-001", &by_rule)
-        .unwrap();
+    orchestrator.show_view("view-001", &by_rule).unwrap();
     for filter in [ALL, DEMOLITION_AND_EXISTING] {
         let state = draw(&mut orchestrator, "view-001", filter);
         assert_eq!(hit(&state.scenes[0], 2.0), None, "{filter}");
     }
-    orchestrator
-        .change_saved_view("view-001", &[rules(&[])])
-        .unwrap();
+    orchestrator.show_view("view-001", &[rules(&[])]).unwrap();
 
     // By a View Override.
     let hidden = vec![text("visibility", "hidden")];
@@ -692,15 +684,11 @@ fn in_3d_a_wall_is_whole_where_the_filter_of_the_session_hides_a_window() {
 
     // The demolition plan does not have the new window yet, after the conversion the opening of
     // the demolished one is bricked up.
-    let demolition = orchestrator
-        .choose_renovation_filter(DEMOLITION_AND_EXISTING)
-        .unwrap();
+    let demolition = orchestrator.show_in_model(DEMOLITION_AND_EXISTING).unwrap();
     let without_new = wall_mesh(&demolition.all_storeys_scene.meshes).clone();
     let (demolition_body, holes) = last_body(&engine);
     assert_eq!(holes, 1);
-    let converted = orchestrator
-        .choose_renovation_filter(NEW_AND_EXISTING)
-        .unwrap();
+    let converted = orchestrator.show_in_model(NEW_AND_EXISTING).unwrap();
     let without_demolished = wall_mesh(&converted.all_storeys_scene.meshes).clone();
     let (converted_body, holes) = last_body(&engine);
     assert_eq!(holes, 1);
@@ -717,11 +705,14 @@ fn in_3d_a_wall_is_whole_where_the_filter_of_the_session_hides_a_window() {
     assert_eq!(converted.geometry_hints, all.geometry_hints);
 
     // The same filter gives the same body, no filter the one from before.
-    let again = orchestrator
-        .choose_renovation_filter(DEMOLITION_AND_EXISTING)
-        .unwrap();
+    let again = orchestrator.show_in_model(DEMOLITION_AND_EXISTING).unwrap();
     assert_eq!(wall_mesh(&again.all_storeys_scene.meshes), &without_new);
-    let none = orchestrator.choose_renovation_filter(ALL).unwrap();
+    assert_eq!(
+        last_body(&engine).0,
+        converted_body,
+        "nothing is built again"
+    );
+    let none = orchestrator.show_in_model(ALL).unwrap();
     assert_eq!(wall_mesh(&none.all_storeys_scene.meshes), &open);
 
     // Without any hole it is the wall as it was before it had windows.
@@ -729,9 +720,7 @@ fn in_3d_a_wall_is_whole_where_the_filter_of_the_session_hides_a_window() {
         .change_object_parameters(&["window-001".to_string()], &[status("demolish")])
         .unwrap();
     assert_accepted(&demolished);
-    let closed = orchestrator
-        .choose_renovation_filter(NEW_AND_EXISTING)
-        .unwrap();
+    let closed = orchestrator.show_in_model(NEW_AND_EXISTING).unwrap();
     assert_eq!(last_body(&engine).0, whole);
     let closed = wall_mesh(&closed.all_storeys_scene.meshes);
     assert!(!has_hole(&orchestrator, closed));
@@ -747,16 +736,12 @@ fn a_filter_that_hides_no_window_of_a_wall_leaves_its_body_and_key() {
     let all = orchestrator.project_state().unwrap().all_storeys_scene;
     let built = engine.built_walls().len();
 
-    let new = orchestrator
-        .choose_renovation_filter(NEW_AND_EXISTING)
-        .unwrap();
+    let new = orchestrator.show_in_model(NEW_AND_EXISTING).unwrap();
     assert_eq!(new.all_storeys_scene, all);
     assert_eq!(engine.built_walls().len(), built, "nothing is built");
 
     // Only the wall with the window is built again, and once: another change keeps its body.
-    orchestrator
-        .choose_renovation_filter(DEMOLITION_AND_EXISTING)
-        .unwrap();
+    orchestrator.show_in_model(DEMOLITION_AND_EXISTING).unwrap();
     assert_eq!(engine.built_walls()[built..], ["wall-001"]);
     let heightened = orchestrator
         .change_object_parameters(
@@ -807,9 +792,7 @@ fn views_with_other_filters_and_a_branch_have_a_body_of_the_wall_each() {
     // The 3D view of a branch goes by the filter of the session.
     let whole = orchestrator.branch_model_scene("main").unwrap();
     assert_eq!(wall_mesh(&whole.meshes).mesh_key, open.mesh_key);
-    orchestrator
-        .choose_renovation_filter(DEMOLITION_AND_EXISTING)
-        .unwrap();
+    orchestrator.show_in_model(DEMOLITION_AND_EXISTING).unwrap();
     let filtered = orchestrator.branch_model_scene("main").unwrap();
     assert_eq!(wall_mesh(&filtered.meshes).mesh_key, demolition.mesh_key);
 }
@@ -847,9 +830,7 @@ fn in_3d_a_window_hidden_by_its_layer_or_a_view_override_leaves_its_hole() {
     let in_3d = wall_mesh(&moved.state.all_storeys_scene.meshes);
     assert!(has_hole(&orchestrator, in_3d));
     // The filter closes the hole on a hidden Layer too, like in the floor plan.
-    let filtered = orchestrator
-        .choose_renovation_filter(DEMOLITION_AND_EXISTING)
-        .unwrap();
+    let filtered = orchestrator.show_in_model(DEMOLITION_AND_EXISTING).unwrap();
     let in_3d = wall_mesh(&filtered.all_storeys_scene.meshes);
     assert!(!has_hole(&orchestrator, in_3d));
 }

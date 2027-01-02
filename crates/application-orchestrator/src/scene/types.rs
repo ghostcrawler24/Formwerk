@@ -96,11 +96,18 @@ pub struct StoreyScene {
 pub struct ScenePlanKey {
     /// ID of the component's 3D Object.
     pub entity_id: String,
-    /// The same key means the same floor plan of the component, in every scene: its cut
-    /// polygons, outlines and lines, the Hatch Patterns, pens and Line Types they name, and
-    /// the colour and the fill the scene gives it. It changes with any of them and with nothing else;
-    /// no two components share one.
+    /// The same key means the same floor plan of the component, in every scene, form and
+    /// Darstellung (#666, ADR 0024) together: its cut polygons, outlines and lines, the entries of
+    /// the Hatch Patterns, pens and Line Types they name, and the colour and the fill the scene
+    /// gives it in `appearances`. It changes with any of them and with nothing else; no two
+    /// components share one.
     pub plan_key: String,
+    /// The same key means the same `cutPolygons`, `outlines` and `lines` of the component,
+    /// whatever the pens, Hatch Patterns and Line Types they name look like (#666): a
+    /// [`DisplayChange`](crate::DisplayChange) names pieces the UI has already by it. Optional in
+    /// TypeScript, like `geometryKey`.
+    #[specta(optional)]
+    pub pieces_key: Option<String>,
     /// The Plan-Geometrie-Schlüssel (#662, ADR 0024): the same key means the same form, whatever
     /// pens, Hatch Patterns, Line Types and colours draw it. `BackendClient.meshes` gives under it
     /// the triangles of the component's `cutPolygons` and `outlines`. Optional in TypeScript, for

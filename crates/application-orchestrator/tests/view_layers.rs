@@ -17,8 +17,8 @@ use serde_json::{Value, json};
 
 mod support;
 use support::{
-    FakeEngine, ProjectFixture, UserDataFolder, assert_accepted, hide_machine_git_configuration,
-    orchestrator_with, set_test_author, wall_from,
+    FakeEngine, ProjectFixture, UserDataFolder, WholeState, assert_accepted,
+    hide_machine_git_configuration, orchestrator_with, set_test_author, wall_from,
 };
 
 const UMBAU: &str = "saved-view-001";
@@ -85,7 +85,7 @@ fn going_back_and_forth_between_the_views_builds_and_derives_nothing_again() {
         for pen_set in ["pen-set-003", "pen-set-001"] {
             orchestrator
                 .profiled("change_saved_view", |orchestrator| {
-                    orchestrator.change_saved_view(id, &[support::pen_set(pen_set)])
+                    orchestrator.show_view(id, &[support::pen_set(pen_set)])
                 })
                 .unwrap();
             let profile = orchestrator.last_profile().unwrap();
@@ -576,7 +576,7 @@ fn a_copy_of_a_saved_view_has_its_region_its_pen_set_and_its_combination_and_loo
         width: 6.0,
     });
     orchestrator
-        .change_saved_view(
+        .show_view(
             UMBAU,
             &[
                 support::pen_set("pen-set-003"),
@@ -739,7 +739,7 @@ fn choose(orchestrator: &mut Orchestrator, id: &str, combination: Option<&str>) 
         kind: CadAttributeKind::LayerCombination,
         id: combination.map(str::to_string),
     };
-    orchestrator.change_saved_view(id, &[setting]).unwrap()
+    orchestrator.show_view(id, &[setting]).unwrap()
 }
 
 /// „Attribute ändern“ of the switch `key` of the Layer `id`.

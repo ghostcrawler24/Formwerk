@@ -7,7 +7,7 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 
 import { App } from "../src/App";
-import type { BackendClient } from "../src/backend/BackendClient";
+import type { CoreClient } from "../src/backend/BackendClient";
 import { viewportContent } from "../src/viewport";
 import { VIEWPORT_SIZE } from "./viewportSize";
 
@@ -22,7 +22,7 @@ export interface Metres {
  * floor plan of the Storey `storey` (default „Erdgeschoss“).
  */
 export async function openFloorPlan(
-  backend: BackendClient,
+  backend: CoreClient,
   storey = "Erdgeschoss",
 ): Promise<HTMLElement> {
   render(<App backend={backend} />);

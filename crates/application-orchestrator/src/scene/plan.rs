@@ -2,7 +2,8 @@
 //! tables of the Hatch Patterns, pens and Line Types they are drawn with.
 
 use std::cell::RefCell;
-use std::collections::{BTreeMap, BTreeSet, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::hash::Hash;
 use std::sync::Arc;
 
 use project_kernel::{
@@ -79,10 +80,13 @@ fn first_uses<'a>(used: impl Iterator<Item = &'a str>) -> impl Iterator<Item = &
 /// Set, and what the view of the plan shows. It notes what it is asked, since the pieces of a
 /// component depend on the answers ([`PlanAttributes::answers_to`]).
 pub struct PlanAttributes {
-    cut_fills: Vec<Arc<CutFill>>,
-    hatch_patterns: Vec<HatchPattern>,
-    pens: Vec<Pen>,
-    line_types: Vec<Arc<LineType>>,
+    /// By the ID of the Building Material.
+    cut_fills: HashMap<String, Arc<CutFill>>,
+    /// By ID, like the Line Types.
+    hatch_patterns: HashMap<String, HatchPattern>,
+    /// By number.
+    pens: HashMap<u32, Pen>,
+    line_types: HashMap<String, Arc<LineType>>,
     /// What the Modellansichtsoptionen of the plan set (#588).
     options: ModelViewSettings,
     /// The style of the plan (#593).
@@ -120,60 +124,61 @@ pub(super) enum Answer {
     ClosedOpening { id: String, closed: bool },
 }
 
-/// What a view draws the pieces of a component with beside the [`Answer`]s: it changes the pieces
-/// themselves, unlike a colour or a fill, which the scene names beside them.
-#[derive(Debug, Clone, PartialEq)]
-pub(super) struct PieceLook {
-    /// In the place of the pens of the outlines, the lines and the foreground of the hatch.
-    pen: Option<u32>,
-    /// The ID of the Line Type of the lines, if the project has it.
-    line_type: Option<String>,
-    /// Without them the cut areas stay away, except for a dot like that at the Antritt of a stair
-    /// (#606), which is no hatch.
-    hatches: bool,
-    /// Lines only (#593), so without any cut area.
-    wireframe: bool,
+/// Which cut areas of a component its floor plan draws; without some of them it has another form.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum CutAreas {
+    All,
+    /// Without hatches: only a dot like that at the Antritt of a stair (#606), which is none.
+    Symbols,
+    /// Lines only (#593).
+    None,
 }
 
-impl PieceLook {
-    /// `pieces` drawn so, the lines and the symbols together in `lines`. The outlines stay: they
-    /// are what a click hits.
-    pub(super) fn drawn(&self, pieces: PlanPieces, attributes: &PlanAttributes) -> PlanPieces {
-        let PlanPieces {
-            mut cut_polygons,
-            mut outlines,
-            mut lines,
-            symbols,
-            areas,
-        } = pieces;
-        if let Some(line_type) = attributes.line_type(self.line_type.as_deref()) {
-            for line in &mut lines {
-                line.line_type = Some(line_type.id().to_string());
-            }
+impl CutAreas {
+    /// Leaves in `cut_polygons` what is drawn. The outlines stay: they are what a click hits.
+    pub(super) fn keep_in(self, cut_polygons: &mut Vec<SceneCutPolygon>) {
+        match self {
+            Self::All => {}
+            Self::Symbols => cut_polygons.retain(|polygon| polygon.hatch_pattern_id == SOLID_FILL),
+            Self::None => cut_polygons.clear(),
         }
-        lines.extend(symbols);
-        if self.wireframe {
-            cut_polygons.clear();
-        } else if !self.hatches {
-            cut_polygons.retain(|polygon| polygon.hatch_pattern_id == SOLID_FILL);
+    }
+}
+
+/// What a view draws the pieces of a component with instead of what they name themselves (#666):
+/// another pen or Line Type is no other form. A colour or a fill the scene names beside them.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub(super) struct PieceLook<'a> {
+    /// In the place of the pens of the outlines, the lines and the foreground of the hatch.
+    pen: Option<u32>,
+    /// The ID of the Line Type of the lines, one the project has.
+    line_type: Option<&'a str>,
+}
+
+impl PieceLook<'_> {
+    /// Whether it draws all pieces with what they name.
+    pub(super) fn leaves_as_is(&self) -> bool {
+        self.pen.is_none() && self.line_type.is_none()
+    }
+
+    /// Draws `pieces` so; of their lines the first `line_count` are no symbols, which keep their
+    /// Line Type.
+    pub(super) fn draw(&self, pieces: &mut PlanPieces, line_count: usize) {
+        if let Some(line_type) = self.line_type {
+            for line in &mut pieces.lines[..line_count] {
+                line.line_type = Some(line_type.to_string());
+            }
         }
         if let Some(pen) = self.pen {
-            for polygon in &mut cut_polygons {
+            for polygon in &mut pieces.cut_polygons {
                 polygon.foreground_pen = pen;
             }
-            for outline in &mut outlines {
+            for outline in &mut pieces.outlines {
                 outline.pen = pen;
             }
-            for line in &mut lines {
+            for line in &mut pieces.lines {
                 line.pen = pen;
             }
-        }
-        PlanPieces {
-            cut_polygons,
-            outlines,
-            lines,
-            symbols: Vec::new(),
-            areas,
         }
     }
 }
@@ -181,11 +186,16 @@ impl PieceLook {
 impl PlanAttributes {
     /// Those of `snapshot`, with the pens of `pen_set`, the fields of a Pen Set; none without one.
     pub(super) fn of(snapshot: &ProjectSnapshot, pen_set: Option<&Value>) -> Self {
+        let pens = pen_set.map(derive_pens).unwrap_or_default();
+        let fills = derive_cut_fills(snapshot).into_iter().map(Arc::new);
+        let line_types = derive_line_types(snapshot).into_iter().map(Arc::new);
         Self {
-            cut_fills: shared(derive_cut_fills(snapshot)),
-            hatch_patterns: derive_hatch_patterns(snapshot),
-            pens: pen_set.map(derive_pens).unwrap_or_default(),
-            line_types: shared(derive_line_types(snapshot)),
+            cut_fills: first_by(fills, |fill| fill.material().to_string()),
+            hatch_patterns: first_by(derive_hatch_patterns(snapshot), |pattern| {
+                pattern.id().to_string()
+            }),
+            pens: first_by(pens, Pen::number),
+            line_types: first_by(line_types, |line_type| line_type.id().to_string()),
             options: ModelViewSettings::default(),
             style: DisplayStyle::default(),
             closed_openings: BTreeSet::new(),
@@ -259,16 +269,18 @@ impl PlanAttributes {
         for component in components {
             let entity_id = component.entity_id();
             let appearance = appearances.get(entity_id);
-            let look = self.piece_look(appearance);
-            let kept = cache.plan_of(*component, cut_z, look, self, known, profiler);
-            let pieces = kept.pieces();
+            let cut_areas = self.cut_areas(appearance);
+            let kept = cache.plan_of(*component, cut_z, cut_areas, self, known, profiler);
+            let drawn_pieces = kept.drawn_with(entity_id, &self.piece_look(appearance));
+            let pieces = drawn_pieces.pieces.as_ref();
             plan_keys.push(ScenePlanKey {
                 entity_id: entity_id.to_string(),
-                plan_key: kept.plan_key(
+                plan_key: drawn_pieces.plan_key(
                     &self.tables_of(pieces),
                     appearance.and_then(|look| look.color.as_deref()),
                     appearance.and_then(|look| look.fill.as_deref()),
                 ),
+                pieces_key: Some(drawn_pieces.pieces_key()),
                 geometry_key: Some(kept.geometry_key().to_string()),
             });
             geometry.push((kept.geometry_key().to_string(), Arc::clone(kept.geometry())));
@@ -294,17 +306,25 @@ impl PlanAttributes {
         }
     }
 
-    /// What the plan draws the pieces of a component with whose look is `appearance`. The fill of
-    /// an Override-Regel (#590) is no hatch, so its areas stay without hatches.
-    fn piece_look(&self, appearance: Option<&Appearance>) -> PieceLook {
-        let wireframe = self.style == DisplayStyle::Wireframe;
+    /// The cut areas the plan draws of a component whose look is `appearance`. The fill of an
+    /// Override-Regel (#590) is no hatch, so its areas stay without hatches.
+    fn cut_areas(&self, appearance: Option<&Appearance>) -> CutAreas {
+        if self.style == DisplayStyle::Wireframe {
+            CutAreas::None
+        } else if self.options.hatches || appearance.is_some_and(|look| look.fill.is_some()) {
+            CutAreas::All
+        } else {
+            CutAreas::Symbols
+        }
+    }
+
+    /// What the plan draws the pieces of a component with whose look is `appearance`.
+    fn piece_look<'a>(&self, appearance: Option<&'a Appearance>) -> PieceLook<'a> {
         PieceLook {
             pen: appearance.and_then(|look| look.pen),
-            line_type: appearance.and_then(|look| look.line_type.clone()),
-            hatches: wireframe
-                || self.options.hatches
-                || appearance.is_some_and(|look| look.fill.is_some()),
-            wireframe,
+            line_type: appearance
+                .and_then(|look| look.line_type.as_deref())
+                .filter(|id| self.find_line_type(id).is_some()),
         }
     }
 
@@ -325,10 +345,9 @@ impl PlanAttributes {
             .chain(outlines.iter().map(|outline| outline.pen))
             .chain(lines.iter().map(|line| line.pen))
             .collect();
-        let mut pens: Vec<ScenePen> = self
-            .pens
+        let mut pens: Vec<ScenePen> = used_pens
             .iter()
-            .filter(|pen| used_pens.contains(&pen.number()))
+            .filter_map(|number| self.pens.get(number))
             .map(|pen| ScenePen {
                 number: pen.number(),
                 color: pen.color().to_string(),
@@ -336,7 +355,6 @@ impl PlanAttributes {
             })
             .collect();
         pens.sort_by_key(|pen| pen.number);
-        pens.dedup_by_key(|pen| pen.number);
         PlanTables {
             hatch_patterns: first_uses(
                 cut_polygons
@@ -419,26 +437,28 @@ impl PlanAttributes {
     }
 
     fn find_cut_fill(&self, material: &str) -> Option<&Arc<CutFill>> {
-        self.cut_fills
-            .iter()
-            .find(|fill| fill.material() == material)
+        self.cut_fills.get(material)
     }
 
     fn find_hatch_pattern(&self, id: &str) -> Option<&HatchPattern> {
-        self.hatch_patterns
-            .iter()
-            .find(|pattern| pattern.id() == id)
+        self.hatch_patterns.get(id)
     }
 
     fn find_line_type(&self, id: &str) -> Option<&Arc<LineType>> {
-        self.line_types
-            .iter()
-            .find(|line_type| line_type.id() == id)
+        self.line_types.get(id)
     }
 }
 
-fn shared<T>(entries: Vec<T>) -> Vec<Arc<T>> {
-    entries.into_iter().map(Arc::new).collect()
+/// `entries` by their key; of two with the same one the first counts.
+fn first_by<K: Eq + Hash, T>(
+    entries: impl IntoIterator<Item = T>,
+    key: impl Fn(&T) -> K,
+) -> HashMap<K, T> {
+    let mut by_key = HashMap::new();
+    for entry in entries {
+        by_key.entry(key(&entry)).or_insert(entry);
+    }
+    by_key
 }
 
 /// The entries of the CAD Attributes that pieces of the floor plan name, as they are drawn.

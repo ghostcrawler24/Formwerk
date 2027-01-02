@@ -111,7 +111,7 @@ pub(super) fn geometry_key(entity_id: &str, pieces: &PlanPieces) -> String {
         cut_polygons,
         outlines,
         lines,
-        // As they are drawn, these are among the lines (`PieceLook::drawn`).
+        // As they are drawn, these are among the lines (`KeptPlan::of`).
         symbols: _,
         areas,
     } = pieces;

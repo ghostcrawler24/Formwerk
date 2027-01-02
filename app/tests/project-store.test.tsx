@@ -18,6 +18,7 @@ import { ModelViewport, Viewport, modelViewportContent, viewportContent } from "
 import { useSelection } from "../src/workspace/Selection";
 import { clientPoint, type Metres } from "./planSupport";
 import { findToolButton } from "./shellButtons";
+import { showInModel } from "./displaySupport";
 
 /*
  * Der Projekt-Store (#627, Seam C): Der Zustand liegt außerhalb von React. Was nach einer Änderung
@@ -180,7 +181,7 @@ test("over a sequence of changes the store always has exactly the state of the c
     store.take(state);
     expect(store.project).toEqual(state);
   }
-  const filtered = fromJson(ok(await backend.chooseRenovationFilter("renovation-filter-003")));
+  const filtered = fromJson(ok(await showInModel(backend, "renovation-filter-003")));
   store.take(filtered);
   expect(store.project).toEqual(filtered);
 });

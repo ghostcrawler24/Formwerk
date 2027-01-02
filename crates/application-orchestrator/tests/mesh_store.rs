@@ -20,7 +20,7 @@ use geometry::{DisplayMesh, GeometryEngine, GeometryError, Solid};
 
 mod support;
 use support::{
-    FakeEngine, ProjectFixture, UserDataFolder, assert_accepted, geometry_of,
+    FakeEngine, ProjectFixture, UserDataFolder, WholeState, assert_accepted, geometry_of,
     hide_machine_git_configuration, orchestrator_with, pen_set, set_test_author, wall_from,
 };
 
@@ -374,7 +374,7 @@ fn the_store_gives_every_mesh_of_the_last_two_states_and_names_an_unknown_key_as
     // the state before stays.
     orchestrator.project_state().unwrap();
     orchestrator
-        .change_saved_view("view-001", &[pen_set("pen-set-003")])
+        .show_view("view-001", &[pen_set("pen-set-003")])
         .unwrap();
     orchestrator
         .change_object_parameters(
@@ -514,7 +514,7 @@ fn a_commit_drawn_for_views_that_hide_different_parts_keeps_the_meshes_of_all_of
     orchestrator.model_commit("Umbau", "").unwrap();
 
     let views = [NEW_AND_EXISTING, DEMOLITION_AND_EXISTING].map(|filter| {
-        orchestrator.choose_renovation_filter(filter).unwrap();
+        orchestrator.show_in_model(filter).unwrap();
         orchestrator.branch_model_scene("main").unwrap()
     });
     // The Layer of wall-002 hidden and the walls deleted: the commit is drawn once more for the
@@ -531,7 +531,7 @@ fn a_commit_drawn_for_views_that_hide_different_parts_keeps_the_meshes_of_all_of
     let compared = orchestrator
         .compare_model_scene(&CompareBase::LastCommit, None)
         .unwrap();
-    orchestrator.choose_renovation_filter(ALL).unwrap();
+    orchestrator.show_in_model(ALL).unwrap();
     wall(&mut orchestrator, [0.0, 9.0], [4.0, 9.0]);
     wall(&mut orchestrator, [0.0, 12.0], [4.0, 12.0]);
 

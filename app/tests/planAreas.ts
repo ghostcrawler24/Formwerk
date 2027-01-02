@@ -35,7 +35,7 @@ export const areaMesh = (host: Element): LineMesh => planMesh(host, "areas");
 /** The triangles the mesh draws, in the order it draws them. */
 export function drawnTriangles(host: Element): DrawnTriangle[] {
   const mesh = areaMesh(host);
-  if (!mesh.visible) {
+  if (!isDrawn(host, mesh, "planBuffers")) {
     return [];
   }
   const { attributes, index, drawRange } = mesh.geometry;

@@ -2,12 +2,15 @@ import type {
   BackendClient,
   BackendProgress,
   ChangeResult,
+  CoreClient,
+  DisplayChange,
   ErrorMessage,
   ModelBranch,
   ProgressAction,
   ProjectState,
   Result,
 } from "./BackendClient";
+import { LastState } from "./DisplayChange";
 import { MeshStore } from "./MeshStore";
 import { SUBJECTS, subjectsOf, type Subject } from "./Subjects";
 
@@ -375,7 +378,7 @@ type AnyAnswer = Result<unknown, ErrorMessage>;
  * - An answer with a state comes once the meshes of the state are there (see {@link MeshStore}).
  */
 export class BackendGuard implements BackendActivity {
-  readonly #backend: BackendClient;
+  readonly #backend: CoreClient;
   readonly #listeners = new Set<() => void>();
   /** The long actions that run, in the order they began: one, or more beside the network. */
   #running: readonly Running[] = [];
@@ -385,6 +388,8 @@ export class BackendGuard implements BackendActivity {
   #before: Promise<unknown> | null = null;
   /** How many answers with a state came, from the queue of the backend and from beside it. */
   readonly #states = { queue: 0, beside: 0 };
+  /** The state that came last, into which a {@link DisplayChange} is put. */
+  readonly #last = new LastState();
   /** The Model Branches that came with a state. */
   readonly #branches = new WeakMap<ProjectState, readonly ModelBranch[]>();
 
@@ -398,7 +403,7 @@ export class BackendGuard implements BackendActivity {
   /** The backend for the work of {@link inOrder}, which had its turn already. */
   readonly #inTurn: BackendClient;
 
-  constructor(backend: BackendClient) {
+  constructor(backend: CoreClient) {
     this.#backend = backend;
     this.meshStore = new MeshStore((keys) => backend.meshes(keys));
     this.client = this.#through((name, input) => this.#call(name, input));
@@ -461,10 +466,13 @@ export class BackendGuard implements BackendActivity {
     return done;
   };
 
-  /** A client whose methods go to `call`; the method of the backend is looked up with each call. */
+  /**
+   * A client whose methods go to `call`; the method of the backend is looked up with each call. For
+   * all of them, `call` has the state of the project in the place of a {@link DisplayChange}.
+   */
   #through(call: (name: Method, input: unknown[]) => unknown): BackendClient {
     const methods = new Map<string | symbol, unknown>();
-    return new Proxy(this.#backend, {
+    return new Proxy(this.#backend as unknown as BackendClient, {
       get: (backend, name) => {
         if (typeof Reflect.get(backend, name) !== "function") {
           return Reflect.get(backend, name);
@@ -536,7 +544,10 @@ export class BackendGuard implements BackendActivity {
       return this.#newest(name, send as () => Promise<AnyAnswer>);
     }
     if (name === "closeProject") {
-      return (send as () => Promise<void>)().then(() => this.meshStore.release());
+      return (send as () => Promise<void>)().then(() => {
+        this.#last.forget();
+        this.meshStore.release();
+      });
     }
     return send();
   }
@@ -546,6 +557,10 @@ export class BackendGuard implements BackendActivity {
    * in its order, but what waits for the network answers beside it (Pull, „In main mergen“): if
    * answers of both came while the other was on its way, nobody knows whose state is older, so
    * the state is read anew. That reading stands in the queue, behind all that was sent before.
+   *
+   * An answer with a {@link DisplayChange} becomes one with the whole state: the last one with the
+   * change (#666). If its `sceneRevision` says that it was made for another state, e.g. one whose
+   * answer from beside the queue is still on its way, the change is dropped and the state read anew.
    *
    * The answer waits for the meshes of its state (#620), so whoever gets it can show the state at
    * once and drop its preview; if a newer state comes meanwhile, the answer has that one.
@@ -559,22 +574,36 @@ export class BackendGuard implements BackendActivity {
     this.#changing += changes ? 1 : 0;
     try {
       const answer = await send();
-      const held = stateIn(answer);
+      const display = displayIn(answer);
+      const held = display === null ? stateIn(answer) : this.#stateAfter(display);
       if (held === null) {
         return answer;
+      }
+      // A change that fits is right whatever came meanwhile.
+      const crossed = display === null && this.#states[other] !== before;
+      if (display === null && !crossed) {
+        this.#last.take(held.state!);
       }
       this.#states[own] += 1;
       // Noted now, not with the state: it may never be shown, and the next one has its changes.
       changedBy(answer).forEach((subject) => this.#outdated.add(subject));
-      const state = this.#states[other] === before ? held.state : await this.#stateNow();
+      const state = (crossed ? null : held.state) ?? (await this.#stateNow());
       if (state === null) {
-        return answer;
+        return display === null ? answer : NO_STATE;
       }
       const ready = await this.meshStore.ready(state);
-      return ready === held.state ? answer : held.replacedBy(ready);
+      return ready === held.state && display === null ? answer : held.replacedBy(ready);
     } finally {
       this.#changing -= changes ? 1 : 0;
     }
+  }
+
+  /** The state after `change`; `state` is `null` if it has to be read anew. */
+  #stateAfter(change: DisplayChange): StateInAnswer {
+    return {
+      state: this.#last.after(change),
+      replacedBy: (state) => ({ status: "ok", data: state }),
+    };
   }
 
   /** The state of the project now; `null` if none is open any more. */
@@ -585,6 +614,7 @@ export class BackendGuard implements BackendActivity {
       if (answer.status !== "ok") {
         return null;
       }
+      this.#last.take(answer.data);
       if (this.#states.beside === before) {
         return answer.data;
       }
@@ -676,9 +706,26 @@ function changedBy(answer: AnyAnswer): readonly Subject[] {
     : SUBJECTS;
 }
 
+/** For a {@link DisplayChange} of a project that is no longer open. */
+const NO_STATE: AnyAnswer = {
+  status: "error",
+  error: { message: "Es ist kein Projekt geöffnet." },
+};
+
+/** What is drawn otherwise, if that is all `answer` has; `null` for every other answer. */
+function displayIn(answer: AnyAnswer): DisplayChange | null {
+  return answer?.status === "ok" &&
+    typeof answer.data === "object" &&
+    answer.data !== null &&
+    "basedOn" in answer.data
+    ? (answer.data as DisplayChange)
+    : null;
+}
+
 /** The state of the project in an answer, and the same answer with another state in its place. */
 interface StateInAnswer {
-  readonly state: ProjectState;
+  /** `null` if the answer has not enough to know it. */
+  readonly state: ProjectState | null;
   readonly replacedBy: (state: ProjectState) => AnyAnswer;
 }
 

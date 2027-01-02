@@ -37,6 +37,9 @@ use crate::state_scene::StatePainter;
 
 /// The scenes of a loaded project and its geometry hints.
 pub(crate) struct ProjectScenes {
+    /// Which drawing of the project this is (`sceneRevision`, #666): every new one of the same
+    /// [`MeshCache`] has a higher number.
+    pub(crate) revision: u32,
     /// One scene per Storey, in the order of the project's Storeys.
     pub(crate) per_storey: Vec<StoreyScene>,
     /// One scene per open Saved View (#583), in the order they were opened.
@@ -73,9 +76,15 @@ type Bodies = HashMap<String, Result<Vec<KeptMesh>, GeometryHint>>;
 #[derive(Default)]
 pub(crate) struct MeshCache {
     built: Bodies,
+    /// The keys in `built` of the bodies without some holes of a component (#655), each with the
+    /// key of the component itself: they stay as long as it does, whatever the filters show.
+    closed: HashMap<String, String>,
     plans: PlanCache,
     /// The state each Layer Combination of the views makes.
     layered: Vec<LayeredState>,
+    /// The [`ProjectScenes::revision`] of the scenes drawn last. It never goes back, also not in
+    /// [`Self::clear`].
+    revision: u32,
 }
 
 /// The state of the project drawn, with the Layers as the Layer Combination of a view says
@@ -87,7 +96,7 @@ struct LayeredState {
     base: Arc<DerivedModel>,
     /// That state; `None` if the Layers of the project already are as `layers` says.
     state: Option<(ProjectSnapshot, Arc<DerivedModel>)>,
-    /// The cache keys of the components it was last drawn with.
+    /// The cache keys of its components when it was last drawn, also of those nothing showed.
     keys: HashSet<String>,
 }
 
@@ -163,10 +172,11 @@ impl ClosedWalls {
             .map_or(component, |closed| closed.as_ref())
     }
 
-    fn iter(&self) -> impl Iterator<Item = &dyn ComponentSource> {
+    /// Each with the cache key of the component itself.
+    fn iter(&self) -> impl Iterator<Item = (&str, &dyn ComponentSource)> {
         self.0
-            .values()
-            .map(|component| component.as_ref() as &dyn ComponentSource)
+            .iter()
+            .map(|(own, closed)| (own.as_str(), closed.as_ref() as &dyn ComponentSource))
     }
 }
 
@@ -274,9 +284,16 @@ impl<'s> DrawnState<'s> {
     /// hole of it, so that its geometry hint does not hang on a filter, then those with other
     /// bodies in some view.
     fn to_build(&self) -> impl Iterator<Item = &dyn ComponentSource> {
+        self.components()
+            .chain(self.closed_walls().map(|(_, closed)| closed))
+    }
+
+    /// Those with other bodies in some view, each with the cache key of the component itself.
+    fn closed_walls(&self) -> impl Iterator<Item = (&str, &dyn ComponentSource)> {
         let in_plans = self.in_plans.iter().map(|plan| &plan.closed_walls);
-        let closed = std::iter::once(&self.closed_in_model).chain(in_plans);
-        self.components().chain(closed.flat_map(ClosedWalls::iter))
+        std::iter::once(&self.closed_in_model)
+            .chain(in_plans)
+            .flat_map(ClosedWalls::iter)
     }
 
     /// Whether 3D shows the component `id`.
@@ -321,6 +338,8 @@ impl<'s> DrawnState<'s> {
 
 /// The states the scenes of a project draw.
 struct DrawnStates<'s> {
+    /// The [`ProjectScenes::revision`] of their scenes.
+    revision: u32,
     /// The state itself, for 3D and every floor plan without a Layer Combination.
     own: DrawnState<'s>,
     /// Those with the Layers as a Layer Combination says, where that shows anything else.
@@ -366,7 +385,8 @@ impl MeshCache {
     /// Storey is a Storey of the project and that 3D or a floor plan shows (see
     /// [`ShownComponents`]) are built, and only those with a new cache key go to the engine; a
     /// rejection is kept like a mesh until the component changes. Components that no longer exist
-    /// or have changed leave the memory. The floor plan of each Storey, and of each open Saved
+    /// or have changed leave the memory; one that is only hidden stays, so that shown again it is
+    /// not built anew (#666), and so do its bodies without the holes a filter closed. The floor plan of each Storey, and of each open Saved
     /// View (#583), is drawn as the `views` of the painter say, e.g. with its Pen Set (#185) and
     /// its Umbau-Filter (#593), 3D with the Umbau-Filter `renovation`; all with the same bodies,
     /// but for the walls in which such a filter hides a window or door (#655). One with a Layer
@@ -464,7 +484,9 @@ impl MeshCache {
                     .any(|(layers, _)| display.layers.as_ref() == Some(*layers))
             })
             .collect();
+        self.revision += 1;
         let states = DrawnStates {
+            revision: self.revision,
             own: DrawnState::of(
                 painter,
                 snapshot,
@@ -478,8 +500,10 @@ impl MeshCache {
         };
         let components = states.to_build();
 
-        let current_keys: HashSet<&str> = components
-            .iter()
+        // Also what nothing shows at the moment, as far as it was built before (#666).
+        let current_keys: HashSet<&str> = states
+            .all()
+            .flat_map(DrawnState::all_components)
             .map(|component| component.cache_key())
             .chain(
                 self.layered
@@ -487,8 +511,15 @@ impl MeshCache {
                     .flat_map(|layered| layered.keys.iter().map(String::as_str)),
             )
             .collect();
-        self.built
-            .retain(|key, _| current_keys.contains(key.as_str()));
+        for (own, closed) in states.all().flat_map(DrawnState::closed_walls) {
+            self.closed
+                .insert(closed.cache_key().to_string(), own.to_string());
+        }
+        self.closed
+            .retain(|_, own| current_keys.contains(own.as_str()));
+        self.built.retain(|key, _| {
+            current_keys.contains(key.as_str()) || self.closed.contains_key(key.as_str())
+        });
         let geometry_version = engine.geometry_version();
         progress.report(0, components.len());
         for (index, component) in components.iter().enumerate() {
@@ -525,7 +556,7 @@ impl MeshCache {
             .iter()
             .map(|(layers, state)| {
                 let keys = state
-                    .to_build()
+                    .all_components()
                     .map(|component| component.cache_key().to_string());
                 ((*layers).clone(), keys.collect())
             })
@@ -587,6 +618,7 @@ impl MeshCache {
     /// Forgets every component, e.g. when the project is closed.
     pub(crate) fn clear(&mut self) {
         self.built.clear();
+        self.closed.clear();
         self.plans.clear();
         self.layered.clear();
     }
@@ -764,6 +796,7 @@ fn put_together(
         }
     }
     let scenes = ProjectScenes {
+        revision: states.revision,
         per_storey: storeys
             .iter()
             .map(|storey| scene_of(storey, views.of_storey(storey.id())))

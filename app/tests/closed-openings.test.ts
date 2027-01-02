@@ -10,6 +10,7 @@ import type {
   StoreyScene,
 } from "../src/backend/BackendClient";
 import { MockBackendClient, mockProject, mockStoreyScene } from "../src/backend/MockBackendClient";
+import { showInModel, showView } from "./displaySupport";
 
 /*
  * The hole of a window the Umbau-Filter hides (#587) at Seam C: in the floor plan the wall is whole
@@ -84,7 +85,7 @@ function addWindow(backend: MockBackendClient, distance: number, more: Parameter
 
 const draw = (backend: MockBackendClient, id: string, filter: string): Promise<ProjectState> =>
   ok(
-    backend.changeSavedView(id, [
+    showView(backend, id, [
       { setting: "combination", kind: "renovationFilter", id: filter },
     ]),
   );
@@ -111,7 +112,7 @@ function keyOf(meshes: readonly SceneMesh[], id = "wall-001"): string {
 
 /** 3D with the Umbau-Filter `filter`, that of the session. */
 const show = (backend: MockBackendClient, filter: string): Promise<ProjectState> =>
-  ok(backend.chooseRenovationFilter(filter));
+  ok(showInModel(backend, filter));
 
 test("each open view closes the holes its own filter hides, and what shows through from below", async () => {
   const backend = await musterhaus();

@@ -20,8 +20,8 @@ use git2::{Repository, RepositoryInitOptions};
 
 mod support;
 use support::{
-    ProjectFixture, UserDataFolder, assert_accepted, hide_machine_git_configuration, orchestrator,
-    set_test_author, wall_from,
+    ProjectFixture, UserDataFolder, WholeState, assert_accepted, hide_machine_git_configuration,
+    orchestrator, set_test_author, wall_from,
 };
 
 const WALL_001: &str = "objects/wall-001/object.json";
@@ -151,9 +151,7 @@ fn an_edit_by_hand_shows_in_the_state_read_anew_and_stays_there() {
         changed(&orchestrator.project_state().unwrap()),
         ["wall-001"]
     );
-    let state = orchestrator
-        .choose_renovation_filter("renovation-filter-003")
-        .unwrap();
+    let state = orchestrator.show_in_model("renovation-filter-003").unwrap();
     assert_eq!(changed(&state), ["wall-001"]);
 
     // A record that is no JSON is an error of the folder, which blocks the commit.
