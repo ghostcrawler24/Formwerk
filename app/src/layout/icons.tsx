@@ -539,4 +539,11 @@ const SYMBOLS: Readonly<Record<ActionIcon, ReactNode>> = {
       strokeLinejoin="round"
     />
   ),
+  // The window with the arrow of the pointer on it (Host auswählen, #647).
+  "select-host": (
+    <path
+      d="M8 14.5H2.5v-12h12V8M8.5 2.5V7M2.5 8.5H7M9 9l7 2.7-3 1.3-1.3 3z"
+      strokeLinejoin="round"
+    />
+  ),
 };

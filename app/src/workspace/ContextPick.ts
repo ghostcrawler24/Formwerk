@@ -1,7 +1,9 @@
 import { useState } from "react";
 
+import type { DetailComponents } from "./ComponentListSource";
 import type { ContextMenuItem } from "./ContextMenu";
 import type { LayerEntries } from "./LayerEntries";
+import { hostOfSelectedDetail } from "./SelectedDetails";
 import { SAMENESS_LABELS, type Sameness } from "./SelectSame";
 import type { Selection } from "./Selection";
 import { viewAppearanceItem } from "./ViewAppearanceDialog";
@@ -34,10 +36,11 @@ export interface ContextPick {
  * something), then clears the kept points of the track with `clearTrack`, which alone do
  * not keep the menu shut. If nothing was cancelled, with „Auswahl“ on (`selecting`) and on
  * a component, the context menu opens: on a component not selected after selecting exactly
- * it, on a selected one for the whole selection. Its entries are first `actions`, the Edit
- * Actions of the context menu („Löschen“, „Bezugsseite“, „Schnittpunkt“, greyed out where
- * the selection refuses them, see `contextMenuActions`), then `openSettings`
- * („Eigenschaften“, the settings dialog for the selection, as with a double click), then
+ * it, on a selected one for the whole selection, and so on the window or door of the one promoted
+ * detail of `details` selected, which the plan does not draw by itself (#647). Its entries are
+ * first `actions`, the Edit Actions of the context menu („Löschen“, „Bezugsseite“,
+ * „Schnittpunkt“, greyed out where the selection refuses them, see `contextMenuActions`), then
+ * `openSettings` („Eigenschaften“, the settings dialog for the selection, as with a double click), then
  * `appearance` („Darstellung in dieser View…“, the View Overrides of the selection, #592), and
  * „Alle gleichen auswählen“ with *gleicher Typ*, *gleicher Aufbau* and *gleicher Layer*
  * runs `selectSame` for the component right-clicked (#142), greyed out where `comparable`
@@ -54,6 +57,7 @@ export function useContextPick({
   clearTrack,
   selecting,
   selection,
+  details,
   actions,
   openSettings,
   appearance,
@@ -68,6 +72,7 @@ export function useContextPick({
   clearTrack: () => void;
   selecting: boolean;
   selection: Selection;
+  details: DetailComponents;
   actions: readonly ContextMenuItem[];
   openSettings: (entityIds: readonly string[]) => void;
   appearance: ViewAppearance;
@@ -112,7 +117,9 @@ export function useContextPick({
       if (cancelled || !selecting || entityId === null) {
         return false;
       }
-      if (!selection.ids.has(entityId) && !layers.locked(entityId)) {
+      const meant =
+        selection.ids.has(entityId) || hostOfSelectedDetail(selection.ids, details) === entityId;
+      if (!meant && !layers.locked(entityId)) {
         selection.click(entityId, false);
       }
       setPicked(entityId);

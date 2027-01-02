@@ -20,6 +20,7 @@ import type { KeyCombination } from "../shortcuts/useShortcuts";
 import type { PreviewShape, ViewportDrag, ViewportHotspot, ViewportPointer } from "../viewport";
 import type { ChangeHandler } from "./Changes";
 import type { DrawnKind } from "./ComponentKinds";
+import type { DetailComponents } from "./ComponentListSource";
 import type { Eyedropper, EyedropperAction } from "./Eyedropper";
 import type { InputAids } from "./InputAids";
 import { MARQUEE_TOOL } from "./Marquee";
@@ -248,6 +249,8 @@ export interface ToolContext {
   readonly beneath: MeasureOver | null;
   /** The Edit Actions of the selection. */
   readonly edits: ToolEdits;
+  /** The openings of the project and their promoted details (#647). */
+  readonly details?: DetailComponents;
   /** Pipette and Spritze of the view, for a click without a running action. */
   readonly eyedropper: Eyedropper;
   /** The component under the pointer, as the last move reported it; `null` beside every one. */

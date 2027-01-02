@@ -14,7 +14,8 @@ import { useTrim } from "./Trim";
  * it (see `useTools`): like in ArchiCAD, a click without Shift on a selected component starts
  * the first action of the hotspot it hits directly, unless it is not possible there (see
  * {@link actedHotspot}), and opens the Pet Palette; while one is on, its clicks are its points
- * and a drag selects nothing.
+ * and a drag selects nothing. On the window or door of the one promoted detail selected, the Pet
+ * Palette is that of the detail (#647).
  *
  * Without an Edit Action and „Benutzerursprung setzen“, Tab highlights the next of the
  * components under the pointer, which the next click selects instead of starting an action
@@ -43,6 +44,7 @@ function useSelectionInstance({
   active,
   settingOrigin,
   edits,
+  details,
   eyedropper,
   hovered,
   clearTrack,
@@ -100,7 +102,7 @@ function useSelectionInstance({
         stepThrough.clear();
         return;
       }
-      const hotspot = pointer.shift ? null : actedHotspot(hotspots, selection.ids);
+      const hotspot = pointer.shift ? null : actedHotspot(hotspots, selection.ids, details);
       if (hotspot === null) {
         selection.click(entityId, pointer.shift);
       } else {

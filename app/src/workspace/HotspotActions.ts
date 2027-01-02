@@ -1,4 +1,6 @@
 import type { ViewportHotspot } from "../viewport";
+import type { DetailComponents } from "./ComponentListSource";
+import { hostOfSelectedDetail } from "./SelectedDetails";
 
 /** The hotspots of the kind `Kind`, e.g. `HotspotOf<"endpoint">`. */
 export type HotspotOf<Kind extends HotspotKind> = Extract<
@@ -25,12 +27,21 @@ export type HotspotKind = ViewportHotspot["kind"];
  * a component not selected but no selected body: the end points of a selected wall reach a
  * few pixels beyond its body, but there the body of another component, e.g. at an L corner,
  * is a click to select that one. Where the bodies of both overlap, the selected one wins.
+ *
+ * With one promoted detail of `details` selected (#647), a click on its window or door hits the
+ * body of the detail: the plan draws the opening as a whole.
  */
 export function actedHotspot(
   hotspots: readonly ViewportHotspot[],
   selection: ReadonlySet<string>,
+  details?: DetailComponents,
 ): ViewportHotspot | null {
   const bodies = hotspots.filter((hotspot) => hotspot.kind === "body");
+  const [detailId] = selection;
+  const host = hostOfSelectedDetail(selection, details);
+  if (detailId !== undefined && host !== null && bodies[0]?.entityId === host) {
+    return { kind: "body", entityId: detailId };
+  }
   if (bodies.length > 0 && !bodies.some((body) => selection.has(body.entityId))) {
     return null;
   }

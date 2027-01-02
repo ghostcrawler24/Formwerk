@@ -84,6 +84,10 @@ async function opened(backend: MockBackendClient): Promise<HTMLElement> {
   return plan;
 }
 
+/** The middle of the opening round `centre` in `plan`, whose view has the middle of wall-001. */
+const atOpening = (plan: HTMLElement, centre: number) =>
+  clientPoint(plan, { x: centre, y: 0 }, { x: 3, y: 0 });
+
 /** Selects exactly `ids`, by *Suchen & Auswählen*, whose answer they are. */
 async function selectAll(backend: MockBackendClient, ids: string[]): Promise<void> {
   await showOtherPanels();
@@ -282,6 +286,66 @@ test("the Pet Palette and the context menu of the plan offer them where they fit
   expect(at(["part-001", "part-002"])).toEqual([
     [DEMOTE, "Nur ein Detail auf einmal. „Löschen“ nimmt mehrere zurück."],
   ]);
+});
+
+test("a click in the plan on the window of the selected detail opens the Pet Palette of the detail, which selects the window too", async () => {
+  const plan = await opened(backendWith([FRAME]));
+  await selectInPanel("part-001");
+  await waitFor(() => expect(command(DEMOTE)).toBeEnabled());
+
+  fireEvent.click(plan, atOpening(plan, 3));
+  const palette = await screen.findByRole("toolbar", { name: "Pet Palette" });
+  expect(hint()).toContain("part-001");
+  const offered = within(palette).getAllByRole("button");
+  expect(offered.map((entry) => entry.getAttribute("aria-label"))).toEqual([
+    "Löschen",
+    "Auf Geschoss",
+    DEMOTE,
+    "Host auswählen",
+  ]);
+  fireEvent.click(within(palette).getByRole("button", { name: "Host auswählen" }));
+
+  await waitFor(() => expect(hint()).toContain("window-001"));
+  expect(screen.queryByRole("toolbar", { name: "Pet Palette" })).toBeNull();
+});
+
+test("„Detail zurücknehmen“ stands in the Pet Palette and the context menu of the plan", async () => {
+  const backend = backendWith([FRAME]);
+  const plan = await opened(backend);
+  await selectInPanel("part-001");
+  await waitFor(() => expect(command(DEMOTE)).toBeEnabled());
+
+  fireEvent.contextMenu(plan, { button: 2, ...atOpening(plan, 3) });
+  const menu = await screen.findByRole("menu");
+  expect(hint()).toContain("part-001");
+  expect(within(menu).getByRole("menuitem", { name: DEMOTE })).not.toHaveAttribute(
+    "aria-disabled",
+    "true",
+  );
+  fireEvent.keyDown(document.body, { key: "Escape" });
+  await selectInPanel("part-001");
+
+  fireEvent.click(plan, atOpening(plan, 3));
+  const palette = await screen.findByRole("toolbar", { name: "Pet Palette" });
+  fireEvent.click(within(palette).getByRole("button", { name: DEMOTE }));
+  await waitFor(async () => expect(await partsIn(backend)).toEqual([]));
+  await waitFor(() => expect(hint()).toContain("window-001"));
+});
+
+test("another window in the plan is selected as ever while a detail is", async () => {
+  const plan = await opened(backendWith([FRAME]));
+  await selectInPanel("part-001");
+  await waitFor(() => expect(command(DEMOTE)).toBeEnabled());
+
+  fireEvent.click(plan, atOpening(plan, 5));
+  await waitFor(() => expect(hint()).toContain("window-002"));
+  expect(screen.queryByRole("toolbar", { name: "Pet Palette" })).toBeNull();
+
+  await selectInPanel("part-001");
+  await waitFor(() => expect(hint()).toContain("part-001"));
+  fireEvent.contextMenu(plan, { button: 2, ...atOpening(plan, 5) });
+  await screen.findByRole("menu");
+  expect(hint()).toContain("window-002");
 });
 
 test("a detail selected with its window or its wall refuses nothing they can", () => {

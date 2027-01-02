@@ -68,6 +68,26 @@ export const DEMOTE_DETAIL_ACTION: EditActionDescription = {
   use: (context) => doneAtOnce(useDemoteDetail(targetOf(context))),
 };
 
+/**
+ * The Edit Action „Host auswählen“ (#647) in the Pet Palette of a promoted detail: selects the
+ * window or door it sits in, which a click in the plan no longer does while the detail is selected.
+ */
+export const SELECT_HOST_ACTION: EditActionDescription = {
+  id: "select-host",
+  name: "Host auswählen",
+  icon: "select-host",
+  shortcut: null,
+  kinds: ["part"],
+  withoutTool: true,
+  hotspots: [],
+  use: ({ selection, details = NO_DETAILS, before }) =>
+    doneAtOnce(() => {
+      const hosts = partsOf(selection.ids, details).map((id) => details.parts.get(id)!.hostId);
+      before();
+      selection.select(hosts);
+    }),
+};
+
 /** What the two actions work on in a view. */
 interface DetailTarget {
   /** The IDs selected in the view. */

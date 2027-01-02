@@ -43,7 +43,11 @@ import { CORNER_ACTION } from "./CornerAction";
 import { INTERSECTION_ACTION } from "./CornerJoin";
 import { CURVE_ACTION } from "./CurveAction";
 import { DELETE_ACTION } from "./Deletion";
-import { DEMOTE_DETAIL_ACTION, PROMOTE_DETAIL_ACTION } from "./DetailActions";
+import {
+  DEMOTE_DETAIL_ACTION,
+  PROMOTE_DETAIL_ACTION,
+  SELECT_HOST_ACTION,
+} from "./DetailActions";
 import { EDGE_ANGLE_ACTION } from "./EdgeAngleAction";
 import { EDGE_CURVE_ACTION, EDGE_OFFSET_ACTION, EDGE_OFFSET_ALL_ACTION } from "./EdgeActions";
 import { useHostPick } from "./HostPick";
@@ -165,6 +169,7 @@ export const EDIT_ACTIONS: readonly EditActionDescription[] = [
   // #647: of a window or door, and of its promoted detail.
   PROMOTE_DETAIL_ACTION,
   DEMOTE_DETAIL_ACTION,
+  SELECT_HOST_ACTION,
 ];
 
 /**
