@@ -44,6 +44,7 @@ use crate::model_view_options::PlanDisplay;
 use crate::object_parameters::{ParameterDefinition, ParameterSetting, ParameterValue};
 use crate::plan_area::PlanPart;
 use crate::polygon::Vertex;
+use crate::representation::string_field;
 use crate::side_surfaces::SurfaceSide;
 use crate::validation::ValidationDiagnostic;
 use crate::{ChangedRecord, DerivedModel, ProjectKernelError, ProjectRecord, ProjectSnapshot};
