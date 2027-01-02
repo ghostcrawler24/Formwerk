@@ -835,7 +835,12 @@ flowchart TD
   - Gemessen am 30.12.2026 **vor** dem Umbau (Commit `c4e1e019`, Release, 5000 Bauteile, 20
     Änderungen, neben anderen Läufen): eine Änderung 463 ms im Median (384 bis 664), der Aufruf
     `workingChanges()` danach noch einmal 254 ms (216 bis 282), der erste 1357 ms. Dieser Aufruf
-    entfällt. Die Messung nach dem Umbau steht noch aus.
+    entfällt.
+  - Gemessen am 2.1.2027 **nach** dem Umbau (Commit `6268b762`, Release, 5000 Bauteile, 20 Änderungen,
+    mit einer Test-Engine statt OpenCascade, ohne andere Läufe): eine Änderung **302 ms** im Median
+    (290 bis 335), samt Working Changes; die erste nach einem Model Commit 787 ms. Der Aufruf
+    `workingChanges()` danach, den die Oberfläche nicht mehr macht, kostet 128 ms (116 bis 149).
+    Vorher liefen andere Programme mit, der Abstand ist also nicht allein der Umbau.
 
 ### 3.6 Fang auf Schnittpunkte ohne O(n²) pro Mausbewegung
 
@@ -853,8 +858,24 @@ Wandpaare (bei 400 Wänden etwa 80 000 Schnittberechnungen pro Event).
 
 ## 4. Stufe 2: Nur Änderungen übertragen und zeichnen
 
-Der größte Hebel für flüssiges Bearbeiten. Heute fließt bei jeder Änderung das ganze Modell
-durch die Kette; Ziel ist, dass nur das Geänderte fließt.
+Der größte Hebel für flüssiges Bearbeiten. Vor M27 floss bei jeder Änderung das ganze Modell
+durch die Kette; Ziel war, dass nur das Geänderte fließt.
+
+**Gebaut mit M27** ([Spec #487](https://github.com/ghostcrawler24/Formwerk/issues/487)). Die Diagramme unten zeigen den
+Entwurf vom November 2026; was davon wie gebaut ist, sagt der Absatz **Gebaut** im Abschnitt.
+
+- **Statt eines Deltas ein Key je Mesh:** Das Backend schickt den ganzen Zustand, darin aber nur
+  Verweise auf Meshes. Die Oberfläche holt binär, was ihr fehlt (#618, #619, #620, #622, #623), und
+  zeichnet in 3D (#621) und im Grundriss (#625) nur neu, was einen neuen Key hat.
+- **Im Backend** rechnet nach einer Änderung nur neu, was sie betrifft: Laden (#630), Ableiten
+  (#631), Prüfen (#632), Working Changes (#629) und Geometrie. Seit
+  [#633](https://github.com/ghostcrawler24/Formwerk/issues/633) hängt eine Wand dabei nur noch an den
+  Verbindungen, die sie formen: Wer eine Trennwand verschiebt, rechnet die Außenwand neu, in die sie
+  stößt, aber nicht mehr deren Fenster und Nachbarn.
+- **In der Oberfläche** hören Panels nur auf ihren Teil des Zustands (#627), und Folgeaufrufe laufen
+  nur, wenn sich ihre Antwort geändert haben kann (#628).
+- **Wirkung:** Eine Wand verschieben dauert noch ein Siebtel bis zwei Fünftel der Zeit; die Zielzeit
+  ist verfehlt ([Messung](#wand-verschieben-bis-neu-gezeichnet)).
 
 ### 4.1 Szenen-Diff im Backend
 
@@ -1741,7 +1762,22 @@ Gemessen mit Release-Build auf dem Entwicklungsrechner, Fixtures aus Abschnitt 1
 | Geschoss wechseln im Grundriss | < 200 ms | < 200 ms | < 500 ms |
 | Stiftset, Umbau-Filter oder Vergleichsmodus wechseln | < 200 ms | < 200 ms | < 500 ms |
 
-Die Zahlen sind Zielwerte, keine Messwerte. Nach der Messung (Abschnitt 1) anpassen.
+Die Zahlen sind Zielwerte, keine Messwerte.
+
+**Stand nach M27** (2.1.2027, Release-Build, [Messung](#nach-m27-212027)):
+
+| Szenario | 500 (Test-8) | 1000 | 5000 | Erfüllt? |
+|---|---|---|---|---|
+| Fenster reagiert während des Öffnens | ja (M26) | nicht gemessen | nicht gemessen | `Test-8` ja |
+| Modell sichtbar | 47 s | 30 s | 178 s | nein, M28 |
+| Alle exakten Meshes, erstes Öffnen | 47 s | 30 s | 178 s | nein, M28 |
+| Alle exakten Meshes, zweites Öffnen | wie das erste, kein Disk-Cache | wie das erste | wie das erste | nein, M28 |
+| Eine Wand verschieben bis neu gezeichnet | 725 ms | 217 ms | 643 ms | nein ([Anteile](#wand-verschieben-bis-neu-gezeichnet)) |
+| Mausbewegung, 3D-Orbit, Zoomen (fps) | nicht gemessen | nicht gemessen | nicht gemessen | offen, M29 und M30 |
+| Geschoss, Stiftset, Umbau-Filter, Vergleich wechseln | nicht gemessen | nicht gemessen | nicht gemessen | offen, M29 |
+
+Bei den drei Zeilen zum Öffnen enthalten die Werte eine Umstellung, die nur einmal je Projekt läuft
+([warum](#nach-m27-212027)).
 
 ---
 
@@ -1835,6 +1871,39 @@ Die Strecke, an der die Zielzeiten aus den [Abnahmekriterien](#10-abnahmekriteri
 - **Abstand zum Ziel:** `Test-8` das 19-Fache, 1000 Elemente das 12-Fache, 5000 Elemente das 20-Fache.
 - **Der größte Posten** ist überall das Backend mit gut der Hälfte bis zwei Dritteln der Zeit. Bei `Test-8` rechnet darin auch OpenCascade Körper neu (beim Anlegen einer Wand 0,5 s).
 
+**Nach M27**, Release-Build:
+
+| | `Test-8` | 1000 | 2500 | 5000 |
+| --- | --- | --- | --- | --- |
+| **Senden bis gezeichnet** | **725 ms** (648–819 ms) | **217 ms** (201–253 ms) | **353 ms** (320–405 ms) | **643 ms** (597–767 ms) |
+| Zielzeit | < 100 ms | < 100 ms | – | < 200 ms |
+| Vor M27 | 1,9 s | 1,2 s | 2,5 s | 4,0 s |
+| Backend gesamt | 643 ms (576–728 ms) | 156 ms (145–190 ms) | 237 ms (214–270 ms) | 414 ms (386–479 ms) |
+| JSON, IPC und Parsen | 48 ms (43–55 ms) | 36 ms (32–41 ms) | 79 ms (72–93 ms) | 159 ms (144–249 ms) |
+| `setScene` Grundriss | 4,2 ms (2,8–7,5 ms) | 2,5 ms (1,8–4,1 ms) | 5,6 ms (4,6–7,6 ms) | 12 ms (9,4–21 ms) |
+| Folgeaufrufe im Backend danach, 2 bis 3 | 8,2 ms (6,7–11 ms) | 5,8 ms (4,9–6,8 ms) | 15 ms (12–21 ms) | 32 ms (27–40 ms) |
+| Größe der Antwort (Zustand) | 2,7 MB | 2,1 MB | 5,2 MB | 10,4 MB |
+| Meshes dazu (`meshes()`, erste Verschiebung) | 51,3 kB | 15,8 kB | 15,8 kB | 15,8 kB |
+| Verschiebungen | 30 (`wall-008`) | 30 (`wall-005`) | 20 (`wall-005`) | 20 (`wall-005`) |
+
+**Woraus die Zeit besteht**, Median je Stufe:
+
+| Stufe | `Test-8` | 1000 | 2500 | 5000 |
+| --- | --- | --- | --- | --- |
+| OpenCascade | **495 ms** (8 Bauteile) | 51 ms (4) | 49 ms (4) | 51 ms (4) |
+| Laden: nach geänderten Dateien sehen (#630) | 42 ms | 34 ms | 73 ms | **146 ms** |
+| Prüfen und Ableiten | 11 ms | 8 ms | 16 ms | 33 ms |
+| Zustand bauen | 24 ms | 16 ms | 40 ms | 89 ms |
+| Übriges im Backend (u. a. Dateien schreiben), nicht einzeln gemessen | 51 ms | 44 ms | 58 ms | 85 ms |
+| JSON, IPC und Parsen | 48 ms | 36 ms | 79 ms | **159 ms** |
+| Oberfläche bis zum Bild (Rest) | 34 ms | 25 ms | 37 ms | 70 ms |
+
+- **Zielzeit verfehlt**, trotz Faktor 2,6 (`Test-8`) bis 7 (2500): `Test-8` braucht das 7-Fache, 1000 Elemente das 2-Fache, 5000 das 3-Fache.
+- **`Test-8` hängt an OpenCascade:** zwei Drittel der Zeit für acht Bauteile, rund 60 ms je Bauteil gegen 13 ms bei den erzeugten Projekten. Ohne OpenCascade wären es noch rund 0,2 s.
+- **1000 und 5000** hängen an mehreren Posten zugleich. Keiner allein bringt das Ziel; bei 5000 sind *Laden* und *JSON, IPC und Parsen* die größten, und sie wachsen mit dem Projekt, nicht mit der Änderung.
+- **Stand der App:** Commit `6268b762` (`m27-diff`, mit allen Tickets und `main` bis #683).
+- **Messung:** 2.1.2027, 12:58 bis 13:24, Rechner, Projekte, Wände und Ablauf wie vor M27. Bei der Kontrolle vor und nach jedem Block und einmal je Minute lief kein anderer Bau- oder Testlauf.
+
 ### `setScene` des Grundrisses nach einer geänderten Wand
 
 Vor und nach [#625](https://github.com/ghostcrawler24/Formwerk/issues/625), 5000 Wände, jede mit drei Schnittflächen (eine schraffiert), einem Umriss und drei Linien (eine gestrichelt); Median je Lauf:
@@ -1847,7 +1916,7 @@ Vor und nach [#625](https://github.com/ghostcrawler24/Formwerk/issues/625), 5000
 | Neuzeichnen nach dem Zoomen | 1,5 s | 274–309 ms |
 
 - **Wie:** `Viewport` in Vitest mit jsdom, ohne WebGL, am 30.12.2026 auf dem Messrechner von Lane B; zwei Läufe vorher (Zoomen: einer), drei nachher. Der Rechner war nicht frei, der höchste Wert nachher stammt aus einem Lauf unter Last.
-- **Nicht gemessen:** die App selbst. Die Werte zeigen nur das Verhältnis; Zeiten der App stehen in den Tabellen unten und kommen nach M27 mit [#633](https://github.com/ghostcrawler24/Formwerk/issues/633).
+- **Nicht gemessen:** die App selbst. Die Werte zeigen nur das Verhältnis. In der App kostet `setScene` nach einer verschobenen Wand bei 5000 Elementen noch 12 ms statt 201 ms ([oben](#wand-verschieben-bis-neu-gezeichnet)).
 
 ### Größe des Projektzustands
 
@@ -1855,7 +1924,7 @@ Seit [#623](https://github.com/ghostcrawler24/Formwerk/issues/623) nennt der Zus
 
 | Projekt | vorher | nachher | davon Verweise auf Meshes |
 | --- | --- | --- | --- |
-| `Test-8` | 12,6 MB | offen, mit [#633](https://github.com/ghostcrawler24/Formwerk/issues/633) | offen |
+| `Test-8` | 12,6 MB | **2,7 MB** | nicht gemessen |
 | 1000 | 9,4 MB | **2,1 MB** | 0,3 MB |
 | 2500 | 23,6 MB | **5,2 MB** | 0,8 MB |
 | 5000 | 47,5 MB | **10,4 MB** | 1,6 MB |
@@ -1863,6 +1932,212 @@ Seit [#623](https://github.com/ghostcrawler24/Formwerk/issues/623) nennt der Zus
 - **Vorher:** in der App gemessen, siehe [Nach M26](#nach-m26-30122026).
 - **Nachher:** ohne App im Orchestrator gemessen, als Länge der Antwort in JSON (Öffnen; Wand `wall-005` um 0,1 m verschoben), mit einer Test-Engine statt OpenCascade. Auf die Größe hat die Engine keinen Einfluss mehr, weil keine Zahl eines Mesh im Zustand steht. Zeiten sind dabei nicht gemessen.
 - **Der Rest** ist, was der Zustand sonst enthält, z. B. die Bauteile und der Grundriss-Schnitt; einzeln ist es nicht gemessen.
+
+### Nach M27 (2.1.2027)
+
+- **Rechner und Projekte:** dieselben wie vor und nach M26, erzeugt mit dem Generator von M26.
+- **Stand der App:** Commit `6268b762` (`m27-diff`, mit allen Tickets und `main` bis #683). Danach kam noch eine Änderung dazu, die nicht nachgemessen ist: Decken werden nur noch um die Fenster und Türen herum geschnitten, deren Loch in die Decke reicht (#633).
+- **Läufe:** Median, in Klammern die Spanne; ohne Klammer ein Lauf. Release: `Test-8` und 1000 je 3, 2500 und 5000 je 2. Debug: je 1. Alle ganz gemessen, von 12:58 bis 13:41, ohne anderen Bau- oder Testlauf.
+
+**Vergleich im Release-Build**, *Gesamt vom Aufruf bis zum Bild*:
+
+| Projekt | Wand anlegen nach M26 | nach M27 | Wand verschieben vor M27 | nach M27 | Öffnen nach M26 | nach M27 |
+| --- | --- | --- | --- | --- | --- | --- |
+| `Test-8` | 2,2 s | **0,93 s** | 1,9 s | **0,73 s** | 40,6 s | 47,3 s |
+| 1000 | 1,2 s | **0,29 s** | 1,2 s | **0,22 s** | 21,8 s | 30,1 s |
+| 2500 | 3,6 s | **0,66 s** | 2,5 s | **0,35 s** | 58,0 s | 84,1 s |
+| 5000 | 7,7 s | **1,3 s** | 4,0 s | **0,64 s** | 126,1 s | 177,8 s |
+
+**Was die Zahlen zeigen**
+
+- **Öffnen dauert länger als nach M26, aber nicht wegen OpenCascade:** Mehr Zeit brauchen das Laden (1000 Elemente 2,8 → 4,4 s, 5000 31,3 → 35,0 s, jetzt zweimal statt einmal) und *Übriges im Backend* (77 ms → 7,4 s und 101 ms → 54,8 s). Ein Teil davon fällt **einmal je Projekt** an: Die erzeugten Projekte stammen von vor M24, und das Öffnen stellt sie um und ergänzt ihre Grundriss-Views ([#579](https://github.com/ghostcrawler24/Formwerk/issues/579)); dafür liest es auch den letzten Commit.
+- **Dieselben Projekte im heutigen Format** (je ein Lauf, neben einem anderen Lauf, darum nur als Richtwert): einmal Laden statt zweimal, *Übriges* 4,2 s (1000) und 11,0 s (5000). Der Rest über dem Wert nach M26 ist nicht untersucht; er gehört zum Öffnen und damit zu M28. Seit [#629](https://github.com/ghostcrawler24/Formwerk/issues/629) stehen auch die Working Changes schon in dieser Antwort, die vorher ein Folgeaufruf holte. Die Wand zu verschieben dauert mit dem heutigen Format gleich lang (228 und 719 ms, unter Last).
+- **OpenCascade ist nicht langsamer geworden:** Nach M26 lag es beim Öffnen etwas über den Werten davor, ohne dass sich an der Rechnung etwas geändert hatte. Jetzt sind 1000, 2500 und 5000 Elemente wieder schneller (18,0 → 17,5 s, 41,7 → 40,9 s, 88,9 → 85,2 s). Wie weit dieselbe Arbeit streut, zeigt `Test-8` am selben Tag: 37,6 s im Release-Build, 33,4 s im Debug-Build, mit derselben fertig gebauten OpenCascade-Bibliothek. Die Unterschiede von 7 bis 9 % nach M26 liegen in dieser Streuung.
+- **Zeichnen (t9) ist schneller, nicht langsamer:** nach der Wand bei `Test-8` 662 → 202 ms (vor M26 512 ms), bei 1000 Elementen 570 → 131 ms (494 ms). Die Beobachtung aus M26 ist damit erledigt.
+- **Die 3D-View** baut ihre Szene beim ersten Zeigen in 22 bis 104 ms statt 171 bis 883 ms.
+- **Debug-Build:** Der Zustand und sein JSON kosten dort das 7- bis 21-Fache des Release-Builds; eine Wand verschieben dauert bei 5000 Elementen 2,0 s statt 0,64 s. Für Zeiten zählt nur der Release-Build.
+
+#### `Test-8` nach M27
+
+| Stufe | Release¹ | Debug |
+| --- | --- | --- |
+| Ergebnis | 3 von 3 ganz gemessen | 1 von 1 ganz gemessen |
+| **Öffnen** |  |  |
+| t1 Laden | 4,6 s (4,3 s – 12,3 s) · 6× | 10,9 s · 6× |
+| t1 Prüfen | 59 ms (43 ms – 63 ms) · 2× | 50 ms · 2× |
+| t2 Ableiten | 122 ms (121 ms – 131 ms) · 1× | 106 ms · 1× |
+| t3 OCCT | 37,6 s (37,2 s – 39,8 s) · 1241× | 33,4 s · 1241× |
+| t4 `ProjectState` bauen | 49 ms (49 ms – 51 ms) · 1× | 414 ms · 1× |
+| Übriges im Backend | 2,0 s (2,0 s – 3,0 s) | 2,5 s |
+| Backend gesamt | 46,4 s (44,1 s – 53,1 s) | 47,4 s |
+| t5 + t6 JSON, IPC und Parsen | 53 ms (51 ms – 53 ms) | 174 ms |
+| davon t5 JSON serialisieren | 9,2 ms (8,6 ms – 10 ms) · 1× | 135 ms · 1× |
+| t7 `setScene` 3D (erst im Tab 3D) | 31 ms (27 ms – 33 ms) · 1× | 27 ms · 1× |
+| t8 `setScene` Grundriss | 55 ms (49 ms – 56 ms) · 1× | 52 ms · 1× |
+| t9 React, Layout und Zeichnen (nicht trennbar) | 816 ms (772 ms – 826 ms) | 891 ms |
+| Gesamt vom Aufruf bis zum Bild | 47,3 s (45,0 s – 54,0 s) | 48,5 s |
+| Folgeaufrufe im Backend danach | 237 ms (229 ms – 268 ms) · 36× | 238 ms · 36× |
+| Größe der Antwort | 2,7 MB (2,7 MB – 2,7 MB) | 2,7 MB |
+| **Wand anlegen** |  |  |
+| t1 Laden | 45 ms (42 ms – 49 ms) · 1× | 41 ms · 1× |
+| t1 Prüfen | 5,1 ms (3,9 ms – 5,4 ms) · 1× | 4,4 ms · 1× |
+| t2 Ableiten | 13 ms (10 ms – 15 ms) · 1× | 11 ms · 1× |
+| t3 OCCT | 507 ms (462 ms – 535 ms) · 5× | 430 ms · 5× |
+| t4 `ProjectState` bauen | 30 ms (25 ms – 37 ms) · 1× | 172 ms · 1× |
+| Übriges im Backend | 76 ms (69 ms – 89 ms) | 77 ms |
+| Backend gesamt | 665 ms (622 ms – 730 ms) | 735 ms |
+| t5 + t6 JSON, IPC und Parsen | 49 ms (48 ms – 53 ms) | 166 ms |
+| davon t5 JSON serialisieren | 9,2 ms (8,6 ms – 11 ms) · 1× | 133 ms · 1× |
+| t8 `setScene` Grundriss | 5,6 ms (5,6 ms – 5,7 ms) · 1× | 5,0 ms · 1× |
+| t9 React, Layout und Zeichnen (nicht trennbar) | 202 ms (201 ms – 215 ms) | 193 ms |
+| Gesamt vom Aufruf bis zum Bild | 934 ms (877 ms – 991 ms) | 1,1 s |
+| Folgeaufrufe im Backend danach | 7,2 ms (6,6 ms – 11 ms) · 2× | 8,9 ms · 2× |
+| Größe der Antwort | 2,7 MB (2,7 MB – 2,7 MB) | 2,7 MB |
+| **Wand verschieben** |  |  |
+| Senden bis gezeichnet | 725 ms (648 ms – 819 ms) · 30 | 958 ms (929 ms – 1,1 s) · 10 |
+| Backend gesamt | 643 ms (576 ms – 728 ms) · 30 | 754 ms (732 ms – 847 ms) · 10 |
+| t5 + t6 JSON, IPC und Parsen | 48 ms (43 ms – 55 ms) · 30 | 172 ms (167 ms – 184 ms) · 10 |
+| t8 `setScene` Grundriss | 4,2 ms (2,8 ms – 7,5 ms) · 1× · 30 | 3,8 ms (2,8 ms – 4,4 ms) · 1× · 10 |
+| Folgeaufrufe im Backend danach | 8,2 ms (6,7 ms – 11 ms) · 2/3× · 30 | 10 ms (9,3 ms – 11 ms) · 2/3× · 10 |
+| Größe der Antwort (Zustand) | 2,7 MB (2,7 MB – 2,7 MB) · 30 | 2,7 MB (2,7 MB – 2,7 MB) · 10 |
+| Größe der Antworten von `meshes()` | 51,3 kB (51,3 kB – 51,3 kB) · 1× · 3 | 51,3 kB (51,3 kB – 51,3 kB) · 1× · 1 |
+
+#### 1000 Elemente (erzeugt) nach M27
+
+| Stufe | Release¹ | Debug |
+| --- | --- | --- |
+| Ergebnis | 3 von 3 ganz gemessen | 1 von 1 ganz gemessen |
+| **Öffnen** |  |  |
+| t1 Laden | 4,4 s (4,1 s – 5,1 s) · 2× | 7,0 s · 2× |
+| t1 Prüfen | 29 ms (29 ms – 31 ms) · 1× | 35 ms · 1× |
+| t2 Ableiten | 57 ms (55 ms – 57 ms) · 1× | 66 ms · 1× |
+| t3 OCCT | 17,5 s (17,2 s – 17,5 s) · 1000× | 19,0 s · 1000× |
+| t4 `ProjectState` bauen | 36 ms (33 ms – 39 ms) · 1× | 350 ms · 1× |
+| Übriges im Backend | 7,4 s (6,8 s – 8,6 s) | 10,7 s |
+| Backend gesamt | 29,4 s (28,1 s – 31,3 s) | 37,2 s |
+| t5 + t6 JSON, IPC und Parsen | 41 ms (41 ms – 47 ms) | 140 ms |
+| davon t5 JSON serialisieren | 8,1 ms (6,0 ms – 8,2 ms) · 1× | 106 ms · 1× |
+| t7 `setScene` 3D (erst im Tab 3D) | 22 ms (22 ms – 23 ms) · 1× | 22 ms · 1× |
+| t8 `setScene` Grundriss | 46 ms (44 ms – 46 ms) · 1× | 44 ms · 1× |
+| t9 React, Layout und Zeichnen (nicht trennbar) | 521 ms (513 ms – 542 ms) | 610 ms |
+| Gesamt vom Aufruf bis zum Bild | 30,1 s (28,7 s – 31,9 s) | 38,0 s |
+| Folgeaufrufe im Backend danach | 121 ms (107 ms – 122 ms) · 36× | 140 ms · 36× |
+| Größe der Antwort | 2,1 MB (2,1 MB – 2,1 MB) | 2,1 MB |
+| **Wand anlegen** |  |  |
+| t1 Laden | 35 ms (34 ms – 37 ms) · 1× | 34 ms · 1× |
+| t1 Prüfen | 3,8 ms (2,7 ms – 5,1 ms) · 1× | 3,3 ms · 1× |
+| t2 Ableiten | 6,8 ms (6,6 ms – 8,5 ms) · 1× | 9,2 ms · 1× |
+| t3 OCCT | 9,7 ms (7,9 ms – 11 ms) · 2× | 8,6 ms · 2× |
+| t4 `ProjectState` bauen | 20 ms (18 ms – 23 ms) · 1× | 141 ms · 1× |
+| Übriges im Backend | 56 ms (48 ms – 60 ms) | 57 ms |
+| Backend gesamt | 131 ms (117 ms – 144 ms) | 253 ms |
+| t5 + t6 JSON, IPC und Parsen | 33 ms (33 ms – 35 ms) | 129 ms |
+| davon t5 JSON serialisieren | 5,9 ms (5,9 ms – 6,3 ms) · 1× | 101 ms · 1× |
+| t8 `setScene` Grundriss | 4,0 ms (3,7 ms – 4,4 ms) · 1× | 4,0 ms · 1× |
+| t9 React, Layout und Zeichnen (nicht trennbar) | 131 ms (126 ms – 139 ms) | 133 ms |
+| Gesamt vom Aufruf bis zum Bild | 294 ms (287 ms – 321 ms) | 519 ms |
+| Folgeaufrufe im Backend danach | 5,2 ms (5,2 ms – 6,1 ms) · 2× | 7,5 ms · 2× |
+| Größe der Antwort | 2,1 MB (2,1 MB – 2,1 MB) | 2,1 MB |
+| **Wand verschieben** |  |  |
+| Senden bis gezeichnet | 217 ms (201 ms – 253 ms) · 30 | 478 ms (436 ms – 564 ms) · 10 |
+| Backend gesamt | 156 ms (145 ms – 190 ms) · 30 | 313 ms (283 ms – 367 ms) · 10 |
+| t5 + t6 JSON, IPC und Parsen | 36 ms (32 ms – 41 ms) · 30 | 138 ms (128 ms – 159 ms) · 10 |
+| t8 `setScene` Grundriss | 2,5 ms (1,8 ms – 4,1 ms) · 1× · 30 | 2,8 ms (1,9 ms – 3,9 ms) · 1× · 10 |
+| Folgeaufrufe im Backend danach | 5,8 ms (4,9 ms – 6,8 ms) · 2/3× · 30 | 8,0 ms (6,9 ms – 9,1 ms) · 2/3× · 10 |
+| Größe der Antwort (Zustand) | 2,1 MB (2,1 MB – 2,1 MB) · 30 | 2,1 MB (2,1 MB – 2,1 MB) · 10 |
+| Größe der Antworten von `meshes()` | 15,8 kB (15,8 kB – 15,8 kB) · 1× · 3 | 15,8 kB (15,8 kB – 15,8 kB) · 1× · 1 |
+
+#### 2500 Elemente (erzeugt) nach M27
+
+| Stufe | Release¹ | Debug |
+| --- | --- | --- |
+| Ergebnis | 2 von 2 ganz gemessen | 1 von 1 ganz gemessen |
+| **Öffnen** |  |  |
+| t1 Laden | 16,5 s (15,2 s – 17,8 s) · 2× | 17,9 s · 2× |
+| t1 Prüfen | 71 ms (71 ms – 71 ms) · 1× | 88 ms · 1× |
+| t2 Ableiten | 137 ms (134 ms – 141 ms) · 1× | 173 ms · 1× |
+| t3 OCCT | 40,9 s (38,7 s – 43,0 s) · 2500× | 43,3 s · 2500× |
+| t4 `ProjectState` bauen | 85 ms (76 ms – 94 ms) · 1× | 883 ms · 1× |
+| Übriges im Backend | 25,3 s (23,5 s – 27,2 s) | 28,4 s |
+| Backend gesamt | 83,0 s (82,0 s – 84,1 s) | 90,7 s |
+| t5 + t6 JSON, IPC und Parsen | 89 ms (88 ms – 89 ms) | 394 ms |
+| davon t5 JSON serialisieren | 17 ms (15 ms – 19 ms) · 1× | 308 ms · 1× |
+| t7 `setScene` 3D (erst im Tab 3D) | 44 ms (43 ms – 46 ms) · 1× | 49 ms · 1× |
+| t8 `setScene` Grundriss | 86 ms (79 ms – 92 ms) · 1× | 91 ms · 1× |
+| t9 React, Layout und Zeichnen (nicht trennbar) | 866 ms (769 ms – 964 ms) | 1,3 s |
+| Gesamt vom Aufruf bis zum Bild | 84,1 s (83,1 s – 85,0 s) | 92,4 s |
+| Folgeaufrufe im Backend danach | 122 ms (105 ms – 140 ms) · 36× | 169 ms · 36× |
+| Größe der Antwort | 5,2 MB (5,2 MB – 5,2 MB) | 5,2 MB |
+| **Wand anlegen** |  |  |
+| t1 Laden | 91 ms (83 ms – 98 ms) · 1× | 97 ms · 1× |
+| t1 Prüfen | 5,2 ms (4,4 ms – 6,0 ms) · 1× | 5,9 ms · 1× |
+| t2 Ableiten | 17 ms (16 ms – 18 ms) · 1× | 23 ms · 1× |
+| t3 OCCT | 65 ms (57 ms – 74 ms) · 6× | 78 ms · 6× |
+| t4 `ProjectState` bauen | 46 ms (42 ms – 49 ms) · 1× | 380 ms · 1× |
+| Übriges im Backend | 77 ms (71 ms – 82 ms) | 100 ms |
+| Backend gesamt | 301 ms (275 ms – 327 ms) | 685 ms |
+| t5 + t6 JSON, IPC und Parsen | 87 ms (85 ms – 88 ms) | 314 ms |
+| davon t5 JSON serialisieren | 17 ms (16 ms – 19 ms) · 1× | 252 ms · 1× |
+| t8 `setScene` Grundriss | 7,0 ms (6,7 ms – 7,3 ms) · 1× | 8,0 ms · 1× |
+| t9 React, Layout und Zeichnen (nicht trennbar) | 266 ms (248 ms – 285 ms) | 315 ms |
+| Gesamt vom Aufruf bis zum Bild | 661 ms (615 ms – 707 ms) | 1,3 s |
+| Folgeaufrufe im Backend danach | 16 ms (14 ms – 18 ms) · 2× | 17 ms · 2× |
+| Größe der Antwort | 5,2 MB (5,2 MB – 5,2 MB) | 5,2 MB |
+| **Wand verschieben** |  |  |
+| Senden bis gezeichnet | 353 ms (320 ms – 405 ms) · 20 | 940 ms (913 ms – 975 ms) · 10 |
+| Backend gesamt | 237 ms (214 ms – 270 ms) · 20 | 577 ms (562 ms – 609 ms) · 10 |
+| t5 + t6 JSON, IPC und Parsen | 79 ms (72 ms – 93 ms) · 20 | 320 ms (313 ms – 335 ms) · 10 |
+| t8 `setScene` Grundriss | 5,6 ms (4,6 ms – 7,6 ms) · 1× · 20 | 6,0 ms (5,0 ms – 8,1 ms) · 1× · 10 |
+| Folgeaufrufe im Backend danach | 15 ms (12 ms – 21 ms) · 2/3× · 20 | 21 ms (18 ms – 28 ms) · 2/3× · 10 |
+| Größe der Antwort (Zustand) | 5,2 MB (5,2 MB – 5,2 MB) · 20 | 5,2 MB (5,2 MB – 5,2 MB) · 10 |
+| Größe der Antworten von `meshes()` | 15,8 kB (15,8 kB – 15,8 kB) · 1× · 2 | 15,8 kB (15,8 kB – 15,8 kB) · 1× · 1 |
+
+#### 5000 Elemente (erzeugt) nach M27
+
+| Stufe | Release¹ | Debug |
+| --- | --- | --- |
+| Ergebnis | 2 von 2 ganz gemessen | 1 von 1 ganz gemessen |
+| **Öffnen** |  |  |
+| t1 Laden | 35,0 s (34,3 s – 35,8 s) · 2× | 34,9 s · 2× |
+| t1 Prüfen | 147 ms (140 ms – 153 ms) · 1× | 175 ms · 1× |
+| t2 Ableiten | 295 ms (279 ms – 311 ms) · 1× | 338 ms · 1× |
+| t3 OCCT | 85,2 s (83,7 s – 86,8 s) · 5000× | 85,2 s · 5000× |
+| t4 `ProjectState` bauen | 171 ms (169 ms – 172 ms) · 1× | 1,8 s · 1× |
+| Übriges im Backend | 54,8 s (53,9 s – 55,8 s) | 53,0 s |
+| Backend gesamt | 175,7 s (174,0 s – 177,5 s) | 175,5 s |
+| t5 + t6 JSON, IPC und Parsen | 168 ms (166 ms – 170 ms) | 674 ms |
+| davon t5 JSON serialisieren | 31 ms (30 ms – 33 ms) · 1× | 534 ms · 1× |
+| t7 `setScene` 3D (erst im Tab 3D) | 104 ms (96 ms – 112 ms) · 1× | 95 ms · 1× |
+| t8 `setScene` Grundriss | 165 ms (162 ms – 168 ms) · 1× | 164 ms · 1× |
+| t9 React, Layout und Zeichnen (nicht trennbar) | 1,7 s (1,7 s – 1,7 s) | 2,1 s |
+| Gesamt vom Aufruf bis zum Bild | 177,8 s (176,0 s – 179,5 s) | 178,4 s |
+| Folgeaufrufe im Backend danach | 165 ms (161 ms – 168 ms) · 36× | 203 ms · 36× |
+| Größe der Antwort | 10,4 MB (10,4 MB – 10,4 MB) | 10,4 MB |
+| **Wand anlegen** |  |  |
+| t1 Laden | 179 ms (178 ms – 180 ms) · 1× | 180 ms · 1× |
+| t1 Prüfen | 9,5 ms (9,0 ms – 10 ms) · 1× | 9,2 ms · 1× |
+| t2 Ableiten | 39 ms (37 ms – 41 ms) · 1× | 41 ms · 1× |
+| t3 OCCT | 54 ms (49 ms – 59 ms) · 7× | 66 ms · 7× |
+| t4 `ProjectState` bauen | 110 ms (101 ms – 120 ms) · 1× | 705 ms · 1× |
+| Übriges im Backend | 116 ms (110 ms – 122 ms) | 152 ms |
+| Backend gesamt | 508 ms (485 ms – 530 ms) | 1,2 s |
+| t5 + t6 JSON, IPC und Parsen | 199 ms (194 ms – 205 ms) | 621 ms |
+| davon t5 JSON serialisieren | 42 ms (40 ms – 44 ms) · 1× | 507 ms · 1× |
+| t8 `setScene` Grundriss | 18 ms (16 ms – 20 ms) · 1× | 19 ms · 1× |
+| t9 React, Layout und Zeichnen (nicht trennbar) | 555 ms (533 ms – 578 ms) | 529 ms |
+| Gesamt vom Aufruf bis zum Bild | 1,3 s (1,3 s – 1,3 s) | 2,3 s |
+| Folgeaufrufe im Backend danach | 30 ms (28 ms – 33 ms) · 2× | 39 ms · 2× |
+| Größe der Antwort | 10,4 MB (10,4 MB – 10,4 MB) | 10,4 MB |
+| **Wand verschieben** |  |  |
+| Senden bis gezeichnet | 643 ms (597 ms – 767 ms) · 20 | 2,0 s (1,7 s – 2,2 s) · 10 |
+| Backend gesamt | 414 ms (386 ms – 479 ms) · 20 | 1,2 s (1,0 s – 1,3 s) · 10 |
+| t5 + t6 JSON, IPC und Parsen | 159 ms (144 ms – 249 ms) · 20 | 741 ms (620 ms – 826 ms) · 10 |
+| t8 `setScene` Grundriss | 12 ms (9,4 ms – 21 ms) · 1× · 20 | 14 ms (9,9 ms – 18 ms) · 1× · 10 |
+| Folgeaufrufe im Backend danach | 32 ms (27 ms – 40 ms) · 2/3× · 20 | 41 ms (38 ms – 47 ms) · 2/3× · 10 |
+| Größe der Antwort (Zustand) | 10,4 MB (10,4 MB – 10,4 MB) · 20 | 10,4 MB (10,4 MB – 10,4 MB) · 10 |
+| Größe der Antworten von `meshes()` | 15,8 kB (15,8 kB – 15,8 kB) · 1× · 2 | 15,8 kB (15,8 kB – 15,8 kB) · 1× · 1 |
+
+- Die Stufen sind wie nach M26 definiert. *Wand verschieben*: 10 Verschiebungen je Lauf.
 
 ### Nach M26 (30.12.2026)
 
