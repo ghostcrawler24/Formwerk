@@ -324,7 +324,7 @@ export function useTools({
   const within = (entityIds: readonly string[]) => markedOf(marked, entityIds);
   // What „Verschieben“, „Kopieren“ and „Ausschneiden“ take of the selection.
   const limited = useMarqueeSubjects(
-    useSelectionOfHosts(selection, details, scene.openings ?? undefined),
+    useSelectionOfHosts(selection, { details, nestable, openings: scene.openings ?? undefined }),
     within,
     marquee,
   );

@@ -67,7 +67,7 @@ import type { PetPaletteEntry } from "./PetPalette";
 import { RAISE_ACTION } from "./RaiseAction";
 import { REFERENCE_SIDE_ACTION } from "./ReferenceSide";
 import { ROTATE_ACTION } from "./RotateAction";
-import { useSelectionOfHosts, withoutHostedDetails } from "./SelectedDetails";
+import { useSelectionOfHosts, withoutHosted } from "./SelectedDetails";
 import type { Selection } from "./Selection";
 import { SLOPE_ACTION } from "./SlopeAction";
 import {
@@ -427,8 +427,8 @@ function isForAll(action: EditActionDescription, kinds: ReadonlySet<DrawnKind>):
  * What the Pet Palette offers on a hotspot of the kind `kind` of `selection` among `walls`:
  * the Edit Actions of `actions` (default {@link EDIT_ACTIONS}) that start there, in their
  * order, the one a click there starts at once first; refused as at `place`, the hotspot with
- * the slabs of the view, if given. A promoted detail selected with its host (see
- * {@link withoutHostedDetails}) refuses nothing: only the actions for details look at it.
+ * the slabs of the view, if given. A promoted detail, a Freiform or an Objekt selected
+ * with its host (see {@link withoutHosted}) refuses nothing: only the actions for these look at it.
  */
 export function petPaletteActions(
   kind: HotspotKind,
@@ -438,7 +438,7 @@ export function petPaletteActions(
   place?: RefusalPlace,
 ): readonly OfferedEditAction[] {
   const own = kind === "body" ? forUndrawn(actions, selected, walls, place) : [];
-  const selection = withoutHostedDetails(selected, place?.details, place?.openings);
+  const selection = withoutHosted(selected, place ?? {});
   const others = actions.filter((action) => !isForUndrawn(action));
   const undrawn = withoutTool(selection, walls, place);
   if (undrawn === "all") {
@@ -478,8 +478,8 @@ export function petPaletteActions(
 /**
  * What the context menu offers for `selection` among `walls`, before its other entries: the
  * Edit Actions of `actions` (default {@link EDIT_ACTIONS}) with
- * {@link EditActionDescription.contextMenu}, in their order; a promoted detail selected with its
- * host counts as in {@link petPaletteActions}.
+ * {@link EditActionDescription.contextMenu}, in their order; what is selected with its host
+ * counts as in {@link petPaletteActions}.
  */
 export function contextMenuActions(
   selected: ReadonlySet<string>,
@@ -487,7 +487,7 @@ export function contextMenuActions(
   actions: readonly EditActionDescription[] = EDIT_ACTIONS,
   place?: RefusalPlace,
 ): readonly OfferedEditAction[] {
-  const selection = withoutHostedDetails(selected, place?.details, place?.openings);
+  const selection = withoutHosted(selected, place ?? {});
   // The actions for openings (#347) are offered on a selection of openings only.
   const openings = selectedOpenings(selection, place);
   const undrawn = withoutTool(selection, walls, place) === "all";
@@ -585,7 +585,8 @@ const BY_NUMBER: ReadonlySet<HotspotKind> = new Set<HotspotKind>([
  * `handleChange`, `handleCommand`, the walls, the slabs, the input aids, the Storeys and
  * `onChanged` go to every one in its {@link EditActionContext}; the Pet Palette asks each with
  * its hotspot and the slabs whether it is possible there (see {@link RefusalPlace}). Of a promoted
- * detail selected with its host only the actions for details know (see {@link useSelectionOfHosts}).
+ * detail, a Freiform or an Objekt selected with its host only the actions for these know (see
+ * {@link useSelectionOfHosts}).
  */
 export function useEditActions({
   selection,
@@ -605,7 +606,7 @@ export function useEditActions({
 }: Omit<EditActionContext, "before" | "startRow" | "multiplyActions">): EditActions {
   const activity = useBackendActivity();
   const hostPick = useHostPick();
-  const ofHosts = useSelectionOfHosts(selection, details, openings);
+  const ofHosts = useSelectionOfHosts(selection, { details, nestable, openings });
   const [palette, setPalette] = useState<OpenPalette | null>(null);
 
   /**
