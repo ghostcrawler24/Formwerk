@@ -166,6 +166,7 @@ impl Ui {
             self.learn(&model.records);
             let record = |id: &String| &self.records[id];
             let scene = &mut self.state.all_storeys_scene;
+            scene.parts = model.parts.clone();
             scene.surfaces = model.surfaces.clone();
             scene.meshes = model
                 .shown

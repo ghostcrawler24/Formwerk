@@ -746,6 +746,9 @@ pub struct ScenePen {
 #[derive(Debug, Clone, Default, PartialEq, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct AllStoreysScene {
+    /// Every component 3D shows (#667), in the order of the project's 3D Objects, as
+    /// [`StoreyScene::parts`]: complete also while bodies are missing.
+    pub parts: Vec<ScenePart>,
     /// One display mesh per layer of each wall, in the order of the project's 3D Objects
     /// and then of the layers; the meshes of the Storeys' scenes, of all of them together. A
     /// wall the engine rejects is missing here and stands in the geometry hints instead.

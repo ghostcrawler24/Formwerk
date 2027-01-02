@@ -101,6 +101,8 @@ pub struct ComponentPieces {
 pub struct ModelDisplay {
     /// The IDs of the components with meshes, in their order.
     pub shown: Vec<String>,
+    /// As [`AllStoreysScene::parts`].
+    pub parts: Vec<ScenePart>,
     pub surfaces: Vec<SceneSurface>,
     /// The IDs of `planHiddenSlabs`.
     pub plan_hidden_slabs: Vec<String>,
@@ -231,6 +233,7 @@ impl KnownComponents {
         }
         ModelDisplay {
             shown,
+            parts: model.parts.clone(),
             surfaces: model.surfaces.clone(),
             plan_hidden_slabs: ids(&model.plan_hidden_slabs, |slab| &slab.entity_id),
             plan_hidden_openings: ids(&model.plan_hidden_openings, |opening| &opening.entity_id),

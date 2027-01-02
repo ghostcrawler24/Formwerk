@@ -12,7 +12,8 @@ use application_orchestrator::ai::{AiCancel, AiMode, AiOrder, AiOrderStatus, run
 use application_orchestrator::{
     CadAttributeKind, CompareBase, NewSavedView, NewWindow, OpeningAnchor, Orchestrator,
     OrchestratorError, ParameterSetting, ParameterValue, ProgressAction, ProjectState,
-    SavedViewSetting, ScenePlace, StoreyEntry, StoreyScene, WallEnd, WallEndRef, WallSide,
+    SavedViewSetting, ScenePart, ScenePlace, StoreyEntry, StoreyScene, WallEnd, WallEndRef,
+    WallSide,
 };
 use serde_json::json;
 
@@ -214,7 +215,11 @@ fn without_steps(state: ProjectState) -> ProjectState {
 }
 
 fn parts(scene: &StoreyScene) -> Vec<&str> {
-    let parts = scene.parts.iter();
+    ids(&scene.parts)
+}
+
+fn ids(parts: &[ScenePart]) -> Vec<&str> {
+    let parts = parts.iter();
     parts.map(|part| part.entity_id.as_str()).collect()
 }
 
@@ -279,11 +284,20 @@ fn opening_computes_the_floor_plan_shown_and_no_body_and_names_the_rest() {
         assert_eq!(planned(scene), Vec::<&str>::new(), "{wall}");
         assert!(scene.cut_polygons.is_empty() && scene.meshes.is_empty());
     }
+    // So do those of 3D.
     assert!(state.all_storeys_scene.meshes.is_empty());
+    let mut in_model = ids(&state.all_storeys_scene.parts);
+    in_model.sort_unstable();
+    let all = ["wall-001", "wall-002", "wall-003", "wall-004", "window-001"];
+    assert_eq!(in_model, all);
     // What does not come from the scenes is complete.
     let at_once = house.at_once(FakeEngine::new(), |_| {});
     assert_eq!(state.diagnostics, at_once.diagnostics);
     assert_eq!(state.geometry_hints, at_once.geometry_hints);
+    assert_eq!(
+        state.all_storeys_scene.parts,
+        at_once.all_storeys_scene.parts
+    );
     let list = orchestrator.component_list().unwrap();
     assert_eq!(list.len(), 5);
     let wall = list.iter().find(|entry| entry.id == "wall-004").unwrap();
@@ -425,6 +439,7 @@ fn a_component_the_engine_rejects_leaves_with_the_bodies_and_is_then_known() {
     let ground = &ui.state.scenes[0];
     assert!(!planned(ground).contains(&"wall-001"));
     assert!(!parts(ground).contains(&"wall-001"));
+    assert!(!ids(&ui.state.all_storeys_scene.parts).contains(&"wall-001"));
     let [hint] = &ui.state.geometry_hints[..] else {
         panic!("one hint: {:?}", ui.state.geometry_hints)
     };
@@ -515,6 +530,41 @@ fn saved_views_with_combinations_filters_and_view_overrides_come_piece_by_piece_
         )
         .unwrap();
     assert_eq!(back.pending, None);
+}
+
+#[test]
+fn what_only_3d_shows_is_among_its_parts_at_once_and_each_filter_acts_in_its_scene_alone() {
+    let house = House::new();
+    let (mut orchestrator, state) = house.open(&FakeEngine::new());
+    let mut ui = Ui::of(state);
+    let in_model = |state: &ProjectState| {
+        let parts = ids(&state.all_storeys_scene.parts);
+        parts.contains(&"window-001")
+    };
+
+    // The floor plan hides what is new, the window; 3D shows it, still without a body.
+    let without_new = combination(CadAttributeKind::RenovationFilter, WITHOUT_NEW);
+    let change = orchestrator
+        .change_saved_view("view-001", &[without_new.clone()])
+        .unwrap();
+    ui.take(&change);
+    assert_eq!(parts(&ui.state.scenes[0]), ["wall-001", "wall-002"]);
+    assert!(in_model(&ui.state));
+    assert!(ui.state.all_storeys_scene.meshes.is_empty());
+
+    // Hidden in 3D as well, and that alone, it leaves with the same answer.
+    let change = orchestrator.choose_renovation_filter(WITHOUT_NEW).unwrap();
+    assert!(pending(&ui.state).1, "the bodies are still missing");
+    ui.take(&change);
+    assert!(!in_model(&ui.state));
+
+    finish(&mut orchestrator, &mut ui);
+    let at_once = house.at_once(FakeEngine::new(), |orchestrator| {
+        let settings = [without_new.clone()];
+        orchestrator.show_view("view-001", &settings).unwrap();
+        orchestrator.show_in_model(WITHOUT_NEW).unwrap();
+    });
+    assert_eq!(without_steps(ui.state), without_steps(at_once));
 }
 
 #[test]
@@ -707,6 +757,7 @@ fn the_preview_of_the_ai_shows_what_it_deletes_on_a_storey_still_pending() {
     let second = &preview.scenes[2];
     assert_eq!(parts(second), ["wall-004"]);
     assert_eq!(planned(second), ["wall-004"]);
+    assert_eq!(ids(&preview.all_storeys_scene.parts), ["wall-004"]);
     let keys: Vec<String> = preview
         .all_storeys_scene
         .meshes

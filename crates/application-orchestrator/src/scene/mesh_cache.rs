@@ -830,6 +830,25 @@ fn put_together(
         .map(|component| own.closed_in_model.shown(*component))
         .collect();
     let all_meshes = meshes_of(own, &model_bodies);
+    // The parts of a scene that shows `components`, each with its `bodies` there.
+    let parts_of = |components: &[&dyn ComponentSource], bodies: &[&dyn ComponentSource]| {
+        components
+            .iter()
+            .zip(bodies)
+            .filter(|(component, body)| {
+                // A window or door is there by its hole in the wall too.
+                !rejected(**body) || component.scene_opening().is_some()
+            })
+            .map(|(component, _)| {
+                let entity_id = component.entity_id();
+                ScenePart {
+                    entity_id: entity_id.to_string(),
+                    locked: locked.contains(entity_id),
+                    ai_access: AiAccess::locked_if(locked_for_ai.contains(entity_id)),
+                }
+            })
+            .collect::<Vec<ScenePart>>()
+    };
     let slab_of = |component: &dyn ComponentSource| {
         let slab = component.scene_slab()?;
         Some(slab.with_lock(&locked).with_ai_access(&locked_for_ai))
@@ -858,22 +877,8 @@ fn put_together(
             .filter(|component| state.in_plan(display, component.entity_id()))
             .collect();
         let body_of = |component| state.body_in_plan(display, component);
-        let parts = of_storey
-            .iter()
-            .filter(|component| {
-                // A window or door is there by its hole in the wall too.
-                !rejected(body_of(**component)) || component.scene_opening().is_some()
-            })
-            .map(|component| {
-                let entity_id = component.entity_id();
-                ScenePart {
-                    entity_id: entity_id.to_string(),
-                    locked: locked.contains(entity_id),
-                    ai_access: AiAccess::locked_if(locked_for_ai.contains(entity_id)),
-                }
-            })
-            .collect();
         let bodies: Vec<&dyn ComponentSource> = of_storey.iter().copied().map(body_of).collect();
+        let parts = parts_of(&of_storey, &bodies);
         let walls = of_storey
             .iter()
             .filter_map(|component| component.scene_wall())
@@ -1012,6 +1017,7 @@ fn put_together(
         per_view,
         below,
         all_storeys: AllStoreysScene {
+            parts: parts_of(&in_model, &model_bodies),
             surfaces: surfaces_of(&kept_of(&model_bodies), &surfaces),
             plan_hidden_slabs: only_in_model().filter_map(slab_of).collect(),
             plan_hidden_openings: only_in_model().filter_map(opening_of).collect(),

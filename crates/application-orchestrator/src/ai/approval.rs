@@ -674,6 +674,15 @@ impl OpenSet {
             all_storeys_scene: {
                 let mut meshes = marked(&after.all_storeys.meshes, &|id| proposed.in_model(id));
                 meshes.extend(marked(&scenes.all_storeys.meshes, &deleted));
+                let of_model = |scene: &AllStoreysScene, mark: &dyn Fn(&str) -> bool| {
+                    let parts = scene.parts.iter();
+                    parts
+                        .filter(|part| mark(&part.entity_id))
+                        .cloned()
+                        .collect::<Vec<_>>()
+                };
+                let mut parts = of_model(&after.all_storeys, &|id| proposed.in_model(id).is_some());
+                parts.extend(of_model(&scenes.all_storeys, &|id| deleted(id).is_some()));
                 let mut surfaces = after.all_storeys.surfaces.clone();
                 for surface in &scenes.all_storeys.surfaces {
                     if !surfaces.contains(surface) {
@@ -681,6 +690,7 @@ impl OpenSet {
                     }
                 }
                 AllStoreysScene {
+                    parts,
                     meshes,
                     surfaces,
                     ..AllStoreysScene::default()
