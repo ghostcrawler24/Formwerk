@@ -1,7 +1,9 @@
 //! The chain of hosts of a 3D Object through `references.hostRef` (ADR 0022): up from a
 //! Subblock over its host and the hosts of that to the topmost Block, and down from a
 //! component to all that sits in it. Any 3D Object may be a host, at any depth. The one place
-//! that walks these ways; both end also where the hosts of an invalid project run in a circle.
+//! that walks these ways in a [`ProjectSnapshot`]; both end also where the hosts of an invalid
+//! project run in a circle. The merge has no snapshot of its result while it decides and walks
+//! the same ways in the records of it (`ancestors` and `descendants` in `merge/items.rs`).
 
 use std::collections::BTreeSet;
 
@@ -62,6 +64,17 @@ impl<'a> HostChain<'a> {
     /// without a host. Of a chain without a [`HostChain::top`] those there are.
     pub fn hosts(&self) -> &[&'a Object3d] {
         &self.hosts
+    }
+
+    /// How many hosts are above the object, one the project does not have among them: 0 for a
+    /// 3D Object without a host, and each host has less than what sits in it. More than any
+    /// other for one whose hosts run in a circle.
+    pub(crate) fn depth(&self) -> usize {
+        match self.end {
+            ChainEnd::Top => self.hosts.len(),
+            ChainEnd::MissingHost => self.hosts.len() + 1,
+            ChainEnd::Circle(_) => usize::MAX,
+        }
     }
 
     /// The topmost Block, whose folder holds the record of the object and which stands on a

@@ -5,12 +5,14 @@
 //! `part` is the same change as at the window. Its Layer, Storey and Renovation Status are those
 //! of its host ([`ComponentModule::inherits_from_host`]).
 
+use std::sync::LazyLock;
+
 use serde_json::{Value, json};
 
 use super::cache_inputs::{CacheInput, material_inputs};
 use super::opening::details::{
-    HOST_POSITION, OpeningDetail, PART, detail_of_part, material_references, opening_details,
-    promoted_from,
+    HOST_POSITION, OpeningDetail, PART, detail_of_part, listed_details, material_references,
+    opening_details, promoted_from,
 };
 use super::shape::round_length;
 use super::{ComponentModule, component_module, types};
@@ -114,13 +116,17 @@ impl ComponentModule for Part {
     }
 
     fn rules(&self) -> &'static [&'static str] {
-        &[
-            "Das Detail (part) ist ein gefördertes Teil eines Fensters oder einer Tür mit eigener ID und Datei: parameters.part nennt es, beim Fenster frame (Rahmen), glazing (Verglasung), sill-interior oder sill-exterior (Fensterbank innen, außen), bei der Tür door-frame (Zarge) oder leaf (Türblatt).",
-            "Es sitzt als Subblock (role subblock) in genau dem Fenster oder der Tür, aus dem es gefördert wurde (references.hostRef); die Datei liegt im Ordner des obersten Blocks. Nur ein Detail, das der Host hat, und jedes nur einmal (sonst duplicatePart).",
-            "Die eigenen Werte des Details stehen nur noch im part, unter demselben Pfad wie vorher im Host (parameters.frame.width), auch ohne Werte als leeres Objekt; der Host hat das Feld nicht mehr (sonst detailInHost). Es gilt der Wert im part vor dem Wert im Typ des Hosts vor dem Standardwert. Einstellungen am Host und am part ändern dieselben Werte.",
-            "Layer, Geschoss, Typ, Umbau-Status und AI Access des Hosts gelten auch für das Detail; layerRef, renovationStatus, baseStorey, topStorey und typeRef stehen nie im part.",
-            "Ein gefördertes Detail lässt sich nicht wegnehmen (Fensterbank aus, leeres Fenster, Typ ohne das Detail). „Detail zurücknehmen“ (demotePart) gibt seine Werte dem Host zurück und geht nur ohne eigene Subblocks; Löschen des part tut dasselbe und löscht seine Subblocks mit.",
-        ]
+        static RULES: LazyLock<Vec<&str>> = LazyLock::new(|| {
+            vec![
+                format!("Das Detail (part) ist ein gefördertes Teil eines Fensters oder einer Tür mit eigener ID und Datei: parameters.part nennt es, beim Fenster {}, bei der Tür {}.", listed_details(&ComponentKind::Window), listed_details(&ComponentKind::Door))
+                    .leak(),
+                "Es sitzt als Subblock (role subblock) in genau dem Fenster oder der Tür, aus dem es gefördert wurde (references.hostRef); die Datei liegt im Ordner des obersten Blocks. Nur ein Detail, das der Host hat, und jedes nur einmal (sonst duplicatePart).",
+                "Die eigenen Werte des Details stehen nur noch im part, unter demselben Pfad wie vorher im Host (parameters.frame.width), auch ohne Werte als leeres Objekt; der Host hat das Feld nicht mehr (sonst detailInHost). Es gilt der Wert im part vor dem Wert im Typ des Hosts vor dem Standardwert. Einstellungen am Host und am part ändern dieselben Werte.",
+                "Layer, Geschoss, Typ, Umbau-Status und AI Access des Hosts gelten auch für das Detail; layerRef, renovationStatus, baseStorey, topStorey und typeRef stehen nie im part.",
+                "Ein gefördertes Detail lässt sich nicht wegnehmen (Fensterbank aus, leeres Fenster, Typ ohne das Detail). „Detail zurücknehmen“ (demotePart) gibt seine Werte dem Host zurück und geht nur ohne eigene Subblocks; Löschen des part tut dasselbe und löscht seine Subblocks mit.",
+            ]
+        });
+        &RULES
     }
 
     /// Of every detail; a component has [`ComponentModule::parameter_list_of`].

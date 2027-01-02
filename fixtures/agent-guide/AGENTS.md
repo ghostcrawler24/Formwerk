@@ -269,7 +269,7 @@ weder `id` noch `branchId` noch einen Verweis.
 - Ein Eckfenster (parameters.corner, Gruppe Eckfenster, eigene Werte des Fensters und nicht des Typs) läuft über die L-Ecke am Ende corner.end (start oder end) seiner Wandachse in die Partnerwand, die nicht gespeichert, sondern aus der Verknüpfung berechnet wird. Beide Schenkel messen entlang ihrer Achse ab dem Schnittpunkt der Achsen: der eigene (opening.width) endet dort, der zweite (corner.legWidth) beginnt dort. Höhe, Brüstung, Rahmen, Verglasung, Fensterbänke, Laibung, Außenseite und Typ gelten für beide; corner.post ist ein Eckpfosten mit width oder null für die Ganzglasecke, corner.division die Teilung des zweiten Schenkels. Fehler: cornerWithoutConnection (keine L-Verknüpfung mit genau einer geraden Wand an diesem Ende, oder ein T), cornerWindowNotAtCorner (der eigene Schenkel endet nicht am Schnittpunkt), openingsOverlap auch mit den Öffnungen der Partnerwand; nur ein Fenster standard in Rechteckform. Ein Schenkel darf herausragen, das Fenster als Ganzes muss berühren.
 - Die Übersicht nennt beim Fenster shape, wenn es kein Rechteck ist (wie sie mit dem Typ gilt), und beim Eckfenster cornerPartner, die ID der Partnerwand (fehlt ohne L-Ecke), und cornerLegWidth, die Breite des zweiten Schenkels.
 - Das Fenster liegt auf einem Layer des Projekts (layerRef), und seine Verweise auf Baustoffe (Rahmen, Glas, Fensterbänke) nennen bestehende Einträge der CAD-Attribute, ebenso die seines Typs.
-- Mit „Detail fördern“ (promotePart) bekommt ein Detail des Fensters eine eigene ID als part: frame (Rahmen), glazing (Verglasung), sill-interior und sill-exterior (Fensterbank innen, außen). Seine Werte stehen dann dort und ändern sich weiter auch über das Fenster.
+- Mit „Detail fördern“ (promotePart) bekommt ein Detail des Fensters eine eigene ID als part: frame (Rahmen), glazing (Verglasung), sill-interior (Fensterbank innen) oder sill-exterior (Fensterbank außen). Seine Werte stehen dann dort und ändern sich weiter auch über das Fenster.
 
 ## Bauteilart `door` (Tür)
 
@@ -425,7 +425,7 @@ Die übrigen Felder (Lage, Maße …) stehen nur im Record; read_component liest
 
 ### Regeln
 
-- Das Detail (part) ist ein gefördertes Teil eines Fensters oder einer Tür mit eigener ID und Datei: parameters.part nennt es, beim Fenster frame (Rahmen), glazing (Verglasung), sill-interior oder sill-exterior (Fensterbank innen, außen), bei der Tür door-frame (Zarge) oder leaf (Türblatt).
+- Das Detail (part) ist ein gefördertes Teil eines Fensters oder einer Tür mit eigener ID und Datei: parameters.part nennt es, beim Fenster frame (Rahmen), glazing (Verglasung), sill-interior (Fensterbank innen) oder sill-exterior (Fensterbank außen), bei der Tür door-frame (Zarge) oder leaf (Türblatt).
 - Es sitzt als Subblock (role subblock) in genau dem Fenster oder der Tür, aus dem es gefördert wurde (references.hostRef); die Datei liegt im Ordner des obersten Blocks. Nur ein Detail, das der Host hat, und jedes nur einmal (sonst duplicatePart).
 - Die eigenen Werte des Details stehen nur noch im part, unter demselben Pfad wie vorher im Host (parameters.frame.width), auch ohne Werte als leeres Objekt; der Host hat das Feld nicht mehr (sonst detailInHost). Es gilt der Wert im part vor dem Wert im Typ des Hosts vor dem Standardwert. Einstellungen am Host und am part ändern dieselben Werte.
 - Layer, Geschoss, Typ, Umbau-Status und AI Access des Hosts gelten auch für das Detail; layerRef, renovationStatus, baseStorey, topStorey und typeRef stehen nie im part.

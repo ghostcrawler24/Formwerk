@@ -22,11 +22,11 @@ Im Grundriss ist immer genau ein Werkzeug aktiv: **Auswahl** (Taste Q), **Wand**
 | Decke / Boden, mit Aussparungen | `slab` | Block | 1 | Gebaut (M5, KI seit M5.1); Ergänzungs-Nodes mit M11.2 | [decke.md](decke.md) |
 | Fenster | `window` | Subblock (in Wand) | 1 | Gebaut (M5, Formen und KI seit M5.1); Ergänzungs-Nodes mit M11.2 | [fenster-tuer.md](fenster-tuer.md) |
 | Tür | `door` | Subblock (in Wand) | 1 | Gebaut (M5, Formen und KI seit M5.1); Ergänzungs-Nodes mit M11.2 | [fenster-tuer.md](fenster-tuer.md) |
-| Gefördertes Detail (kein Werkzeug) | `part` | Subblock (in Fenster oder Tür) | 1 | Im Kernel gebaut (M7, [#643](https://github.com/ghostcrawler24/Formwerk/issues/643)) | [detail.md](detail.md) |
+| Gefördertes Detail (kein Werkzeug) | `part` | Subblock (in Fenster oder Tür) | 1 | Gebaut (M7, [#572](https://github.com/ghostcrawler24/Formwerk/issues/572)): fördern, zurücknehmen, bearbeiten, auch mit der KI | [detail.md](detail.md) |
 | Treppe | `stair` | Block | 1 | Massive Treppe und Wangentreppe mit Podesten und Handlauf, Grundriss und Werkzeug gebaut (M6, [#609](https://github.com/ghostcrawler24/Formwerk/issues/609)); Lauflinie bearbeiten ([#610](https://github.com/ghostcrawler24/Formwerk/issues/610)); gewendelte Stufen und Spindeltreppe experimentell ([#611](https://github.com/ghostcrawler24/Formwerk/issues/611)) | [treppe.md](treppe.md) |
-| Freiform | `freeform` | Block | 2 | Bauteilart mit Quader gebaut (M5.3), Nodes und Werkzeug mit M11 ([ADR 0020](../../docs/adr/0020-grundsaetze-des-node-graphen.md)) | [freiform.md](freiform.md) |
+| Freiform | `freeform` | Block oder Subblock (in jedem Bauteil) | 2 | Bauteilart mit Quader gebaut (M5.3), Nodes und Werkzeug mit M11 ([ADR 0020](../../docs/adr/0020-grundsaetze-des-node-graphen.md)) | [freiform.md](freiform.md) |
 | Dach | – | Block | 2 | Beschlossen, kommt mit M12 | [dach.md](dach.md) |
-| Objekt (importiertes Mesh, Bibliothek) | `genericObject` | Block | 2 | Prototyp; Node *Objekt* mit M11, Werkzeug und Bibliothek mit M12 | [objekt.md](objekt.md) |
+| Objekt (importiertes Mesh, Bibliothek) | `genericObject` | Block oder Subblock (in jedem Bauteil) | 2 | Prototyp; Node *Objekt* mit M11, Werkzeug und Bibliothek mit M12 | [objekt.md](objekt.md) |
 | Zone / Raum | `zone` | Block | 3 | Beschlossen am 21.10.2026, kommt mit M19 | [zone.md](zone.md) |
 | Durchbruch (bis 23.11.2026 „Öffnung“) | `penetration` | Subblock (in Wand, Decke, Dach) | 3 | Beschlossen am 21.10.2026, kommt mit M20 | [oeffnung.md](oeffnung.md) |
 | Verschneidung (kein Bauteil, Beziehung) | – | – | 3 | Beschlossen am 21.10.2026; Element-Verweis und Schnittmenge mit M11, Werkzeug mit M20 | [verschneidung.md](verschneidung.md) |

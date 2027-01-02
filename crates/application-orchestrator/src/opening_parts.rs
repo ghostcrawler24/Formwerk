@@ -3,7 +3,7 @@
 //! window or door has for them.
 
 use project_kernel::{
-    OpeningDetail, ProjectChange, ProjectSnapshot, details_of_opening, promoted_details,
+    HostChain, OpeningDetail, ProjectChange, ProjectSnapshot, details_of_opening, promoted_details,
 };
 use serde::Serialize;
 
@@ -115,18 +115,10 @@ pub(crate) fn taken_back_notice(
 
 /// Whether the opening `id` sits, at any depth, in one of `entity_ids`.
 fn goes_with_its_host(snapshot: &ProjectSnapshot, id: &str, entity_ids: &[String]) -> bool {
-    let mut seen = vec![id];
-    let mut host = host_of(snapshot, id);
-    while let Some(above) = host.filter(|above| !seen.contains(above)) {
-        if entity_ids.iter().any(|deleted| deleted == above) {
-            return true;
-        }
-        seen.push(above);
-        host = host_of(snapshot, above);
-    }
-    false
-}
-
-fn host_of<'s>(snapshot: &'s ProjectSnapshot, id: &str) -> Option<&'s str> {
-    snapshot.first_object(id)?.host_reference()
+    snapshot.first_object(id).is_some_and(|object| {
+        HostChain::of(snapshot, object)
+            .hosts()
+            .iter()
+            .any(|host| entity_ids.iter().any(|deleted| deleted == host.id()))
+    })
 }

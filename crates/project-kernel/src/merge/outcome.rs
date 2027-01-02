@@ -18,6 +18,7 @@ use super::{
     MergeResultOperation, MergeState, Records, Side, kind_of,
 };
 use crate::component_kind::ComponentRole;
+use crate::host_chain::HostChain;
 use crate::id_counters::{ID_COUNTERS_RECORD, IdAssignment};
 use crate::id_rewrite::{OldId, rename_ids, renamed_id_line};
 use crate::opening_fit::fit_openings;
@@ -615,18 +616,14 @@ pub(super) fn branch_id_records(
 /// The entities of `snapshot` with a Branch ID: ID, path of the record and how many hosts it
 /// has.
 fn branch_id_entities(snapshot: &ProjectSnapshot) -> Vec<(String, PathBuf, usize)> {
-    let index = snapshot.index();
-    let count = index.entities().count();
-    index
+    snapshot
+        .index()
         .entities()
         .filter(|entry| is_branch_id(entry.id()))
         .map(|entry| {
-            let mut depth = 0;
-            let mut host = entry.host_reference();
-            while let Some(id) = host.filter(|_| depth <= count) {
-                depth += 1;
-                host = index.entity(id).and_then(|host| host.host_reference());
-            }
+            let depth = snapshot
+                .first_object(entry.id())
+                .map_or(0, |object| HostChain::of(snapshot, object).depth());
             (
                 entry.id().to_string(),
                 entry.record_path().to_path_buf(),

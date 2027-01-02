@@ -5,6 +5,8 @@
 
 use std::collections::BTreeSet;
 
+use serde_json::Value;
+
 use crate::component::opening::details::{
     OpeningDetail, detail_named, opening_details, part_with, parts_of, promoted_from, split_off,
     taken_back,
@@ -16,7 +18,7 @@ use crate::id_counters::IdAssignment;
 use crate::representation::{block_folder_path, object_json};
 use crate::view_override::deleted_view_overrides_of;
 use crate::writing::format_project_record;
-use crate::{ChangedRecord, ProjectKernelError, ProjectSnapshot};
+use crate::{ChangedRecord, Object3d, ProjectKernelError, ProjectSnapshot};
 
 /// „Detail fördern“: the detail `part` of a window or door gets an ID and a file of its own.
 #[derive(Debug, Clone, PartialEq)]
@@ -36,15 +38,7 @@ pub fn details_of_opening<'s>(
     snapshot: &'s ProjectSnapshot,
     entity_id: &str,
 ) -> Result<Vec<(&'static OpeningDetail, Option<&'s str>)>, ProjectKernelError> {
-    let Some((object, json)) = snapshot
-        .first_object(entity_id)
-        .filter(|object| object.kind().is_opening())
-        .zip(object_json(snapshot, entity_id))
-    else {
-        return Err(ProjectKernelError::invalid_change(format!(
-            "{entity_id} is no window or door of the project"
-        )));
-    };
+    let (object, json) = opening(snapshot, entity_id)?;
     let json = resolved(snapshot, json);
     let parts = parts_of(snapshot, entity_id);
     Ok(opening_details()
@@ -55,6 +49,23 @@ pub fn details_of_opening<'s>(
             (detail, part.map(|(_, part)| part.id()))
         })
         .collect())
+}
+
+/// The window or door `entity_id` of `snapshot` with its record; an ID that is none is a
+/// [`ProjectKernelError::InvalidChange`].
+fn opening<'s>(
+    snapshot: &'s ProjectSnapshot,
+    entity_id: &str,
+) -> Result<(&'s Object3d, &'s Value), ProjectKernelError> {
+    snapshot
+        .first_object(entity_id)
+        .filter(|object| object.kind().is_opening())
+        .zip(object_json(snapshot, entity_id))
+        .ok_or_else(|| {
+            ProjectKernelError::invalid_change(format!(
+                "{entity_id} is no window or door of the project"
+            ))
+        })
 }
 
 /// The ID of the new `part` and the records of the promotion `promotion`: that of the `part` in
@@ -70,13 +81,7 @@ pub(crate) fn promote_part(
 ) -> Result<(Vec<String>, Vec<ChangedRecord>), ProjectKernelError> {
     let PartPromotion { entity_id, part } = promotion;
     let invalid = |reason: String| Err(ProjectKernelError::invalid_change(reason));
-    let Some((object, json)) = snapshot
-        .first_object(entity_id)
-        .filter(|object| object.kind().is_opening())
-        .zip(object_json(snapshot, entity_id))
-    else {
-        return invalid(format!("{entity_id} is no window or door of the project"));
-    };
+    let (object, json) = opening(snapshot, entity_id)?;
     let kind = object.object_type();
     let Some(detail) = detail_named(part).filter(|detail| detail.host() == object.kind()) else {
         return invalid(format!("{part} is no detail of a {kind}"));

@@ -1531,7 +1531,7 @@
       "id": "rahmen-foerdern",
       "milestone": "M7",
       "category": "bearbeiten",
-      "text": "Gib dem Rahmen von #window-001 eine eigene ID. Nenne danach die neue ID und die Kette der Bauteile, in denen er sitzt, bis zur Wand.",
+      "text": "Gib dem Rahmen des Fensters in der Südwand eine eigene ID und sag mir seine Host-Kette.",
       "mode": "approval",
       "records": {
         "objects/wall-001/window-001.json": {
@@ -1559,9 +1559,8 @@
           "count": 1
         },
         { "criteria": [{ "field": "type", "operator": "is", "value": "part" }], "count": 1 },
-        { "answerContains": ["part-001"] },
-        { "answerContains": ["window-001"] },
-        { "answerContains": ["wall-001"] }
+        { "answerContains": ["window-001", "Fenster Süd"] },
+        { "answerContains": ["wall-001", "Aussenwand Süd"] }
       ],
       "solution": [
         {

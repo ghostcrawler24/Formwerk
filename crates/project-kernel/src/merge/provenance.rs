@@ -182,14 +182,17 @@ impl IdMove {
     }
 }
 
-/// `moved` followed by `later`, which starts from the IDs after it: what moved twice is one move.
-pub(super) fn moved_on(mut moved: Vec<IdMove>, later: Vec<IdMove>) -> Vec<IdMove> {
-    for next in later {
-        match moved.iter_mut().find(|before| before.to == next.from) {
-            Some(before) => before.to = next.to,
-            None => moved.push(next),
+/// `moved` followed by `later`, which starts from the IDs after it: what moved twice is one move,
+/// and what is back at its ID is none. The moves of `later` are one step, in which two entities
+/// may change their IDs with each other.
+pub(super) fn moved_on(mut moved: Vec<IdMove>, mut later: Vec<IdMove>) -> Vec<IdMove> {
+    for before in &mut moved {
+        if let Some(next) = later.iter().position(|next| next.from == before.to) {
+            before.to = later.remove(next).to;
         }
     }
+    moved.extend(later);
+    moved.retain(|moved| moved.from != moved.to);
     moved
 }
 
