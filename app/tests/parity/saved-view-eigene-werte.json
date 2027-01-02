@@ -138,6 +138,7 @@
                     "arcAngle": 0.0,
                     "thickness": 0.24,
                     "height": 2.8,
+                    "floor": 0.0,
                     "referenceOffset": 0.12,
                     "connections": {
                       "start": [],
@@ -269,6 +270,7 @@
                     "arcAngle": 0.0,
                     "thickness": 0.24,
                     "height": 2.8,
+                    "floor": 0.0,
                     "referenceOffset": 0.12,
                     "connections": {
                       "start": [],
@@ -290,6 +292,7 @@
                     "arcAngle": 0.0,
                     "thickness": 0.24,
                     "height": 2.8,
+                    "floor": 0.0,
                     "referenceOffset": 0.12,
                     "connections": {
                       "start": [],
@@ -433,6 +436,7 @@
                     "arcAngle": 0.0,
                     "thickness": 0.24,
                     "height": 2.8,
+                    "floor": 0.0,
                     "referenceOffset": 0.12,
                     "connections": {
                       "start": [],
@@ -454,6 +458,7 @@
                     "arcAngle": 0.0,
                     "thickness": 0.24,
                     "height": 2.8,
+                    "floor": 0.0,
                     "referenceOffset": 0.12,
                     "connections": {
                       "start": [],
@@ -620,6 +625,7 @@
                     "arcAngle": 0.0,
                     "thickness": 0.24,
                     "height": 2.8,
+                    "floor": 0.0,
                     "referenceOffset": 0.12,
                     "connections": {
                       "start": [],
@@ -641,6 +647,7 @@
                     "arcAngle": 0.0,
                     "thickness": 0.24,
                     "height": 2.8,
+                    "floor": 0.0,
                     "referenceOffset": 0.12,
                     "connections": {
                       "start": [],
@@ -782,6 +789,7 @@
                     "arcAngle": 0.0,
                     "thickness": 0.24,
                     "height": 2.8,
+                    "floor": 0.0,
                     "referenceOffset": 0.12,
                     "connections": {
                       "start": [],
@@ -803,6 +811,7 @@
                     "arcAngle": 0.0,
                     "thickness": 0.24,
                     "height": 2.8,
+                    "floor": 0.0,
                     "referenceOffset": 0.12,
                     "connections": {
                       "start": [],
@@ -956,6 +965,7 @@
                   "arcAngle": 0.0,
                   "thickness": 0.24,
                   "height": 2.8,
+                  "floor": 0.0,
                   "referenceOffset": 0.12,
                   "connections": {
                     "start": [],
@@ -977,6 +987,7 @@
                   "arcAngle": 0.0,
                   "thickness": 0.24,
                   "height": 2.8,
+                  "floor": 0.0,
                   "referenceOffset": 0.12,
                   "connections": {
                     "start": [],
@@ -1071,6 +1082,7 @@
                     "arcAngle": 0.0,
                     "thickness": 0.24,
                     "height": 2.8,
+                    "floor": 0.0,
                     "referenceOffset": 0.12,
                     "connections": {
                       "start": [],
@@ -1092,6 +1104,7 @@
                     "arcAngle": 0.0,
                     "thickness": 0.24,
                     "height": 2.8,
+                    "floor": 0.0,
                     "referenceOffset": 0.12,
                     "connections": {
                       "start": [],
@@ -1252,6 +1265,7 @@
                   "arcAngle": 0.0,
                   "thickness": 0.24,
                   "height": 2.8,
+                  "floor": 0.0,
                   "referenceOffset": 0.12,
                   "connections": {
                     "start": [],
@@ -1273,6 +1287,7 @@
                   "arcAngle": 0.0,
                   "thickness": 0.24,
                   "height": 2.8,
+                  "floor": 0.0,
                   "referenceOffset": 0.12,
                   "connections": {
                     "start": [],
@@ -1376,6 +1391,7 @@
                     "arcAngle": 0.0,
                     "thickness": 0.24,
                     "height": 2.8,
+                    "floor": 0.0,
                     "referenceOffset": 0.12,
                     "connections": {
                       "start": [],
@@ -1502,6 +1518,7 @@
                     "arcAngle": 0.0,
                     "thickness": 0.24,
                     "height": 2.8,
+                    "floor": 0.0,
                     "referenceOffset": 0.12,
                     "connections": {
                       "start": [],
@@ -1523,6 +1540,7 @@
                     "arcAngle": 0.0,
                     "thickness": 0.24,
                     "height": 2.8,
+                    "floor": 0.0,
                     "referenceOffset": 0.12,
                     "connections": {
                       "start": [],
@@ -1731,6 +1749,7 @@
                       "arcAngle": 0.0,
                       "thickness": 0.24,
                       "height": 2.8,
+                      "floor": 0.0,
                       "referenceOffset": 0.12,
                       "connections": {
                         "start": [],
@@ -1894,6 +1913,7 @@
                   "arcAngle": 0.0,
                   "thickness": 0.24,
                   "height": 2.8,
+                  "floor": 0.0,
                   "referenceOffset": 0.12,
                   "connections": {
                     "start": [],
@@ -1915,6 +1935,7 @@
                   "arcAngle": 0.0,
                   "thickness": 0.24,
                   "height": 2.8,
+                  "floor": 0.0,
                   "referenceOffset": 0.12,
                   "connections": {
                     "start": [],
@@ -2127,6 +2148,7 @@
                     "arcAngle": 0.0,
                     "thickness": 0.24,
                     "height": 2.8,
+                    "floor": 0.0,
                     "referenceOffset": 0.12,
                     "connections": {
                       "start": [],
@@ -2324,6 +2346,7 @@
                     "arcAngle": 0.0,
                     "thickness": 0.24,
                     "height": 2.8,
+                    "floor": 0.0,
                     "referenceOffset": 0.12,
                     "connections": {
                       "start": [],
@@ -2345,6 +2368,7 @@
                     "arcAngle": 0.0,
                     "thickness": 0.24,
                     "height": 2.8,
+                    "floor": 0.0,
                     "referenceOffset": 0.12,
                     "connections": {
                       "start": [],
@@ -2553,6 +2577,7 @@
                       "arcAngle": 0.0,
                       "thickness": 0.24,
                       "height": 2.8,
+                      "floor": 0.0,
                       "referenceOffset": 0.12,
                       "connections": {
                         "start": [],
@@ -2672,6 +2697,7 @@
                     "arcAngle": 0.0,
                     "thickness": 0.24,
                     "height": 2.8,
+                    "floor": 0.0,
                     "referenceOffset": 0.12,
                     "connections": {
                       "start": [],
@@ -2693,6 +2719,7 @@
                     "arcAngle": 0.0,
                     "thickness": 0.24,
                     "height": 2.8,
+                    "floor": 0.0,
                     "referenceOffset": 0.12,
                     "connections": {
                       "start": [],
@@ -3029,6 +3056,7 @@
                       "arcAngle": 0.0,
                       "thickness": 0.24,
                       "height": 2.8,
+                      "floor": 0.0,
                       "referenceOffset": 0.12,
                       "connections": {
                         "start": [],
@@ -3154,6 +3182,7 @@
                     "arcAngle": 0.0,
                     "thickness": 0.24,
                     "height": 2.8,
+                    "floor": 0.0,
                     "referenceOffset": 0.12,
                     "connections": {
                       "start": [],
@@ -3175,6 +3204,7 @@
                     "arcAngle": 0.0,
                     "thickness": 0.24,
                     "height": 2.8,
+                    "floor": 0.0,
                     "referenceOffset": 0.12,
                     "connections": {
                       "start": [],
@@ -3639,6 +3669,7 @@
                       "arcAngle": 0.0,
                       "thickness": 0.24,
                       "height": 2.8,
+                      "floor": 0.0,
                       "referenceOffset": 0.12,
                       "connections": {
                         "start": [],
@@ -3785,6 +3816,7 @@
                     "arcAngle": 0.0,
                     "thickness": 0.24,
                     "height": 2.8,
+                    "floor": 0.0,
                     "referenceOffset": 0.12,
                     "connections": {
                       "start": [],
@@ -3806,6 +3838,7 @@
                     "arcAngle": 0.0,
                     "thickness": 0.24,
                     "height": 2.8,
+                    "floor": 0.0,
                     "referenceOffset": 0.12,
                     "connections": {
                       "start": [],
@@ -4166,6 +4199,7 @@
                       "arcAngle": 0.0,
                       "thickness": 0.24,
                       "height": 2.8,
+                      "floor": 0.0,
                       "referenceOffset": 0.12,
                       "connections": {
                         "start": [],
@@ -4305,6 +4339,7 @@
                     "arcAngle": 0.0,
                     "thickness": 0.24,
                     "height": 2.8,
+                    "floor": 0.0,
                     "referenceOffset": 0.12,
                     "connections": {
                       "start": [],
@@ -4326,6 +4361,7 @@
                     "arcAngle": 0.0,
                     "thickness": 0.24,
                     "height": 2.8,
+                    "floor": 0.0,
                     "referenceOffset": 0.12,
                     "connections": {
                       "start": [],
@@ -4698,6 +4734,7 @@
                       "arcAngle": 0.0,
                       "thickness": 0.24,
                       "height": 2.8,
+                      "floor": 0.0,
                       "referenceOffset": 0.12,
                       "connections": {
                         "start": [],
@@ -4845,6 +4882,7 @@
                   "arcAngle": 0.0,
                   "thickness": 0.24,
                   "height": 2.8,
+                  "floor": 0.0,
                   "referenceOffset": 0.12,
                   "connections": {
                     "start": [],
@@ -4866,6 +4904,7 @@
                   "arcAngle": 0.0,
                   "thickness": 0.24,
                   "height": 2.8,
+                  "floor": 0.0,
                   "referenceOffset": 0.12,
                   "connections": {
                     "start": [],
@@ -5273,6 +5312,7 @@
                     "arcAngle": 0.0,
                     "thickness": 0.24,
                     "height": 2.8,
+                    "floor": 0.0,
                     "referenceOffset": 0.12,
                     "connections": {
                       "start": [],
@@ -5413,6 +5453,7 @@
                     "arcAngle": 0.0,
                     "thickness": 0.24,
                     "height": 2.8,
+                    "floor": 0.0,
                     "referenceOffset": 0.12,
                     "connections": {
                       "start": [],
@@ -5434,6 +5475,7 @@
                     "arcAngle": 0.0,
                     "thickness": 0.24,
                     "height": 2.8,
+                    "floor": 0.0,
                     "referenceOffset": 0.12,
                     "connections": {
                       "start": [],
@@ -5800,6 +5842,7 @@
                       "arcAngle": 0.0,
                       "thickness": 0.24,
                       "height": 2.8,
+                      "floor": 0.0,
                       "referenceOffset": 0.12,
                       "connections": {
                         "start": [],
@@ -6009,6 +6052,7 @@
                     "arcAngle": 0.0,
                     "thickness": 0.24,
                     "height": 2.8,
+                    "floor": 0.0,
                     "referenceOffset": 0.12,
                     "connections": {
                       "start": [],
@@ -6030,6 +6074,7 @@
                     "arcAngle": 0.0,
                     "thickness": 0.24,
                     "height": 2.8,
+                    "floor": 0.0,
                     "referenceOffset": 0.12,
                     "connections": {
                       "start": [],
@@ -6402,6 +6447,7 @@
                       "arcAngle": 0.0,
                       "thickness": 0.24,
                       "height": 2.8,
+                      "floor": 0.0,
                       "referenceOffset": 0.12,
                       "connections": {
                         "start": [],
@@ -6521,6 +6567,7 @@
                     "arcAngle": 0.0,
                     "thickness": 0.24,
                     "height": 2.8,
+                    "floor": 0.0,
                     "referenceOffset": 0.12,
                     "connections": {
                       "start": [],
@@ -6542,6 +6589,7 @@
                     "arcAngle": 0.0,
                     "thickness": 0.24,
                     "height": 2.8,
+                    "floor": 0.0,
                     "referenceOffset": 0.12,
                     "connections": {
                       "start": [],
@@ -6902,6 +6950,7 @@
                       "arcAngle": 0.0,
                       "thickness": 0.24,
                       "height": 2.8,
+                      "floor": 0.0,
                       "referenceOffset": 0.12,
                       "connections": {
                         "start": [],
@@ -7025,6 +7074,7 @@
                     "arcAngle": 0.0,
                     "thickness": 0.24,
                     "height": 2.8,
+                    "floor": 0.0,
                     "referenceOffset": 0.12,
                     "connections": {
                       "start": [],
@@ -7046,6 +7096,7 @@
                     "arcAngle": 0.0,
                     "thickness": 0.24,
                     "height": 2.8,
+                    "floor": 0.0,
                     "referenceOffset": 0.12,
                     "connections": {
                       "start": [],
@@ -7510,6 +7561,7 @@
                       "arcAngle": 0.0,
                       "thickness": 0.24,
                       "height": 2.8,
+                      "floor": 0.0,
                       "referenceOffset": 0.12,
                       "connections": {
                         "start": [],
