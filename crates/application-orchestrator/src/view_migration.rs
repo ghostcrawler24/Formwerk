@@ -30,6 +30,7 @@ use serde_json::Value;
 
 use crate::branch_codes::branch_code_at;
 use crate::branches::{MAIN, branch_tip, comes_along};
+use crate::id_migration::none_of_the_current;
 use crate::model_commit::version_control_error;
 use crate::{CheckedSnapshot, Orchestrator, OrchestratorError};
 
@@ -178,9 +179,10 @@ impl Orchestrator {
                     message.push_str(&renamed_id_line(old, new));
                 }
             }
-            version_control
+            let committed = version_control
                 .commit_files_to_branch(folder, &branch.name, &message, &files)
-                .map_err(version_control_error)?;
+                .map_err(version_control_error);
+            none_of_the_current(committed, &branch.name, current)?;
         }
         Ok(pending)
     }

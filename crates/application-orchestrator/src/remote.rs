@@ -437,7 +437,9 @@ impl Orchestrator {
     }
 
     /// After the Fetch of „Branch aktualisieren“ of `branch` in `folder`, under the lock
-    /// again: starts the merge of the Upstream of `main`, or of `main` without one.
+    /// again: starts the merge of the Upstream of `main`, or of `main` without one. A `branch` from
+    /// before the ID system is migrated first; if that fails, nothing is merged, and the error says
+    /// why (#682, [`Orchestrator::migrate_target_branch`]).
     fn finish_update(
         &mut self,
         folder: &Path,
@@ -464,6 +466,7 @@ impl Orchestrator {
                 ),
                 None => (MAIN.to_string(), branch_tip(vc.as_ref(), folder, MAIN)?),
             };
+        self.migrate_target_branch(folder, branch, source_commit.as_deref())?;
         let head = vc.head_commit(folder).map_err(version_control_error)?;
         self.start_merge(folder, &source, source_commit, branch.to_string(), head)
     }
