@@ -5393,7 +5393,13 @@ plans: ScenePlace[];
  * Whether bodies are missing: the meshes and geometry hints there are are those of the bodies
  * built so far.
  */
-model: boolean }
+model: boolean; 
+/**
+ * How many bodies are missing, 0 without `model`: it falls with every step of
+ * [`crate::Orchestrator::draw_pending`] that builds bodies, also where nothing is drawn otherwise
+ * yet.
+ */
+bodies: number }
 /**
  * An action that reports its progress, as the UI knows it.
  */
