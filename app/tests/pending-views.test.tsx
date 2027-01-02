@@ -114,15 +114,16 @@ test("3D füllt sich nach, seine Bauteile sind schon vorher wählbar", async () 
 });
 
 test("ein Bauteil ohne Körper steht in der Liste und gilt nicht als eines ohne Zeichenwerkzeug", async () => {
-  const { backend, drawing } = await openPlan();
-  const asked = vi.spyOn(backend, "selectByCriteria");
+  const shown = musterhausBackend({ freeform: true });
+  const asked = vi.spyOn(shown, "selectByCriteria");
+  const { drawing } = await openPlan(shown);
 
-  await selectInPanel("wall-001");
+  await selectInPanel("freeform-001");
 
-  await expectHint("wall-001");
+  await expectHint("freeform-001");
   expect(asked).not.toHaveBeenCalled();
   drawing.deliverAll();
-  await expectHint("wall-001");
+  await expectHint("freeform-001");
 });
 
 test("nach einem Fehler holt der Wechsel auf ein fehlendes Geschoss es trotzdem", async () => {

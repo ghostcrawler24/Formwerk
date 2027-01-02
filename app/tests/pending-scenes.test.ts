@@ -98,12 +98,15 @@ test("der erste Zustand hat auch die Unterlage des gezeigten Grundrisses", async
 });
 
 test("der Rest kommt nacheinander, nie zwei zugleich, und ergibt den vollständigen Zustand", async () => {
-  const { backend, drawn, listen } = await opened();
+  const { backend, guard, drawn, listen } = await opened();
   const drawing = holdDrawing(backend);
   listen();
 
   for (let asked = 1; drawn.at(-1)?.pending !== undefined || drawn.length === 0; asked++) {
     await vi.waitFor(() => expect(drawing.waiting()).toBe(1));
+    // Another reason to draw does not ask a second time.
+    guard.show({ places: [{ kind: "storey", id: "storey-ground" }], model: false })();
+    await new Promise((resolve) => setTimeout(resolve, 5));
     expect(drawing.spy).toHaveBeenCalledTimes(asked);
     const before = drawn.length;
     drawing.deliver();
