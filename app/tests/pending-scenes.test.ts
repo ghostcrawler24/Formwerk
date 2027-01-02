@@ -342,19 +342,18 @@ test("viele Körperschritte ohne neues Bild sind Fortschritt, solange ihre Zahl 
 test("Schließen während einer Lieferung: nichts kommt mehr", async () => {
   const { backend, guard, drawn, listen } = await opened();
   const drawing = holdDrawing(backend);
-  const failures = vi.fn();
-  guard.meshStore.onFailure(failures);
   listen();
   await vi.waitFor(() => expect(drawing.waiting()).toBe(1));
 
   await guard.client.closeProject();
+  const meshes = vi.spyOn(backend, "meshes");
   drawing.deliverAll();
   await new Promise((resolve) => setTimeout(resolve, 20));
 
   expect(drawn).toEqual([]);
   expect(drawing.spy).toHaveBeenCalledOnce();
-  // Nor does anybody ask for the meshes of the closed project, which would be an error.
-  expect(failures).not.toHaveBeenCalled();
+  // Nor does anybody ask for the meshes of the closed project, which has none any more.
+  expect(meshes).not.toHaveBeenCalled();
 });
 
 test("ein anderes Projekt während einer Lieferung: nur seine Stücke kommen noch", async () => {

@@ -154,15 +154,13 @@ test("Strg+A in 3D nimmt ohne Körper nur, was der Umbau-Filter zeigt", async ()
   fireEvent.keyDown(document.body, { key: "F3" });
   await screen.findByRole("img", { name: "3D" });
 
-  // „Neu und Bestand“
-  fireEvent.change(
-    within(screen.getByRole("main")).getByRole("combobox", { name: "Umbau-Filter" }),
-    { target: { value: "renovation-filter-002" } },
-  );
-  await waitFor(() => {
-    fireEvent.keyDown(document.body, { key: "a", ctrlKey: true });
-    expect(document.querySelector(".statusbar-hint")).toHaveTextContent("2 Bauteile ausgewählt");
-  });
+  const filter = within(screen.getByRole("main")).getByRole("combobox", { name: "Umbau-Filter" });
+  fireEvent.change(filter, { target: { value: "renovation-filter-002" } });
+  await waitFor(() => expect(filter).toHaveDisplayValue("Neu und Bestand"));
+
+  fireEvent.keyDown(document.body, { key: "a", ctrlKey: true });
+
+  await expectHint("2 Bauteile ausgewählt");
 });
 
 /** Draws a Markierungsbereich from `from` to `to` in the plan around the middle of wall-001. */
