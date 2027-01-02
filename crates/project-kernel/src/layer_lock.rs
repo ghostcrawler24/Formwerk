@@ -19,6 +19,7 @@ use serde_json::Value;
 
 use crate::change_description::ChangeDescription;
 use crate::component_kind::ComponentKind;
+use crate::connection::without_connections;
 use crate::representation::{EntityKind, string_field};
 use crate::validation::ValidationDiagnostic;
 use crate::{CadAttribute, CadAttributeKind, ChangeEntry, ProjectSnapshot};
@@ -97,15 +98,6 @@ fn locked_layer<'s>(snapshot: &'s ProjectSnapshot, object: &Value) -> Option<&'s
     snapshot
         .cad_attribute_of(CadAttributeKind::Layer, layer)
         .filter(|layer| layer.json().get("locked").and_then(Value::as_bool) == Some(true))
-}
-
-/// The record `object` without `references.connections`.
-fn without_connections(object: &Value) -> Value {
-    let mut object = object.clone();
-    if let Some(references) = object.get_mut("references").and_then(Value::as_object_mut) {
-        references.shift_remove("connections");
-    }
-    object
 }
 
 /// What the message calls the 3D Object `object`, e.g. „Die Wand“.
