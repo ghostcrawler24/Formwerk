@@ -27,6 +27,7 @@ import type {
   WorkingChanges,
 } from "../BackendClient";
 import type { JsonValue } from "../bindings";
+import { OPENING_DETAILS, type OpeningDetail } from "../OpeningDetails";
 import { roundCoordinate } from "../../plan/WallPlan";
 import { mockAttributeParameters, mockRecordPath } from "./Attributes";
 import { commentRecord, commentRecordPath, commentThreads } from "./Comments";
@@ -48,11 +49,9 @@ import { TYPE_REF } from "./OpeningTypes";
 import {
   findPart,
   isValueOf,
-  MOCK_OPENING_DETAILS,
   partParameters,
   partsOf,
   recordedDetail,
-  type MockOpeningDetail,
 } from "./PartDetails";
 import { MOCK_RENOVATION_STATUS } from "./RenovationStatus";
 import { undrawnAmong, type MockListedComponent } from "./Undrawn";
@@ -360,7 +359,7 @@ function detailsRecord(state: MockProjectState, opening: SceneOpening): { [key: 
   const own = comparedValues(state, entityId);
   const promoted = partsOf(state, entityId).map(({ detail }) => detail);
   return Object.fromEntries(
-    MOCK_OPENING_DETAILS.filter((detail) => detail.host === kind && !promoted.includes(detail)).flatMap(
+    OPENING_DETAILS.filter((detail) => detail.host === kind && !promoted.includes(detail)).flatMap(
       (detail) => {
         const values = recordedDetail(detail, own);
         return values === undefined ? [] : [[detail.field, values as JsonValue]];
@@ -382,7 +381,7 @@ function ownRecord(
   wanted: (key: string) => boolean,
 ): { [key: string]: JsonValue } {
   const ofDetail = (key: string) =>
-    MOCK_OPENING_DETAILS.some((detail) => detail.field === key || isValueOf(detail, key));
+    OPENING_DETAILS.some((detail) => detail.field === key || isValueOf(detail, key));
   return Object.fromEntries(
     Object.entries(comparedValues(state, id)).flatMap(([key, value]) =>
       value === null || ["width", "height", TYPE_REF].includes(key) || ofDetail(key) || !wanted(key)
@@ -418,7 +417,7 @@ function promotedRecord(state: MockProjectState, id: string): JsonValue | null {
 /** The record of a promoted detail with `values`, like `part_record` of the kernel (#647). */
 export function partRecord(
   hostRef: string,
-  { name, label, field }: MockOpeningDetail,
+  { name, label, field }: OpeningDetail,
   values: { [key: string]: JsonValue },
   description?: string,
 ): { [key: string]: JsonValue } {
@@ -433,9 +432,9 @@ export function partRecord(
 }
 
 /**
- * The connections in the `references` of a wall with `connections` as the kernel writes them (`connection.rs`): per
- * end the wall ends it is connected to, then the walls on whose body it lies (`end: "body"`),
- * then the ends on its own body; without `connections` when there are none.
+ * The connections in the `references` of a wall with `connections` as the kernel writes them
+ * (`connection.rs`): per end the wall ends it is connected to, then the walls on whose body it
+ * lies (`end: "body"`), then the ends on its own body; without `connections` when there are none.
  */
 function wallConnections(connections: WallConnections): { [key: string]: JsonValue } {
   const entry = (wallRef: string, end: string) => ({ wallRef, end });

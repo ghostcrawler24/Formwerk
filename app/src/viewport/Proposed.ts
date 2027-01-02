@@ -11,7 +11,8 @@ import {
   Vector3,
 } from "three";
 
-import { componentsOf, piecesOf } from "./MeshParts";
+import { componentsOf } from "./MeshOwners";
+import { piecesOf } from "./MeshParts";
 import type { MeshTable } from "./MeshTable";
 import { edges } from "./PlanGeometry";
 import type { ViewportMesh, ViewportMeshPart } from "./ViewportTypes";

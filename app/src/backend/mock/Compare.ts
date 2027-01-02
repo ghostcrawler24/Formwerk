@@ -16,9 +16,10 @@ import type {
   StoreyScene,
   WorkingChange,
 } from "../BackendClient";
+import { componentsOf } from "../../viewport/MeshOwners";
 import type { MockAttributeEntry } from "./Attributes";
 import { storeyMissingOnBranch } from "./Branches";
-import { shownIn, withTheirOpenings } from "./MeshParts";
+import { withTheirOpenings } from "./MeshParts";
 import type { MockProjectState } from "./MockProject";
 import type { MockPlans } from "./SavedViews";
 import { derivedState } from "./Scene";
@@ -80,7 +81,7 @@ export function compareScene(
   const base = committed === null ? undefined : sceneOf(withLayersOf(committed.state, subject.state));
   const changes = workingChanges(committed?.state ?? null, subject.state).entries;
   const ids = (of: StoreyScene | undefined) => [
-    ...(of?.meshes ?? []).flatMap(shownIn),
+    ...(of?.meshes ?? []).flatMap(componentsOf),
     ...(of?.walls ?? []).map(({ entityId }) => entityId),
   ];
   const onStorey = new Set([...ids(scene), ...ids(base)]);
@@ -115,7 +116,7 @@ export function compareModelScene(
   const scene = modelOf(current);
   const base = committed === null ? undefined : modelOf(withLayersOf(committed.state, current));
   const changes = workingChanges(committed?.state ?? null, current).entries;
-  const shown = new Set([...scene.meshes, ...(base?.meshes ?? [])].flatMap(shownIn));
+  const shown = new Set([...scene.meshes, ...(base?.meshes ?? [])].flatMap(componentsOf));
   const marks = marksOf(changes).filter(({ entityId }) => shown.has(entityId));
   const fromBase = new Set(
     marks.filter(({ change }) => change !== "added").map(({ entityId }) => entityId),

@@ -1,18 +1,7 @@
 import { BufferAttribute, BufferGeometry } from "three";
 
+import { componentsOf, type MeshOwners } from "./MeshOwners";
 import type { BuiltMesh } from "./MeshTable";
-import type { ViewportMeshPart } from "./ViewportTypes";
-
-/** What a mesh says of the components it shows: its own and the promoted details in it (#646). */
-interface MeshOwners {
-  readonly entityId: string;
-  readonly parts?: readonly ViewportMeshPart[] | null;
-}
-
-/** The IDs of the components `mesh` shows: its own, then its promoted details. */
-export function componentsOf(mesh: MeshOwners): string[] {
-  return [mesh.entityId, ...(mesh.parts ?? []).map(({ entityId }) => entityId)];
-}
 
 /**
  * The component each of the groups `groups` of `mesh` belongs to: the promoted detail that names
@@ -48,8 +37,8 @@ export function withHosts(
 
 /**
  * `marks` with one for the opening, by `hosts`, of each promoted detail among them that has none
- * itself, for a floor plan (see {@link withHosts}): `change`, as something in the opening changed, whatever was
- * done to the detail. `marks` itself without such a detail.
+ * itself, for a floor plan (see {@link withHosts}): `change`, as something in the opening changed,
+ * whatever was done to the detail. `marks` itself without such a detail.
  */
 export function withHostMarks<Mark extends { readonly entityId: string; readonly change: string }>(
   marks: readonly Mark[],

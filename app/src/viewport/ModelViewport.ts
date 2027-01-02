@@ -86,8 +86,8 @@ import {
   type ViewportComparisonContent,
   type ViewportModelComparison,
 } from "./Comparison";
+import { componentsOf } from "./MeshOwners";
 import {
-  componentsOf,
   cornersOf,
   hasFace,
   ownersOf,

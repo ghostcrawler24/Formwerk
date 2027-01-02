@@ -630,7 +630,7 @@ function formatQuantity(value: number): string {
  * The components of the open project, loaded anew after every change that can add, delete or
  * rename components or change what the list says of them; the same list as long as it is equal.
  */
-export function useComponentList(): readonly ComponentEntry[] {
+function useComponentList(): readonly ComponentEntry[] {
   const loadComponents = useComponentListLoader();
   const [entries, setEntries] = useKeptState<readonly ComponentEntry[]>([]);
   useAnswerEffect(

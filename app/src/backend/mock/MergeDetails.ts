@@ -13,6 +13,7 @@
  */
 
 import type { JsonValue, MergeEntry, ParameterChange, ParameterConflict } from "../bindings";
+import { OPENING_DETAILS, type OpeningDetail } from "../OpeningDetails";
 import { idForm } from "./Ids";
 import {
   merged3,
@@ -27,9 +28,7 @@ import { highestNumber, numberedId, type MockProjectState } from "./MockProject"
 import {
   detailNamed,
   isSwitched,
-  MOCK_OPENING_DETAILS,
   partsOf,
-  type MockOpeningDetail,
 } from "./PartDetails";
 import { mockRecords, parameterChanges, partRecord, sameJson } from "./WorkingChanges";
 
@@ -41,7 +40,7 @@ const NOT_PROMOTED = "notPromoted";
 /** One detail of one opening, with the ID its `part` has on every side that has it. */
 interface Slot {
   readonly host: string;
-  readonly detail: MockOpeningDetail;
+  readonly detail: OpeningDetail;
   readonly part: string;
 }
 
@@ -68,7 +67,7 @@ function parametersOf(json: Json): Json {
 }
 
 /** The values of `detail` in its `part` `json`. */
-function valuesIn(detail: MockOpeningDetail, json: Json): Json {
+function valuesIn(detail: OpeningDetail, json: Json): Json {
   return (parametersOf(json)[detail.field] ?? {}) as Json;
 }
 
@@ -82,7 +81,7 @@ export function openingKind(record: ResultRecord | undefined): "window" | "door"
 export function slotOf(
   records: ReadonlyMap<string, ResultRecord>,
   part: ResultRecord,
-): { host: string; detail: MockOpeningDetail } | null {
+): { host: string; detail: OpeningDetail } | null {
   const { name, hostId, record } = part.record;
   if (name !== "Detail" || hostId === null || record === null) {
     return null;
@@ -128,13 +127,13 @@ function putIntoHost(records: Records, slot: Slot, field: JsonValue | undefined)
 }
 
 /** What „Detail zurücknehmen“ of the `part` `json` leaves at the field of its opening. */
-function takenBack(detail: MockOpeningDetail, json: Json): JsonValue | undefined {
+function takenBack(detail: OpeningDetail, json: Json): JsonValue | undefined {
   const values = valuesIn(detail, json);
   return Object.keys(values).length > 0 || isSwitched(detail) ? values : undefined;
 }
 
 /** The field of the opening with the values of `held`. */
-function inHost(detail: MockOpeningDetail, held: Held): JsonValue | undefined {
+function inHost(detail: OpeningDetail, held: Held): JsonValue | undefined {
   return held.at === "part" ? takenBack(detail, jsonOf(held.part!)) : held.field;
 }
 
@@ -167,7 +166,7 @@ export class MergeDetails {
     }
     for (const { attributes } of Object.values(sides) as MockProjectState[]) {
       for (const { id, values } of attributes.windowType) {
-        for (const { field } of MOCK_OPENING_DETAILS.filter(isSwitched)) {
+        for (const { field } of OPENING_DETAILS.filter(isSwitched)) {
           if (values[field] === true) {
             this.#types.add(`${id} ${field}`);
           }

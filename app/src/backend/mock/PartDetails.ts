@@ -16,29 +16,23 @@ import type { MockProjectState } from "./MockProject";
 import { MOCK_WINDOW_PARAMETERS, type MockWindowParameters } from "./Openings";
 import { undrawnAmong, type MockListedComponent } from "./Undrawn";
 
-/** A detail of a window or door, like `OpeningDetail` of the kernel. */
-export type MockOpeningDetail = OpeningDetail;
-
-/** The details of windows and doors, in the order of the kernel's table. */
-export const MOCK_OPENING_DETAILS = OPENING_DETAILS;
-
 /** The detail with the name `name`; `undefined` for a name of none. */
-export function detailNamed(name: string | undefined): MockOpeningDetail | undefined {
-  return MOCK_OPENING_DETAILS.find((detail) => detail.name === name);
+export function detailNamed(name: string | undefined): OpeningDetail | undefined {
+  return OPENING_DETAILS.find((detail) => detail.name === name);
 }
 
 /** Whether the parameter `key` is a value of `detail`; the switch of a sill is one of the window. */
-export function isValueOf(detail: MockOpeningDetail, key: string): boolean {
+export function isValueOf(detail: OpeningDetail, key: string): boolean {
   return key.startsWith(`${detail.field}.`);
 }
 
 /** Whether an opening can be without `detail` by a switch: a sill. */
-export function isSwitched(detail: MockOpeningDetail): boolean {
+export function isSwitched(detail: OpeningDetail): boolean {
   return detail.field.startsWith("sill");
 }
 
 /** Whether an opening with the values `resolved`, those of its type among them, has `detail`. */
-export function hasDetail(detail: MockOpeningDetail, resolved: MockWindowParameters): boolean {
+export function hasDetail(detail: OpeningDetail, resolved: MockWindowParameters): boolean {
   if (isSwitched(detail)) {
     return resolved[detail.field] === true;
   }
@@ -49,7 +43,7 @@ export function hasDetail(detail: MockOpeningDetail, resolved: MockWindowParamet
 export interface MockPart {
   readonly id: string;
   readonly hostId: string;
-  readonly detail: MockOpeningDetail;
+  readonly detail: OpeningDetail;
 }
 
 /** What of the state of the mock has its promoted details. */
@@ -116,7 +110,7 @@ export function partHasNoType({ id, hostId, detail }: MockPart): string {
 export const PART = "part";
 
 /** The parameters of the openings of `detail` that are values of it, at its `part`. */
-function detailParameters(detail: MockOpeningDetail): ParameterDefinition[] {
+function detailParameters(detail: OpeningDetail): ParameterDefinition[] {
   const list = detail.host === "door" ? MOCK_DOOR_PARAMETERS : MOCK_WINDOW_PARAMETERS;
   return list
     .filter(({ key }) => isValueOf(detail, key))
@@ -131,14 +125,14 @@ function detailParameters(detail: MockOpeningDetail): ParameterDefinition[] {
 }
 
 /** The parameter list of a promoted detail, of `detail` or of any, as the kernel describes it. */
-export function partParameters(detail?: MockOpeningDetail): ParameterDefinition[] {
+export function partParameters(detail?: OpeningDetail): ParameterDefinition[] {
   const part: ParameterDefinition = {
     key: PART,
     label: "Detail",
     group: "general",
     kind: "choice",
     attributeKind: null,
-    options: MOCK_OPENING_DETAILS.map(({ name, label }) => ({ value: name, label })),
+    options: OPENING_DETAILS.map(({ name, label }) => ({ value: name, label })),
     optional: false,
     min: null,
     max: null,
@@ -147,7 +141,7 @@ export function partParameters(detail?: MockOpeningDetail): ParameterDefinition[
     readOnly: true,
   };
   const description = MOCK_WINDOW_PARAMETERS.filter(({ key }) => key === "description");
-  const details = detail === undefined ? MOCK_OPENING_DETAILS : [detail];
+  const details = detail === undefined ? OPENING_DETAILS : [detail];
   return [part, ...details.flatMap(detailParameters), ...description];
 }
 
@@ -162,7 +156,7 @@ type RecordValue =
  * it has not, `undefined` for nothing.
  */
 export function recordedDetail(
-  detail: MockOpeningDetail,
+  detail: OpeningDetail,
   own: MockWindowParameters,
 ): { [key: string]: RecordValue } | null | undefined {
   const keys = Object.keys(own).filter((key) => isValueOf(detail, key));
@@ -197,7 +191,7 @@ export function recordedDetail(
  * {@link recordedDetail} would give for them.
  */
 export function withRecordedDetail(
-  detail: MockOpeningDetail,
+  detail: OpeningDetail,
   own: MockWindowParameters,
   record: unknown,
 ): MockWindowParameters {
@@ -230,7 +224,7 @@ export function withRecordedDetail(
 }
 
 /** Whether the record has the value `key` of `detail` beside the others of `own`. */
-function applies(detail: MockOpeningDetail, key: string, own: MockWindowParameters): boolean {
+function applies(detail: OpeningDetail, key: string, own: MockWindowParameters): boolean {
   if (key === "frame.sides") {
     return false;
   }
