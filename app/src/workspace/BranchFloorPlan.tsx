@@ -30,6 +30,7 @@ import { ContextMenu, type ContextMenuItem } from "./ContextMenu";
 import { requestBranchSwitch } from "./GitBranches";
 import type { InputAids } from "./InputAids";
 import { MEASURE_TOOL, useMeasureTool } from "./MeasureTool";
+import { announceModelCommit } from "./ModelCommitDialog";
 import { useObjectSettingsDialog } from "./ObjectSettingsDialog";
 import { OverlayChoice, overlayBranches, useOverlays } from "./Overlays";
 import type { PointerField } from "./PointerField";
@@ -198,7 +199,12 @@ export function BranchFloorPlan({
     busy.current = true;
     void backend
       .takeOverFromBranch(branch, [...tools.selection.ids])
-      .then(handleChange)
+      .then((result) => {
+        // The core migrates a branch from before first (#682), also if it refuses afterwards: that
+        // is a commit on the branch, so whatever shows it loads anew with the new IDs.
+        announceModelCommit();
+        return handleChange(result);
+      })
       .finally(() => {
         busy.current = false;
       });
