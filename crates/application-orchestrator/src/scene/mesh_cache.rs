@@ -13,7 +13,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use geometry::CUT_PLANE_HEIGHT;
+use geometry::{CUT_PLANE_HEIGHT, GeometryEngine};
 use project_kernel::{
     DerivedModel, LayerStates, ProjectSnapshot, Storey, derive_surfaces, objects_locked_for_ai,
     objects_on_locked_layers, objects_on_wireframe_layers,
