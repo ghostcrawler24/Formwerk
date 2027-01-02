@@ -40,7 +40,14 @@ function musterhaus({ upper = false } = {}): ProjectState {
     ],
     scenes: [
       ...project.scenes,
-      { storeyId: "storey-001", meshes: [], walls: [], surfaces: [], ...MOCK_EMPTY_PLAN },
+      {
+        storeyId: "storey-001",
+        parts: [],
+        meshes: [],
+        walls: [],
+        surfaces: [],
+        ...MOCK_EMPTY_PLAN,
+      },
     ],
   };
 }

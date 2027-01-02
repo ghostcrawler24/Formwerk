@@ -1,0 +1,73 @@
+import { vi } from "vitest";
+
+import { MockBackendClient, mockProject, mockStoreyScene } from "../src/backend/MockBackendClient";
+
+// Projects whose core puts off what nobody sees (#667), for the tests of its deliveries.
+
+export const FOLDER = "C:\\Projekte\\Musterhaus";
+
+/**
+ * Musterhaus with a wall on each of three Storeys: wall-001 on the Erdgeschoss, wall-002 on the
+ * Obergeschoss and wall-003 on the Dachgeschoss. With `defersDrawing`, the mock answers like the
+ * desktop app; without it, every answer has all.
+ */
+export function musterhausBackend(defersDrawing = true): MockBackendClient {
+  const project = mockProject(FOLDER, "Musterhaus");
+  project.storeys = [
+    { id: "storey-ground", name: "Erdgeschoss", elevation: 0, height: 3 },
+    { id: "storey-upper", name: "Obergeschoss", elevation: 3, height: 3 },
+    { id: "storey-roof", name: "Dachgeschoss", elevation: 6, height: 3 },
+  ];
+  const wall = (entityId: string, elevation: number) => ({
+    entityId,
+    start: { x: 0, y: 0 },
+    end: { x: 4, y: 0 },
+    measures: { elevation },
+  });
+  project.scenes = [
+    mockStoreyScene("storey-ground", [wall("wall-001", 0)]),
+    mockStoreyScene("storey-upper", [wall("wall-002", 3)]),
+    mockStoreyScene("storey-roof", [wall("wall-003", 6)]),
+  ];
+  return new MockBackendClient({
+    recentProjects: [{ folder: FOLDER, name: "Musterhaus", lastOpened: "2026-10-18T09:30:00Z" }],
+    folders: {
+      [FOLDER]: {
+        project,
+        components: [
+          { id: "wall-001", objectType: "wall", storeyId: "storey-ground" },
+          { id: "wall-002", objectType: "wall", storeyId: "storey-upper" },
+          { id: "wall-003", objectType: "wall", storeyId: "storey-roof" },
+        ],
+      },
+    },
+    defersDrawing,
+  });
+}
+
+/**
+ * Holds every `drawPending` of `backend`: the mock draws the piece when it is asked, as the core
+ * does, and its answer arrives with `deliver`, one call each. `waiting` counts those on their way.
+ */
+export function holdDrawing(backend: MockBackendClient) {
+  const real = backend.drawPending.bind(backend);
+  const waiting: (() => void)[] = [];
+  let open = false;
+  const spy = vi.spyOn(backend, "drawPending").mockImplementation(async () => {
+    const answer = await real();
+    if (!open) {
+      await new Promise<void>((resolve) => waiting.push(resolve));
+    }
+    return answer;
+  });
+  return {
+    spy,
+    waiting: () => waiting.length,
+    deliver: () => waiting.shift()?.(),
+    /** Delivers what waits, and all that comes after it at once. */
+    deliverAll: () => {
+      open = true;
+      waiting.splice(0).forEach((deliver) => deliver());
+    },
+  };
+}

@@ -70,6 +70,11 @@ function OpenProjectOrStart() {
   const closed = useCallback(() => show(null), [show]);
   // A state that arrives after its project was closed opens nothing again.
   const changed = useCallback((state: ProjectState) => openStore.current?.take(state), []);
+  // What the core draws behind, e.g. the other Storeys after the opening (#667).
+  useEffect(
+    () => (store === null ? undefined : activity.onDrawn(changed)),
+    [store, activity, changed],
+  );
   // The backend has this project open now: without its meshes, the picture of another one, whose
   // changes would go to this one, must not stay either.
   const opened = useCallback(

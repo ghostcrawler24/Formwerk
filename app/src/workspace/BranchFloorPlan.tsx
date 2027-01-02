@@ -548,6 +548,7 @@ function emptyScene(storeyId: string): StoreyScene {
     meshes: [],
     walls: [],
     surfaces: [],
+    parts: [],
     cutPolygons: [],
     outlines: [],
     hatchPatterns: [],

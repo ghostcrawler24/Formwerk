@@ -4,6 +4,7 @@ import type {
   ProjectState,
   Result,
   SavedViewSetting,
+  StoreyScene,
 } from "../src/backend/BackendClient";
 import { LastState } from "../src/backend/DisplayChange";
 import type { MockBackendClient } from "../src/backend/MockBackendClient";
@@ -12,6 +13,27 @@ import type { MockBackendClient } from "../src/backend/MockBackendClient";
  * Another setting of a view answers only with what is drawn otherwise (#666). A test that asks the
  * mock directly, without the guard of the app, reads the state after it with these.
  */
+
+/** `state` as the core sends it: the lists the mock leaves out where they are empty. */
+export function complete(state: ProjectState): ProjectState {
+  const of = (scene: StoreyScene): StoreyScene => ({
+    ...scene,
+    slabs: scene.slabs ?? [],
+    openings: scene.openings ?? [],
+    stairs: scene.stairs ?? [],
+    penSetId: scene.penSetId ?? null,
+  });
+  return {
+    ...state,
+    scenes: state.scenes.map(of),
+    viewScenes: state.viewScenes?.map(({ viewId, scene, sceneBelow }) => ({
+      viewId,
+      scene: of(scene),
+      sceneBelow: sceneBelow == null ? undefined : of(sceneBelow),
+    })),
+    scenesBelow: state.scenesBelow?.map(({ storeyId, scene }) => ({ storeyId, scene: of(scene) })),
+  };
+}
 
 /** The state of the project once `changed`, a setting of a view, is done, or its error. */
 async function stateAfter(

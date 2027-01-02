@@ -50,7 +50,14 @@ function musterhaus(walls = [WALL_001, WALL_002]): ProjectState {
       surfaces: [],
       ...MOCK_EMPTY_PLAN,
     }),
-    { storeyId: "storey-upper", meshes: [], walls: [], surfaces: [], ...MOCK_EMPTY_PLAN },
+    {
+      storeyId: "storey-upper",
+      parts: [],
+      meshes: [],
+      walls: [],
+      surfaces: [],
+      ...MOCK_EMPTY_PLAN,
+    },
   ];
   return project;
 }

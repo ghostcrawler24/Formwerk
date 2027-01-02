@@ -15,6 +15,7 @@ import type {
   SceneWall,
   StoreyScene,
 } from "../BackendClient";
+import type { ScenePart } from "../bindings";
 import type { Point } from "../../plan/Plane";
 import { ringPolyline, signedArea } from "../../plan/Polygon";
 import { slopeArrowLines } from "../../plan/SlopeArrow";
@@ -248,17 +249,33 @@ export function mockStoreyScene(
   storeyId: string,
   walls: readonly MockWall[] = [],
 ): MockStoreyScene {
+  const meshes = walls.map(({ entityId, start, end, measures }) =>
+    mockWallMesh(entityId, start, end, measures),
+  );
   return withMockPlan({
     storeyId,
-    meshes: walls.map(({ entityId, start, end, measures }) =>
-      mockWallMesh(entityId, start, end, measures),
-    ),
+    parts: partsOf({ meshes }),
+    meshes,
     surfaces: [],
     ...MOCK_EMPTY_PLAN,
     walls: walls.map(({ entityId, start, end, measures }) =>
       mockSceneWall(entityId, start, end, measures),
     ),
   });
+}
+
+/**
+ * The components a floor plan shows (#667): each with a mesh, and the windows and doors, also those
+ * without one.
+ */
+export function partsOf({ meshes, openings }: Pick<StoreyScene, "meshes" | "openings">): ScenePart[] {
+  const parts = new Map<string, ScenePart>();
+  for (const { entityId, locked = false, aiAccess = "free" } of [...meshes, ...(openings ?? [])]) {
+    if (!parts.has(entityId)) {
+      parts.set(entityId, { entityId, locked, aiAccess });
+    }
+  }
+  return [...parts.values()];
 }
 
 /** The data of a straight wall from `start` to `end` without connections, as the core sends it. */
@@ -896,7 +913,8 @@ export function derivedState(
       // Lines only (#593).
       .map((scene) => (style === "wireframe" ? { ...scene, cutPolygons: [], hatchPatterns: [] } : scene))
       .map((scene) => withPlanPens(state, display, display.renovation, looks.byComponent, scene))
-      .map((scene) => withPlanKeys(scene, state.meshes));
+      .map((scene) => withPlanKeys(scene, state.meshes))
+      .map((scene) => ({ ...scene, parts: partsOf(scene) }));
     return { scenes, inPlan };
   };
   // Each display once: most Storeys have the standards.

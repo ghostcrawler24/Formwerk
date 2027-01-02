@@ -83,6 +83,45 @@ export function piecesOf(scene: StoreyScene): ComponentPieces[] {
   return [...byId.values()];
 }
 
+/**
+ * `state`, with the bodies of `before` in 3D for components whose own are not built yet (#667), so
+ * that a changed wall does not vanish from the model until its new body is there. Only for those a
+ * floor plan still shows: a deleted one goes at once. With another Umbau-Filter for 3D nobody can
+ * tell what it hides from what is missing, so there nothing is kept.
+ */
+function withBodiesOf(before: ProjectState | null, state: ProjectState): ProjectState {
+  if (
+    state.pending?.model !== true ||
+    before?.folder !== state.folder ||
+    before.renovationFilter !== state.renovationFilter
+  ) {
+    return state;
+  }
+  const { meshes, surfaces } = state.allStoreysScene;
+  const built = new Set(meshes.map(({ entityId }) => entityId));
+  const there = new Set(
+    state.scenes.flatMap(({ parts }) => parts.map(({ entityId }) => entityId)),
+  );
+  const kept = before.allStoreysScene.meshes.filter(
+    ({ entityId }) => there.has(entityId) && !built.has(entityId),
+  );
+  if (kept.length === 0) {
+    return state;
+  }
+  const named = new Set(surfaces.map(({ id }) => id));
+  return {
+    ...state,
+    allStoreysScene: {
+      ...state.allStoreysScene,
+      meshes: [...meshes, ...kept],
+      surfaces: [
+        ...surfaces,
+        ...before.allStoreysScene.surfaces.filter(({ id }) => !named.has(id)),
+      ],
+    },
+  };
+}
+
 /** What the UI has of the components since the last whole state. */
 class KnownComponents {
   /** The `sceneRevision` of that state. */
@@ -133,25 +172,40 @@ function known<T>(value: T | undefined | null): T {
  * gives shares what stayed the same with the state before; none of it is ever changed.
  */
 export class LastState {
+  /** As the core has it, which counts along by it. */
   #state: ProjectState | null = null;
   #known: KnownComponents | null = null;
+  /** The same for the views, see {@link shown}. */
+  #shown: ProjectState | null = null;
 
-  /** The whole state `state` came. */
-  take(state: ProjectState): void {
-    this.#state = state;
+  /** What the views show of it, the same object until the next one; `null` without a project. */
+  get shown(): ProjectState | null {
+    return this.#shown;
+  }
+
+  /** The whole state `state` came; what the views show of it. */
+  take(state: ProjectState): ProjectState {
     this.#known = null;
+    return this.#show(state);
+  }
+
+  #show(state: ProjectState): ProjectState {
+    this.#state = state;
+    this.#shown = withBodiesOf(this.#shown, state);
+    return this.#shown;
   }
 
   /** No project is open any more: until the next whole state no change fits. */
   forget(): void {
     this.#state = null;
+    this.#shown = null;
     this.#known = null;
   }
 
   /**
-   * The state after `change`; `null` if that is not made for the state that came last, e.g. since
-   * an answer before it is still on its way, or names something nobody has. Then only a whole
-   * state helps, and the last one stays as it is.
+   * The state after `change`, for the views; `null` if that is not made for the state that came
+   * last, e.g. since an answer before it is still on its way, or names something nobody has. Then
+   * only a whole state helps, and the last one stays as it is.
    */
   after(change: DisplayChange): ProjectState | null {
     const before = this.#state;
@@ -164,9 +218,12 @@ export class LastState {
     if (this.#known?.since !== change.knownSince) {
       return null;
     }
+    if (change.sceneRevision === change.basedOn && samePending(before, change)) {
+      // Only some bodies more, whose scenes come with the last of them (#667).
+      return this.#shown;
+    }
     try {
-      this.#state = applied(before, change, this.#known);
-      return this.#state;
+      return this.#show(applied(before, change, this.#known));
     } catch (error) {
       if (!(error instanceof Unknown)) {
         throw error;
@@ -177,12 +234,23 @@ export class LastState {
   }
 }
 
+/** Whether after `change` the same is missing as in `before`. */
+function samePending(before: ProjectState, change: DisplayChange): boolean {
+  const [was, is] = [before.pending ?? null, change.pending ?? null];
+  return was === null || is === null
+    ? was === is
+    : was.model === is.model &&
+        was.plans.length === is.plans.length &&
+        was.plans.every((place, index) => placeName(place) === placeName(is.plans[index]!));
+}
+
 function applied(
   before: ProjectState,
   change: DisplayChange,
   components: KnownComponents,
 ): ProjectState {
   const { sceneRevision, geometryHints, storeys, views, savedViews, renovationFilter } = change;
+  const { pending = null } = change;
   // One after the other, before 3D: each may name data that came with one before it.
   const drawn = new Map(
     change.scenes.map((display) => [
@@ -228,6 +296,11 @@ function applied(
   };
   if (scenesBelow.length === 0) {
     delete state.scenesBelow;
+  }
+  if (pending === null) {
+    delete state.pending;
+  } else {
+    state.pending = pending;
   }
   return state;
 }
@@ -280,6 +353,7 @@ function sceneOf(display: SceneDisplay, components: KnownComponents): StoreyScen
     openings: all(({ opening }) => opening),
     stairs: all(({ stair }) => stair),
     planKeys,
+    parts: display.parts,
   };
 }
 

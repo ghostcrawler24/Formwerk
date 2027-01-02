@@ -10,6 +10,7 @@ import type {
 import { MOCK_NEW_PROJECT_PEN_SETS } from "../src/backend/mock/Attributes";
 import { LastState } from "../src/backend/DisplayChange";
 import { MockBackendClient, mockProject, mockStoreyScene } from "../src/backend/MockBackendClient";
+import { complete } from "./displaySupport";
 
 /*
  * Eine andere Darstellung antwortet nur mit dem, was anders gezeichnet wird (#666, ADR 0024): Die
@@ -85,27 +86,6 @@ async function house(): Promise<{ backend: MockBackendClient; state: ProjectStat
   );
   await ok(backend.createSavedView({ viewId: GROUND, name: "Umbau", scale: 50 }));
   return { backend, state: await ok(backend.openSavedView(SAVED)) };
-}
-
-/** `state` as the core sends it: the lists the mock leaves out where they are empty. */
-function complete(state: ProjectState): ProjectState {
-  const of = (scene: StoreyScene): StoreyScene => ({
-    ...scene,
-    slabs: scene.slabs ?? [],
-    openings: scene.openings ?? [],
-    stairs: scene.stairs ?? [],
-    penSetId: scene.penSetId ?? null,
-  });
-  return {
-    ...state,
-    scenes: state.scenes.map(of),
-    viewScenes: state.viewScenes?.map(({ viewId, scene, sceneBelow }) => ({
-      viewId,
-      scene: of(scene),
-      sceneBelow: sceneBelow == null ? undefined : of(sceneBelow),
-    })),
-    scenesBelow: state.scenesBelow?.map(({ storeyId, scene }) => ({ storeyId, scene: of(scene) })),
-  };
 }
 
 test("another Pen Set brings its tables and no component, and leaves all other scenes the same objects", async () => {

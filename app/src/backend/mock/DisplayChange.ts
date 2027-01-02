@@ -1,6 +1,8 @@
 import type { ProjectState, StoreyScene } from "../BackendClient";
 import type { ComponentRecord, DisplayChange, SceneDisplay, ScenePlace } from "../bindings";
 import { piecesOf, placedScenes, placeName, recordsOf, recordsOfModel } from "../DisplayChange";
+import type { ShownPlans } from "../ShownPlans";
+import { MockDeferredScenes } from "./DeferredScenes";
 
 /*
  * What another setting of a view answers in the mock (#666, ADR 0024), like
@@ -19,9 +21,32 @@ export class MockSentState {
   #knownSince = 0;
   /** `null` right after a whole state. */
   #known: Known | null = null;
+  /** What is drawn so far; `null` if every answer has all of it. */
+  readonly #deferred: MockDeferredScenes | null;
 
-  /** The whole state `state` goes out; it gives it back. */
-  whole(state: ProjectState): ProjectState {
+  /** With `defers`, it puts off what the app does not show, like the desktop app (#667). */
+  constructor(defers = false) {
+    this.#deferred = defers ? new MockDeferredScenes() : null;
+  }
+
+  /** Another project is opened. */
+  opens(): void {
+    this.#deferred?.opens();
+  }
+
+  /** What the app shows from now on. */
+  show(shown: ShownPlans): void {
+    this.#deferred?.show(shown);
+  }
+
+  /** The next piece of the complete state `full` that did not go out yet. */
+  next(full: ProjectState): DisplayChange {
+    return this.#changeTo(this.#deferred?.next(full) ?? full);
+  }
+
+  /** The complete state `full` goes out, as far as it is drawn; it gives that back. */
+  whole(full: ProjectState): ProjectState {
+    const state = this.#deferred?.answer(full) ?? full;
     this.#goesOut(state);
     this.#knownSince = this.#revision;
     this.#known = null;
@@ -38,8 +63,15 @@ export class MockSentState {
     this.#state = state;
   }
 
-  /** What `after` draws otherwise than what went out last; the UI has it from now on. */
-  change(after: ProjectState): DisplayChange {
+  /**
+   * What the complete state `full` draws otherwise than what went out last, as far as it is drawn;
+   * the UI has it from now on.
+   */
+  change(full: ProjectState): DisplayChange {
+    return this.#changeTo(this.#deferred?.answer(full) ?? full);
+  }
+
+  #changeTo(after: ProjectState): DisplayChange {
     const before = this.#state ?? after;
     const known = (this.#known ??= new Known(before));
     const basedOn = this.#revision;
@@ -60,6 +92,7 @@ export class MockSentState {
         .map(({ place }) => place)
         .filter((place) => !there.has(placeName(place))),
       ...(same(before.allStoreysScene, after.allStoreysScene) ? {} : { model: known.model(after) }),
+      ...(after.pending == null ? {} : { pending: after.pending }),
       geometryHints,
       storeys,
       views,
@@ -91,6 +124,7 @@ class Known {
       storeyId,
       planKeys,
       ...(same(shown, planKeys.map(({ entityId }) => entityId)) ? {} : { shown }),
+      parts: scene.parts,
       surfaces,
       hatchPatterns,
       pens,

@@ -16,6 +16,7 @@ import {
   type BackendActivity,
   type RunningAction,
 } from "./BackendGuard";
+import type { ScenePlace } from "./bindings";
 import type { MeshHold, MeshStore } from "./MeshStore";
 
 const BackendContext = createContext<BackendGuard | null>(null);
@@ -89,6 +90,16 @@ export function useWithMeshes<Value>(
     [meshStore],
   );
   return shown.value;
+}
+
+/**
+ * Tells the core what the calling view shows while it is mounted (only the active tab is), the
+ * floor plans at `places` and, with `model`, 3D: it draws them before all others (#667). `places`
+ * must stay the same object as long as nothing changes.
+ */
+export function useShownPlans(places: readonly ScenePlace[], model: boolean): void {
+  const guard = useGuard();
+  useEffect(() => guard.show({ places, model }), [guard, places, model]);
 }
 
 function useGuard(): BackendGuard {
