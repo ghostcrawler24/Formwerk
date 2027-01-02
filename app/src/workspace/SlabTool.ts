@@ -80,7 +80,7 @@ function useSlabInstance(context: ToolContext): ToolInstance {
   const list = toolPresets.loaded?.list ?? [];
   const format = useMemo(() => infoboxLengthFormat(units), [units]);
   // For the previews of the fields of the infobox.
-  const attributes = useCadAttributeLists(on, scene);
+  const attributes = useCadAttributeLists(on);
 
   /**
    * Creates the slab whose outline the drawing made; ready for the next one.
@@ -156,8 +156,11 @@ function useSlabInstance(context: ToolContext): ToolInstance {
       ? [
           ...(drawing.wandShown ? [edgeField(edge, setEdge)] : []),
           // The values of the next slab, from its Werkzeug-Voreinstellungen: a change saves
-          // them (no change to the project, no Undo Step).
-          ...(presets === null || list.length === 0
+          // them (no change to the project, no Undo Step). Over a selected slab the tool draws a
+          // cut-out, which takes none of them, and the infobox shows the values of that slab.
+          ...(presets === null ||
+          list.length === 0 ||
+          selectedSlab(selection.ids, scene.slabs) !== null
             ? []
             : slabFields(
                 {

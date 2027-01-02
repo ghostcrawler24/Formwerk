@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 
 use serde_json::Value;
 
-use super::{bounding_box, height, inputs, mirrored_in_host, plan_parts, quantities};
+use super::{bounding_box, height, inputs, mirrored_in_host, plan_parts, quantities, slab_below};
 use crate::component::ComponentModule;
 use crate::component::cache_inputs::CacheInput;
 use crate::component::types::{self, ComponentTypes};
@@ -158,6 +158,11 @@ impl<O: Opening> ComponentModule for O {
     ) -> Vec<CacheInput> {
         let materials = O::part_materials(&types::resolved(snapshot, json));
         inputs::cache_inputs(snapshot, json, materials)
+    }
+
+    /// The slab its height is measured from.
+    fn searched_components(&self, snapshot: &ProjectSnapshot, json: &Value) -> Option<Vec<String>> {
+        slab_below::searched_slab(snapshot, &types::resolved(snapshot, json))
     }
 
     fn output_inputs(&self, snapshot: &ProjectSnapshot, json: &Value) -> Vec<CacheInput> {

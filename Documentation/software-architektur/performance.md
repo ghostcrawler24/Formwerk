@@ -87,7 +87,7 @@ Die fünf Hauptursachen:
 |---|---|---|
 | 1 | Tauri-Commands sind synchron und laufen im Haupt-Thread: das Fenster blockiert, solange OCCT rechnet (behoben mit #501, Abschnitt 3.2) | [commands.rs](../../app/src-tauri/src/commands.rs) |
 | 2 | Es läuft ein Debug-Build ohne Optimierung (`target/debug/formwerk-desktop.exe`, kein Profil im Workspace) | [Cargo.toml](../../Cargo.toml) |
-| 3 | Jede Aktion liefert den ganzen `ProjectState` mit allen Meshes zurück, als JSON-Zahlenlisten, jedes Mesh doppelt (Geschoss + 3D) | [state.rs:20-60](../../crates/application-orchestrator/src/state.rs#L20-L60), [changes.rs:114-135](../../crates/application-orchestrator/src/changes.rs#L114-L135) |
+| 3 | Jede Aktion liefert den ganzen `ProjectState` mit allen Meshes zurück, als JSON-Zahlenlisten, jedes Mesh doppelt (Geschoss + 3D) (behoben mit #623: der Zustand nennt die Meshes nur noch, Abschnitt 4.1) | [state.rs:20-60](../../crates/application-orchestrator/src/state.rs#L20-L60), [changes.rs:114-135](../../crates/application-orchestrator/src/changes.rs#L114-L135) |
 | 4 | Das Frontend verwirft bei jedem neuen Zustand alle three.js-Objekte und baut sie neu, inkl. `EdgesGeometry` und Schraffuren | [ModelViewport.ts:489](../../app/src/viewport/ModelViewport.ts#L489), [Viewport.ts:429](../../app/src/viewport/Viewport.ts#L429) |
 | 5 | Der Grundriss baut sogar bei **jeder Zoom-Stufe** alles neu (Schraffuren, Strichlinien, Triangulierung, Materialien; seit #505 einmal nach dem Zoomen, Abschnitt 7.2), mit einem Mesh und Material pro Linie (Kapitel 7) | [Viewport.ts:1213](../../app/src/viewport/Viewport.ts#L1213), [Viewport.ts:1310](../../app/src/viewport/Viewport.ts#L1310) |
 
@@ -177,7 +177,7 @@ flowchart TD
     C --> D[change_summary<br/>lineare Suche pro Objekt]
     D --> E[schreiben]
     E --> F["Stand der Änderung übernehmen<br/>(#499, vorher laden + prüfen)"]
-    F --> G[DerivedModel::of<br/>für alle Elemente]
+    F --> G["DerivedModel::after<br/>nur Betroffene (#631),<br/>vorher alle Elemente"]
     G --> H{Cache-Key<br/>bekannt?}
     H -- ja: fast alle --> I[Mesh aus Cache]
     H -- nein: Wand + Partner + Decken --> J[OCCT]
@@ -495,7 +495,7 @@ flowchart TD
   einmal nach Wand. `derive_wall_parameters`, `derive_slab_parameters` und
   `derive_opening_parameters` bleiben für Aufrufer mit nur einem Bedarf.
 - **Wer es hält:** das offene Projekt neben seinem Snapshot (Pen Set und Umbau-Filter wechseln
-  leitet nicht neu ab), jeder gemerkte Commit (Vergleich und Ansicht eines Branches), und je
+  leitet nicht neu ab; nach einer Änderung entsteht es aus dem vorigen, siehe unten #631), jeder gemerkte Commit (Vergleich und Ansicht eines Branches), und je
   Vorschau eines AI Change Set und je Seite eines Merges eines beim Zeichnen. Der Snapshot
   selbst merkt sich nichts.
 - **Im Profil** ist das Bauen des Modells ein Lauf der Stufe `derive`: einer statt sechs beim
@@ -528,8 +528,95 @@ flowchart TD
   `ComponentSources`. Wird sie mit anderen verschnitten, gibt ihr Modul die Fläche dafür
   (`ComponentModule::join_plan`), und das der Art, deren Fuß oder Kopf in der anderen liegt,
   nennt die andere (`cut_against`, [#549](https://github.com/ghostcrawler24/Formwerk/issues/549)).
+  Der Trait hält auch das Ableiten nach einer Änderung richtig: Was der Schlüssel der Art nennt,
+  löst es neu aus; findet sie ein Bauteil durch Suchen statt über einen Verweis, nennt sie es in
+  `searched_components`.
+- **Nach einer Änderung nur Betroffene, gebaut (#631).** `DerivedModel::after(vorher, nachher)`
+  macht das Modell eines Stands aus dem des Stands davor. Das Ergebnis ist dasselbe wie
+  `DerivedModel::of(nachher)`; neu abgeleitet werden nur Bauteile, für die sich etwas geändert
+  hat. Es gibt dazu keine eigene Liste von Regeln: Die Eingaben des Cache-Key (`CacheInput`)
+  nennen die Entity, von der sie kommen, und das Modell merkt sich diese Namen je Bauteil
+  ([changed_entities.rs](../../crates/project-kernel/src/changed_entities.rs)).
+  - **Geändert** (`ChangedEntities`) ist jede Entity, die in den beiden Ständen nicht gleich ist:
+    3D Objects, Geschosse und CAD-Attribute einzeln, die Projekteinstellungen als Ganzes. Nur
+    Records mit anderem Text werden dafür angesehen; der übrige Inhalt ist geteilt und wird nicht
+    verglichen.
+  - **Ein Verweis, der ins Leere führte,** steht in keinem Schlüssel. Kommt eine Entity dazu, gilt
+    darum auch alles als geändert, dessen Record ihre ID nennt.
+  - **Suchen ohne Verweis** werden nach jeder Änderung wiederholt: die Öffnungen einer Wand samt
+    Eckfenstern aus der Nachbarwand und die Decke unter einer Öffnung mit `slabTop`. Findet die
+    Suche andere, wird das Bauteil neu abgeleitet.
+  - **Verschneidung:** Nur Körper betroffener Wände und Decken entstehen neu, und nur Paare mit
+    ihnen werden geprüft. Wer danach andere Partner hat, wird auch neu abgeleitet, ebenso jede
+    Wand, in der eine neu abgeleitete oder weggefallene Öffnung liegt.
+  - **Im Zweifel alles:** bei zwei 3D Objects mit derselben ID, bei geänderten
+    Projekteinstellungen ohne Projekt-ID und nach einem Modell, dem Wände fehlen (`with_walls`).
+  - **Wer es nutzt:** das offene Projekt nach jeder Änderung, auch nach Rückgängig und einem Laden
+    im selben Ordner, und die Vorschau eines AI Change Set. Stände von Commits leiten weiter ganz
+    ab. Das Profil zählt die abgeleiteten Bauteile (`components` an der Stufe `derive`).
+  - **Test:** `crates/project-kernel/tests/derived_after_change.rs` vergleicht Stand und Modell nach
+    jedem Schritt zufälliger Folgen (fester Startwert, alle Fixtures) mit frisch gebauten; der
+    Orchestrator der Tests vergleicht das Modell nach jeder Änderung in allen Testprogrammen.
+  - **Zeiten** (Release, Median aus 9, erzeugte Projekte, ohne OCCT; daneben liefen Builds anderer
+    Tickets, darum zwei Durchgänge). Höhe einer Wand geändert, 11 Bauteile neu abgeleitet:
+
+    | Bauteile | Stand vorher | Stand nachher | Ableiten vorher | Ableiten nachher |
+    |---|---|---|---|---|
+    | 1000 | 12,9 / 22,2 ms | 0,08 / 0,12 ms | 50 / 80 ms | 11 / 16 ms |
+    | 2500 | 45,6 / 56,9 ms | 0,14 / 0,17 ms | 200 / 251 ms | 29 / 34 ms |
+    | 5000 | 84,6 / 96,8 ms | 0,16 / 0,24 ms | 400 / 505 ms | 45 / 61 ms |
+
+    Eine Änderung an allen Baustoffen betrifft bei 5000 fast alles (4674 Bauteile) und dauert so
+    lange wie ganz ableiten. Ohne jede Änderung kostete das Übernehmen bei 5000 noch 31–36 ms;
+    seitdem teilen die Modelle die übernommenen Werte, statt sie zu kopieren. Danach ist nicht
+    neu gemessen.
 - **Die Prüfung** nutzt das Modell nicht: `validate_project` leitet nichts ab, sondern liest die
   Records selbst, weil es auch meldet, was nicht lesbar ist und im Modell fehlt.
+- **Nach einer Änderung nur Betroffenes prüfen, gebaut (#632).** `ValidationReport::after(nachher)`
+  macht den Bericht eines Stands aus dem eines früheren. Das Ergebnis ist dasselbe wie
+  `validate_project(nachher)`, auch in der Reihenfolge; neu geprüft werden nur 3D Objects, für die
+  sich etwas geändert hat.
+  - **Wovon eine Prüfung abhängt, wird aufgezeichnet, nicht aufgezählt**
+    ([snapshot_reads.rs](../../crates/project-kernel/src/snapshot_reads.rs)): Während ein 3D Object
+    geprüft wird, merkt sich der `ProjectSnapshot`, wonach es fragt: ein Record, ein Geschoss, ein
+    CAD-Attribut oder 3D Objects mit einer ID, die Öffnungen eines Host, die Decken eines
+    Geschosses, die Assets, das ID-Schema. Auch eine Suche ohne Treffer zählt. Der Cache-Key
+    reicht dafür nicht: Die Prüfung liest auch Geschwister in der Wand, Eckfenster aus der
+    Nachbarwand und bei doppelter ID das letzte 3D Object.
+  - **Geändert** ist, was die Records mit anderem Text vorher und nachher beantworten
+    (`ChangedReads`). Eine Prüfung gilt weiter, wenn nichts davon in ihren Fragen steht. Fragt sie
+    nach einer ganzen Liste, läuft sie nach jeder Änderung.
+  - **Je Bauteil oder Paar** läuft alles in `check_object` (`validation.rs`): Felder, Verweise,
+    Host, Verbindungen, Überschneidungen und Wandtaschen, Prüfungen der Art
+    (`ComponentModule::validate`).
+  - **Projektweit** laufen weiter ganz: Pflicht-Records, lesbares JSON, Projekt, Geschosse, Zähler,
+    Kürzel, CAD-Attribute, Assets, Form der IDs, Ansichten, Kommentare, Notizen, Dokumentation,
+    doppelte IDs, Provenance und Merge Logs.
+  - **Wer es nutzt:** jede Änderung am offenen Projekt, auch Rückgängig und Wiederholen, die
+    Einträge eines AI Change Set und der Stand vor einer Änderung, wo er zum Vergleich geprüft wird
+    (Löschen, „Records ersetzen“). Ganz geprüft wird beim Öffnen, nach Branch-Wechsel, Pull und
+    Merge, nach einem Schreibfehler und für Stände von Commits.
+  - **Test:** `crates/project-kernel/tests/validation_after_change.rs` vergleicht nach jedem
+    Schritt zufälliger Folgen (alle Fixtures, auch fehlerhafte, doppelte IDs, kaputte Records) mit
+    der vollen Prüfung und hat je Suche ohne Verweis einen eigenen Fall; der Orchestrator der Tests
+    vergleicht den Bericht nach jeder Änderung.
+  - **Zeiten** (Release, Median aus 9, erzeugte Projekte; daneben liefen Builds anderer Tickets,
+    vorher und nachher in getrennten Läufen). Höhe einer Wand geändert:
+
+    | Bauteile | Prüfen vorher | Prüfen nachher | neu geprüft |
+    |---|---|---|---|
+    | 1000 | 34 ms | 3,7 ms | 5 |
+    | 2500 | 84 ms | 6,0 ms | 5 |
+    | 5000 | 191 ms | 7,4 ms | 6 |
+
+    Eine Änderung an allen Baustoffen betrifft bei 5000 fast alles (4674 Bauteile) und dauert mit
+    137 ms so lange wie ganz prüfen (144 ms im selben Lauf). Ganz prüfen dauert mit dem
+    Aufzeichnen in zwei Läufen 144 und 201 ms, vorher ohne 191 ms: Ein Aufschlag geht in der
+    Streuung unter.
+  - **Was projektweit bleibt,** kostet bei 5000 zusammen rund 6 ms, keine Regel mehr als 2 ms
+    (doppelte Branch-IDs 1,8, doppelte IDs 1,2, Form der IDs 1,2). Ein eigener Weg je Regel lohnt
+    dafür nicht. Nur die Form der IDs brauchte vorher 8 ms, weil sie den Pfad jedes 3D Object mit
+    allen anderen Dateien verglich; jetzt überspringt sie 3D Objects.
 - **Richtwert zu #497** (Release, erzeugte Projekte, ohne OCCT): `component_list` bei 1000
   Elementen 81 → 5 ms, bei 2500 333–402 → 14 ms, jede weitere Liste desselben Stands 2 bzw.
   4 ms. Das Ableiten selbst bleibt etwa gleich (2500: 360 → 339 ms); rund zwei Drittel davon
@@ -540,7 +627,7 @@ flowchart TD
 | Ablauf | heute | Ziel |
 |---|---|---|
 | Öffnen | gebaut (#498): 1× / 1×; vorher 3× `load_project`, 3× `validate_project` | 1× / 1× |
-| Änderung | gebaut (#499): 1× / 1× (Löschen 1× / 3×); vorher 2× / 2× (2× / 4×) | 1× laden, danach weder laden noch prüfen |
+| Änderung | gebaut (#499): 1× / 1× (Löschen 1× / 3×), seit #630 liest das Laden nur geänderte Dateien; vorher 2× / 2× (2× / 4×) | 1× laden, danach weder laden noch prüfen |
 | `workingChanges()` nach jedem Zustand | gebaut (#500): 0× / 0×; vorher 2× / 2×, je Schritt zweimal gerufen | 0× / 0× |
 
 - **Änderung, gebaut (#499).** Vorher lud der Kernel das Projekt für die Änderung, prüfte den
@@ -567,15 +654,48 @@ flowchart TD
   - Weiter geladen wird, wo nicht der Kernel geschrieben hat: Branch-Wechsel, Merge, Pull,
     Migration der IDs, neues Kürzel (`branch-codes.json`).
   - Dass der Stand im Speicher der auf der Platte ist (Records mit Text und Reihenfolge,
-    Projektionen, Project Index, ID-Schema, Diagnosen), prüft der Orchestrator der Tests nach
+    Projektionen, Project Index, ID-Schema, Diagnosen, seit #631 das `DerivedModel`), prüft der Orchestrator der Tests nach
     **jeder** Änderung in allen Testprogrammen (`set_after_change`, `assert_as_on_disk` in
     `tests/support`).
   - **Richtwert** (Release, erzeugte Projekte, ohne OCCT, andere Läufe daneben; Median aus zehn
     Wänden, in Klammern die Spanne): Wand anlegen bei 1000 Elementen 0,9 (0,7–1,7) → 0,5 s
     (0,4–0,6), bei 2500 2,7 (1,8–4,0) → 1,8 s (1,3–3,4). Im ruhigeren der beiden Durchgänge bei
     2500 verteilt sich das so: Laden 0,8–1,1 → 0,5–0,6 s, Prüfen 0,5–0,6 → 0,3 s, Ableiten
-    unverändert 0,3–0,4 s, Rest 0,1 s. Größter Posten bleibt das eine Laden: Es liest jede Datei
-    des Ordners (`collect_project_records` in `representation.rs`).
+    unverändert 0,3–0,4 s, Rest 0,1 s. Größter Posten blieb das eine Laden, das jede Datei des
+    Ordners las; seit #630 liest es nur die geänderten (nächster Punkt).
+- **Nur geänderte Dateien lesen, gebaut (#630).** Das Laden vor einer Änderung geht den Ordner
+  durch, liest aber nur Dateien, von denen nicht sicher ist, dass sie noch den Text ihres Records
+  im offenen Stand haben; die übrigen Records übernimmt es samt gelesenem JSON
+  (`RecordFiles::load(&snapshot)` in
+  [record_files.rs](../../crates/project-kernel/src/record_files.rs)). Das Ergebnis ist der Stand,
+  den `load_project` gibt. Es nennt dazu die Pfade der geänderten, neuen und fehlenden Records
+  (`LoadedRecords::changed`) und die Zahl der gelesenen Dateien (`files_read`, im Profil
+  `filesRead` an der Stufe `load`).
+  - **Auch im Speicher nur Geändertes (#631):** Ein Stand teilt mit dem davor den Inhalt jedes
+    unveränderten Records und jede Liste (3D Objects, Geschosse, CAD-Attribute …), die gleich
+    bleibt. Gelesen werden nur die geänderten Records, ihre Einträge kommen an ihren Platz in der
+    Reihenfolge der Pfade. Project Index und Positionen entstehen nur neu, wenn sich eine Liste
+    ändert, beim Verschieben einer Wand also nicht.
+  - **Woran eine unveränderte Datei erkannt wird** (`Stamp` in
+    [file_stamp.rs](../../crates/project-kernel/src/file_stamp.rs)): Größe, Zeit des letzten
+    Schreibens, Zeit der letzten Änderung an der Datei (`ctime`, unter Windows `ChangeTime`) und
+    Nummer der Datei auf dem Laufwerk. Größe und Schreibzeit allein reichen nicht: Entpacken und
+    Kopieren behalten die Zeit des Originals, manche Werkzeuge setzen sie zurück, und zwei gleich
+    große Dateien mit gleicher Zeit können die Namen tauschen.
+  - **Im Zweifel wird gelesen:** eine Datei, deren letzte Änderung beim Lesen keine 3 s her war
+    (eine zweite Änderung könnte dieselbe Zeit tragen, wie bei Git), eine mit einer Zeit in der
+    Zukunft, ein Link und eine, zu der das Dateisystem nichts sagt.
+  - **Gefragt wird die Datei, nicht ihr Ordner.** Windows führt Größe und Zeit auch im Ordner,
+    dort bleiben sie aber alt, wenn über einen Hardlink geschrieben wurde. Die Frage je Datei
+    kostet bei 5000 Elementen (5013 Dateien, Rechner unter Last) in einem Thread 0,5–0,8 s, in
+    acht rund 0,12 s; darum fragen bis zu acht Threads, und auch der Gang durch die Ordner läuft
+    so.
+  - **Unbemerkt** bleibt nur, was ein Programm in eine Datei geschrieben hat, die es noch offen
+    hält: Windows setzt die Zeiten erst beim Schließen. Danach wird sie gelesen.
+  - Das Öffnen liest jede Datei und merkt sie sich, sodass schon die erste Änderung danach nur
+    Geändertes liest. Ganz gelesen wird weiter nach einem Schreibfehler, einem Branch-Wechsel,
+    Merge und Pull und beim Schreiben von `branch-codes.json`. Auch die Working Changes lesen
+    nach einer Handänderung nur die geänderten Dateien.
 - **Öffnen, gebaut (#498).** Vorher lud `complete_cad_attributes` das Projekt für das ID-Schema
   und noch einmal für die Ergänzung und prüfte es davor und danach, auch wenn nichts fehlte;
   dann lud und prüfte das Öffnen selbst.
@@ -649,16 +769,13 @@ flowchart TD
   - **Änderungen von Hand im Projektordner** erscheinen wie vorher. `RecordFiles`
     ([record_files.rs](../../crates/project-kernel/src/record_files.rs)) sagt ohne Laden, ob der
     Ordner noch die Records des offenen Stands enthält: Es geht den Ordner durch und merkt sich
-    je gelesener Datei Größe, Änderungszeit und Hash des Texts. Nur Dateien, bei denen Größe
-    oder Zeit neu ist, liest es und vergleicht den Text mit dem Record; so braucht kein
-    Schreiben von Formwerk etwas zu melden. Eine Datei, deren letzte Änderung beim Hinsehen
-    keine 3 s her ist, merkt es sich nicht, denn eine zweite Änderung könnte dieselbe Zeit
-    tragen. Passt der Ordner nicht, wird er geladen und geprüft wie vorher, bis ihn die nächste
-    Änderung in den Zustand nimmt. Unbemerkt bleibt nur, was Größe **und** Zeit einer Datei
-    lässt, z. B. ein Werkzeug, das die Zeit zurücksetzt.
+    je gelesener Datei ihren `Stamp` und den Hash des Texts. Nur Dateien mit einem neuen `Stamp`
+    liest es und vergleicht den Text mit dem Record; so braucht kein Schreiben von Formwerk etwas
+    zu melden. Was der `Stamp` enthält und was unbemerkt bleibt, steht oben bei #630. Passt der
+    Ordner nicht, wird er geladen und geprüft, bis ihn die nächste Änderung in den Zustand nimmt.
   - **Der Model Commit** liest vor dem Commit jede Datei neu und vergleicht sie mit dem offenen
     Stand; nur wenn alle gleich sind, gilt dessen Prüfung. Sonst lädt und prüft er wie vorher.
-    Eine Handänderung mit Fehler kommt so auch mit gleicher Größe und Zeit nicht in die History.
+    Eine Handänderung mit Fehler kommt so in keinem Fall in die History.
   - Eine Branch ID auf `main` (`branchIdOnMain`) ist ein Fehler des offenen Stands und sperrt
     den Model Commit wie jeder andere (#544); auch ein neu geladener Ordner wird mit dem
     ID-Schema des aktuellen Branch geprüft. Bekommt ein `main` ohne Commit beim Öffnen Main IDs
@@ -674,17 +791,11 @@ flowchart TD
     zu laden; sonst bleibt es bei 0× / 0×. Das Schema bestimmen heißt, `HEAD` und den schon
     geladenen Record `branch-codes.json` zu lesen: rund 6 ms bei 2513 Records im Debug-Build,
     unter 1 % der 680 ms, die `working_changes` dort insgesamt braucht.
-  - **Abweichung von Abschnitt 11:** Die Working Changes kommen **nicht** mit dem Zustand. Die UI
-    ruft `workingChanges()` weiter selbst auf; das ändert die Schnittstelle und gehört zu M27.
-  - **Oberfläche:** Zwei Aufrufe je Schritt kamen von zwei Teilen des Panels *Git*, der Liste
-    *Changes* und dem Verlauf mit seiner Markierung. Beide teilen sich jetzt den laufenden
-    Aufruf (`useWorkingChangesLoader` in
-    [WorkingChangesSource.ts](../../app/src/workspace/WorkingChangesSource.ts)); eine fertige
-    Antwort wird nicht aufgehoben, damit keine Liste veraltet.
   - Dass Einträge, Reihenfolge und `commitBlocked` die eines frischen Ladens sind, prüft der
-    Orchestrator der Tests bei **jedem** Aufruf in allen Testprogrammen
-    (`set_after_working_changes`, `assert_fresh_working_changes` in `tests/support`).
-  - Richtwert je Aufruf (Release, generierte Projekte, Median, Rechner unter Last): 1000 Elemente
+    Orchestrator der Tests bei **jedem** Aufruf und seit #629 bei jedem Zustand in allen
+    Testprogrammen (`set_after_working_changes`, `assert_fresh_working_changes` in
+    `tests/support`).
+  - Richtwert je Aufruf (vor #629) (Release, generierte Projekte, Median, Rechner unter Last): 1000 Elemente
     0,9 s → 0,11 s, 2500 Elemente 2,9 s → 0,3 s. Was bleibt, ist fast nur der Gang durch den
     Ordner (0,08–0,16 s bzw. 0,23–0,37 s); alle Dateien zu lesen kostete dort 0,2–0,3 s bzw.
     0,6–0,8 s.
@@ -695,6 +806,41 @@ flowchart TD
     1,7–2,6 s, Dateien schreiben 3,7–4,9 s, Blobs aus Git lesen 1,6–2,3 s, Laden 0,8–1,5 s;
     Umbenennen nur 0,01 s. Dieselben Bytes in **eine** Datei zu schreiben dauert 0,01 s, es liegt
     also am Preis je Datei (Dateisystem und Virenscanner, nicht getrennt gemessen).
+- **Working Changes mit jedem Zustand, gebaut
+  ([#629](https://github.com/ghostcrawler24/Formwerk/issues/629)).** Vorher rief das Panel *Git*
+  nach jedem Schritt `workingChanges()` auf, und das ging jedes Mal den Projektordner durch und
+  verglich alle Entities.
+  - Jeder `ProjectState` trägt `workingChanges`, denselben Typ wie die Antwort des Commands. Der
+    Command bleibt für andere Aufrufer, z. B. die Frage vor einem Pull.
+  - **Verglichen werden nur geänderte Dateien:** `summarize_checked_change` nimmt die Records, die
+    in beiden Ständen nicht dieselben sind (`records_changed_to`: gemeinsame Records erkennt es am
+    Zeiger, sonst am Text), und vergleicht nur deren Entities. Ist eine Datei unter `cad/` anders,
+    zählen alle CAD-Attribute, weil eine doppelte ID dort über Dateien hinweg gilt.
+  - **Nichts wird fortgeschrieben:** Verglichen wird immer der Stand jetzt mit dem des letzten
+    Commits, nicht mit den Working Changes davor. Darum kann nach Rückgängig, Branch-Wechsel, Merge,
+    Pull oder einem Commit neben Formwerk nichts veralten.
+  - Nach einer Änderung, einem Wechsel oder beim Öffnen steht der Stand gerade so auf der Platte;
+    niemand geht den Ordner dafür noch einmal durch. Nur `projectState()` (*Aktualisieren*) sieht im
+    Ordner nach und zeigt so auch Änderungen von Hand.
+  - Das erste gelöschte Bauteil braucht die Prüfung des Commit-Stands. Sie entsteht aus der des
+    offenen Stands (#632), geprüft wird nur, was seit dem Commit anders ist.
+  - **Ohne Git-Repository oder bei einem Git-Fehler** gilt die Änderung trotzdem: Der Zustand trägt
+    statt `workingChanges` den Grund als `workingChangesFailure`, und das Panel zeigt ihn.
+  - **Oberfläche:** Liste, Commit-Knopf und die Markierung im Verlauf lesen aus dem Projekt-Store.
+    Nach einem Model Commit holt der Workspace den Zustand neu (`useStateAfterCommit`). Remote,
+    Branches und Verlauf lädt das Panel nur nach, wenn sich das Repository geändert haben kann.
+  - Zufällige Folgen vergleichen mit der vollen Berechnung: `derived_after_change.rs` im Kernel und
+    `state_working_changes.rs` im Orchestrator (Änderung, Rückgängig, Commit, Branch, Merge, Pull,
+    Handänderung, Commit neben Formwerk).
+  - Gemessen am 30.12.2026 **vor** dem Umbau (Commit `c4e1e019`, Release, 5000 Bauteile, 20
+    Änderungen, neben anderen Läufen): eine Änderung 463 ms im Median (384 bis 664), der Aufruf
+    `workingChanges()` danach noch einmal 254 ms (216 bis 282), der erste 1357 ms. Dieser Aufruf
+    entfällt.
+  - Gemessen am 2.1.2027 **nach** dem Umbau (Commit `6268b762`, Release, 5000 Bauteile, 20 Änderungen,
+    mit einer Test-Engine statt OpenCascade, ohne andere Läufe): eine Änderung **302 ms** im Median
+    (290 bis 335), samt Working Changes; die erste nach einem Model Commit 787 ms. Der Aufruf
+    `workingChanges()` danach, den die Oberfläche nicht mehr macht, kostet 128 ms (116 bis 149).
+    Vorher liefen andere Programme mit, der Abstand ist also nicht allein der Umbau.
 
 ### 3.6 Fang auf Schnittpunkte ohne O(n²) pro Mausbewegung
 
@@ -712,10 +858,40 @@ Wandpaare (bei 400 Wänden etwa 80 000 Schnittberechnungen pro Event).
 
 ## 4. Stufe 2: Nur Änderungen übertragen und zeichnen
 
-Der größte Hebel für flüssiges Bearbeiten. Heute fließt bei jeder Änderung das ganze Modell
-durch die Kette; Ziel ist, dass nur das Geänderte fließt.
+Der größte Hebel für flüssiges Bearbeiten. Vor M27 floss bei jeder Änderung das ganze Modell
+durch die Kette; Ziel war, dass nur das Geänderte fließt.
+
+**Gebaut mit M27** ([Spec #487](https://github.com/ghostcrawler24/Formwerk/issues/487)). Die Diagramme unten zeigen den
+Entwurf vom November 2026; was davon wie gebaut ist, sagt der Absatz **Gebaut** im Abschnitt.
+
+- **Statt eines Deltas ein Key je Mesh:** Das Backend schickt den ganzen Zustand, darin aber nur
+  Verweise auf Meshes. Die Oberfläche holt binär, was ihr fehlt (#618, #619, #620, #622, #623), und
+  zeichnet in 3D (#621) und im Grundriss (#625) nur neu, was einen neuen Key hat.
+- **Im Backend** rechnet nach einer Änderung nur neu, was sie betrifft: Laden (#630), Ableiten
+  (#631), Prüfen (#632), Working Changes (#629) und Geometrie. Seit
+  [#633](https://github.com/ghostcrawler24/Formwerk/issues/633) hängt eine Wand dabei nur noch an den
+  Verbindungen, die sie formen: Wer eine Trennwand verschiebt, rechnet die Außenwand neu, in die sie
+  stößt, aber nicht mehr deren Fenster und Nachbarn.
+- **In der Oberfläche** hören Panels nur auf ihren Teil des Zustands (#627), und Folgeaufrufe laufen
+  nur, wenn sich ihre Antwort geändert haben kann (#628).
+- **Wirkung:** Eine Wand verschieben dauert noch ein Siebtel bis zwei Fünftel der Zeit; die Zielzeit
+  ist verfehlt ([Messung](#wand-verschieben-bis-neu-gezeichnet)).
 
 ### 4.1 Szenen-Diff im Backend
+
+**Gebaut davon (#618): Mesh Key und Mesh-Store**, nach der Entscheidung in
+[Abschnitt 11](#stufe-2) statt des Deltas unten. Jedes `SceneMesh` nennt seine Geometrie mit
+`meshKey` (Cache-Key, Schicht und Geometrie-Version), und ein gemeinsamer Mesh-Store im
+Orchestrator hält sie für die zuletzt gelieferten Zustände, lesbar ohne den Backend-Thread
+([ADR 0004](../../docs/adr/0004-typisierte-wandparameter-vom-kernel.md#mesh-key-und-mesh-store)).
+Holen lässt sie sich mit `meshes(keys)` ([4.2](#42-binär-statt-json)). Im Zustand steht sie seit
+[#623](https://github.com/ghostcrawler24/Formwerk/issues/623) nicht mehr: `SceneMesh` ist ein
+Verweis aus Bauteil-ID, Mesh Key, Schicht, Oberfläche und den Angaben des Layers
+([Größe vorher und nachher](#größe-des-projektzustands)). Der Mesh-Store der UI (#620, `app/src/backend/MeshStore.ts`) holt je Zustand
+in einem Aufruf nur die fehlenden Keys und gibt den Zustand erst weiter, wenn alle da sind; er hält
+die Meshes des gezeigten Zustands und nicht mehr benutzte, zusammen bis 512 MB. Vergleich, 3D-View
+eines anderen Branches, Merge und Vorschau der KI holen ihre Meshes seit #622 aus demselben Store
+([Meshes holen](../../app/README.md#meshes-holen)).
 
 ```mermaid
 %%{init: {'theme': 'dark'}}%%
@@ -744,6 +920,9 @@ flowchart LR
 
 ### 4.2 Binär statt JSON
 
+**Gebaut (#619):** der Command `meshes(keys)` und das Format unten. Er liest den Mesh-Store direkt,
+an der Warteschlange des Backend-Threads vorbei, und nennt unbekannte Keys als fehlend.
+
 ```mermaid
 %%{init: {'theme': 'dark'}}%%
 flowchart LR
@@ -760,11 +939,53 @@ flowchart LR
 
 - Tauri 2 kann rohe Bytes zurückgeben (`tauri::ipc::Response`); im Webview kommen sie als
   `ArrayBuffer` an.
-- Format: ein Header (JSON, klein) mit Entity-ID, Offsets und Längen, dazu ein Binärblock
-  mit allen `positions`/`normals`/`indices`.
+- Format: ein Header (JSON, klein) mit Mesh Key, Gruppen, Offsets und Längen, dazu ein Binärblock
+  mit allen Zahlen (siehe [Das Binärformat](#das-binärformat)).
 - Die Metadaten (Wände, Decken, Öffnungen für die Werkzeuge) bleiben JSON; nur die großen
   Zahlenarrays gehen binär.
 - **Wirkung:** etwa 3–4× weniger Bytes, kein Parsen von Zahlen-Text, keine Kopie in JS.
+
+#### Das Binärformat
+
+Formatversion 1, alles Little Endian, ohne Lücke hintereinander:
+
+| Teil | Größe | Inhalt |
+| --- | --- | --- |
+| Kennung | 4 Byte | `FWMB` in ASCII |
+| Formatversion | u32 | `1` |
+| Länge des Headers | u32 | in Byte, ohne das Auffüllen |
+| Header | wie angegeben | JSON in UTF-8 |
+| Auffüllen | 0–3 Byte | Nullen bis zum nächsten Vielfachen von 4 Byte ab dem Anfang |
+| Zahlen | je 4 Byte | je Mesh in der Reihenfolge des Headers: Positionen (f32), Normalen (f32), Indizes (u32), Kanten (f32) |
+
+```json
+{
+  "meshes": [
+    {
+      "meshKey": "3f…",
+      "groups": [{ "name": "left", "start": 0, "count": 6, "surfaceId": null }],
+      "positions": { "offset": 0, "length": 72 },
+      "normals": { "offset": 72, "length": 72 },
+      "indices": { "offset": 144, "length": 36 },
+      "edges": { "offset": 180, "length": 72 }
+    }
+  ],
+  "missing": []
+}
+```
+
+- `offset` und `length` zählen Zahlen, nicht Bytes; `offset` ab der ersten Zahl nach dem Header.
+  Die Abschnitte schließen aneinander an und füllen den Rest der Daten genau.
+- `positions` und `normals` haben je Ecke drei Zahlen und sind gleich lang, `indices` je Dreieck
+  drei, `edges` je Segment sechs (x, y, z beider Enden). `groups` sind die Flächen mit Namen und
+  Oberfläche ([ADR 0007](../../docs/adr/0007-flaechen-tragen-namen.md)), `start` und `count`
+  zählen Indizes des Mesh.
+- `missing` nennt die angefragten Mesh Keys, die der Mesh-Store nicht hält.
+- Jeder Abschnitt beginnt auf einem Vielfachen von 4 Byte, damit `Float32Array` und `Uint32Array`
+  ohne Kopie darauf zeigen.
+- Beide Leser (`mesh_bytes.rs` im Orchestrator, `app/src/backend/MeshBytes.ts`) lehnen eine fremde
+  Kennung, eine andere Version, abgeschnittene Daten und Längen, die nicht zusammenpassen, mit einer
+  Meldung ab. Wer das Format ändert, erhöht die Formatversion.
 
 ### 4.3 Inkrementelle Szene im Frontend
 
@@ -783,10 +1004,21 @@ flowchart TD
   wird zu `applyDelta`: eine `Map<entityId, { group, geometry, edges, cacheKey }>` hält den
   Bestand.
 - `EdgesGeometry` nur für neue/geänderte Entities rechnen. Noch besser: die Kanten im Backend
-  aus den OCCT-Kanten liefern; die kennt OCCT ohnehin.
+  aus den OCCT-Kanten liefern; die kennt OCCT ohnehin. Die Geometry Engine liefert sie seit
+  [#617](https://github.com/ghostcrawler24/Formwerk/issues/617) am Anzeige-Mesh (`DisplayMesh.edges`).
+  **Gebaut** ([#621](https://github.com/ghostcrawler24/Formwerk/issues/621)), mit dem Mesh Key
+  statt eines Deltas: `setScene` vergleicht gegen eine Tabelle `meshKey` → Flächen und Kanten,
+  baut nur neue Keys und gibt weggefallene frei
+  ([Viewport](rendering-export.md#viewport-als-abgeschlossene-komponente)). Vergleich, Merge und
+  Vorschau der KI zeichnen aus derselben Tabelle
+  ([#622](https://github.com/ghostcrawler24/Formwerk/issues/622)).
 - `Viewport.setScene` ([Viewport.ts:429-451](../../app/src/viewport/Viewport.ts#L429-L451)):
   `structuredClone` streichen (die Daten gehören nach dem Empfang ohnehin dem Viewport),
-  Schraffuren und Linien-Meshes pro Entity cachen.
+  Schraffuren und Linien-Meshes pro Entity cachen. **Gebaut** ([#625](https://github.com/ghostcrawler24/Formwerk/issues/625)):
+  `PlanShapes` (`app/src/viewport/PlanShapes.ts`) behält die Teile eines Bauteils, solange sein
+  Plan Key gleich bleibt, und baut nur neue; `structuredClone` ist weg, der Viewport verändert die
+  Szene nicht. Das Durchscheinen eines Geschosses behält seine Linien ebenso
+  ([Zeiten](#setscene-des-grundrisses-nach-einer-geänderten-wand)).
 - Schraffuren nicht bei jeder Zoom-Stufe neu erzeugen; `#drawPlan` hängt heute am Zoom (siehe 7.2):
   Schraffur im Shader zeichnen oder erst nach Zoom-Ende neu erzeugen (debounce).
 
@@ -811,8 +1043,77 @@ flowchart TD
 - Panels bekommen nur ihre Slices und `React.memo`; teure Ableitungen
   (`FindSelectPanel.tsx:242`, `Workspace.tsx:279-289`, `CommentBubbles.tsx:51`) bekommen
   `useMemo` mit stabilen Abhängigkeiten.
-- Listen mit vielen Zeilen ([ComponentListPanel.tsx:86-111](../../app/src/workspace/ComponentListPanel.tsx#L86-L111),
+- Listen mit vielen Zeilen ([ComponentListPanel.tsx](../../app/src/workspace/ComponentListPanel.tsx),
   Find/Select) virtualisieren: nur sichtbare Zeilen im DOM.
+
+**Gebaut ([#627](https://github.com/ghostcrawler24/Formwerk/issues/627)): der Projekt-Store**
+(`app/src/project/`, Schnittstelle in [app/README.md](../../app/README.md#projekt-store)), mit
+`useSyncExternalStore`, ohne neue Abhängigkeit. Er hält den ganzen Zustand, nicht nur die Szene:
+Ansichten und Panels lesen aus derselben Quelle und zeigen so nie verschiedene Stände. Grundriss
+und 3D-View lesen ihre Szene selbst; der Rahmen (`Workspace`) rendert nach einer Änderung an
+Bauteilen nicht.
+
+Weil jeder Zustand neu aus JSON kommt, ersetzt der Store gleich gebliebene Teile durch die Objekte
+von vorher. Schnittflächen, Umrisse und Linien nimmt er dabei nach dem Plan Key. Gemessen am
+30.12.2026 mit einem erzeugten Zustand (5000 Wände, je drei Meshes, drei Schnittflächen, ein Umriss
+und zehn Linien; 16,5 MB JSON; Vitest unter Node, Median aus sieben Läufen, neben anderer Last):
+
+| | mit Plan Keys | alles verglichen |
+|---|---|---|
+| eine Wand geändert | 58 ms | 255 ms |
+| nichts geändert | 65 ms | 239 ms |
+
+Zum Vergleich: `JSON.parse` desselben Zustands brauchte 191 bis 212 ms.
+
+**Gebaut ([#628](https://github.com/ghostcrawler24/Formwerk/issues/628)): Panels lesen nur, was sie
+zeigen, und fragen nur, was anders sein kann.** Der `BackendGuard` leitet aus den Change Entries ab,
+welche Antworten des Kerns eine Änderung betrifft; ohne diese Angabe (Branch-Wechsel, Pull, Merge,
+„Aktualisieren“) gelten alle. Fragen mehrere Panels dasselbe, geht ein Aufruf hinaus. Regeln in
+[app/README.md](../../app/README.md#projekt-store).
+
+Gezählt am 30.12.2026 im Test (`app/tests/panel-renders.test.tsx`, Mock, alle Panels eingehängt)
+nach dem Verschieben **einer Wand**, die einen Kommentar trägt:
+
+| Frage an den Kern | vorher | nachher | gefragt von |
+|---|---|---|---|
+| `componentList` | 1 | 1 | Bauteile, KI-Chat, Kommentare, Notizblock, 3D-View (geteilt) |
+| `parameterList` | 3 | 0 | KI-Chat, Kommentare, Notizblock |
+| `cadAttributes` | 3 | 0 | Suchen & Auswählen, Ebenen, Oberflächen-Katalog |
+| `commentThreads` | 2 | 0 | Kommentare, Kommentar-Blasen |
+| `notes` | 1 | 0 | Notizblock |
+| `aiOpenSet` | 1 | 0 | KI-Chat (1, solange Vorschläge offen sind) |
+| `remoteOnGithub` | 2 | 0 | Workspace, Kommentare |
+| `branches` | 5 | 0 | Workspace, Panel *Git* mit Verlauf (#629) |
+| `remote`, `history` | 2 | 0 | Panel *Git* (#629) |
+| `workingChanges` | 1 | 0 | Panel *Git*; kommt jetzt mit dem Zustand (#629) |
+| **Summe** | **21** | **1** | |
+| zusätzlich bei ausgewählter Wand | 3 | 1 | Infobox: `objectParameters` |
+| zusätzlich mit Remote auf GitHub: `knownGithubIssues` | 1 | 0 | Issues |
+
+| Panel | gerendert vorher | nachher |
+|---|---|---|
+| Topbar (Rückgängig) | 1 | 1 |
+| Git (zeigt die Wand in den Working Changes) | nicht gezählt | 1 |
+| Kommentar-Blasen (die Blase wandert mit) | 4 | 1 |
+| Bauteile | 3 | 0 |
+| Suchen & Auswählen, Ebenen, Oberflächen-Katalog, Kommentare, Notizblock, KI-Chat, Statusleiste | je 2 | 0 |
+| Prüfung | 1 | 0 |
+
+Eine **gelöschte** Wand rendert jedes Panel, das Bauteile nennt, einmal; die Bauteil-Liste ein
+zweites Mal, weil die Virtualisierung danach andere Zeilen zeigt. Neue `parameterList`-Aufrufe
+bringt nur eine Änderung an Attributen oder Geschossen, deren Namen in den Listen stehen.
+
+**Umgesetzt (#626)** mit `@tanstack/react-virtual` 3.15.5 und dessen `@tanstack/virtual-core` 3.22.3
+(beide MIT, ohne weitere Abhängigkeiten):
+
+- **Bauteil-Liste:** Im DOM stehen die sichtbaren Zeilen, dazu die Zeile mit dem Fokus und ihre
+  Nachbarn (für Tab und Umschalt+Tab) sowie zu jeder Zeile die Überschrift ihrer Gruppe und zu
+  jeder alle ihre Hosts. Jede Zeile nennt Position und Zeilenzahl ihrer Liste
+  (`aria-posinset`, `aria-setsize`). Aufgeklappte Mengen merkt die Liste, nicht die Zeile. Eine
+  Auswahl, die nicht aus der Liste kommt, rollt die Gruppe „Auswahl“ ins Bild.
+- **Suchen & Auswählen:** Die einzige Liste mit einer Zeile je Bauteil ist der Wert von „Wand“. Sie
+  ist statt eines `<select>` ein [`LongSelect`](../../app/src/preview/LongSelect.tsx) mit denselben
+  Tasten.
 
 ---
 
@@ -911,7 +1212,7 @@ flowchart TD
 - Der Cache-Key enthält heute schon alles, was die Geometrie bestimmt (Wand, Partner, Decken,
   Öffnungen). Er ist ein langer Text; als Dateiname dient sein Hash. Eine Versionsnummer der
   Geometrie gehört mit in den Hash, damit ein Update alte Einträge ungültig macht.
-- Format: dasselbe Binärformat wie für IPC (4.2), dann kann der Cache-Inhalt fast direkt
+- Format: dasselbe [Binärformat](#das-binärformat) wie für IPC (4.2), dann kann der Cache-Inhalt fast direkt
   weitergereicht werden.
 - `.cache/` ist schon in Git ignoriert (dort liegt `.cache/commits`); Aufräumen nach Alter bzw.
   Größe.
@@ -933,7 +1234,8 @@ flowchart TD
   merken ([scene/wall.rs:62-64](../../crates/application-orchestrator/src/scene/wall.rs#L62-L64),
   [scene/wall.rs:104-128](../../crates/application-orchestrator/src/scene/wall.rs#L104-L128)).
 - `plan_pieces` wie die Meshes unter dem Cache-Key cachen, statt bei jeder Änderung für alle
-  Wände neu zu rechnen.
+  Wände neu zu rechnen. **Gebaut ([#624](https://github.com/ghostcrawler24/Formwerk/issues/624))**, siehe
+  [7.7](#77-backend-grundriss-nur-für-das-was-man-sieht).
 
 ---
 
@@ -1021,7 +1323,8 @@ flowchart LR
   **Gebaut (#496).**
 - `HitTest.ts`: `shapeOf(body)` baut Strings mit `positions.join(",")`; durch Entity-ID +
   Cache-Key ersetzen.
-- `setComparison` im 3D nutzt `structuredClone`; prüfen, ob eine Referenz reicht.
+- `setComparison` im 3D nutzt `structuredClone`; prüfen, ob eine Referenz reicht. **Gebaut
+  (#622):** kopiert werden nur noch Farben und Marken, nicht die Meshes der Basis.
 
 ---
 
@@ -1063,16 +1366,17 @@ flowchart TD
     style F fill:#5c4214,stroke:#e0a040,color:#fff4e0
 ```
 
-Was den Grundriss heute **komplett** neu baut:
+Was den Grundriss bis M26 **komplett** neu baute (Spalte *Neu gebaut*) und was seit
+[#625](https://github.com/ghostcrawler24/Formwerk/issues/625) im Frontend noch gebaut wird:
 
-| Auslöser | Stelle | Neu gebaut |
-|---|---|---|
-| jede Änderung, Undo, Branch-Wechsel | `setScene` [Viewport.ts:429](../../app/src/viewport/Viewport.ts#L429) | Backend + Frontend, alle Geschosse |
-| Zoomen (Mausrad, Trackpad, gekoppelte Ansicht) | `#zoomed` in [Viewport.ts](../../app/src/viewport/Viewport.ts) | alles im Frontend, einmal 150 ms nach dem letzten Ereignis (seit M26) |
-| Vergleichsmodus | `setComparison` | alles im Frontend |
-| Strichstärke „dünn“ / „Stift“ | `setLineWeight` | alles im Frontend |
-| Papiermassstab | `setPaperScale` | alles im Frontend |
-| Stiftset, Umbau-Filter | Backend-Command → neuer Zustand | Backend + Frontend |
+| Auslöser | Stelle | Neu gebaut (bis M26) | Seit #625 im Frontend |
+|---|---|---|---|
+| jede Änderung, Undo, Branch-Wechsel | `setScene` in [Viewport.ts](../../app/src/viewport/Viewport.ts) | Backend + Frontend, alle Geschosse | nur Bauteile mit neuem Plan Key |
+| Zoomen (Mausrad, Trackpad, gekoppelte Ansicht) | `#zoomed` in [Viewport.ts](../../app/src/viewport/Viewport.ts) | alles im Frontend, seit M26 einmal 150 ms nach dem letzten Ereignis | nur Linien, deren Breite sich ändert (dünner als 1 px, oder *Dünne Linien*) |
+| Vergleichsmodus | `setComparison` | alles im Frontend | nichts, nur andere Materialien |
+| Strichstärke „dünn“ / „Stift“ | `setLineWeight` | alles im Frontend | die Linien, deren Breite sich ändert |
+| Papiermassstab | `setPaperScale` | alles im Frontend | Schraffuren und Striche mit Längen auf Papier, Linien mit neuer Breite; keine Flächen |
+| Stiftset, Umbau-Filter | Backend-Command → neuer Zustand | Backend + Frontend | Bauteile mit neuem Plan Key |
 
 Pan (Verschieben) baut nichts neu, nur das Raster. Das ist gut.
 
@@ -1132,9 +1436,9 @@ sequenceDiagram
 
 ### 7.3 Draw Calls, Materialien, Transparenz
 
-Heute bekommt jede Linie ein eigenes Mesh und ein eigenes `MeshBasicMaterial`
-(`planMaterial`, [Viewport.ts:1729](../../app/src/viewport/Viewport.ts#L1729)), alle mit
-`transparent: true`. three.js sortiert transparente Objekte in **jedem** Frame; bei Tausenden
+Heute bekommt jede Linie ein eigenes Mesh, seit #625 mit einem `MeshBasicMaterial` je Farbe und
+Deckkraft statt je Linie (`PlanShapes.ts`), alle mit `transparent: true`. Alle Striche einer Linie
+und alle Linien einer Schraffur sind je ein Mesh. three.js sortiert transparente Objekte in **jedem** Frame; bei Tausenden
 Teilen kostet schon das Sortieren Zeit, dazu kommen Tausende Draw Calls.
 
 ```mermaid
@@ -1191,7 +1495,7 @@ flowchart TD
 ```
 
 - **(a) Cache:** Die Segmente hängen nicht vom Zoom ab. Pro Entity, Muster und Massstab
-  cachen; neu nur, wenn sich eines davon ändert.
+  cachen; neu nur, wenn sich eines davon ändert. **Gebaut** ([#625](https://github.com/ghostcrawler24/Formwerk/issues/625)).
 - **(b) Schraffur im Shader:** Die Schnittfläche wird nur als Fläche gezeichnet. Der
   Fragment-Shader zeichnet die Linien aus `fract(dot(p, quer) / abstand)` mit Kantenglättung
   über `fwidth`. Winkel, Abstand, Versatz und Ausrichtung (lokal am Element) kommen als
@@ -1215,11 +1519,20 @@ oder Textur pro Linientyp). Dasselbe Prinzip nutzt die Vorschau schon mit `LineD
 
 - Jede Schnittfläche und jeder Umriss wird bei jedem Neuaufbau (auch beim Zoomen) mit
   `ShapeGeometry` (earcut) neu trianguliert. Die Dreiecke hängen nur vom Polygon ab: einmal
-  pro Entity rechnen, am besten gleich im Backend, und mit dem Cache-Key cachen.
+  pro Entity rechnen, am besten gleich im Backend, und mit dem Cache-Key cachen. **Gebaut davon**
+  ([#625](https://github.com/ghostcrawler24/Formwerk/issues/625)): einmal je Bauteil im Frontend, gemerkt unter dem Plan Key.
 - Pro Umriss wird eine unsichtbare Hairline (`LineSegments`) nur für die Vorschau gebaut.
   Sie erst bauen, wenn eine Vorschau sie braucht.
 
 ### 7.7 Backend: Grundriss nur für das, was man sieht
+
+**Gebaut davon ([#624](https://github.com/ghostcrawler24/Formwerk/issues/624)): gemerkte Teile und Plan Key.** Der
+Orchestrator merkt sich die Teile jedes Bauteils unter Cache-Key und Schnitthöhe und rechnet sie
+nur neu, wenn sich davon oder von den CAD-Attributen, nach denen das Bauteil fragt, etwas ändert;
+ein anderes Stiftset rechnet nichts neu. Jede Szene nennt je Bauteil einen `planKey`, der genau
+dann ein anderer ist, wenn der Grundriss des Bauteils anders aussieht
+([ADR 0004](../../docs/adr/0004-typisierte-wandparameter-vom-kernel.md#plan-key-und-gemerkter-grundriss)).
+Der Absatz unten beschreibt den Stand davor.
 
 Heute berechnet `MeshCache::scenes` bei jedem Neuaufbau den Grundriss **aller** Geschosse
 ([mesh_cache.rs:111-150](../../crates/application-orchestrator/src/scene/mesh_cache.rs#L111-L150)),
@@ -1449,7 +1762,22 @@ Gemessen mit Release-Build auf dem Entwicklungsrechner, Fixtures aus Abschnitt 1
 | Geschoss wechseln im Grundriss | < 200 ms | < 200 ms | < 500 ms |
 | Stiftset, Umbau-Filter oder Vergleichsmodus wechseln | < 200 ms | < 200 ms | < 500 ms |
 
-Die Zahlen sind Zielwerte, keine Messwerte. Nach der Messung (Abschnitt 1) anpassen.
+Die Zahlen sind Zielwerte, keine Messwerte.
+
+**Stand nach M27** (2.1.2027, Release-Build, [Messung](#nach-m27-212027)):
+
+| Szenario | 500 (Test-8) | 1000 | 5000 | Erfüllt? |
+|---|---|---|---|---|
+| Fenster reagiert während des Öffnens | ja (M26) | nicht gemessen | nicht gemessen | `Test-8` ja |
+| Modell sichtbar | 47 s | 30 s | 178 s | nein, M28 |
+| Alle exakten Meshes, erstes Öffnen | 47 s | 30 s | 178 s | nein, M28 |
+| Alle exakten Meshes, zweites Öffnen | wie das erste, kein Disk-Cache | wie das erste | wie das erste | nein, M28 |
+| Eine Wand verschieben bis neu gezeichnet | 725 ms | 217 ms | 643 ms | nein ([Anteile](#wand-verschieben-bis-neu-gezeichnet)) |
+| Mausbewegung, 3D-Orbit, Zoomen (fps) | nicht gemessen | nicht gemessen | nicht gemessen | offen, M29 und M30 |
+| Geschoss, Stiftset, Umbau-Filter, Vergleich wechseln | nicht gemessen | nicht gemessen | nicht gemessen | offen, M29 |
+
+Bei den drei Zeilen zum Öffnen enthalten die Werte eine Umstellung, die nur einmal je Projekt läuft
+([warum](#nach-m27-212027)).
 
 ---
 
@@ -1466,7 +1794,7 @@ als *Korrektur* markiert.
 | 3.1 Build | `opt-level = 2` im Dev-Profil für alle Fremd-Crates **und** `geometry` + `project-kernel`; Release mit `lto = "thin"`, `codegen-units = 1`. *Korrektur:* OpenCascade in `C:/Users/pswaa/occt-7.8.1` ist schon ein Release-Build; schneller wird nur der Rust-Anteil, nicht die Booleans/Tessellierung. |
 | 3.2 Thread | **Ein eigener Backend-Thread mit Warteschlange (FIFO)** statt `spawn_blocking` pro Command. *Korrektur:* Mit `spawn_blocking` entscheidet der `Mutex` die Reihenfolge; schnelle Folgen (Verschieben → Undo) könnten vertauscht ankommen. Im UI ein **Fortschrittsbalken** („120 / 501 Bauteile“) per Tauri-Event; Modelländerungen während einer laufenden Aktion gesperrt, Navigation bleibt möglich. |
 | 3.3 Index | `HashMap`-Index im `ProjectSnapshot` (Pfad, Objekt-ID, CAD-Attribut-ID → Position); die Liste bleibt für die Reihenfolge. Alle linearen Suchen im Kernel umstellen. |
-| 3.4 Ableiten | Explizites `DerivedModel` (Wände, Decken, Öffnungen nach Wand gruppiert, `JoinBody`), einmal pro Snapshot, per `Arc` an Wand-, Decken-, Öffnungsquellen und Validierung. Kein Lazy-Cache im Snapshot, kein inkrementelles Ableiten in Stufe 1. |
+| 3.4 Ableiten | Explizites `DerivedModel` (Wände, Decken, Öffnungen nach Wand gruppiert, `JoinBody`), einmal pro Snapshot, per `Arc` an Wand-, Decken-, Öffnungsquellen und Validierung. Kein Lazy-Cache im Snapshot, kein inkrementelles Ableiten in Stufe 1 (seit M27 leitet #631 nach einer Änderung nur Betroffene ab). |
 | 3.5 Laden | Alle drei Teile: (a) Snapshot des Kernels nach einer Änderung übernehmen statt `reload()` von der Platte, abgesichert durch einen Test „Speicher == frisch geladen“; (b) `complete_cad_attributes` beim Öffnen nur, wenn etwas fehlt; (c) Commit-Stand geparst im Orchestrator halten. Die **Working Changes kommen mit jedem Zustand mit**, das UI ruft `workingChanges()` nicht mehr separat auf. |
 | 3.6 Fang | Exakter Achsen-Filter: nur Wände, deren verlängerte Achse durch den Fangkreis läuft, paarweise schneiden. Gleiches Ergebnis wie heute. *Korrektur:* Vorberechnen aller Schnittpunkte pro Szene bleibt O(n²) pro Änderung (5000 Wände → 12,5 Mio. Punkte) und entfällt. |
 | 7.2 Zoom | Übergang: beim Zoomen nur die Kamera pro Frame bewegen, `#drawPlan()` einmal 150 ms nach dem letzten Event. Die Shader-Lösung bleibt im 2D-Block. |
@@ -1513,7 +1841,303 @@ als *Korrektur* markiert.
 
 ## 12. Messungen
 
-Gemessen mit dem Mess-Skript (`tools/performance/measure.ts`, Aufruf in [`app/README.md`](../../app/README.md#zeiten-messen-mit-dem-mess-skript)). Je Lauf: Projekt öffnen, Tab *3D* zeigen, im Grundriss eine Wand anlegen.
+Gemessen mit dem Mess-Skript (`tools/performance/measure.ts`, Aufruf in [`app/README.md`](../../app/README.md#zeiten-messen-mit-dem-mess-skript)). Je Lauf: Projekt öffnen, Tab *3D* zeigen, im Grundriss eine Wand anlegen; seit M27 danach die Strecke [Wand verschieben bis neu gezeichnet](#wand-verschieben-bis-neu-gezeichnet).
+
+### Wand verschieben bis neu gezeichnet
+
+Die Strecke, an der die Zielzeiten aus den [Abnahmekriterien](#10-abnahmekriterien) hängen ([#616](https://github.com/ghostcrawler24/Formwerk/issues/616)).
+
+- **Von – bis:** vom Senden des Commands (`moveObjects`) bis zum ersten gezeichneten Bild danach, also dem Animation Frame nach dem, in dem eine Ansicht die Szene der Antwort gerendert hat (`formwerk-profile:command-to-frame`). Das Zeichnen auf der GPU danach ist nicht enthalten.
+- **Wand:** per Regel aus den Records (`tools/performance/wall.ts`), in jeder Fixture dieselbe: unter den geraden Wänden des Erdgeschosses unter einer Decke eine, die mit beiden Enden an andere Wände stößt (sonst irgendeine), davon die mit der kleinsten ID (mit ihren Partnern an beiden Enden). Bei den erzeugten Projekten ist das die Trennwand `wall-005`; die ID steht als *Hinweis* in der Tabelle.
+- **Ablauf:** Nach dem Anlegen der Wand nimmt das Skript sie zurück, zoomt auf die Wand und verschiebt sie zehnmal um 0,1 m quer zu ihrer Achse (Abstand und Winkel getippt, gemessen ab Enter). Nach jeder Verschiebung stellt *Rückgängig* sie samt ihren Anschlüssen zurück; das zählt nicht mit.
+- **Je Verschiebung** außerdem: Backend gesamt, JSON/IPC/Parsen, `setScene` des Grundrisses, die Folgeaufrufe mit Zahl und Zeit sowie die Bytes der Antworten von Zustand und `meshes()` (diese, sobald es den Command gibt).
+- **Angaben:** Mittel und Spanne über alle Verschiebungen aller Läufe.
+
+**Vor M27**, Release-Build:
+
+| | `Test-8` | 1000 | 2500 | 5000 |
+| --- | --- | --- | --- | --- |
+| **Senden bis gezeichnet** | **1,9 s** (1,5–2,3 s) | **1,2 s** (1,0–1,5 s) | **2,5 s** (2,2–3,9 s) | **4,0 s** (3,9–4,4 s) |
+| Zielzeit | < 100 ms | < 100 ms | – | < 200 ms |
+| Backend gesamt | 1,3 s (1,0–1,5 s) | 673 ms (572–861 ms) | 1,3 s (1,1–2,7 s) | 2,1 s (2,0–2,3 s) |
+| JSON, IPC und Parsen | 230 ms (194–287 ms) | 156 ms (141–202 ms) | 384 ms (343–451 ms) | 756 ms (693–893 ms) |
+| `setScene` Grundriss | 41 ms (31–59 ms) | 35 ms (27–54 ms) | 107 ms (92–153 ms) | 201 ms (183–268 ms) |
+| Folgeaufrufe im Backend danach | 33×, 555 ms (435–688 ms) | 33×, 258 ms (227–317 ms) | 33×, 396 ms (353–458 ms) | 33×, 524 ms (470–681 ms) |
+| Größe der Antwort (Zustand) | 12,6 MB | 9,4 MB | 23,6 MB | 47,5 MB |
+| Verschiebungen | 30 (`wall-008`) | 30 (`wall-005`) | 20 (`wall-005`) | 20 (`wall-005`) |
+
+- **Stand der App:** Commit `599dc01b`, das ist `main` nach M26 mit dieser Strecke. `meshes()` gab es noch nicht, die Körper steckten in der Antwort.
+- **Messung:** 30.12.2026, 23:02 bis 23:41, auf demselben Rechner wie die Tabellen unten; `Test-8` und 1000 je 3 Läufe, 2500 und 5000 je 2. Bei der Kontrolle vor und nach jedem Block und einmal je Minute lief kein anderer Bau- oder Testlauf.
+- **Abstand zum Ziel:** `Test-8` das 19-Fache, 1000 Elemente das 12-Fache, 5000 Elemente das 20-Fache.
+- **Der größte Posten** ist überall das Backend mit gut der Hälfte bis zwei Dritteln der Zeit. Bei `Test-8` rechnet darin auch OpenCascade Körper neu (beim Anlegen einer Wand 0,5 s).
+
+**Nach M27**, Release-Build:
+
+| | `Test-8` | 1000 | 2500 | 5000 |
+| --- | --- | --- | --- | --- |
+| **Senden bis gezeichnet** | **725 ms** (648–819 ms) | **217 ms** (201–253 ms) | **353 ms** (320–405 ms) | **643 ms** (597–767 ms) |
+| Zielzeit | < 100 ms | < 100 ms | – | < 200 ms |
+| Vor M27 | 1,9 s | 1,2 s | 2,5 s | 4,0 s |
+| Backend gesamt | 643 ms (576–728 ms) | 156 ms (145–190 ms) | 237 ms (214–270 ms) | 414 ms (386–479 ms) |
+| JSON, IPC und Parsen | 48 ms (43–55 ms) | 36 ms (32–41 ms) | 79 ms (72–93 ms) | 159 ms (144–249 ms) |
+| `setScene` Grundriss | 4,2 ms (2,8–7,5 ms) | 2,5 ms (1,8–4,1 ms) | 5,6 ms (4,6–7,6 ms) | 12 ms (9,4–21 ms) |
+| Folgeaufrufe im Backend danach, 2 bis 3 | 8,2 ms (6,7–11 ms) | 5,8 ms (4,9–6,8 ms) | 15 ms (12–21 ms) | 32 ms (27–40 ms) |
+| Größe der Antwort (Zustand) | 2,7 MB | 2,1 MB | 5,2 MB | 10,4 MB |
+| Meshes dazu (`meshes()`, erste Verschiebung) | 51,3 kB | 15,8 kB | 15,8 kB | 15,8 kB |
+| Verschiebungen | 30 (`wall-008`) | 30 (`wall-005`) | 20 (`wall-005`) | 20 (`wall-005`) |
+
+**Woraus die Zeit besteht**, Median je Stufe:
+
+| Stufe | `Test-8` | 1000 | 2500 | 5000 |
+| --- | --- | --- | --- | --- |
+| OpenCascade | **495 ms** (8 Bauteile) | 51 ms (4) | 49 ms (4) | 51 ms (4) |
+| Laden: nach geänderten Dateien sehen (#630) | 42 ms | 34 ms | 73 ms | **146 ms** |
+| Prüfen und Ableiten | 11 ms | 8 ms | 16 ms | 33 ms |
+| Zustand bauen | 24 ms | 16 ms | 40 ms | 89 ms |
+| Übriges im Backend (u. a. Dateien schreiben), nicht einzeln gemessen | 51 ms | 44 ms | 58 ms | 85 ms |
+| JSON, IPC und Parsen | 48 ms | 36 ms | 79 ms | **159 ms** |
+| Oberfläche bis zum Bild (Rest) | 34 ms | 25 ms | 37 ms | 70 ms |
+
+- **Zielzeit verfehlt**, trotz Faktor 2,6 (`Test-8`) bis 7 (2500): `Test-8` braucht das 7-Fache, 1000 Elemente das 2-Fache, 5000 das 3-Fache.
+- **`Test-8` hängt an OpenCascade:** zwei Drittel der Zeit für acht Bauteile, rund 60 ms je Bauteil gegen 13 ms bei den erzeugten Projekten. Ohne OpenCascade wären es noch rund 0,2 s.
+- **1000 und 5000** hängen an mehreren Posten zugleich. Keiner allein bringt das Ziel; bei 5000 sind *Laden* und *JSON, IPC und Parsen* die größten, und sie wachsen mit dem Projekt, nicht mit der Änderung.
+- **Stand der App:** Commit `6268b762` (`m27-diff`, mit allen Tickets und `main` bis #683).
+- **Messung:** 2.1.2027, 12:58 bis 13:24, Rechner, Projekte, Wände und Ablauf wie vor M27. Bei der Kontrolle vor und nach jedem Block und einmal je Minute lief kein anderer Bau- oder Testlauf.
+
+### `setScene` des Grundrisses nach einer geänderten Wand
+
+Vor und nach [#625](https://github.com/ghostcrawler24/Formwerk/issues/625), 5000 Wände, jede mit drei Schnittflächen (eine schraffiert), einem Umriss und drei Linien (eine gestrichelt); Median je Lauf:
+
+| Schritt | vorher | nachher |
+| --- | --- | --- |
+| `setScene`, eine Wand geändert | 1,7–1,9 s | **58–128 ms** |
+| `setUnderlay` (Durchscheinen), eine Wand geändert | 98–121 ms | 10–15 ms |
+| Vergleich ein- und ausschalten | 1,3–1,5 s | 61–70 ms |
+| Neuzeichnen nach dem Zoomen | 1,5 s | 274–309 ms |
+
+- **Wie:** `Viewport` in Vitest mit jsdom, ohne WebGL, am 30.12.2026 auf dem Messrechner von Lane B; zwei Läufe vorher (Zoomen: einer), drei nachher. Der Rechner war nicht frei, der höchste Wert nachher stammt aus einem Lauf unter Last.
+- **Nicht gemessen:** die App selbst. Die Werte zeigen nur das Verhältnis. In der App kostet `setScene` nach einer verschobenen Wand bei 5000 Elementen noch 12 ms statt 201 ms ([oben](#wand-verschieben-bis-neu-gezeichnet)).
+
+### Größe des Projektzustands
+
+Seit [#623](https://github.com/ghostcrawler24/Formwerk/issues/623) nennt der Zustand die Meshes nur noch, ihre Zahlen holt die Oberfläche mit `meshes(keys)`. Größe der Antwort beim Öffnen und nach einer Änderung (beide gleich groß):
+
+| Projekt | vorher | nachher | davon Verweise auf Meshes |
+| --- | --- | --- | --- |
+| `Test-8` | 12,6 MB | **2,7 MB** | nicht gemessen |
+| 1000 | 9,4 MB | **2,1 MB** | 0,3 MB |
+| 2500 | 23,6 MB | **5,2 MB** | 0,8 MB |
+| 5000 | 47,5 MB | **10,4 MB** | 1,6 MB |
+
+- **Vorher:** in der App gemessen, siehe [Nach M26](#nach-m26-30122026).
+- **Nachher:** ohne App im Orchestrator gemessen, als Länge der Antwort in JSON (Öffnen; Wand `wall-005` um 0,1 m verschoben), mit einer Test-Engine statt OpenCascade. Auf die Größe hat die Engine keinen Einfluss mehr, weil keine Zahl eines Mesh im Zustand steht. Zeiten sind dabei nicht gemessen.
+- **Der Rest** ist, was der Zustand sonst enthält, z. B. die Bauteile und der Grundriss-Schnitt; einzeln ist es nicht gemessen.
+
+### Nach M27 (2.1.2027)
+
+- **Rechner und Projekte:** dieselben wie vor und nach M26, erzeugt mit dem Generator von M26.
+- **Stand der App:** Commit `6268b762` (`m27-diff`, mit allen Tickets und `main` bis #683). Danach kam noch eine Änderung dazu, die nicht nachgemessen ist: Decken werden nur noch um die Fenster und Türen herum geschnitten, deren Loch in die Decke reicht (#633).
+- **Läufe:** Median, in Klammern die Spanne; ohne Klammer ein Lauf. Release: `Test-8` und 1000 je 3, 2500 und 5000 je 2. Debug: je 1. Alle ganz gemessen, von 12:58 bis 13:41, ohne anderen Bau- oder Testlauf.
+
+**Vergleich im Release-Build**, *Gesamt vom Aufruf bis zum Bild*:
+
+| Projekt | Wand anlegen nach M26 | nach M27 | Wand verschieben vor M27 | nach M27 | Öffnen nach M26 | nach M27 |
+| --- | --- | --- | --- | --- | --- | --- |
+| `Test-8` | 2,2 s | **0,93 s** | 1,9 s | **0,73 s** | 40,6 s | 47,3 s |
+| 1000 | 1,2 s | **0,29 s** | 1,2 s | **0,22 s** | 21,8 s | 30,1 s |
+| 2500 | 3,6 s | **0,66 s** | 2,5 s | **0,35 s** | 58,0 s | 84,1 s |
+| 5000 | 7,7 s | **1,3 s** | 4,0 s | **0,64 s** | 126,1 s | 177,8 s |
+
+**Was die Zahlen zeigen**
+
+- **Öffnen dauert länger als nach M26, aber nicht wegen OpenCascade:** Mehr Zeit brauchen das Laden (1000 Elemente 2,8 → 4,4 s, 5000 31,3 → 35,0 s, jetzt zweimal statt einmal) und *Übriges im Backend* (77 ms → 7,4 s und 101 ms → 54,8 s). Ein Teil davon fällt **einmal je Projekt** an: Die erzeugten Projekte stammen von vor M24, und das Öffnen stellt sie um und ergänzt ihre Grundriss-Views ([#579](https://github.com/ghostcrawler24/Formwerk/issues/579)); dafür liest es auch den letzten Commit.
+- **Dieselben Projekte im heutigen Format** (je ein Lauf, neben einem anderen Lauf, darum nur als Richtwert): einmal Laden statt zweimal, *Übriges* 4,2 s (1000) und 11,0 s (5000). Der Rest über dem Wert nach M26 ist nicht untersucht; er gehört zum Öffnen und damit zu M28. Seit [#629](https://github.com/ghostcrawler24/Formwerk/issues/629) stehen auch die Working Changes schon in dieser Antwort, die vorher ein Folgeaufruf holte. Die Wand zu verschieben dauert mit dem heutigen Format gleich lang (228 und 719 ms, unter Last).
+- **OpenCascade ist nicht langsamer geworden:** Nach M26 lag es beim Öffnen etwas über den Werten davor, ohne dass sich an der Rechnung etwas geändert hatte. Jetzt sind 1000, 2500 und 5000 Elemente wieder schneller (18,0 → 17,5 s, 41,7 → 40,9 s, 88,9 → 85,2 s). Wie weit dieselbe Arbeit streut, zeigt `Test-8` am selben Tag: 37,6 s im Release-Build, 33,4 s im Debug-Build, mit derselben fertig gebauten OpenCascade-Bibliothek. Die Unterschiede von 7 bis 9 % nach M26 liegen in dieser Streuung.
+- **Zeichnen (t9) ist schneller, nicht langsamer:** nach der Wand bei `Test-8` 662 → 202 ms (vor M26 512 ms), bei 1000 Elementen 570 → 131 ms (494 ms). Die Beobachtung aus M26 ist damit erledigt.
+- **Die 3D-View** baut ihre Szene beim ersten Zeigen in 22 bis 104 ms statt 171 bis 883 ms.
+- **Debug-Build:** Der Zustand und sein JSON kosten dort das 7- bis 21-Fache des Release-Builds; eine Wand verschieben dauert bei 5000 Elementen 2,0 s statt 0,64 s. Für Zeiten zählt nur der Release-Build.
+
+#### `Test-8` nach M27
+
+| Stufe | Release¹ | Debug |
+| --- | --- | --- |
+| Ergebnis | 3 von 3 ganz gemessen | 1 von 1 ganz gemessen |
+| **Öffnen** |  |  |
+| t1 Laden | 4,6 s (4,3 s – 12,3 s) · 6× | 10,9 s · 6× |
+| t1 Prüfen | 59 ms (43 ms – 63 ms) · 2× | 50 ms · 2× |
+| t2 Ableiten | 122 ms (121 ms – 131 ms) · 1× | 106 ms · 1× |
+| t3 OCCT | 37,6 s (37,2 s – 39,8 s) · 1241× | 33,4 s · 1241× |
+| t4 `ProjectState` bauen | 49 ms (49 ms – 51 ms) · 1× | 414 ms · 1× |
+| Übriges im Backend | 2,0 s (2,0 s – 3,0 s) | 2,5 s |
+| Backend gesamt | 46,4 s (44,1 s – 53,1 s) | 47,4 s |
+| t5 + t6 JSON, IPC und Parsen | 53 ms (51 ms – 53 ms) | 174 ms |
+| davon t5 JSON serialisieren | 9,2 ms (8,6 ms – 10 ms) · 1× | 135 ms · 1× |
+| t7 `setScene` 3D (erst im Tab 3D) | 31 ms (27 ms – 33 ms) · 1× | 27 ms · 1× |
+| t8 `setScene` Grundriss | 55 ms (49 ms – 56 ms) · 1× | 52 ms · 1× |
+| t9 React, Layout und Zeichnen (nicht trennbar) | 816 ms (772 ms – 826 ms) | 891 ms |
+| Gesamt vom Aufruf bis zum Bild | 47,3 s (45,0 s – 54,0 s) | 48,5 s |
+| Folgeaufrufe im Backend danach | 237 ms (229 ms – 268 ms) · 36× | 238 ms · 36× |
+| Größe der Antwort | 2,7 MB (2,7 MB – 2,7 MB) | 2,7 MB |
+| **Wand anlegen** |  |  |
+| t1 Laden | 45 ms (42 ms – 49 ms) · 1× | 41 ms · 1× |
+| t1 Prüfen | 5,1 ms (3,9 ms – 5,4 ms) · 1× | 4,4 ms · 1× |
+| t2 Ableiten | 13 ms (10 ms – 15 ms) · 1× | 11 ms · 1× |
+| t3 OCCT | 507 ms (462 ms – 535 ms) · 5× | 430 ms · 5× |
+| t4 `ProjectState` bauen | 30 ms (25 ms – 37 ms) · 1× | 172 ms · 1× |
+| Übriges im Backend | 76 ms (69 ms – 89 ms) | 77 ms |
+| Backend gesamt | 665 ms (622 ms – 730 ms) | 735 ms |
+| t5 + t6 JSON, IPC und Parsen | 49 ms (48 ms – 53 ms) | 166 ms |
+| davon t5 JSON serialisieren | 9,2 ms (8,6 ms – 11 ms) · 1× | 133 ms · 1× |
+| t8 `setScene` Grundriss | 5,6 ms (5,6 ms – 5,7 ms) · 1× | 5,0 ms · 1× |
+| t9 React, Layout und Zeichnen (nicht trennbar) | 202 ms (201 ms – 215 ms) | 193 ms |
+| Gesamt vom Aufruf bis zum Bild | 934 ms (877 ms – 991 ms) | 1,1 s |
+| Folgeaufrufe im Backend danach | 7,2 ms (6,6 ms – 11 ms) · 2× | 8,9 ms · 2× |
+| Größe der Antwort | 2,7 MB (2,7 MB – 2,7 MB) | 2,7 MB |
+| **Wand verschieben** |  |  |
+| Senden bis gezeichnet | 725 ms (648 ms – 819 ms) · 30 | 958 ms (929 ms – 1,1 s) · 10 |
+| Backend gesamt | 643 ms (576 ms – 728 ms) · 30 | 754 ms (732 ms – 847 ms) · 10 |
+| t5 + t6 JSON, IPC und Parsen | 48 ms (43 ms – 55 ms) · 30 | 172 ms (167 ms – 184 ms) · 10 |
+| t8 `setScene` Grundriss | 4,2 ms (2,8 ms – 7,5 ms) · 1× · 30 | 3,8 ms (2,8 ms – 4,4 ms) · 1× · 10 |
+| Folgeaufrufe im Backend danach | 8,2 ms (6,7 ms – 11 ms) · 2/3× · 30 | 10 ms (9,3 ms – 11 ms) · 2/3× · 10 |
+| Größe der Antwort (Zustand) | 2,7 MB (2,7 MB – 2,7 MB) · 30 | 2,7 MB (2,7 MB – 2,7 MB) · 10 |
+| Größe der Antworten von `meshes()` | 51,3 kB (51,3 kB – 51,3 kB) · 1× · 3 | 51,3 kB (51,3 kB – 51,3 kB) · 1× · 1 |
+
+#### 1000 Elemente (erzeugt) nach M27
+
+| Stufe | Release¹ | Debug |
+| --- | --- | --- |
+| Ergebnis | 3 von 3 ganz gemessen | 1 von 1 ganz gemessen |
+| **Öffnen** |  |  |
+| t1 Laden | 4,4 s (4,1 s – 5,1 s) · 2× | 7,0 s · 2× |
+| t1 Prüfen | 29 ms (29 ms – 31 ms) · 1× | 35 ms · 1× |
+| t2 Ableiten | 57 ms (55 ms – 57 ms) · 1× | 66 ms · 1× |
+| t3 OCCT | 17,5 s (17,2 s – 17,5 s) · 1000× | 19,0 s · 1000× |
+| t4 `ProjectState` bauen | 36 ms (33 ms – 39 ms) · 1× | 350 ms · 1× |
+| Übriges im Backend | 7,4 s (6,8 s – 8,6 s) | 10,7 s |
+| Backend gesamt | 29,4 s (28,1 s – 31,3 s) | 37,2 s |
+| t5 + t6 JSON, IPC und Parsen | 41 ms (41 ms – 47 ms) | 140 ms |
+| davon t5 JSON serialisieren | 8,1 ms (6,0 ms – 8,2 ms) · 1× | 106 ms · 1× |
+| t7 `setScene` 3D (erst im Tab 3D) | 22 ms (22 ms – 23 ms) · 1× | 22 ms · 1× |
+| t8 `setScene` Grundriss | 46 ms (44 ms – 46 ms) · 1× | 44 ms · 1× |
+| t9 React, Layout und Zeichnen (nicht trennbar) | 521 ms (513 ms – 542 ms) | 610 ms |
+| Gesamt vom Aufruf bis zum Bild | 30,1 s (28,7 s – 31,9 s) | 38,0 s |
+| Folgeaufrufe im Backend danach | 121 ms (107 ms – 122 ms) · 36× | 140 ms · 36× |
+| Größe der Antwort | 2,1 MB (2,1 MB – 2,1 MB) | 2,1 MB |
+| **Wand anlegen** |  |  |
+| t1 Laden | 35 ms (34 ms – 37 ms) · 1× | 34 ms · 1× |
+| t1 Prüfen | 3,8 ms (2,7 ms – 5,1 ms) · 1× | 3,3 ms · 1× |
+| t2 Ableiten | 6,8 ms (6,6 ms – 8,5 ms) · 1× | 9,2 ms · 1× |
+| t3 OCCT | 9,7 ms (7,9 ms – 11 ms) · 2× | 8,6 ms · 2× |
+| t4 `ProjectState` bauen | 20 ms (18 ms – 23 ms) · 1× | 141 ms · 1× |
+| Übriges im Backend | 56 ms (48 ms – 60 ms) | 57 ms |
+| Backend gesamt | 131 ms (117 ms – 144 ms) | 253 ms |
+| t5 + t6 JSON, IPC und Parsen | 33 ms (33 ms – 35 ms) | 129 ms |
+| davon t5 JSON serialisieren | 5,9 ms (5,9 ms – 6,3 ms) · 1× | 101 ms · 1× |
+| t8 `setScene` Grundriss | 4,0 ms (3,7 ms – 4,4 ms) · 1× | 4,0 ms · 1× |
+| t9 React, Layout und Zeichnen (nicht trennbar) | 131 ms (126 ms – 139 ms) | 133 ms |
+| Gesamt vom Aufruf bis zum Bild | 294 ms (287 ms – 321 ms) | 519 ms |
+| Folgeaufrufe im Backend danach | 5,2 ms (5,2 ms – 6,1 ms) · 2× | 7,5 ms · 2× |
+| Größe der Antwort | 2,1 MB (2,1 MB – 2,1 MB) | 2,1 MB |
+| **Wand verschieben** |  |  |
+| Senden bis gezeichnet | 217 ms (201 ms – 253 ms) · 30 | 478 ms (436 ms – 564 ms) · 10 |
+| Backend gesamt | 156 ms (145 ms – 190 ms) · 30 | 313 ms (283 ms – 367 ms) · 10 |
+| t5 + t6 JSON, IPC und Parsen | 36 ms (32 ms – 41 ms) · 30 | 138 ms (128 ms – 159 ms) · 10 |
+| t8 `setScene` Grundriss | 2,5 ms (1,8 ms – 4,1 ms) · 1× · 30 | 2,8 ms (1,9 ms – 3,9 ms) · 1× · 10 |
+| Folgeaufrufe im Backend danach | 5,8 ms (4,9 ms – 6,8 ms) · 2/3× · 30 | 8,0 ms (6,9 ms – 9,1 ms) · 2/3× · 10 |
+| Größe der Antwort (Zustand) | 2,1 MB (2,1 MB – 2,1 MB) · 30 | 2,1 MB (2,1 MB – 2,1 MB) · 10 |
+| Größe der Antworten von `meshes()` | 15,8 kB (15,8 kB – 15,8 kB) · 1× · 3 | 15,8 kB (15,8 kB – 15,8 kB) · 1× · 1 |
+
+#### 2500 Elemente (erzeugt) nach M27
+
+| Stufe | Release¹ | Debug |
+| --- | --- | --- |
+| Ergebnis | 2 von 2 ganz gemessen | 1 von 1 ganz gemessen |
+| **Öffnen** |  |  |
+| t1 Laden | 16,5 s (15,2 s – 17,8 s) · 2× | 17,9 s · 2× |
+| t1 Prüfen | 71 ms (71 ms – 71 ms) · 1× | 88 ms · 1× |
+| t2 Ableiten | 137 ms (134 ms – 141 ms) · 1× | 173 ms · 1× |
+| t3 OCCT | 40,9 s (38,7 s – 43,0 s) · 2500× | 43,3 s · 2500× |
+| t4 `ProjectState` bauen | 85 ms (76 ms – 94 ms) · 1× | 883 ms · 1× |
+| Übriges im Backend | 25,3 s (23,5 s – 27,2 s) | 28,4 s |
+| Backend gesamt | 83,0 s (82,0 s – 84,1 s) | 90,7 s |
+| t5 + t6 JSON, IPC und Parsen | 89 ms (88 ms – 89 ms) | 394 ms |
+| davon t5 JSON serialisieren | 17 ms (15 ms – 19 ms) · 1× | 308 ms · 1× |
+| t7 `setScene` 3D (erst im Tab 3D) | 44 ms (43 ms – 46 ms) · 1× | 49 ms · 1× |
+| t8 `setScene` Grundriss | 86 ms (79 ms – 92 ms) · 1× | 91 ms · 1× |
+| t9 React, Layout und Zeichnen (nicht trennbar) | 866 ms (769 ms – 964 ms) | 1,3 s |
+| Gesamt vom Aufruf bis zum Bild | 84,1 s (83,1 s – 85,0 s) | 92,4 s |
+| Folgeaufrufe im Backend danach | 122 ms (105 ms – 140 ms) · 36× | 169 ms · 36× |
+| Größe der Antwort | 5,2 MB (5,2 MB – 5,2 MB) | 5,2 MB |
+| **Wand anlegen** |  |  |
+| t1 Laden | 91 ms (83 ms – 98 ms) · 1× | 97 ms · 1× |
+| t1 Prüfen | 5,2 ms (4,4 ms – 6,0 ms) · 1× | 5,9 ms · 1× |
+| t2 Ableiten | 17 ms (16 ms – 18 ms) · 1× | 23 ms · 1× |
+| t3 OCCT | 65 ms (57 ms – 74 ms) · 6× | 78 ms · 6× |
+| t4 `ProjectState` bauen | 46 ms (42 ms – 49 ms) · 1× | 380 ms · 1× |
+| Übriges im Backend | 77 ms (71 ms – 82 ms) | 100 ms |
+| Backend gesamt | 301 ms (275 ms – 327 ms) | 685 ms |
+| t5 + t6 JSON, IPC und Parsen | 87 ms (85 ms – 88 ms) | 314 ms |
+| davon t5 JSON serialisieren | 17 ms (16 ms – 19 ms) · 1× | 252 ms · 1× |
+| t8 `setScene` Grundriss | 7,0 ms (6,7 ms – 7,3 ms) · 1× | 8,0 ms · 1× |
+| t9 React, Layout und Zeichnen (nicht trennbar) | 266 ms (248 ms – 285 ms) | 315 ms |
+| Gesamt vom Aufruf bis zum Bild | 661 ms (615 ms – 707 ms) | 1,3 s |
+| Folgeaufrufe im Backend danach | 16 ms (14 ms – 18 ms) · 2× | 17 ms · 2× |
+| Größe der Antwort | 5,2 MB (5,2 MB – 5,2 MB) | 5,2 MB |
+| **Wand verschieben** |  |  |
+| Senden bis gezeichnet | 353 ms (320 ms – 405 ms) · 20 | 940 ms (913 ms – 975 ms) · 10 |
+| Backend gesamt | 237 ms (214 ms – 270 ms) · 20 | 577 ms (562 ms – 609 ms) · 10 |
+| t5 + t6 JSON, IPC und Parsen | 79 ms (72 ms – 93 ms) · 20 | 320 ms (313 ms – 335 ms) · 10 |
+| t8 `setScene` Grundriss | 5,6 ms (4,6 ms – 7,6 ms) · 1× · 20 | 6,0 ms (5,0 ms – 8,1 ms) · 1× · 10 |
+| Folgeaufrufe im Backend danach | 15 ms (12 ms – 21 ms) · 2/3× · 20 | 21 ms (18 ms – 28 ms) · 2/3× · 10 |
+| Größe der Antwort (Zustand) | 5,2 MB (5,2 MB – 5,2 MB) · 20 | 5,2 MB (5,2 MB – 5,2 MB) · 10 |
+| Größe der Antworten von `meshes()` | 15,8 kB (15,8 kB – 15,8 kB) · 1× · 2 | 15,8 kB (15,8 kB – 15,8 kB) · 1× · 1 |
+
+#### 5000 Elemente (erzeugt) nach M27
+
+| Stufe | Release¹ | Debug |
+| --- | --- | --- |
+| Ergebnis | 2 von 2 ganz gemessen | 1 von 1 ganz gemessen |
+| **Öffnen** |  |  |
+| t1 Laden | 35,0 s (34,3 s – 35,8 s) · 2× | 34,9 s · 2× |
+| t1 Prüfen | 147 ms (140 ms – 153 ms) · 1× | 175 ms · 1× |
+| t2 Ableiten | 295 ms (279 ms – 311 ms) · 1× | 338 ms · 1× |
+| t3 OCCT | 85,2 s (83,7 s – 86,8 s) · 5000× | 85,2 s · 5000× |
+| t4 `ProjectState` bauen | 171 ms (169 ms – 172 ms) · 1× | 1,8 s · 1× |
+| Übriges im Backend | 54,8 s (53,9 s – 55,8 s) | 53,0 s |
+| Backend gesamt | 175,7 s (174,0 s – 177,5 s) | 175,5 s |
+| t5 + t6 JSON, IPC und Parsen | 168 ms (166 ms – 170 ms) | 674 ms |
+| davon t5 JSON serialisieren | 31 ms (30 ms – 33 ms) · 1× | 534 ms · 1× |
+| t7 `setScene` 3D (erst im Tab 3D) | 104 ms (96 ms – 112 ms) · 1× | 95 ms · 1× |
+| t8 `setScene` Grundriss | 165 ms (162 ms – 168 ms) · 1× | 164 ms · 1× |
+| t9 React, Layout und Zeichnen (nicht trennbar) | 1,7 s (1,7 s – 1,7 s) | 2,1 s |
+| Gesamt vom Aufruf bis zum Bild | 177,8 s (176,0 s – 179,5 s) | 178,4 s |
+| Folgeaufrufe im Backend danach | 165 ms (161 ms – 168 ms) · 36× | 203 ms · 36× |
+| Größe der Antwort | 10,4 MB (10,4 MB – 10,4 MB) | 10,4 MB |
+| **Wand anlegen** |  |  |
+| t1 Laden | 179 ms (178 ms – 180 ms) · 1× | 180 ms · 1× |
+| t1 Prüfen | 9,5 ms (9,0 ms – 10 ms) · 1× | 9,2 ms · 1× |
+| t2 Ableiten | 39 ms (37 ms – 41 ms) · 1× | 41 ms · 1× |
+| t3 OCCT | 54 ms (49 ms – 59 ms) · 7× | 66 ms · 7× |
+| t4 `ProjectState` bauen | 110 ms (101 ms – 120 ms) · 1× | 705 ms · 1× |
+| Übriges im Backend | 116 ms (110 ms – 122 ms) | 152 ms |
+| Backend gesamt | 508 ms (485 ms – 530 ms) | 1,2 s |
+| t5 + t6 JSON, IPC und Parsen | 199 ms (194 ms – 205 ms) | 621 ms |
+| davon t5 JSON serialisieren | 42 ms (40 ms – 44 ms) · 1× | 507 ms · 1× |
+| t8 `setScene` Grundriss | 18 ms (16 ms – 20 ms) · 1× | 19 ms · 1× |
+| t9 React, Layout und Zeichnen (nicht trennbar) | 555 ms (533 ms – 578 ms) | 529 ms |
+| Gesamt vom Aufruf bis zum Bild | 1,3 s (1,3 s – 1,3 s) | 2,3 s |
+| Folgeaufrufe im Backend danach | 30 ms (28 ms – 33 ms) · 2× | 39 ms · 2× |
+| Größe der Antwort | 10,4 MB (10,4 MB – 10,4 MB) | 10,4 MB |
+| **Wand verschieben** |  |  |
+| Senden bis gezeichnet | 643 ms (597 ms – 767 ms) · 20 | 2,0 s (1,7 s – 2,2 s) · 10 |
+| Backend gesamt | 414 ms (386 ms – 479 ms) · 20 | 1,2 s (1,0 s – 1,3 s) · 10 |
+| t5 + t6 JSON, IPC und Parsen | 159 ms (144 ms – 249 ms) · 20 | 741 ms (620 ms – 826 ms) · 10 |
+| t8 `setScene` Grundriss | 12 ms (9,4 ms – 21 ms) · 1× · 20 | 14 ms (9,9 ms – 18 ms) · 1× · 10 |
+| Folgeaufrufe im Backend danach | 32 ms (27 ms – 40 ms) · 2/3× · 20 | 41 ms (38 ms – 47 ms) · 2/3× · 10 |
+| Größe der Antwort (Zustand) | 10,4 MB (10,4 MB – 10,4 MB) · 20 | 10,4 MB (10,4 MB – 10,4 MB) · 10 |
+| Größe der Antworten von `meshes()` | 15,8 kB (15,8 kB – 15,8 kB) · 1× · 2 | 15,8 kB (15,8 kB – 15,8 kB) · 1× · 1 |
+
+- Die Stufen sind wie nach M26 definiert. *Wand verschieben*: 10 Verschiebungen je Lauf.
 
 ### Nach M26 (30.12.2026)
 

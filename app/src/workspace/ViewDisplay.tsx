@@ -7,10 +7,22 @@ import type {
   ProjectOverrideRule,
   ProjectPenSet,
   ProjectRenovationFilter,
+  SavedViewSetting,
 } from "../backend/BackendClient";
 import { useDismiss } from "../layout/useDismiss";
 import { OverrideRulesList, OwnOverrideRules } from "./OverrideRulesList";
-import { DISPLAY_STYLES, OWN_KINDS, ownRuleNames, type OwnKind } from "./SavedViews";
+import {
+  combinationSetting,
+  DISPLAY_STYLES,
+  OWN_KINDS,
+  ownRuleNames,
+  shownCombination,
+  shownSettings,
+  shownStyle,
+  type OwnKind,
+  type ProjectViews,
+} from "./SavedViews";
+import { floorPlanViewId } from "./StoreySwitcher";
 import { OWN_SETTINGS, ViewChoice } from "./ViewChoice";
 import "./ViewDisplay.css";
 
@@ -37,6 +49,52 @@ export interface ViewDisplayProps {
   onOverrideRulesChange: (ruleIds: readonly string[]) => Promise<void>;
   /** The own values of its Saved View instead of an entry or the rules (#594). */
   own: readonly OwnSettings[];
+}
+
+const NO_PEN_SETS: readonly ProjectPenSet[] = [];
+const NO_RENOVATION_FILTERS: readonly ProjectRenovationFilter[] = [];
+const NO_MODEL_VIEW_OPTIONS: readonly ProjectModelViewOptions[] = [];
+const NO_OVERRIDE_RULES: readonly ProjectOverrideRule[] = [];
+const NO_RULE_IDS: readonly string[] = [];
+const NO_OWN_SETTINGS: readonly OwnSettings[] = [];
+
+/**
+ * What the floor plan of the Storey `storeyId`, or its Saved View `savedViewId`, is shown with
+ * (#593), as `project` has it, its scene drawn with the Pen Set `penSetId`. Another setting goes to
+ * `onChange` with the ID of the Saved View or of the floor plan View of the Storey.
+ */
+export function viewDisplayOf(
+  project: ProjectViews,
+  storeyId: string,
+  savedViewId: string | null,
+  penSetId: string | null | undefined,
+  onChange: (id: string, setting: SavedViewSetting) => Promise<void>,
+): ViewDisplayProps {
+  const savedView = project.savedViews?.find(({ id }) => id === savedViewId);
+  const shown = shownSettings(project, savedView, storeyId);
+  const set = (setting: SavedViewSetting) =>
+    onChange(savedView?.id ?? floorPlanViewId(project.views, storeyId), setting);
+  const setCombination =
+    (kind: "penSet" | "renovationFilter" | "modelViewOptions") => (id: string) =>
+      void set(combinationSetting(project, kind, savedView?.saved ?? null, id));
+  const penSets = project.penSets ?? NO_PEN_SETS;
+  return {
+    penSets,
+    penSet: penSetId ?? penSets[0]?.id ?? "",
+    onPenSetChange: setCombination("penSet"),
+    renovationFilters: project.renovationFilters ?? NO_RENOVATION_FILTERS,
+    renovationFilter: shownCombination(project, "renovationFilter", shown),
+    onRenovationFilterChange: setCombination("renovationFilter"),
+    modelViewOptions: project.modelViewOptions ?? NO_MODEL_VIEW_OPTIONS,
+    modelViewOptionsId: shownCombination(project, "modelViewOptions", shown),
+    onModelViewOptionsChange: setCombination("modelViewOptions"),
+    displayStyle: shownStyle(shown),
+    onDisplayStyleChange: (value) => void set({ setting: "style", value }),
+    overrideRules: project.overrideRules ?? NO_OVERRIDE_RULES,
+    activeOverrideRules: shown.overrideRules ?? NO_RULE_IDS,
+    onOverrideRulesChange: (ids) => set({ setting: "overrideRules", ids: [...ids] }),
+    own: shown.own ?? NO_OWN_SETTINGS,
+  };
 }
 
 /**

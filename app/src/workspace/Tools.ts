@@ -10,7 +10,7 @@ import type {
   SceneStair,
   SceneWall,
 } from "../backend/BackendClient";
-import { useBackendActivity, useLockReason } from "../backend/BackendContext";
+import { useBackendActivity, useLockReason, useMeshStore } from "../backend/BackendContext";
 import { useAction, useInfobox, useLayoutContract } from "../layout/contract";
 import { useShortcuts, type Shortcuts } from "../shortcuts/useShortcuts";
 import type {
@@ -275,6 +275,7 @@ export function useTools({
 }): Tools {
   const contract = useLayoutContract();
   const activity = useBackendActivity();
+  const meshStore = useMeshStore();
   // Why nothing of the project can be changed now, while a long action runs (#502).
   const locked = useLockReason();
   // The tool on, and the one laid over it, e.g. „Messen“ over „Wand“ (#164).
@@ -307,8 +308,11 @@ export function useTools({
   };
   // What touches the Markierungsbereich, which Strg+A and the searches keep to.
   const marked = useMemo(
-    () => (marquee === null ? null : touchedBy(marquee.points, scene)),
-    [marquee, scene],
+    () =>
+      marquee === null
+        ? null
+        : touchedBy(marquee.points, scene, meshStore.geometry),
+    [marquee, scene, meshStore],
   );
   const within = (entityIds: readonly string[]) => markedOf(marked, entityIds);
   // What „Verschieben“, „Kopieren“ and „Ausschneiden“ take of the selection.

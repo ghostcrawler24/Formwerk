@@ -12,7 +12,8 @@ use geometry::Solid;
 
 mod support;
 use support::{
-    FakeEngine, ProjectFixture, UserDataFolder, assert_accepted, orchestrator_with, wall_from,
+    FakeEngine, ProjectFixture, UserDataFolder, assert_accepted, geometry_of, orchestrator_with,
+    wall_from,
 };
 
 fn set(key: &str, value: Option<ParameterValue>) -> ParameterSetting {
@@ -108,7 +109,8 @@ fn a_door_created_through_the_orchestrator_stands_in_the_scene_with_its_body_and
     let [mesh] = meshes.as_slice() else {
         panic!("one mesh of the door: {meshes:?}");
     };
-    let groups: Vec<&str> = mesh
+    let geometry = geometry_of(&orchestrator.mesh_store(), mesh);
+    let groups: Vec<&str> = geometry
         .groups
         .iter()
         .map(|group| group.name.as_str())

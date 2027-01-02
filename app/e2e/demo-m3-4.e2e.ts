@@ -34,7 +34,7 @@ import { Key, type ChainablePromiseElement } from "webdriverio";
 import { startDesktopApp, type DesktopApp } from "./desktopApp";
 import { chooseLeftTab, commandButton, toolButton } from "./shellButtons";
 import { step } from "./step";
-import { WAIT_TIMEOUT_MS, axisOf, bindDemo, browser, chooseTool, clickPoints, expectHint, expectHistory, expectSnapLabel, expectWallCount, git, movePointer, projectState, readRecord, selectAt, typeOver, wallRecord, floorPlan } from "./support";
+import { WAIT_TIMEOUT_MS, axisOf, bindDemo, browser, chooseTool, clickPoints, expectHint, expectHistory, expectSnapLabel, expectWallCount, geometriesOf, git, movePointer, projectState, readRecord, selectAt, typeOver, wallRecord, floorPlan } from "./support";
 
 /** The folder of the new project; the app names the project after it. */
 const PROJECT_NAME = "E2E-Projekt-M3-4";
@@ -314,7 +314,8 @@ test("the demo of M3.4: a Layer locked in the panel „Ebenen“ keeps its wall 
       (candidate) => candidate.entityId === FIRST_WALL,
     );
     expect(more, "one layer, one mesh").toEqual([]);
-    const surfaceOf = (name: string) => mesh!.groups.find((group) => group.name === name)?.surfaceId;
+    const [geometry] = await geometriesOf([mesh!]);
+    const surfaceOf = (name: string) => geometry!.groups.find((group) => group.name === name)?.surfaceId;
     expect(surfaceOf("left"), "the Surface outside").toBe(cadId("surfaces", OUTSIDE_SURFACE));
     expect(surfaceOf("right"), "the Surface inside").toBe(cadId("surfaces", MATERIAL));
     expect(surfaceOf("top"), "the Surface on top").toBe(cadId("surfaces", MATERIAL));
@@ -423,14 +424,9 @@ interface CutPolygon {
   points: [number, number][];
 }
 
-interface FaceGroup {
-  name: string;
-  surfaceId: string | null;
-}
-
 interface Mesh {
   entityId: string;
-  groups: FaceGroup[];
+  meshKey: string;
 }
 
 /** The parts of `ProjectState` this test reads. */

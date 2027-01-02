@@ -25,12 +25,18 @@ const NOTCH: &str = "notch";
 impl WallBody {
     /// The walls of `derived` the slab `slab` meets (`SlabParameters::intersected_walls`),
     /// each with its L corners and T joints ([`WallBody::joined`]), since the slab is cut by
-    /// the wall's layers as they are.
+    /// the wall's layers as they are; of its openings only those whose holes reach into the slab
+    /// (`SlabParameters::holes`, #633), the others would only be cut for nothing.
     pub fn meeting(slab: &SlabParameters, derived: &DerivedModel) -> Vec<WallBody> {
         slab.intersected_walls()
             .iter()
             .filter_map(|id| derived.wall(id))
-            .map(|wall| WallBody::joined(wall, derived))
+            .map(|wall| {
+                let mut body = WallBody::joined(wall, derived);
+                body.openings
+                    .retain(|opening| slab.holes().contains(&opening.entity_id));
+                body
+            })
             .collect()
     }
 

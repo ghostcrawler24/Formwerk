@@ -94,7 +94,7 @@ function useStairInstance(context: ToolContext): ToolInstance {
   });
   const { parameters: presets } = toolPresets.presets;
   const list = toolPresets.loaded?.list ?? [];
-  const attributes = useCadAttributeLists(on, scene);
+  const attributes = useCadAttributeLists(on);
 
   const base = storeys.find(({ id }) => id === storeyId);
   const above = storeysAbove(storeys, base);

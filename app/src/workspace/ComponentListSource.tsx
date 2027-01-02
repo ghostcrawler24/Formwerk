@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from "react";
 
 import type {
   BackendClient,
@@ -9,17 +9,16 @@ import type {
   SavedViewSettings,
 } from "../backend/BackendClient";
 import { useBackend } from "../backend/BackendContext";
+import { useAnswerEffect, useLoad, useProjectStore } from "../project/ProjectContext";
+import { COMPONENT_LIST } from "../project/questions";
 import { shownSettings } from "./SavedViews";
 
 /**
- * Gives the Bauteil-Liste (`componentList`) of the open project as `project` has it: asked of
- * the core with the first call, the same answer for every further one. A new project state
- * has a loader of its own, so an effect with the loader as its dependency runs anew after
- * every change and never gets a list of the state before.
+ * Gives the Bauteil-Liste (`componentList`) of the open project as it is now: asked of the core
+ * with the first call, the same answer for every further one until the components may have
+ * changed (see {@link COMPONENT_LIST}).
  */
 export type ComponentListLoader = () => Promise<Result<ComponentEntry[], ErrorMessage>>;
-
-const ComponentListContext = createContext<ComponentListLoader | null>(null);
 
 /**
  * The components of the open project that no view draws, by ID, each with its Storey (`null`
@@ -46,39 +45,36 @@ const NONE_IN_VIEWS: UndrawnOfViews = { model: NONE_UNDRAWN, ofViews: new Map() 
 const UndrawnComponentsContext = createContext<UndrawnOfViews>(NONE_IN_VIEWS);
 
 /**
- * Gives the components inside one {@link ComponentListLoader} per state of the open project,
- * which they share (#497): the panels „Bauteile“, „KI-Chat“, „Kommentare“ and „Notizen“ all
- * need the list after every change, and the core is asked once. The views get from it what they
- * do not draw ({@link useUndrawnComponents}).
+ * Gives the components inside what the views do not draw of the open project
+ * ({@link useUndrawnComponents}), found with the same Bauteil-Liste the panels show (#497).
  */
-export function ComponentListProvider({
-  project,
-  children,
-}: {
-  project: ProjectState;
-  children: ReactNode;
-}) {
+export function ComponentListProvider({ children }: { children: ReactNode }) {
   const backend = useBackend();
-  const load = useMemo(() => loaderFor(backend, project), [backend, project]);
+  const store = useProjectStore();
+  const load = useComponentListLoader();
   // Those of the last state stay until the list of the new one is there.
   const [undrawn, setUndrawn] = useState(NONE_IN_VIEWS);
-  useEffect(() => {
-    let current = true;
-    void undrawnOf(backend, project, load).then((found) => {
-      if (current && found !== null) {
-        setUndrawn((last) => (sameInViews(last, found) ? last : found));
-      }
-    });
-    return () => {
-      current = false;
-    };
-  }, [backend, project, load]);
+  // What a scene draws changes with nothing else either; another setting of a view names no
+  // change, so it counts as every one.
+  useAnswerEffect(
+    ["components"],
+    (failed) => {
+      let current = true;
+      void undrawnOf(backend, store.project, load, () => current && failed()).then((found) => {
+        if (current && found !== null) {
+          setUndrawn((last) => (sameInViews(last, found) ? last : found));
+        }
+      });
+      return () => {
+        current = false;
+      };
+    },
+    [backend, store, load],
+  );
   return (
-    <ComponentListContext.Provider value={load}>
-      <UndrawnComponentsContext.Provider value={undrawn}>
-        {children}
-      </UndrawnComponentsContext.Provider>
-    </ComponentListContext.Provider>
+    <UndrawnComponentsContext.Provider value={undrawn}>
+      {children}
+    </UndrawnComponentsContext.Provider>
   );
 }
 
@@ -112,13 +108,10 @@ export function useUndrawnIds(
   );
 }
 
-/** The loader of the Bauteil-Liste for the current state of the open project. */
+/** The loader of the Bauteil-Liste of the open project, the same function on every render. */
 export function useComponentListLoader(): ComponentListLoader {
-  const load = useContext(ComponentListContext);
-  if (load === null) {
-    throw new Error("useComponentListLoader needs a ComponentListProvider around the component");
-  }
-  return load;
+  const load = useLoad();
+  return useCallback(() => load(COMPONENT_LIST), [load]);
 }
 
 /**
@@ -127,15 +120,18 @@ export function useComponentListLoader(): ComponentListLoader {
  * component, the core says which it would select (`selectByCriteria` without a criterion); most
  * projects have none, and nothing more is asked. That is asked for 3D and for each floor plan that
  * may show others: with something chosen for it (#599, #593), or once 3D has another Umbau-Filter
- * than the standard. `null` if the core does not answer.
+ * than the standard. `null` if the core does not answer;
+ * `onError` is called then, and also if only a floor plan has no answer.
  */
 async function undrawnOf(
   backend: BackendClient,
   project: ProjectState,
   load: ComponentListLoader,
+  onError: () => void,
 ): Promise<UndrawnOfViews | null> {
   const listed = await load();
   if (listed.status === "error") {
+    onError();
     return null;
   }
   const viewScenes = project.viewScenes ?? [];
@@ -165,6 +161,7 @@ async function undrawnOf(
   ): Promise<UndrawnComponents | null> => {
     const selectable = await backend.selectByCriteria([], storeyId, savedViewId);
     if (selectable.status === "error") {
+      onError();
       return null;
     }
     const allowed = new Set(selectable.data);
@@ -220,19 +217,4 @@ function sameComponents(left: UndrawnComponents, right: UndrawnComponents): bool
     left.size === right.size &&
     [...left].every(([id, storeyId]) => right.has(id) && right.get(id) === storeyId)
   );
-}
-
-/** The loader for the state `_project`, which only tells it from that of another state. */
-function loaderFor(backend: BackendClient, _project: ProjectState): ComponentListLoader {
-  let asked: ReturnType<ComponentListLoader> | null = null;
-  return () => {
-    asked ??= backend.componentList().then((result) => {
-      if (result.status === "error") {
-        // Not kept: the next one who needs the list asks again.
-        asked = null;
-      }
-      return result;
-    });
-    return asked;
-  };
 }

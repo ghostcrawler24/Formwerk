@@ -392,11 +392,18 @@ fn the_guide_equals_the_golden_file() {
         fs::write(golden_path(), &guide).unwrap();
     }
 
-    assert_eq!(
-        guide,
-        fs::read_to_string(golden_path()).expect("the golden file should exist"),
-        "AGENTS.md changed: raise AGENT_GUIDE_VERSION and write the golden file anew with \
-         {UPDATE_GUIDE}=1"
+    let golden = fs::read_to_string(golden_path()).expect("the golden file should exist");
+    // Only the first difference: both files in one message cut off the log of the CI.
+    let line = (guide.lines().zip(golden.lines()))
+        .position(|(made, held)| made != held)
+        .unwrap_or_else(|| guide.lines().count().min(golden.lines().count()));
+    assert!(
+        guide == golden,
+        "AGENTS.md changed in line {}: {:?} instead of {:?}. Raise AGENT_GUIDE_VERSION and write \
+         the golden file anew with {UPDATE_GUIDE}=1",
+        line + 1,
+        guide.lines().nth(line),
+        golden.lines().nth(line)
     );
 }
 
@@ -454,7 +461,9 @@ fn the_guide_of_version_6_names_the_new_shapes_and_a_second_opening_does_not_cha
     assert_eq!(second.status, AiOrderStatus::Answered, "{:?}", second.lines);
     let guide = read_guide(1);
     assert!(
-        guide.contains("<!-- Version der Agent-Doku: 19 -->"),
+        guide.contains(&format!(
+            "<!-- Version der Agent-Doku: {AGENT_GUIDE_VERSION} -->"
+        )),
         "{:?}",
         guide.lines().take(3).collect::<Vec<_>>()
     );

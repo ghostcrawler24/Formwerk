@@ -9,6 +9,7 @@ import type { PlanWall, WallEnd } from "../plan/WallPlan";
 import type { HatchOrientation, PlanGrid, PlanSegment } from "./PlanGeometry";
 import type { ViewportComparisonContent } from "./Comparison";
 import type { ViewportDrawnMark } from "./Marks";
+import type { ModelGeometry } from "./MeshTable";
 import type { ViewportProposedComponent } from "./Proposed";
 import type { SnapKind } from "./SnapSymbols";
 
@@ -19,19 +20,15 @@ export interface ProjectPoint {
 }
 
 /**
- * The display mesh of one component, as the backend sends it: number sequences in project
- * coordinates (metres, Z up) with the ID of the component. A `SceneMesh` of
- * `BackendClient` is one.
+ * The display mesh of one component, as the backend sends it (#623): the ID of the component
+ * and the Mesh Key that names its geometry, which {@link ViewportOptions.geometryOf} gives. A
+ * `SceneMesh` of `BackendClient` is one.
  */
 export interface ViewportMesh {
   /** ID of the component (a Project Entity ID). */
   readonly entityId: string;
-  /** Vertex positions as consecutive x, y, z. */
-  readonly positions: readonly number[];
-  /** Unit normal per vertex as consecutive x, y, z. */
-  readonly normals: readonly number[];
-  /** Every three indices into the vertices form one triangle. */
-  readonly indices: readonly number[];
+  /** The Mesh Key: the same key is the same geometry. */
+  readonly meshKey: string;
 }
 
 /**
@@ -302,6 +299,19 @@ export interface ViewportScene {
    * fill takes the place of the hatch and its background.
    */
   readonly appearances?: readonly ViewportAppearance[] | null;
+  /**
+   * The Plan Key of each component (#624): the same key is the same floor plan of it, with the
+   * entries of the tables above it names, so the viewport keeps what it drew of it (#625). It
+   * draws a component without one anew with every scene.
+   */
+  readonly planKeys?: readonly ViewportPlanKey[] | null;
+}
+
+/** The Plan Key of a component (#624). A `ScenePlanKey` of `BackendClient` is one. */
+export interface ViewportPlanKey {
+  /** ID of the component (a Project Entity ID). */
+  readonly entityId: string;
+  readonly planKey: string;
 }
 
 /** A component with how it is drawn instead of in its pens (#587) and hatches (#590). */
@@ -610,6 +620,11 @@ export interface ViewportOptions {
    * browser has WebGL 2.
    */
   readonly renderer?: "webgl" | "none";
+  /**
+   * The geometry under a Mesh Key with its model edges, for every mesh the view draws, as
+   * {@link ModelViewportOptions.geometryOf}.
+   */
+  readonly geometryOf: (meshKey: string) => ModelGeometry | undefined;
   /**
    * A click with the primary button: the ID of the component whose body it hits (the first
    * body among the hotspots), `null` beside every component, the click as `onPointer` got it

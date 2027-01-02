@@ -1,3 +1,7 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
 import { emit } from "@tauri-apps/api/event";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { afterEach, expect, test, vi } from "vitest";
@@ -54,6 +58,29 @@ test("the Tauri adapter changes CAD Attributes without a step name as the core's
   expect(calls).toEqual([
     ["change_cad_attributes", { edits: [{ action: "delete", id: "layer-002" }] }],
   ]);
+});
+
+test("the Tauri adapter reads the bytes that `meshes` answers", async () => {
+  const backend: BackendClient = tauriBackendClient;
+  const golden = readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), "parity/meshes.bin"));
+  const calls = invoked(Uint8Array.from(golden).buffer);
+
+  const { meshes, missing } = await backend.meshes(["a", "b"]);
+
+  expect(calls).toEqual([["meshes", { keys: ["a", "b"] }]]);
+  expect(meshes.size).toBe(2);
+  expect(missing).toHaveLength(1);
+  // Without its own protocol the webview gets the bytes as a list of numbers.
+  invoked([...golden]);
+  expect(await backend.meshes(["a", "b"])).toEqual({ meshes, missing });
+  invoked(new ArrayBuffer(0));
+  await expect(backend.meshes([])).rejects.toThrow("Die Mesh-Daten sind unvollständig.");
+});
+
+test("the mock names the Mesh Keys it does not know as missing, each once", async () => {
+  const backend: BackendClient = new MockBackendClient();
+
+  expect(await backend.meshes(["a", "b", "a"])).toEqual({ meshes: new Map(), missing: ["a", "b"] });
 });
 
 test("the Tauri adapter calls the listener with the end of an order", async () => {

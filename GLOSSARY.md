@@ -197,7 +197,7 @@ Ob ein Bauteil Bestand (`existing`), Abbruch (`demolish`) oder Neu (`new`) ist. 
 _Avoid_: Phase
 
 **Renovation Filter (Umbau-Filter)**:
-Benannter Eintrag in `cad/renovation-filters.json`, der je Renovation Status sagt, ob seine Bauteile gezeigt werden (`visible`; fehlt das Feld, gezeigt) und wie: Stift (`pen`), Farbe (`color`) und Linientyp (`lineTypeRef`), zusätzlich zum Stiftset; ein leeres Feld ändert nichts. Mitgeliefert: „Alle“, das ohne Wahl gilt und nur sagt, dass alles gezeigt wird, „Neu und Bestand“, „Abbruch und Bestand“ und „Alle · SIA-Farben“ in SIA-Farben, alle drei auch „· Graustufen“ und „· Entwurf“; ein älteres Projekt bekommt sie beim Öffnen (#579). Eine der Kombinationen einer Saved View (`renovationFilterRef`), gewählt je View: Die Saved View speichert die Wahl, am Grundriss eines Geschosses und in 3D gilt sie für die Sitzung. Was er ausblendet, fehlt dort und wird dort nicht ausgewählt; im Grundriss ist die Wand ganz, wo er ein Fenster oder eine Tür ausblendet.
+Benannter Eintrag in `cad/renovation-filters.json`, der je Renovation Status sagt, ob seine Bauteile gezeigt werden (`visible`; fehlt das Feld, gezeigt) und wie: Stift (`pen`), Farbe (`color`) und Linientyp (`lineTypeRef`), zusätzlich zum Stiftset; ein leeres Feld ändert nichts. Mitgeliefert: „Alle“, das ohne Wahl gilt und nur sagt, dass alles gezeigt wird, „Neu und Bestand“, „Abbruch und Bestand“ und „Alle · SIA-Farben“ in SIA-Farben, alle drei auch „· Graustufen“ und „· Entwurf“; ein älteres Projekt bekommt sie beim Öffnen (#579). Eine der Kombinationen einer Saved View (`renovationFilterRef`), gewählt je View: Die Saved View speichert die Wahl, am Grundriss eines Geschosses und in 3D gilt sie für die Sitzung. Was er ausblendet, fehlt dort und wird dort nicht ausgewählt; im Grundriss und in 3D ist die Wand ganz, wo er ein Fenster oder eine Tür ausblendet.
 _Avoid_: Filter, Phasenfilter
 
 ## CAD Attributes
@@ -504,6 +504,18 @@ Die einzige Stelle, die Project Records liest, prüft und ändert.
 
 **Cache Key (Cache-Key)**:
 Schlüssel eines abgeleiteten Ergebnisses aus ID, Generator-Version und Hash der Project Records, von denen es abhängt; er ändert sich genau dann, wenn neu gerechnet werden muss.
+
+**Mesh Key**:
+Schlüssel der Geometrie eines Anzeige-Mesh (`meshKey`): Hash aus Cache Key des Bauteils, Schichtindex und Geometrie-Version der Geometry Engine, 128 Bit als Hex. Gleicher Mesh Key heißt gleiche Geometrie, in jeder Szene; Sperre, Drahtmodell, AI Access und die Kennzeichnung eines Vorschlags der KI ändern ihn nicht ([ADR 0004](docs/adr/0004-typisierte-wandparameter-vom-kernel.md#mesh-key-und-mesh-store)).
+_Avoid_: Cache Key (gilt für das Bauteil, nicht für ein Mesh), Mesh-ID
+
+**Plan Key**:
+Schlüssel des Grundrisses eines Bauteils (`planKey`): Hash aus seiner ID, seinen Schnittflächen, Umrissen und Linien, den Schraffuren, Stiften und Linientypen, die sie nennen, und seiner Umbau-Farbe, 128 Bit als Hex. Gleicher Plan Key heißt gleicher Grundriss des Bauteils, in jeder Szene; ändert sich nur der Körper, z. B. weil eine Wand in einer Decke wandert, bleibt er ([ADR 0004](docs/adr/0004-typisierte-wandparameter-vom-kernel.md#plan-key-und-gemerkter-grundriss)).
+_Avoid_: Cache Key (sagt, wann neu gerechnet wird, nicht, was gezeichnet wird), Mesh Key (gilt für 3D)
+
+**Mesh-Store**:
+Speicher der Geometrie der zuletzt gelieferten Szenen unter ihrem Mesh Key, einer für Projekt, Compare Mode, Branches, Merge und Vorschau der KI. Ein unbekannter Mesh Key ist kein Fehler, er wird als fehlend genannt. Die Oberfläche hat ihren eigenen: Er holt nur, was ihm fehlt, und gibt einen Zustand erst weiter, wenn alle seine Meshes da sind.
+_Avoid_: Mesh-Cache (rechnet und behält die Meshes eines Zustands)
 
 ## KI
 

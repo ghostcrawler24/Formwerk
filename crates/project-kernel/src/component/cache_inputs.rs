@@ -6,6 +6,8 @@
 //! stand the inputs several kinds have; those only one kind has stand with it, e.g. the walls
 //! connected to a wall in `wall/inputs.rs`.
 //!
+//! AI Access shapes nothing, so the texts of the records are without it (#618).
+//!
 //! The texts and their order are part of every cache key: a change to them gives every
 //! component of every project a new key, so all of them are built again.
 
@@ -15,7 +17,9 @@ use serde_json::Value;
 use super::ComponentModule;
 use super::component_module;
 use crate::ProjectSnapshot;
+use crate::ai_access::{text_without_ai_access, without_ai_access};
 use crate::cad_attributes::CadAttributeKind;
+use crate::connection::without_connections;
 use crate::derivation::assembly_layers;
 use crate::intersection_group::layer_derivation_input;
 use crate::numerical_interpretation::wall_top_storey;
@@ -177,12 +181,41 @@ pub(crate) fn met_inputs(snapshot: &ProjectSnapshot, ids: &[String]) -> Vec<Cach
         .filter_map(|id| {
             let object = snapshot.first_object(id)?;
             let record = snapshot.record(object.record_path())?;
-            let met = CacheInput::new(id, format!("\n# meets {id}\n{}", record.text()));
+            let met = CacheInput::new(
+                id,
+                format!("\n# meets {id}\n{}", text_without_ai_access(record)),
+            );
             let shape = component_module(object.kind())?.shape_inputs(snapshot, record.json()?);
             Some(std::iter::once(met).chain(shape))
         })
         .flatten()
         .collect()
+}
+
+/// The wall `id`, which is `role` to the component whose key this is, as far as its own values
+/// go: its Project Record's text without `references.connections`, then what the record refers
+/// to ([`record_inputs`]). What the wall is joined to is left out, since a component beside or
+/// in it does not follow all of its joints (#633); whoever follows one names it with its own
+/// input. Nothing for a wall that does not exist.
+pub(crate) fn wall_inputs(snapshot: &ProjectSnapshot, role: &str, id: &str) -> Vec<CacheInput> {
+    let Some(record) = snapshot
+        .first_object(id)
+        .and_then(|object| snapshot.record(object.record_path()))
+    else {
+        return Vec::new();
+    };
+    let text = match record.json() {
+        Some(json) => without_ai_access(&without_connections(json)),
+        None => record.text().to_string(),
+    };
+    let mut inputs = vec![CacheInput::new(id, format!("\n# {role} {id}\n{text}"))];
+    inputs.extend(
+        record
+            .json()
+            .into_iter()
+            .flat_map(|json| record_inputs(snapshot, json)),
+    );
+    inputs
 }
 
 /// What the bounding box and the quantities of any component `json` depend on: its CAD

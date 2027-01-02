@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useMemo, useRef } from "react";
 
 import type {
   ComponentEntry,
@@ -10,6 +10,8 @@ import type {
 } from "../backend/BackendClient";
 import { useBackend, useLockReason } from "../backend/BackendContext";
 import { SymbolButton } from "../layout/SymbolButton";
+import { useAnswerEffect, useProject } from "../project/ProjectContext";
+import { useKeptState } from "../project/useKeptState";
 import type { ChangeHandler } from "./Changes";
 import { useComponentListLoader } from "./ComponentListSource";
 import { NavigatorSection } from "./NavigatorSection";
@@ -27,12 +29,10 @@ export type OverridesOf = { readonly view: ProjectView } | { readonly none: stri
  * it lists none and says why: they stand in the files of that branch.
  */
 export function NavigatorViewOverrides({
-  project,
   of,
   readOnly,
   handleChange,
 }: {
-  project: ProjectState;
   of: OverridesOf;
   readOnly: string | null;
   handleChange: ChangeHandler;
@@ -40,15 +40,14 @@ export function NavigatorViewOverrides({
   const backend = useBackend();
   const locked = useLockReason();
   const openAppearance = useOpenViewAppearance();
-  const parameters = useOverrideFields(project);
+  const all = useProject(viewOverridesOf);
+  const parameters = useOverrideFields(all.length > 0);
   const components = useComponents();
   const busy = useRef(false);
   const view = "view" in of ? of.view : null;
   const reason = view === null || readOnly === null ? null : `Nur lesbar: ${readOnly}`;
   const overrides =
-    view === null || reason !== null
-      ? []
-      : (project.viewOverrides ?? []).filter(({ viewId }) => viewId === view.id);
+    view === null || reason !== null ? [] : all.filter(({ viewId }) => viewId === view.id);
   const none = "none" in of ? of.none : "Keine View Overrides.";
 
   const reset = (ids: readonly string[]) => {
@@ -158,45 +157,70 @@ function OverrideEntry({
   );
 }
 
-/** The fields of a View Override, anew with every state of `project`: a Line Type may be renamed. */
-function useOverrideFields(project: ProjectState): readonly ParameterDefinition[] {
+const NO_OVERRIDES: readonly ProjectViewOverride[] = [];
+const viewOverridesOf = (project: ProjectState) => project.viewOverrides ?? NO_OVERRIDES;
+
+/**
+ * The fields of a View Override, anew with every change of the CAD Attributes: a Line Type may be
+ * renamed. Most projects have none: nothing is asked while they are not `needed`.
+ */
+function useOverrideFields(needed: boolean): readonly ParameterDefinition[] {
   const backend = useBackend();
-  const [parameters, setParameters] = useState<readonly ParameterDefinition[]>([]);
-  // Most projects have none: nothing is asked then.
-  const needed = (project.viewOverrides ?? []).length > 0;
-  useEffect(() => {
-    if (!needed) {
-      return;
-    }
-    let current = true;
-    void backend.viewOverrideParameters().then((result) => {
-      if (current && result.status === "ok") {
-        setParameters(result.data);
+  const [parameters, setParameters] = useKeptState<readonly ParameterDefinition[]>([]);
+  useAnswerEffect(
+    ["attributes"],
+    (failed) => {
+      if (!needed) {
+        return;
       }
-    });
-    return () => {
-      current = false;
-    };
-  }, [backend, needed, project]);
+      let current = true;
+      void backend.viewOverrideParameters().then((result) => {
+        if (!current) {
+          return;
+        }
+        if (result.status === "ok") {
+          setParameters(result.data);
+        } else {
+          failed();
+        }
+      });
+      return () => {
+        current = false;
+      };
+    },
+    [backend, needed],
+  );
   return parameters;
 }
 
 /** The components of the project by ID, `null` until the core listed them. */
 function useComponents(): ReadonlyMap<string, ComponentEntry> | null {
   const load = useComponentListLoader();
-  const [components, setComponents] = useState<ReadonlyMap<string, ComponentEntry> | null>(null);
-  useEffect(() => {
-    let current = true;
-    void load().then((result) => {
-      if (current && result.status === "ok") {
-        setComponents(new Map(result.data.map((entry) => [entry.id, entry])));
-      }
-    });
-    return () => {
-      current = false;
-    };
-  }, [load]);
-  return components;
+  const [components, setComponents] = useKeptState<readonly ComponentEntry[] | null>(null);
+  useAnswerEffect(
+    ["components"],
+    (failed) => {
+      let current = true;
+      void load().then((result) => {
+        if (!current) {
+          return;
+        }
+        if (result.status === "ok") {
+          setComponents(result.data);
+        } else {
+          failed();
+        }
+      });
+      return () => {
+        current = false;
+      };
+    },
+    [load],
+  );
+  return useMemo(
+    () => (components === null ? null : new Map(components.map((entry) => [entry.id, entry]))),
+    [components],
+  );
 }
 
 /** Why `override` of `view` draws nothing; `null` while it does or `components` is not there yet. */

@@ -6,9 +6,10 @@ import type {
   ModelBranch,
   ProjectRenovationFilter,
   ProjectState,
-  StoreyScene,
 } from "../backend/BackendClient";
+import { useMeshStore } from "../backend/BackendContext";
 import { useAction, useLayoutContract } from "../layout/contract";
+import { useProject } from "../project/ProjectContext";
 import { useShortcuts } from "../shortcuts/useShortcuts";
 import {
   ModelViewportView,
@@ -19,13 +20,14 @@ import {
 import { useAiPreview } from "./AiOpenSet";
 import type { ChangeHandler } from "./Changes";
 import { useClipboardActions } from "./Clipboard";
-import { markedOf, useMarqueeSubjects } from "./Marquee";
+import { markedOf, touchedBy, useMarqueeSubjects, type Marquee } from "./Marquee";
 import { CompareHead } from "./CompareHead";
 import { useUndrawnIds } from "./ComponentListSource";
 import { useViewportComparison, type Compared, type ViewCompare } from "./CompareMode";
 import { useObjectSettingsDialog } from "./ObjectSettingsDialog";
 import { useSelection } from "./Selection";
 import { useReveal, useSelectionTarget, type SelectionTargets } from "./SelectionTarget";
+import { sceneOf } from "./StoreyScenes";
 import { ViewChoice } from "./ViewChoice";
 import { ViewHead } from "./ViewHead";
 import "./ThreeDView.css";
@@ -39,6 +41,13 @@ export const THREE_D_TITLE = "3D";
 /** With a Markierungsbereich: the same empty list every render. */
 const NO_UNDRAWN: readonly string[] = [];
 
+const allStoreysOf = (project: ProjectState): AllStoreysScene => project.allStoreysScene;
+const storeyScenesOf = (project: ProjectState) => project.scenes;
+const NO_RENOVATION_FILTERS: readonly ProjectRenovationFilter[] = [];
+const renovationFiltersOf = (project: ProjectState) =>
+  project.renovationFilters ?? NO_RENOVATION_FILTERS;
+const renovationFilterOf = (project: ProjectState) => project.renovationFilter ?? "";
+
 /** The display modes (Darstellungsarten) of the tab 3D with their names, in this order. */
 const DISPLAY_MODES: readonly { mode: ModelDisplayMode; label: string }[] = [
   { mode: "shaded", label: "Einfach schattiert" },
@@ -46,8 +55,8 @@ const DISPLAY_MODES: readonly { mode: ModelDisplayMode; label: string }[] = [
 ];
 
 /**
- * The tab 3D: the walls of all Storeys perspectively, as the backend sends them in
- * `scene`, in the display mode `displayMode`. A switch over the view chooses it and hands
+ * The tab 3D: the walls of all Storeys perspectively, as the project store has them (#627),
+ * in the display mode `displayMode`. A switch over the view chooses it and hands
  * the choice to `onDisplayModeChange`; it belongs to the tab, not to the project, so the
  * caller keeps it while the tab is not shown and nothing goes to the backend. A click
  * selects like the tool „Auswahl“ in the floor plan (Shift adds or takes out), shown
@@ -64,9 +73,10 @@ const DISPLAY_MODES: readonly { mode: ModelDisplayMode; label: string }[] = [
  * copies on `pasteStoreyId`, the Storey of the floor plan shown last; every answer of the
  * backend goes to `handleChange`.
  *
- * With a Markierungsbereich in the floor plan shown last (#162), it shows only the
- * components that touch it, `marked`, whole; Strg+A selects every component it shows, and
- * *Suchen & Auswählen* keeps to them. Escape, once nothing is selected, and the button
+ * With a Markierungsbereich `marquee` in the floor plan shown last (#162), that of the Storey
+ * `marqueeStoreyId`, it shows only the components that touch it, whole, with „einfach“ those of
+ * that Storey, with „alle Geschosse“ those of every one; Strg+A selects every component it
+ * shows, and *Suchen & Auswählen* keeps to them. Escape, once nothing is selected, and the button
  * „Markierungsbereich entfernen“ over the view hand on to `onRemoveMarquee`, which removes it.
  *
  * Its head ({@link ViewHead}, a strip over the view) has the parts of the Compare Mode
@@ -81,7 +91,6 @@ const DISPLAY_MODES: readonly { mode: ModelDisplayMode; label: string }[] = [
  */
 export function ThreeDView({
   label = THREE_D_TITLE,
-  scene,
   lastFloorPlan,
   displayMode,
   onDisplayModeChange,
@@ -89,20 +98,17 @@ export function ThreeDView({
   onChanged,
   handleChange,
   pasteStoreyId,
-  storeyScenes,
   selectionTargets,
-  marked,
+  marquee,
+  marqueeStoreyId,
   onRemoveMarquee,
   compareColors,
   compare,
   branches,
-  renovationFilters,
-  renovationFilter,
   onRenovationFilterChange,
 }: {
   /** The name of the drawing, by default that of the tab 3D. */
   label?: string;
-  scene: AllStoreysScene;
   lastFloorPlan: () => string | null;
   displayMode: ModelDisplayMode;
   onDisplayModeChange: (mode: ModelDisplayMode) => void;
@@ -111,11 +117,11 @@ export function ThreeDView({
   handleChange: ChangeHandler;
   /** The Storey Einfügen puts the copies on; `null` without a Storey. */
   pasteStoreyId: string | null;
-  /** The scenes of the Storeys of the project, where Kopieren finds the originals (#426). */
-  storeyScenes: readonly StoreyScene[];
   selectionTargets: SelectionTargets;
-  /** The IDs of the components in the Markierungsbereich; `null` without one: all. */
-  marked: ReadonlySet<string> | null;
+  /** The Markierungsbereich; `null` without one: every component shows. */
+  marquee: Marquee | null;
+  /** The Storey of the floor plan shown last; `null` before one was shown. */
+  marqueeStoreyId: string | null;
   onRemoveMarquee: () => void;
   /** The colours of the Compare Mode, from the working environment (#391). */
   compareColors: ViewportCompareColours;
@@ -123,13 +129,36 @@ export function ThreeDView({
   compare: ViewCompare<CompareModelScene & Compared>;
   /** The Model Branches of the project, to compare with (#394). */
   branches: readonly ModelBranch[];
-  /** The Umbau-Filters of the project and the one of 3D, which hides components (#326). */
-  renovationFilters: readonly ProjectRenovationFilter[];
-  renovationFilter: string;
-  /** Takes the Umbau-Filter chosen; the scene without the hidden components comes back. */
+  /** Takes the Umbau-Filter chosen for 3D (#326); the scene without the hidden components comes back. */
   onRenovationFilterChange: (filterId: string) => void;
 }) {
   const contract = useLayoutContract();
+  const meshStore = useMeshStore();
+  const scene = useProject(allStoreysOf);
+  // Where Kopieren finds the originals (#426).
+  const storeyScenes = useProject(storeyScenesOf);
+  // The Umbau-Filters of the project and the one of 3D, which hides components (#326).
+  const renovationFilters = useProject(renovationFiltersOf);
+  const renovationFilter = useProject(renovationFilterOf);
+  // The meshes the Markierungsbereich can take, `null` without one.
+  const markable = useProject((project) =>
+    marquee === null || marqueeStoreyId === null
+      ? null
+      : (marquee.scope === "single" ? sceneOf(project, marqueeStoreyId) : project.allStoreysScene)
+          .meshes,
+  );
+  const marked = useMemo(
+    () =>
+      marquee === null || markable === null
+        ? null
+        : touchedBy(
+            marquee.points,
+            // What has no mesh does not show in 3D, wherever its outline lies.
+            { meshes: markable, outlines: [] },
+            meshStore.geometry,
+          ),
+    [marquee, markable, meshStore],
+  );
   const shown = useMemo(
     (): AllStoreysScene =>
       marked === null
@@ -205,6 +234,7 @@ export function ThreeDView({
         <ModelViewportView
           label={label}
           scene={shown}
+          geometryOf={meshStore.geometry}
           highlighted={selection.ids}
           proposed={proposal}
           reveal={revealed}

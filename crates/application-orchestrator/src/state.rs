@@ -15,8 +15,8 @@ use crate::history::{Direction, History};
 use crate::saved_views::{ProjectSavedView, ViewSessions};
 use crate::view_overrides::view_overrides_of;
 use crate::{
-    AllStoreysScene, GeometryHint, MovedId, OpenProject, ProjectUnits, ProjectViewOverride,
-    SavedViewSettings, SceneBelow, StoreyScene, ViewScene,
+    AllStoreysScene, GeometryHint, MovedId, OpenProject, OrchestratorError, ProjectUnits,
+    ProjectViewOverride, SavedViewSettings, SceneBelow, StoreyScene, ViewScene, WorkingChanges,
 };
 
 /// State of the open project after every operation.
@@ -137,6 +137,17 @@ pub struct ProjectState {
     /// The project's View Overrides (#591) by record path.
     #[specta(optional)]
     pub view_overrides: Vec<ProjectViewOverride>,
+    /// What changed in the project folder since the last commit of the current branch (#629), as
+    /// [`crate::Orchestrator::working_changes`] gives it; left out if that cannot be told
+    /// ([`Self::working_changes_failure`]).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[specta(optional)]
+    pub working_changes: Option<WorkingChanges>,
+    /// Why the Working Changes cannot be told, e.g. without a Git repository, as the message for
+    /// the panel „Git“; left out otherwise. The project and its changes hold all the same.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[specta(optional)]
+    pub working_changes_failure: Option<String>,
 }
 
 /// A View of the open project (#577).
@@ -247,14 +258,20 @@ pub enum DiagnosticSeverity {
 impl ProjectState {
     /// The state of the open `project` with the validation `report` that holds on the current
     /// branch and its `history`, 3D shown through the Umbau-Filter `renovation_filter` chosen for
-    /// the session, and its views as the `view_sessions` show them.
+    /// the session, its views as the `view_sessions` show them, and with its `working_changes` or
+    /// why there are none.
     pub(crate) fn of(
         project: &OpenProject,
         report: &ValidationReport,
         history: &History,
         renovation_filter: Option<&str>,
         view_sessions: &ViewSessions,
+        working_changes: Result<WorkingChanges, OrchestratorError>,
     ) -> Self {
+        let (working_changes, working_changes_failure) = match working_changes {
+            Ok(changes) => (Some(changes), None),
+            Err(error) => (None, Some(error.to_string())),
+        };
         let listed = |kind: CadAttributeKind| -> Vec<ProjectCadAttribute> {
             let entries = project.snapshot.cad_attributes().iter();
             entries
@@ -357,6 +374,8 @@ impl ProjectState {
                 .collect(),
             saved_views: view_sessions.listed(&project.snapshot),
             view_overrides: view_overrides_of(&project.snapshot),
+            working_changes,
+            working_changes_failure,
         }
     }
 }

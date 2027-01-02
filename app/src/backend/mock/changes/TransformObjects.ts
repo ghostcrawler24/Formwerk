@@ -1,7 +1,6 @@
 import type {
   ObjectTransform,
   ProjectState,
-  SceneMesh,
   SceneSlab,
   SceneWall,
   Transformation,
@@ -15,6 +14,7 @@ import {
   transformWording,
 } from "../../../plan/Transformation";
 import { withoutConnections } from "../Connections";
+import type { MockMesh } from "../Meshes";
 import {
   changedTo,
   entityIdsOf,
@@ -251,7 +251,7 @@ function withCopies(
     ...project,
     scenes: project.scenes.map((scene) => {
       const walls: SceneWall[] = [];
-      const meshes: SceneMesh[] = [];
+      const meshes: MockMesh[] = [];
       const slabs: SceneSlab[] = [];
       for (const { step, renamed } of rounds) {
         for (const slab of slabsOf(scene)) {
@@ -317,10 +317,10 @@ function transformedWall(wall: SceneWall, transformation: Transformation): Scene
 
 /** The display mesh `mesh` of `wall` gone through `transformation`. */
 function transformedMesh(
-  mesh: SceneMesh,
+  mesh: MockMesh,
   wall: SceneWall,
   transformation: Transformation,
-): SceneMesh {
+): MockMesh {
   if (transformation.kind === "mirror") {
     return rebuiltMesh(mesh, transformedWall(wall, transformation));
   }

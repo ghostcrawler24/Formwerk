@@ -5532,7 +5532,18 @@ savedViews?: ProjectSavedView[];
 /**
  * The project's View Overrides (#591) by record path.
  */
-viewOverrides?: ProjectViewOverride[] }
+viewOverrides?: ProjectViewOverride[]; 
+/**
+ * What changed in the project folder since the last commit of the current branch (#629), as
+ * [`crate::Orchestrator::working_changes`] gives it; left out if that cannot be told
+ * ([`Self::working_changes_failure`]).
+ */
+workingChanges?: WorkingChanges | null; 
+/**
+ * Why the Working Changes cannot be told, e.g. without a Git repository, as the message for
+ * the panel „Git“; left out otherwise. The project and its changes hold all the same.
+ */
+workingChangesFailure?: string | null }
 /**
  * A Storey of the open project.
  */
@@ -5840,30 +5851,6 @@ color: string;
  */
 strength: number }
 /**
- * The triangles of a [`SceneMesh`] on the faces of one name, with their Surface.
- */
-export type SceneFaceGroup = { 
-/**
- * Name of the faces: a side of the wall (`left`, `right`, `start`, `end`, `top`,
- * `bottom`) or of the slab (`top`, `bottom`, `edge-<n>`, `cutout-<k>-edge-<n>`), or a face
- * inside it (`boundary-<n>` between layer n and n + 1, `notch`, `slope-divider`).
- */
-name: string; 
-/**
- * Position of the group's first index in `indices`.
- */
-start: number; 
-/**
- * Number of the group's indices, three per triangle.
- */
-count: number; 
-/**
- * ID of the Surface the faces show (see the Storey's `surfaces`): the one
- * `parameters.sideSurfaces` gives their side (#187, #478), else the one of all sides, else
- * that of the layer's Building Material; `null` for none.
- */
-surfaceId: string | null }
-/**
  * One family of parallel lines of a Hatch Pattern.
  */
 export type SceneHatchLine = { 
@@ -5986,9 +5973,8 @@ dashes: SceneDash[];
  */
 scale: LineTypeScale }
 /**
- * Display mesh of one layer of a 3D Object as number sequences, in project coordinates
- * (metres) with Z up. Every face has its own vertices; triangles run counter-clockwise
- * seen from outside. A 3D Object has one mesh per layer.
+ * Display mesh of one layer of a 3D Object: names its geometry, which `meshes(keys)` gives
+ * (#623), and carries what does not depend on it. A 3D Object has one mesh per layer.
  */
 export type SceneMesh = { 
 /**
@@ -5996,17 +5982,13 @@ export type SceneMesh = {
  */
 entityId: string; 
 /**
- * Vertex positions as consecutive x, y, z.
+ * The Mesh Key (#618): names the geometry of this 3D Object and layer
+ * ([`MeshGeometry`](super::MeshGeometry)), the triangles with the Surfaces of their faces
+ * and the model edges. The same key is the same geometry, in every scene; what the Layer
+ * or the AI Access say now (`wireframe`, `locked`, `aiAccess`) and `proposed` leave it as
+ * it is.
  */
-positions: number[]; 
-/**
- * Unit normal per vertex as consecutive x, y, z.
- */
-normals: number[]; 
-/**
- * Every three indices into the vertices form one triangle.
- */
-indices: number[]; 
+meshKey: string; 
 /**
  * Index of the layer the mesh shows, counted from 0 at the wall's left face (seen from
  * the start to the end of its axis).
@@ -6036,13 +6018,7 @@ aiAccess?: AiAccess;
 /**
  * Only in the preview of an open AI Change Set (#223), as [`SceneWall::proposed`].
  */
-proposed?: AiProposed | null; 
-/**
- * The triangles by the name of the faces they lie on (ADR 0007), each group with the
- * Surface it shows, like the groups of a three.js `BufferGeometry`: ranges of `indices`
- * one after the other that together hold every triangle once.
- */
-groups: SceneFaceGroup[] }
+proposed?: AiProposed | null }
 /**
  * A window or door of a Storey's scene (#331): where it sits in its wall, as the tools work
  * with it, e.g. to refuse a window over another one.
@@ -6161,6 +6137,21 @@ color: string;
  * Width in millimetres on paper; the floor plan draws it at the scale 1:100.
  */
 width: number }
+/**
+ * The Plan Key of a component in the floor plan of a Storey (#624).
+ */
+export type ScenePlanKey = { 
+/**
+ * ID of the component's 3D Object.
+ */
+entityId: string; 
+/**
+ * The same key means the same floor plan of the component, in every scene: its cut
+ * polygons, outlines and lines, the Hatch Patterns, pens and Line Types they name, and
+ * the colour and the fill the scene gives it. It changes with any of them and with nothing else;
+ * no two components share one.
+ */
+planKey: string }
 /**
  * The reveal of a [`SceneOpening`] (#343), with the values of `parameters.reveal`.
  */
@@ -6669,7 +6660,13 @@ openings?: SceneOpening[] | null;
  * `outlines`. Optional in TypeScript, so that a scene without it has no stairs; the core
  * always sends it.
  */
-stairs?: SceneStair[] | null }
+stairs?: SceneStair[] | null; 
+/**
+ * The Plan Key of each component the floor plan shows (#624), in the order it draws them,
+ * also of one without pieces, e.g. a wall above the cut plane. Optional in TypeScript, so
+ * that a scene without it is drawn anew each time; the core always sends it.
+ */
+planKeys?: ScenePlanKey[] | null }
 /**
  * An entry Formwerk supplies, from which a new entry can start.
  */

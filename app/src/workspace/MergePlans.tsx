@@ -1,16 +1,20 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import type {
+  ErrorMessage,
   MergeModelScene,
   MergeScene,
   MergeSceneSide,
   MergeScenes,
   MergeState,
   ProjectStorey,
+  Result,
   SceneMesh,
 } from "../backend/BackendClient";
-import { useBackend } from "../backend/BackendContext";
+import { useBackend, useMeshStore, useWithMeshes } from "../backend/BackendContext";
+import { keysOfMeshes, type MeshStore } from "../backend/MeshStore";
 import { SymbolButton } from "../layout/SymbolButton";
+import { useAnswerEffect } from "../project/ProjectContext";
 import {
   ModelViewportView,
   ViewportView,
@@ -37,11 +41,25 @@ function wantedKey(wanted: Wanted): string {
   return wanted.kind === "plan" ? `plan ${wanted.storeyId}` : `model ${wanted.side}`;
 }
 
+/** What the view of `side` needs that chose `choice`. */
+function wantedOf(side: MergeSceneSide, choice: string): Wanted {
+  return choice === THREE_D ? { kind: "model", side } : { kind: "plan", storeyId: choice };
+}
+
 /** An answer of the core for the state `merge` of a merge, kept until the next answer. */
 interface Kept<T> {
   readonly merge: MergeState;
   readonly data: T;
 }
+
+/** The answers of the core: the floor plans by Storey and the 3D views by side. */
+interface Answers {
+  readonly plans: ReadonlyMap<string, Kept<MergeScenes>>;
+  readonly models: ReadonlyMap<MergeSceneSide, Kept<MergeModelScene | null>>;
+}
+
+/** Before the first answer. */
+const NO_ANSWERS: Answers = { plans: new Map(), models: new Map() };
 
 /**
  * The views of the tab „Merge“ (#368, ADR 0016), only to look at: the target and the incoming
@@ -60,7 +78,9 @@ interface Kept<T> {
  * to the middle of its components. A click on a component goes to `onPick`. The core draws
  * them anew after every answer (`merge`), and only what a view shows: the floor plans of a
  * Storey and the 3D view of a side once one view asks for them, then from memory until the
- * next answer.
+ * next answer; it shows them once the mesh store has their meshes (#622). If the core gives none,
+ * the view says why; then, and if the meshes cannot be fetched, the next state of the project asks
+ * again.
  */
 export function MergePlans({
   merge,
@@ -80,17 +100,15 @@ export function MergePlans({
   compareColors: ViewportCompareColours;
 }) {
   const backend = useBackend();
+  const meshStore = useMeshStore();
   const [chosen, setChosen] = useState<Record<MergeSceneSide, string>>(() => {
     const first = startStorey(storeys, storeyId);
     return { target: first, incoming: first, result: first };
   });
   // The floor plans by Storey and the 3D views by side, each of the merge it was asked for.
-  const [plans, setPlans] = useState<ReadonlyMap<string, Kept<MergeScenes>>>(() => new Map());
-  const [models, setModels] = useState<
-    ReadonlyMap<MergeSceneSide, Kept<MergeModelScene | null>>
-  >(
-    () => new Map(),
-  );
+  const [answers, setAnswers] = useState(NO_ANSWERS);
+  // Why the core gave no answer, by the {@link wantedKey}, of the merge it was asked for.
+  const [refusals, setRefusals] = useState<ReadonlyMap<string, Kept<string>>>(() => new Map());
   const asked = useRef<{ merge: MergeState; keys: Set<string> }>({ merge, keys: new Set() });
   const [view, setView] = useState<ViewportCamera | null>(null);
   const [camera, setCamera] = useState<ModelCamera | null>(null);
@@ -101,25 +119,34 @@ export function MergePlans({
     merge.result === null ? ["target", "incoming"] : ["result", "target", "incoming"];
   const alone = fullScreen !== null && present.includes(fullScreen) ? fullScreen : null;
   const shownSides = present.filter((side) => alone === null || side === alone);
-  const planOf = (side: MergeSceneSide): MergeScene | null =>
-    chosen[side] === THREE_D ? null : (plans.get(chosen[side])?.data[side] ?? null);
-  const modelOf = (side: MergeSceneSide): MergeModelScene | null =>
-    chosen[side] === THREE_D ? (models.get(side)?.data ?? null) : null;
-  const latest = useRef({ merge, shownSides, planOf, modelOf, view, camera });
-  latest.current = { merge, shownSides, planOf, modelOf, view, camera };
 
   // Only what the views shown need: the floor plans of their Storeys, the 3D views of sides.
-  const wanted = shownSides.map(
-    (side): Wanted =>
-      chosen[side] === THREE_D ? { kind: "model", side } : { kind: "plan", storeyId: chosen[side] },
-  );
+  const wanted = shownSides.map((side) => wantedOf(side, chosen[side]));
   // Stands for `wanted`, which is new with every render.
   const wantedKeys = wanted.map(wantedKey).join(" ");
-  useEffect(() => {
+  const failed = useAnswerEffect([], (failed) => {
     if (asked.current.merge !== merge) {
       asked.current = { merge, keys: new Set() };
     }
     const keys = asked.current.keys;
+    // Takes the answer to what `key` names, unless the merge has gone on.
+    const take = <T,>(
+      key: string,
+      result: Result<T, ErrorMessage>,
+      keep: (before: Answers, answer: Kept<T>) => Answers,
+    ) => {
+      if (latest.current.merge !== merge) {
+        return;
+      }
+      if (result.status === "ok") {
+        setAnswers((before) => keep(before, { merge, data: result.data }));
+        setRefusals((before) => without(before, key));
+      } else {
+        setRefusals((before) => new Map(before).set(key, { merge, data: result.error.message }));
+        keys.delete(key);
+        failed();
+      }
+    };
     for (const item of wanted) {
       const key = wantedKey(item);
       if (keys.has(key)) {
@@ -128,21 +155,41 @@ export function MergePlans({
       keys.add(key);
       if (item.kind === "plan") {
         const { storeyId } = item;
-        void backend.mergeScene(storeyId).then((result) => {
-          if (result.status === "ok" && latest.current.merge === merge) {
-            setPlans((before) => new Map(before).set(storeyId, { merge, data: result.data }));
-          }
-        });
+        void backend.mergeScene(storeyId).then((result) =>
+          take(key, result, ({ plans, models }, answer) => ({
+            plans: new Map(plans).set(storeyId, answer),
+            models,
+          })),
+        );
       } else {
         const { side } = item;
-        void backend.mergeModelScene(side).then((result) => {
-          if (result.status === "ok" && latest.current.merge === merge) {
-            setModels((before) => new Map(before).set(side, { merge, data: result.data }));
-          }
-        });
+        void backend.mergeModelScene(side).then((result) =>
+          take(key, result, ({ plans, models }, answer) => ({
+            plans,
+            models: new Map(models).set(side, answer),
+          })),
+        );
       }
     }
   }, [backend, merge, wantedKeys]);
+  const shown = useWithMeshes(answers, meshKeysOf, NO_ANSWERS, (missing) => {
+    // Without the answers whose meshes are missing, which would keep every later one from being
+    // shown; the next state asks for them again.
+    setAnswers((now) => (now === missing ? latest.current.shown : now));
+    asked.current.keys.clear();
+    failed();
+  });
+  const { plans, models } = shown;
+  const planOf = (side: MergeSceneSide): MergeScene | null =>
+    chosen[side] === THREE_D ? null : (plans.get(chosen[side])?.data[side] ?? null);
+  const modelOf = (side: MergeSceneSide): MergeModelScene | null =>
+    chosen[side] === THREE_D ? (models.get(side)?.data ?? null) : null;
+  const latest = useRef({ merge, shown, shownSides, planOf, modelOf, view, camera });
+  latest.current = { merge, shown, shownSides, planOf, modelOf, view, camera };
+  const refusalOf = (side: MergeSceneSide): string | null => {
+    const refusal = refusals.get(wantedKey(wantedOf(side, chosen[side])));
+    return refusal?.merge === merge ? refusal.data : null;
+  };
 
   useEffect(() => {
     if (focus === null) {
@@ -155,6 +202,7 @@ export function MergePlans({
         return scene === null ? [] : [...scene.scene.meshes, ...scene.deletedMeshes];
       }),
       focus.entityIds,
+      meshStore,
     );
     if (plan !== null) {
       setView({
@@ -168,6 +216,7 @@ export function MergePlans({
         return scene === null ? [] : [...scene.scene.meshes, ...scene.deletedMeshes];
       }),
       focus.entityIds,
+      meshStore,
     );
     if (model !== null && camera !== null) {
       const middle = (axis: 0 | 1 | 2) => (model.min[axis] + model.max[axis]) / 2;
@@ -205,6 +254,7 @@ export function MergePlans({
             onChoose={(choice) => setChosen((before) => ({ ...before, [side]: choice }))}
             plan={planOf(side)}
             model={modelOf(side)}
+            refusal={refusalOf(side)}
             highlighted={highlighted}
             view={view}
             onView={setView}
@@ -224,8 +274,8 @@ export function MergePlans({
 /**
  * One view of a merge, `name` e.g. „main (Ziel)“: at its top left the choice of what it shows
  * (#379), a Storey of `storeys` or 3D, and its name; the floor plan `plan` or the 3D view
- * `model` with the marks of its components once the core sent it; at the top right the button
- * that switches between `fullScreen` and the splitscreen.
+ * `model` with the marks of its components once the core sent it, or why it did not (`refusal`); at
+ * the top right the button that switches between `fullScreen` and the splitscreen.
  */
 function MergePlan({
   name,
@@ -234,6 +284,7 @@ function MergePlan({
   onChoose,
   plan,
   model,
+  refusal,
   highlighted,
   view,
   onView,
@@ -250,6 +301,7 @@ function MergePlan({
   onChoose: (choice: string) => void;
   plan: MergeScene | null;
   model: MergeModelScene | null;
+  refusal: string | null;
   highlighted: ReadonlySet<string>;
   view: ViewportCamera | null;
   onView: (view: ViewportCamera) => void;
@@ -260,6 +312,7 @@ function MergePlan({
   fullScreen: boolean;
   onFullScreen: (on: boolean) => void;
 }) {
+  const meshStore = useMeshStore();
   const planMarks = useMemo(
     (): ViewportMarks | null =>
       plan === null
@@ -295,6 +348,7 @@ function MergePlan({
           <ModelViewportView
             label={`3D ${name}`}
             scene={model.scene}
+            geometryOf={meshStore.geometry}
             marks={modelMarks}
             highlighted={highlighted}
             pointerStyle="arrow"
@@ -307,6 +361,7 @@ function MergePlan({
         <ViewportView
           label={`Grundriss ${name}`}
           scene={plan.scene}
+          geometryOf={meshStore.geometry}
           marks={planMarks}
           highlighted={highlighted}
           pointerStyle="arrow"
@@ -314,6 +369,11 @@ function MergePlan({
           onView={onView}
           onPick={picked}
         />
+      )}
+      {refusal === null ? null : (
+        <p className="merge-plan-refusal" role="alert">
+          {refusal}
+        </p>
       )}
       <div className="merge-plan-head">
         <div className="merge-plan-title">
@@ -355,21 +415,39 @@ function startStorey(storeys: readonly ProjectStorey[], storeyId: string | null)
   return (shown ?? lowestFirst.find((storey) => storey.elevation === 0) ?? lowestFirst[0])?.id ?? "";
 }
 
+/** `map` without `key`; the same map if it has none. */
+function without<T>(map: ReadonlyMap<string, T>, key: string): ReadonlyMap<string, T> {
+  return map.has(key) ? new Map([...map].filter(([other]) => other !== key)) : map;
+}
+
+/** The Mesh Keys of everything `answers` show, with the deleted components. */
+function meshKeysOf({ plans, models }: Answers): ReadonlySet<string> {
+  const scenes = [
+    ...[...plans.values()].flatMap(({ data }) => [data.target, data.incoming, data.result]),
+    ...[...models.values()].map(({ data }) => data),
+  ];
+  return keysOfMeshes(
+    ...scenes.flatMap((side) => (side === null ? [] : [side.scene.meshes, side.deletedMeshes])),
+  );
+}
+
 /**
- * The box around the meshes of the components `entityIds` among `meshes`, its corners in
- * project coordinates (metres); `null` if none of them has a mesh.
+ * The box around the meshes of the components `entityIds` among `meshes`, whose geometry
+ * `meshStore` has, its corners in project coordinates (metres); `null` if none of them has a mesh.
  */
 function boxOf(
   meshes: readonly SceneMesh[],
   entityIds: readonly string[],
+  meshStore: MeshStore,
 ): { min: Point; max: Point } | null {
   const min: Point = [Infinity, Infinity, Infinity];
   const max: Point = [-Infinity, -Infinity, -Infinity];
-  for (const mesh of meshes.filter(({ entityId }) => entityIds.includes(entityId))) {
-    for (let index = 0; index + 2 < mesh.positions.length; index += 3) {
+  for (const { meshKey } of meshes.filter(({ entityId }) => entityIds.includes(entityId))) {
+    const positions = meshStore.geometry(meshKey)?.positions ?? [];
+    for (let index = 0; index + 2 < positions.length; index += 3) {
       for (const axis of [0, 1, 2] as const) {
-        min[axis] = Math.min(min[axis], mesh.positions[index + axis]);
-        max[axis] = Math.max(max[axis], mesh.positions[index + axis]);
+        min[axis] = Math.min(min[axis], positions[index + axis]);
+        max[axis] = Math.max(max[axis], positions[index + axis]);
       }
     }
   }

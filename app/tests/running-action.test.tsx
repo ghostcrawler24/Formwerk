@@ -138,6 +138,8 @@ function key(name: string, ctrlKey = false) {
 
 test("beim Öffnen vom Startbildschirm steht der Balken mit „120 / 501 Bauteile“ da und geht mit der Antwort", async () => {
   const backend = musterhausBackend();
+  // The state of the mock itself: it has the meshes the UI then asks for (#620).
+  const opened = await backend.openProject(FOLDER);
   const opening = held(backend, "openProject");
   render(<App backend={backend} />);
   fireEvent.click(await screen.findByRole("button", { name: /Musterhaus/ }));
@@ -150,7 +152,7 @@ test("beim Öffnen vom Startbildschirm steht der Balken mit „120 / 501 Bauteil
   expect(bar).toHaveAttribute("aria-valuenow", "120");
   expect(bar).toHaveAttribute("aria-valuemax", "501");
 
-  await opening.answer({ status: "ok", data: musterhaus() });
+  await opening.answer(opened);
   await screen.findByRole("img", { name: "Grundriss Erdgeschoss" });
   expect(screen.queryByRole("progressbar")).toBeNull();
 });

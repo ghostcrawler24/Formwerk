@@ -2,12 +2,10 @@
 //! transformation on to the Project Kernel, keeps it as the Undo Step „Drehen“ and reloads
 //! the scenes (#144).
 
-use application_orchestrator::{
-    ChangeOperation, ChangeStatus, ObjectTransform, ProjectState, SceneMesh, Transformation,
-};
+use application_orchestrator::{ChangeOperation, ChangeStatus, ObjectTransform, Transformation};
 
 mod support;
-use support::{FakeEngine, UserDataFolder, orchestrator_with};
+use support::{FakeEngine, UserDataFolder, orchestrator_with, positions_of};
 
 /// „Drehen“ of `entity_ids` about `centre` by `angle` degrees, without copies.
 fn rotation(entity_ids: &[&str], centre: [f64; 2], angle: f64) -> ObjectTransform {
@@ -41,7 +39,7 @@ fn a_rotated_wall_turns_in_the_scene_of_its_storey_as_the_undo_step_drehen_and_r
     );
     assert_eq!(rotated.state.undo.as_deref(), Some("Drehen"));
     assert_eq!(
-        mesh_of(&rotated.state, "wall-003").positions,
+        positions_of(&orchestrator, &rotated.state, "wall-003"),
         [4.0, 0.0, 0.0, 1.0, 0.0, 0.0, 1.0, 0.0, 2.8]
     );
     assert_eq!(
@@ -101,14 +99,4 @@ fn a_blocked_rotation_names_the_kernels_errors_and_is_no_undo_step() {
         "{message}"
     );
     assert_eq!(blocked.state, opened);
-}
-
-/// The display mesh of `entity_id` in the scenes of `state`.
-fn mesh_of<'a>(state: &'a ProjectState, entity_id: &str) -> &'a SceneMesh {
-    state
-        .scenes
-        .iter()
-        .flat_map(|scene| &scene.meshes)
-        .find(|mesh| mesh.entity_id == entity_id)
-        .unwrap_or_else(|| panic!("no mesh of {entity_id}"))
 }

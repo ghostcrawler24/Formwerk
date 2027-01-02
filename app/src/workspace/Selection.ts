@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 
+import { useProjectEffect } from "../project/ProjectContext";
 import type { PreviewShape, ViewportDrag } from "../viewport";
 import { sessionSetting } from "./SessionSettings";
 
@@ -144,6 +145,12 @@ export function useSelection(
     setIdsUndrawn(undrawn);
     setIds(selectableIn(ids, scene, undrawn));
   }
+  // The new components of a change ({@link Selection.selectNew}) may lie elsewhere or be hidden:
+  // then its state leaves this scene the same object, and they go here.
+  useProjectEffect(
+    () => setIds((current) => selectableIn(current, scene, undrawn)),
+    [scene, undrawn],
+  );
 
   return {
     ids,
@@ -229,6 +236,9 @@ function selectableIn(
   scene: SelectableScene,
   undrawn: readonly string[],
 ): ReadonlySet<string> {
+  if (ids.size === 0) {
+    return ids;
+  }
   const known = new Set([...partsOf(scene).map((part) => part.entityId), ...undrawn]);
   const kept = unlocked([...ids], scene).filter((id) => known.has(id));
   return kept.length === ids.size ? ids : new Set(kept);

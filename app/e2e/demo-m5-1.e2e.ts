@@ -38,6 +38,7 @@ import {
   expectHint,
   expectHistory,
   floorPlan,
+  geometriesOf,
   projectState,
   readRecord,
   selectAt,
@@ -146,8 +147,8 @@ test("the demo of M5.1: a window jutting out of a parapet wall, drawn whole and 
     const state = await projectState<State>();
     expect(sceneOpening(state, JUTTING.id).protrudes).toEqual(["top"]);
     // The wall ends at 1.20 m, the body of the window goes on above it.
-    expect(topOf(state, PARAPET.id)).toBeCloseTo(PARAPET_HEIGHT, 6);
-    expect(topOf(state, JUTTING.id)).toBeGreaterThan(2.1);
+    expect(await topOf(state, PARAPET.id)).toBeCloseTo(PARAPET_HEIGHT, 6);
+    expect(await topOf(state, JUTTING.id)).toBeGreaterThan(2.1);
   });
 
   await step("the settings dialog of the window shows the note „ragt aus der Wand heraus (oben)“; the panel „Prüfung“ has no entry", async () => {
@@ -201,6 +202,7 @@ test("the demo of M5.1: a window jutting out of a parapet wall, drawn whole and 
   await step(`the second wall of the L made ${THICKER} m thick in the infobox: the corner window stays as it is in its file and valid, and the hole of its second leg goes through the thicker wall`, async () => {
     const plan = await floorPlan();
     const before = await projectState<State>();
+    const widthBefore = await holeBottomWidth(before, L_WALLS[1].id);
     const record = JSON.stringify(cornerRecord());
     await chooseTool("Auswahl");
     await selectAt(plan, L_WALLS[1].body, L_WALLS[1].id);
@@ -220,8 +222,8 @@ test("the demo of M5.1: a window jutting out of a parapet wall, drawn whole and 
     );
     // The hole of the second leg comes from the new thickness: at its bottom it goes across
     // the whole wall, 0.24 m before and 0.36 m after.
-    expect(holeBottomWidth(before, L_WALLS[1].id)).toBeCloseTo(0.24, 3);
-    expect(holeBottomWidth(after, L_WALLS[1].id)).toBeCloseTo(THICKER, 3);
+    expect(widthBefore).toBeCloseTo(0.24, 3);
+    expect(await holeBottomWidth(after, L_WALLS[1].id)).toBeCloseTo(THICKER, 3);
   });
 
   await step("a third wall; „Fenster“ (method „Fenster“) sets a window into it, its settings dialog makes it round-arched: the Undo Step „Einstellungen ändern“", async () => {
@@ -267,15 +269,14 @@ test("the demo of M5.1: a window jutting out of a parapet wall, drawn whole and 
     expect(door.kind).toBe("door");
     for (const id of [ARCHED.id, POCKET_DOOR.id]) {
       expect(planPieces(state, id), `${id} in the floor plan`).toBeGreaterThan(0);
-      expect(positionsOf(state, id).length, `${id} in 3D`).toBeGreaterThan(0);
+      expect((await positionsOf(state, id)).length, `${id} in 3D`).toBeGreaterThan(0);
     }
     // In plan the lines of the door run on along the wall beside the opening into its pocket.
     const along = planPoints(state, POCKET_DOOR.id).map(([x]) => x);
     expect(Math.max(...along) - Math.min(...along)).toBeGreaterThan(1.8 * door.width);
     // In 3D the pocket is cut out of the wall.
-    const groups = state.allStoreysScene.meshes
-      .filter(({ entityId }) => entityId === THIRD_WALL.id)
-      .flatMap((mesh) => mesh.groups.map(({ name }) => name));
+    const wall = state.allStoreysScene.meshes.filter(({ entityId }) => entityId === THIRD_WALL.id);
+    const groups = (await geometriesOf(wall)).flatMap((mesh) => mesh.groups.map(({ name }) => name));
     expect(groups).toContain("pocket");
   });
 
@@ -290,7 +291,7 @@ interface State {
     lines: { entityId: string; points: [number, number][] }[];
   }[];
   allStoreysScene: {
-    meshes: { entityId: string; positions: number[]; groups: { name: string }[] }[];
+    meshes: { entityId: string; meshKey: string }[];
   };
 }
 
@@ -312,15 +313,14 @@ function sceneOpening(state: State, entityId: string): SceneOpening {
 }
 
 /** The positions of the meshes of `entityId` in the tab 3D, x, y and z one after the other. */
-function positionsOf(state: State, entityId: string): number[] {
-  return state.allStoreysScene.meshes
-    .filter((mesh) => mesh.entityId === entityId)
-    .flatMap((mesh) => mesh.positions);
+async function positionsOf(state: State, entityId: string): Promise<number[]> {
+  const meshes = state.allStoreysScene.meshes.filter((mesh) => mesh.entityId === entityId);
+  return (await geometriesOf(meshes)).flatMap((mesh) => [...mesh.positions]);
 }
 
 /** The highest z of the meshes of `entityId` in the tab 3D. */
-function topOf(state: State, entityId: string): number {
-  const positions = positionsOf(state, entityId);
+async function topOf(state: State, entityId: string): Promise<number> {
+  const positions = await positionsOf(state, entityId);
   return Math.max(...positions.filter((_, index) => index % 3 === 2));
 }
 
@@ -329,8 +329,8 @@ function topOf(state: State, entityId: string): number {
  * of the hole of a window, at the sill height of the presets: only the faces of the hole have
  * points there.
  */
-function holeBottomWidth(state: State, wallId: string): number {
-  const positions = positionsOf(state, wallId);
+async function holeBottomWidth(state: State, wallId: string): Promise<number> {
+  const positions = await positionsOf(state, wallId);
   const xs = positions.filter((_, index) => index % 3 === 0 && Math.abs(positions[index + 2]! - SILL_HEIGHT) < 0.005);
   expect(xs.length, `points of ${wallId} at ${SILL_HEIGHT} m`).toBeGreaterThan(0);
   return Math.max(...xs) - Math.min(...xs);

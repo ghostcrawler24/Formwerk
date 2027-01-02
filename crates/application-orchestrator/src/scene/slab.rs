@@ -10,11 +10,12 @@ use std::sync::Arc;
 use geometry::{GeometryEngine, SlabBody, WallBody};
 use project_kernel::{DerivedModel, SlabParameters, SlabSlope};
 
+use super::mesh_store::{ComponentMesh, MeshGeometry};
 use super::plan::PlanAttributes;
 use super::source::{ComponentSource, PlanPieces};
 use super::types::{
-    GeometryHint, LineKind, OutlineKind, SceneCutPolygon, SceneFaceGroup, SceneHatchOrientation,
-    SceneLine, SceneMesh, SceneOutline, SceneSlab, SceneSlope, SceneSlopeDivider,
+    GeometryHint, LineKind, OutlineKind, SceneCutPolygon, SceneHatchOrientation, SceneLine,
+    SceneOutline, SceneSlab, SceneSlope, SceneSlopeDivider,
 };
 use crate::AiAccess;
 
@@ -69,7 +70,7 @@ impl ComponentSource for SlabSource {
     /// One display mesh per layer, from the top down, each with the Surface of its Building
     /// Material and its groups of faces with that of their side, else the layer's (#478), cut
     /// by the walls that meet the slab.
-    fn bodies(&self, engine: &dyn GeometryEngine) -> Result<Vec<SceneMesh>, GeometryHint> {
+    fn bodies(&self, engine: &dyn GeometryEngine) -> Result<Vec<ComponentMesh>, GeometryHint> {
         let slab = self.slab();
         SlabBody::from(slab)
             .display_meshes_meeting(&WallBody::meeting(slab, &self.derived), engine)
@@ -83,30 +84,14 @@ impl ComponentSource for SlabSource {
                             .get(index)
                             .and_then(|layer| layer.surface())
                             .map(str::to_string);
-                        SceneMesh {
-                            groups: mesh
-                                .groups
-                                .iter()
-                                .map(|group| SceneFaceGroup {
-                                    name: group.name.clone(),
-                                    start: group.start,
-                                    count: group.count,
-                                    surface_id: slab
-                                        .side_surface(&group.name)
-                                        .or(surface_id.as_deref())
-                                        .map(str::to_string),
-                                })
-                                .collect(),
-                            entity_id: mesh.entity_id,
-                            positions: mesh.positions,
-                            normals: mesh.normals,
-                            indices: mesh.indices,
-                            layer_index: u32::try_from(index).unwrap_or(u32::MAX),
+                        let surface_of = |name: &str| {
+                            slab.side_surface(name)
+                                .or(surface_id.as_deref())
+                                .map(str::to_string)
+                        };
+                        ComponentMesh {
+                            geometry: MeshGeometry::of(mesh, surface_of),
                             surface_id,
-                            wireframe: false,
-                            locked: false,
-                            ai_access: AiAccess::Free,
-                            proposed: None,
                         }
                     })
                     .collect()
@@ -174,7 +159,7 @@ impl ComponentSource for SlabSource {
         );
         let cut_polygons = slab
             .cover_hatch()
-            .filter(|cover| attributes.hatch_pattern(cover.hatch_pattern()).is_some())
+            .filter(|cover| attributes.has_hatch_pattern(cover.hatch_pattern()))
             .map(|cover| {
                 let frame = cover.frame();
                 SceneCutPolygon {

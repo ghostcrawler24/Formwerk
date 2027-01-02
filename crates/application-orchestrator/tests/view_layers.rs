@@ -112,6 +112,89 @@ fn going_back_and_forth_between_the_views_builds_and_derives_nothing_again() {
 }
 
 #[test]
+fn through_changes_the_open_views_show_what_a_new_session_shows_and_the_store_has_their_meshes() {
+    let (user_data, engine) = (UserDataFolder::new(), FakeEngine::new());
+    let project = project_with_corner();
+    let mut orchestrator = with_saved_views(&engine, &user_data, &project);
+    add_upper_storey(&mut orchestrator);
+    let upper = NewSavedView {
+        view_id: "view-002".to_string(),
+        ..saved_view("Oben")
+    };
+    assert_accepted(&orchestrator.create_saved_view(&upper).unwrap());
+    let show = |orchestrator: &mut Orchestrator| {
+        for (id, combination) in [
+            (UMBAU, STRUCTURE),
+            (OVERVIEW, APART),
+            ("saved-view-003", STRUCTURE),
+        ] {
+            orchestrator.open_saved_view(id).unwrap();
+            choose(orchestrator, id, Some(combination));
+        }
+    };
+    show(&mut orchestrator);
+    let store = orchestrator.mesh_store();
+    let one = |id: &str| [id.to_string()];
+    type Step<'s> = &'s dyn Fn(&mut Orchestrator) -> ChangeStatus;
+    let steps: [(&str, Step<'_>); 6] = [
+        ("moved", &|orchestrator| {
+            let moved = orchestrator.move_objects(&one("wall-001"), [0.0, -0.5]);
+            moved.unwrap().status
+        }),
+        ("other moved", &|orchestrator| {
+            let moved = orchestrator.move_objects(&one("wall-002"), [0.5, 0.0]);
+            moved.unwrap().status
+        }),
+        ("created", &|orchestrator| {
+            let wall = wall_from([0.0, 6.0], [4.0, 6.0]);
+            orchestrator.create_wall(&wall).unwrap().status
+        }),
+        ("deleted", &|orchestrator| {
+            let deleted = orchestrator.delete_objects(&one("wall-002"));
+            deleted.unwrap().status
+        }),
+        ("undone", &|orchestrator| {
+            orchestrator.undo().unwrap().status
+        }),
+        ("group", &|orchestrator| {
+            let setting = ParameterSetting::number("intersectionGroup", 2.0);
+            let edit = CadAttributeEdit::Change {
+                id: "layer-002".to_string(),
+                settings: vec![setting],
+            };
+            orchestrator.change_cad_attributes(&[edit]).unwrap().status
+        }),
+    ];
+    for (at, step) in steps {
+        assert_eq!(step(&mut orchestrator), ChangeStatus::Accepted, "{at}");
+        let state = orchestrator.project_state().unwrap();
+        let mut again = orchestrator_with(FakeEngine::new(), &UserDataFolder::new());
+        again.open_project(project.path()).unwrap();
+        show(&mut again);
+        let fresh = again.project_state().unwrap();
+        assert_eq!(state.scenes, fresh.scenes, "{at}");
+        assert_eq!(state.view_scenes, fresh.view_scenes, "{at}");
+        assert_eq!(state.scenes_below, fresh.scenes_below, "{at}");
+        assert_eq!(state.all_storeys_scene, fresh.all_storeys_scene, "{at}");
+        assert_eq!(state.view_scenes.len(), 3, "{at}");
+        assert!(state.view_scenes[2].scene_below.is_some(), "{at}");
+
+        let scenes = state
+            .view_scenes
+            .iter()
+            .flat_map(|view| std::iter::once(&view.scene).chain(&view.scene_below))
+            .chain(state.scenes_below.iter().map(|below| &below.scene));
+        for scene in scenes {
+            assert!(scene.plan_keys.is_some(), "{at}");
+            let keys: Vec<String> = (scene.meshes.iter())
+                .map(|mesh| mesh.mesh_key.clone())
+                .collect();
+            assert_eq!(store.meshes(&keys).missing, NONE, "{at}");
+        }
+    }
+}
+
+#[test]
 fn a_search_in_a_saved_view_hits_what_that_shows_and_the_lock_of_the_project_counts_in_all() {
     let (user_data, engine) = (UserDataFolder::new(), FakeEngine::new());
     let project = project_with_corner();

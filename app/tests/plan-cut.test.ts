@@ -8,6 +8,7 @@ import {
   type ViewportOptions,
   type ViewportScene,
 } from "../src/viewport";
+import { showingMocks } from "./meshSupport";
 import { clientPoint } from "./planSupport";
 
 const opened: { viewport: Viewport; host: HTMLElement }[] = [];
@@ -23,13 +24,15 @@ afterEach(() => {
  * A viewport of 800 × 600 px without renderer, as in viewport.test.ts: the point (x, y)
  * lies at (400 + 50·x, 300 − 50·y) px before anyone zooms.
  */
-function openViewport(options: Omit<ViewportOptions, "renderer"> = {}): {
+function openViewport(options: Omit<ViewportOptions, "renderer" | "geometryOf"> = {}): {
   viewport: Viewport;
   host: HTMLElement;
 } {
   const host = document.createElement("div");
   document.body.append(host);
-  const viewport = new Viewport(host, { ...options, renderer: "none" });
+  const viewport = showingMocks(
+    (geometryOf) => new Viewport(host, { ...options, renderer: "none", geometryOf }),
+  );
   opened.push({ viewport, host });
   return { viewport, host };
 }

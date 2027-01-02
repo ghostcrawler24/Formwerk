@@ -290,3 +290,50 @@ fn fixture_path(name: &str) -> PathBuf {
         .join("../../fixtures")
         .join(name)
 }
+
+/// Where a hole of the wall reaches into the slab, the wall takes nothing from it there (#633),
+/// so the slab follows that door, and no window above it.
+#[test]
+fn the_cache_key_of_a_slab_follows_the_openings_whose_holes_reach_into_it() {
+    let keys_with_door = |threshold: f64, along: f64| {
+        let fixture = project();
+        write_json(
+            &fixture,
+            "objects/wall-001/door-001.json",
+            json!({
+                "id": "door-001",
+                "recordSchemaVersion": 1,
+                "type": "door",
+                "role": "subblock",
+                "layerRef": "layer-001",
+                "references": { "hostRef": "wall-001" },
+                "placement": { "coordinateFrame": "host" },
+                "parameters": {
+                    "opening": { "centerDistanceAlongHost": along, "width": 0.9, "height": 2.1 },
+                    "thresholdHeight": threshold
+                }
+            }),
+        );
+        let snapshot = load_project(fixture.path()).expect("test project should load");
+        let holes: Vec<Vec<String>> = derive_slab_parameters(&snapshot)
+            .iter()
+            .map(|slab| slab.holes().to_vec())
+            .collect();
+        (cache_keys(&fixture), holes)
+    };
+    let without = cache_keys(&project());
+
+    // The top of the slab lies 0.1 m above the foot of the wall.
+    let (low, holes) = keys_with_door(0.0, 1.5);
+    assert_eq!(holes, [vec!["door-001".to_string()], vec![]]);
+    assert_ne!(low["slab-001"], without["slab-001"]);
+    assert_eq!(low["slab-002"], without["slab-002"]);
+    let (moved, _) = keys_with_door(0.0, 2.0);
+    assert_ne!(moved["slab-001"], low["slab-001"]);
+
+    // A door that stands on the slab has its hole above it.
+    let (above, holes) = keys_with_door(0.1, 1.5);
+    assert_eq!(holes, [Vec::<String>::new(), vec![]]);
+    assert_eq!(above["slab-001"], without["slab-001"]);
+    assert_ne!(above["wall-001"], without["wall-001"]);
+}

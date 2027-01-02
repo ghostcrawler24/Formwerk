@@ -1637,6 +1637,32 @@ fn a_straight_stair_is_one_closed_body_with_the_volume_worked_out_by_hand() {
 }
 
 #[test]
+fn a_stair_has_an_edge_across_every_tread() {
+    // #617: 15 treads, 1 m wide from y = 1.5 to 2.5 m, one every 0.175 m; each has at least the
+    // edge at its nosing.
+    let (mesh, _) = stair_mesh(json!([[1.0, 2.0], [5.2, 2.0]]), json!({}));
+
+    let segments = segments(&mesh);
+    for tread in 1..=15 {
+        let height = 0.175 * f64::from(tread);
+        let across: f64 = segments
+            .iter()
+            .filter(|[a, b]| {
+                [a, b]
+                    .iter()
+                    .all(|end| (end.z - height).abs() <= COORDINATE_TOLERANCE)
+                    && (a.x - b.x).abs() <= COORDINATE_TOLERANCE
+            })
+            .map(|[a, b]| a.distance(*b))
+            .sum();
+        assert!(
+            across >= 1.0 - 1e-4,
+            "the edges across tread {tread} are {across} m long"
+        );
+    }
+}
+
+#[test]
 fn stairs_with_landings_are_closed_bodies_to_either_side() {
     let l = |side: f64| json!([[0.0, 0.0], [2.46, 0.0], [2.46, side * 2.46]]);
     // Two runs with `gap` between them, their Walking Lines as far apart as `lines` more.
@@ -2411,6 +2437,189 @@ fn bent_wall_is_a_closed_mesh_that_follows_its_arcs() {
 }
 
 #[test]
+fn a_wall_with_two_layers_has_the_twelve_edges_of_each_layer() {
+    // #617: along x from 0 to 4 m at y = 3 m, its left layer 0.1 m, its right one 0.14 m thick.
+    let wall = WallBody {
+        layer_thicknesses: vec![0.1, 0.14],
+        layer_materials: vec![None, None],
+        layer_priorities: vec![0, 0],
+        layer_kinds: vec![LayerKind::Core, LayerKind::Core],
+        ..second_wall("wall-layers")
+    };
+
+    let meshes = wall
+        .display_meshes(&OpenCascadeEngine)
+        .expect("the wall should become display meshes");
+
+    assert_eq!(meshes.len(), 2, "one mesh per layer");
+    for (mesh, [right, left]) in meshes.iter().zip([[3.02, 3.12], [2.88, 3.02]]) {
+        assert_eq!(
+            edge_keys(&segments(mesh)),
+            edge_keys(&box_edges([0.0, right, 0.0], [4.0, left, 2.8])),
+            "the layer between y = {right} and {left} should have the edges of its box"
+        );
+    }
+}
+
+#[test]
+fn a_window_gives_every_layer_the_edges_of_its_rough_opening() {
+    // #617: the hole of 1.2 × 1.2 m adds an outline on either face of the layer and the four
+    // edges between its reveals.
+    let wall = WallBody {
+        openings: vec![window_with(WallSide::Left, Reveal::default())],
+        ..second_wall("wall-window")
+    };
+    let [[from, _], [to, _]] = wall.openings[0].ends;
+
+    let meshes = wall
+        .display_meshes(&OpenCascadeEngine)
+        .expect("the wall with its window should become a display mesh");
+
+    let mut expected = box_edges([0.0, 2.88, 0.0], [4.0, 3.12, 2.8]);
+    expected.extend(box_edges(
+        [from, 2.88, wall.openings[0].bottom],
+        [to, 3.12, wall.openings[0].top],
+    ));
+    assert_eq!(edge_keys(&segments(&meshes[0])), edge_keys(&expected));
+}
+
+#[test]
+fn the_edges_of_an_arc_wall_follow_its_arcs() {
+    // #617: a quarter circle around (8, 0) with a radius of 4 m, 0.24 m thick.
+    let (outer, inner, height) = (4.12, 3.88, 2.8);
+    let wall = WallBody {
+        axis_start: [4.0, 0.0, 0.0],
+        axis_end: [8.0, 4.0, 0.0],
+        arc_angle: 90.0,
+        ..second_wall("wall-arc")
+    };
+
+    let meshes = wall
+        .display_meshes(&OpenCascadeEngine)
+        .expect("the arc wall should become a display mesh");
+
+    let radius = |point: DVec3| (point.x - 8.0).hypot(point.y);
+    let (mut upright, mut across, mut along) = (0.0, 0.0, 0.0);
+    for [a, b] in segments(&meshes[0]) {
+        let length = a.distance(b);
+        if (a.z - b.z).abs() > COORDINATE_TOLERANCE {
+            upright += length;
+        } else if (radius(a) - radius(b)).abs() > COORDINATE_TOLERANCE {
+            across += length;
+        } else {
+            let arc = if radius(a) > 4.0 { outer } else { inner };
+            assert!(
+                (radius(a) - arc).abs() <= COORDINATE_TOLERANCE,
+                "{a} should lie on the arc of {arc} m"
+            );
+            let sagitta = arc - radius((a + b) / 2.0);
+            assert!(
+                sagitta <= contract::CHORD_TOLERANCE + COORDINATE_TOLERANCE,
+                "the chord from {a} to {b} should follow the arc of {arc} m, misses it by {sagitta}"
+            );
+            along += length;
+        }
+    }
+    let close = |actual: f64, expected: f64, tolerance: f64| (actual - expected).abs() <= tolerance;
+    assert!(
+        close(upright, 4.0 * height, 1e-4),
+        "only the four corners of the wall should have an upright edge, together {upright} m"
+    );
+    assert!(
+        close(across, 4.0 * (outer - inner), 1e-4),
+        "both ends should have an edge at the bottom and the top, together {across} m"
+    );
+    let arcs = std::f64::consts::PI * (outer + inner);
+    assert!(
+        close(along, arcs, 1e-3 * arcs),
+        "the arcs at the bottom and the top should be {arcs} m long, are {along} m"
+    );
+}
+
+#[test]
+fn the_seam_of_a_union_in_a_plane_is_no_edge() {
+    // #617: two boxes end to end share the face at x = 2 m; united they look like one box.
+    let first = cuboid([0.0, 0.0, 0.0], [2.0, 0.24, 2.8]);
+    let second = cuboid([2.0, 0.0, 0.0], [4.0, 0.24, 2.8]);
+
+    let mesh = OpenCascadeEngine
+        .tessellate(
+            &Solid::Union(Box::new(first), Box::new(second)),
+            "wall-seam",
+        )
+        .expect("the united boxes should become a display mesh");
+
+    let segments = segments(&mesh);
+    let on_seam = |point: DVec3| (point.x - 2.0).abs() <= COORDINATE_TOLERANCE;
+    assert!(
+        !segments.iter().any(|[a, b]| on_seam(*a) && on_seam(*b)),
+        "no edge should run along the seam at x = 2: {segments:?}"
+    );
+    let length: f64 = segments.iter().map(|[a, b]| a.distance(*b)).sum();
+    let expected = 4.0 * (4.0 + 0.24 + 2.8);
+    assert!(
+        (length - expected).abs() <= 1e-4,
+        "the edges should be those of one box, {expected} m, are {length} m"
+    );
+}
+
+#[test]
+fn faces_that_meet_at_less_than_one_degree_have_no_edge_between_them() {
+    // #617: one long side bends at x = 2 m, so the upright edge there lies between two faces
+    // at that angle.
+    for (bend, has_edge) in [(0.5_f64, false), (2.0, true)] {
+        let rise = 2.0 * bend.to_radians().tan();
+        let solid = extrusion(Profile::polygon(
+            0.0,
+            &[[0.0, 0.0], [2.0, 0.0], [4.0, rise], [4.0, 1.0], [0.0, 1.0]],
+        ));
+
+        let mesh = OpenCascadeEngine
+            .tessellate(&solid, "wall-bend")
+            .expect("the bent solid should become a display mesh");
+
+        let at_bend = segments(&mesh).iter().any(|[a, b]| {
+            [a, b]
+                .iter()
+                .all(|point| (point.x - 2.0).abs() <= COORDINATE_TOLERANCE && point.y < 0.5)
+        });
+        assert_eq!(at_bend, has_edge, "an edge at a bend of {bend}°");
+    }
+}
+
+#[test]
+fn a_round_solid_of_two_arcs_has_edges_at_its_rims_only() {
+    // #617: the arcs run on into each other, so their upright seams are no edges.
+    let solid = extrusion(Profile {
+        z: 0.0,
+        start: [1.0, 0.0],
+        segments: vec![
+            Segment::Arc {
+                through: [0.0, 1.0],
+                end: [-1.0, 0.0],
+            },
+            Segment::Arc {
+                through: [0.0, -1.0],
+                end: [1.0, 0.0],
+            },
+        ],
+    });
+
+    let mesh = OpenCascadeEngine
+        .tessellate(&solid, "column")
+        .expect("the round solid should become a display mesh");
+
+    let segments = segments(&mesh);
+    assert!(!segments.is_empty(), "the rims should be edges");
+    for [a, b] in segments {
+        assert!(
+            (a.z - b.z).abs() <= COORDINATE_TOLERANCE,
+            "the edge from {a} to {b} should run along a rim"
+        );
+    }
+}
+
+#[test]
 fn profile_that_is_not_closed_is_reported_before_open_cascade() {
     let mut profile = rectangle();
     profile.segments.pop();
@@ -2876,6 +3085,48 @@ fn group_triangles(mesh: &DisplayMesh, name: &str) -> (Vec<DVec3>, f64) {
         corners.extend([a, b, c]);
     }
     (corners, area)
+}
+
+/// The model edges of the mesh as segments.
+fn segments(mesh: &DisplayMesh) -> Vec<[DVec3; 2]> {
+    mesh.edges
+        .chunks_exact(6)
+        .map(|ends| [0, 3].map(|at| Vec3::from_slice(&ends[at..at + 3]).as_dvec3()))
+        .collect()
+}
+
+/// The twelve edges of the axis-parallel box from `min` to `max`.
+fn box_edges(min: [f64; 3], max: [f64; 3]) -> Vec<[DVec3; 2]> {
+    let corner = |upper: [bool; 3]| {
+        DVec3::from_array([0, 1, 2].map(|axis| if upper[axis] { max[axis] } else { min[axis] }))
+    };
+    let mut edges = Vec::new();
+    for axis in 0..3 {
+        for (first, second) in [(false, false), (false, true), (true, false), (true, true)] {
+            let mut from = [false; 3];
+            from[(axis + 1) % 3] = first;
+            from[(axis + 2) % 3] = second;
+            let mut to = from;
+            to[axis] = true;
+            edges.push([corner(from), corner(to)]);
+        }
+    }
+    edges
+}
+
+/// The segments in tenths of a millimetre, the ends of each and all of them sorted, so two
+/// sets of edges compare whatever their order and direction.
+fn edge_keys(segments: &[[DVec3; 2]]) -> Vec<[[i64; 3]; 2]> {
+    let mut keys: Vec<[[i64; 3]; 2]> = segments
+        .iter()
+        .map(|ends| {
+            let mut ends = ends.map(|end| end.to_array().map(|value| (value * 1e4).round() as i64));
+            ends.sort_unstable();
+            ends
+        })
+        .collect();
+    keys.sort_unstable();
+    keys
 }
 
 /// Footprint of a 4 m × 0.24 m wall.

@@ -4,6 +4,7 @@ import { mockStoreyScene } from "../src/backend/MockBackendClient";
 import { stairLayout } from "../src/plan/StairLayout";
 import { Viewport } from "../src/viewport";
 import type { ViewportScene, ViewportStair } from "../src/viewport/ViewportTypes";
+import { showingMocks } from "./meshSupport";
 
 // Jede Änderung am Projekt bringt dem Grundriss eine neue Szene (#613): Die Aufteilung einer
 // Treppe, die darin gleich bleibt, rechnet er nicht noch einmal, die einer geänderten schon.
@@ -19,7 +20,9 @@ let viewport: Viewport;
 beforeEach(() => {
   host = document.createElement("div");
   document.body.append(host);
-  viewport = new Viewport(host, { renderer: "none" });
+  viewport = showingMocks(
+    (geometryOf) => new Viewport(host, { renderer: "none", geometryOf }),
+  );
   vi.mocked(stairLayout).mockClear();
 });
 

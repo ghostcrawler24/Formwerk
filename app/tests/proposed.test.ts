@@ -1,6 +1,8 @@
 import { Color, LineBasicMaterial, LineDashedMaterial, LineSegments, Mesh } from "three";
 import { expect, test } from "vitest";
 
+import type { MeshGeometry } from "../src/backend/BackendClient";
+import { MeshTable } from "../src/viewport/MeshTable";
 import { ProposedShapes, type ViewportProposed } from "../src/viewport/Proposed";
 
 /*
@@ -14,13 +16,16 @@ const DIM = "#86868b";
 const MARKS: ViewportProposed[] = ["created", "updated", "hidden", "deleted"];
 
 /** One triangle per mark, named after it. */
-const meshes = MARKS.map((proposed) => ({
-  entityId: proposed,
-  positions: [0, 0, 0, 1, 0, 0, 0, 1, 0],
-  normals: [0, 0, 1, 0, 0, 1, 0, 0, 1],
-  indices: [0, 1, 2],
-  proposed,
-}));
+const meshes = MARKS.map((proposed) => ({ entityId: proposed, meshKey: proposed, proposed }));
+
+/** The geometry of each of them. */
+const geometryOf = (): MeshGeometry => ({
+  positions: new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0]),
+  normals: new Float32Array([0, 0, 1, 0, 0, 1, 0, 0, 1]),
+  indices: new Uint32Array([0, 1, 2]),
+  groups: [{ name: "top", start: 0, count: 3, surfaceId: null }],
+  edges: new Float32Array([0, 0, 0, 1, 0, 0, 1, 0, 0, 0, 1, 0, 0, 1, 0, 0, 0, 0]),
+});
 
 /** How `shapes` draws the component `id`: colour, dashed, and whether its faces are filled. */
 function look(shapes: ProposedShapes, id: string): { color: string; dashed: boolean; filled: boolean } {
@@ -38,7 +43,7 @@ function look(shapes: ProposedShapes, id: string): { color: string; dashed: bool
 }
 
 test("a component about to be hidden is dashed like a deleted one, in the colour of the highlight", () => {
-  const shapes = new ProposedShapes(ACCENT, DIM);
+  const shapes = new ProposedShapes(new MeshTable(geometryOf), ACCENT, DIM);
   const outlines = MARKS.map((entityId) => ({
     entityId,
     points: [[0, 0], [1, 0], [0, 1]] as const,

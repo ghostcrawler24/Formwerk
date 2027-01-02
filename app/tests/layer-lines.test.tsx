@@ -11,6 +11,7 @@ import {
   mockWallMesh,
 } from "../src/backend/MockBackendClient";
 import { Viewport, viewportContent, type ViewportScene } from "../src/viewport";
+import { showingMocks } from "./meshSupport";
 import { clientPoint } from "./planSupport";
 import { findToolButton } from "./shellButtons";
 
@@ -190,7 +191,9 @@ test("the wall overrides pen and line type of all its boundaries under Darstellu
 function openViewport(): { viewport: Viewport; host: HTMLElement } {
   const host = document.createElement("div");
   document.body.append(host);
-  const viewport = new Viewport(host, { renderer: "none" });
+  const viewport = showingMocks(
+    (geometryOf) => new Viewport(host, { renderer: "none", geometryOf }),
+  );
   opened.push({ viewport, host });
   return { viewport, host };
 }

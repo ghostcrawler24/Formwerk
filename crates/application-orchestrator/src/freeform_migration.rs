@@ -35,7 +35,7 @@ use crate::calendar::rfc3339_utc;
 use crate::id_migration::none_of_the_current;
 use crate::model_commit::version_control_error;
 use crate::take_over::short_id;
-use crate::{Orchestrator, OrchestratorError};
+use crate::{OpenProject, Orchestrator, OrchestratorError};
 
 /// Title of the commits of the migration.
 const MIGRATED: &str = "Freiform umgestellt";
@@ -223,18 +223,19 @@ impl Orchestrator {
         Ok(has_old_freeforms(snapshot) && self.has_blocking_working_changes(snapshot.root())?)
     }
 
-    /// The Validation Report that says whether `snapshot`, whose own report is `report`, may be
-    /// committed. While the current branch waits for the migration, an old Freeform in it is no
+    /// The Validation Report that says whether `snapshot`, the state of the folder of `open` with
+    /// the report `report`, may be committed. While the current branch waits for the migration, an old Freeform in it is no
     /// reason against „Erst committen…“: the state counts as the migration will leave it.
     pub(crate) fn report_for_commit(
         &self,
+        open: &OpenProject,
         snapshot: &ProjectSnapshot,
         report: &ValidationReport,
-    ) -> Result<ValidationReport, OrchestratorError> {
-        if self.current_project()?.id_migration_pending.is_none() || !has_old_freeforms(snapshot) {
-            return Ok(report.clone());
+    ) -> ValidationReport {
+        if open.id_migration_pending.is_none() || !has_old_freeforms(snapshot) {
+            return report.clone();
         }
-        Ok(self.validated(&with_migrated_freeforms(snapshot)))
+        self.validated(&with_migrated_freeforms(snapshot))
     }
 }
 
