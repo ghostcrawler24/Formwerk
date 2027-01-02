@@ -254,10 +254,25 @@ const ACCESSES: [&str; 9] = [
     "[",
 ];
 
+/// The field of a detail that only the running program knows (`OpeningDetail::field`).
+const ANY_FIELD: &str = ".field()";
+
+/// Whether the code `before` a name and that `after` it use the name to reach for a field.
+fn reaches(before: &str, after: &str) -> bool {
+    let before = before.trim_end();
+    ACCESSES.iter().any(|access| before.ends_with(access))
+        // A list of names is no access: only `json["frame"]`.
+        && (!before.ends_with('[')
+            || after.trim_start().starts_with(']')
+                && before[..before.len() - 1]
+                    .ends_with(|last: char| last.is_alphanumeric() || "_])".contains(last)))
+}
+
 /// The fields of details that `source` reaches for in a record itself, each with its line: by a
-/// JSON pointer (`/parameters/frame…`) or by its name (`.get("frame")`, `["frame"]`), also
-/// over several lines. Comments do not count, nor do names that reach for nothing: the keys of
-/// parameters (`frame.width`) and the groups of a mesh.
+/// JSON pointer (`/parameters/frame…`), by its name (`.get("frame")`, `["frame"]`) or by that of
+/// any detail (`.get(detail.field())`, shown as [`ANY_FIELD`]), also over several lines. Comments
+/// do not count, nor do names that reach for nothing: the keys of parameters (`frame.width`) and
+/// the groups of a mesh.
 fn raw_accesses(source: &str) -> Vec<(usize, &'static str)> {
     let code: String = source
         .lines()
@@ -281,17 +296,18 @@ fn raw_accesses(source: &str) -> Vec<(usize, &'static str)> {
         }
         let name = format!("\"{field}\"");
         for (at, _) in code.match_indices(&name) {
-            let before = code[..at].trim_end();
-            let after = code[at + name.len()..].trim_start();
-            let reaches = ACCESSES.iter().any(|access| before.ends_with(access))
-                // A list of names is no access: only `json["frame"]`.
-                && (!before.ends_with('[')
-                    || after.starts_with(']')
-                        && before[..before.len() - 1]
-                            .ends_with(|last: char| last.is_alphanumeric() || "_])".contains(last)));
-            if reaches {
+            if reaches(&code[..at], &code[at + name.len()..]) {
                 found.push((line_at(at), field));
             }
+        }
+    }
+    for (at, _) in code.match_indices(ANY_FIELD) {
+        // Before the detail, e.g. `slot.detail`, also with its calls on lines of their own.
+        let before = code[..at].trim_end_matches(|part: char| {
+            part.is_alphanumeric() || part.is_whitespace() || "_.&".contains(part)
+        });
+        if reaches(before, &code[at + ANY_FIELD.len()..]) {
+            found.push((line_at(at), ANY_FIELD));
         }
     }
     found.sort_unstable();
@@ -356,6 +372,10 @@ fn the_check_finds_every_way_to_reach_for_a_field_and_no_mere_name() {
         r#"parameters.shift_remove("doorFrame");"#,
         r#"json["parameters"]["sillInterior"]"#,
         r#"parameters.insert("sillExterior".to_string(), sill)"#,
+        "parameters.get(slot.detail.field())",
+        "parameters.shift_remove(&detail.field());",
+        "parameters.insert(detail.field().to_string(), values)",
+        r#"part.json["parameters"][slot.detail.field()] = values;"#,
     ] {
         assert_eq!(lines(&format!("// x\n{access}")), [2], "{access}");
     }
@@ -370,6 +390,10 @@ fn the_check_finds_every_way_to_reach_for_a_field_and_no_mere_name() {
         r#"for part in ["frame"] {}"#,
         r#""frame" | "mullion" => surface,"#,
         r#"json.pointer("/parameters/frameWidth")"#,
+        "types.insert((id.to_string(), slot.detail.field()));",
+        "let (name, field) = (detail.name(), detail.field());",
+        "[detail.name(), detail.field()]",
+        "[detail.field()]",
     ] {
         assert_eq!(lines(name), [0; 0], "{name}");
     }

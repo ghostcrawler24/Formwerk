@@ -9,70 +9,18 @@
  * stores them.
  */
 
-import type { ParameterDefinition, ParameterValue, SceneOpening } from "../BackendClient";
+import type { ParameterDefinition, ParameterValue } from "../BackendClient";
+import { OPENING_DETAILS, type OpeningDetail } from "../OpeningDetails";
 import { MOCK_DOOR_PARAMETERS } from "./Doors";
 import type { MockProjectState } from "./MockProject";
 import { MOCK_WINDOW_PARAMETERS, type MockWindowParameters } from "./Openings";
 import { undrawnAmong, type MockListedComponent } from "./Undrawn";
 
 /** A detail of a window or door, like `OpeningDetail` of the kernel. */
-export interface MockOpeningDetail {
-  /** Its name, e.g. `sill-interior`. */
-  readonly name: string;
-  readonly host: SceneOpening["kind"];
-  /** What the UI calls it, e.g. „Fensterbank innen“. */
-  readonly label: string;
-  /** The field that holds its values, e.g. `sillInterior`; their keys start with it. */
-  readonly field: string;
-  /** The names of its groups in the mesh of the opening. */
-  readonly meshGroups: readonly string[];
-}
+export type MockOpeningDetail = OpeningDetail;
 
 /** The details of windows and doors, in the order of the kernel's table. */
-export const MOCK_OPENING_DETAILS: readonly MockOpeningDetail[] = [
-  {
-    name: "frame",
-    host: "window",
-    label: "Rahmen",
-    field: "frame",
-    meshGroups: ["frame", "mullion", "transom", "sash"],
-  },
-  {
-    name: "glazing",
-    host: "window",
-    label: "Verglasung",
-    field: "glazing",
-    meshGroups: ["glass"],
-  },
-  {
-    name: "sill-interior",
-    host: "window",
-    label: "Fensterbank innen",
-    field: "sillInterior",
-    meshGroups: ["sill-interior"],
-  },
-  {
-    name: "sill-exterior",
-    host: "window",
-    label: "Fensterbank außen",
-    field: "sillExterior",
-    meshGroups: ["sill-exterior"],
-  },
-  {
-    name: "door-frame",
-    host: "door",
-    label: "Zarge",
-    field: "doorFrame",
-    meshGroups: ["door-frame"],
-  },
-  {
-    name: "leaf",
-    host: "door",
-    label: "Türblatt",
-    field: "leaf",
-    meshGroups: ["leaf", "leaf-glass"],
-  },
-];
+export const MOCK_OPENING_DETAILS = OPENING_DETAILS;
 
 /** The detail with the name `name`; `undefined` for a name of none. */
 export function detailNamed(name: string | undefined): MockOpeningDetail | undefined {

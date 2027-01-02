@@ -12,6 +12,7 @@ import type {
   StoreyScene,
 } from "../backend/BackendClient";
 import { useBackend } from "../backend/BackendContext";
+import { OPENING_DETAILS } from "../backend/OpeningDetails";
 import { LongSelect } from "../preview";
 import { useAnswerEffect, useProject, useProjectStore } from "../project/ProjectContext";
 import { useKeptState } from "../project/useKeptState";
@@ -183,16 +184,6 @@ const STATUSES: readonly { readonly value: string; readonly label: string }[] = 
   { value: "new", label: "Neu" },
 ];
 
-/** The details (#650) a criterion on `part` can name, as the kernel lists them. */
-const DETAILS: readonly { readonly value: string; readonly label: string }[] = [
-  { value: "frame", label: "Rahmen" },
-  { value: "glazing", label: "Verglasung" },
-  { value: "sill-interior", label: "Fensterbank innen" },
-  { value: "sill-exterior", label: "Fensterbank außen" },
-  { value: "door-frame", label: "Zarge" },
-  { value: "leaf", label: "Türblatt" },
-];
-
 /** The option for none of a kind of CAD Attribute, value `null` (e.g. direct thickness). */
 const NONE = "";
 
@@ -214,8 +205,11 @@ const START: readonly Criterion[] = [{ field: "type", operator: "is", value: "wa
 interface Choices {
   readonly attributes: readonly CadAttributeList[];
   readonly storeys: ProjectState["storeys"];
-  /** The IDs of the walls of every Storey and of what else hosts a component, for `host`. */
-  readonly hosts: readonly string[];
+  /**
+   * The IDs of the walls of every Storey, also of one with nothing in it, and of what else hosts
+   * a component, for `host`.
+   */
+  readonly possibleHosts: readonly string[];
   /** The IDs of the Blocks of every Storey, for `block`. */
   readonly blocks: readonly string[];
 }
@@ -563,7 +557,7 @@ function choicesOf(
 ): Omit<Choices, "attributes"> {
   return {
     storeys,
-    hosts: [...walls, ...undrawn.hosts],
+    possibleHosts: [...walls, ...undrawn.hosts],
     blocks: [...walls, ...slabs, ...undrawn.blocks],
   };
 }
@@ -703,11 +697,11 @@ function optionsOf(
         { value: NONE, label: "keiner" },
       ];
     case "host":
-      return choices.hosts.map((id) => ({ value: id, label: id }));
+      return choices.possibleHosts.map((id) => ({ value: id, label: id }));
     case "block":
       return choices.blocks.map((id) => ({ value: id, label: id }));
     case "part":
-      return DETAILS;
+      return OPENING_DETAILS.map(({ name, label }) => ({ value: name, label }));
     default:
       return [];
   }

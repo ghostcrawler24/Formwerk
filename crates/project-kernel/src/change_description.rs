@@ -74,6 +74,7 @@ pub struct ChangeDescription<'c> {
     failure: &'static str,
     exempt_from_locks: bool,
     receiving_host: Option<&'c str>,
+    moved: &'c [String],
     blocking: Blocking,
     check: Box<Check<'c>>,
 }
@@ -131,14 +132,17 @@ impl<'c> ChangeDescription<'c> {
             failure,
             exempt_from_locks: false,
             receiving_host: None,
+            moved: &[],
             blocking: Blocking::AnyError,
             check: Box::new(move |snapshot| check(snapshot).map(Into::into)),
         }
     }
 
-    /// The same, but it puts components into the 3D Object `host`, if given: the locks hold for
-    /// that one too, though its record stays (#642).
-    fn into_host(mut self, host: Option<&'c str>) -> Self {
+    /// The same, but it puts the 3D Objects `moved` into the 3D Object `host`, without one out
+    /// of theirs: the locks hold for that one too, though its record stays (#642), and those
+    /// for the AI also for the hosts they leave.
+    fn into_host(mut self, moved: &'c [String], host: Option<&'c str>) -> Self {
+        self.moved = moved;
         self.receiving_host = host;
         self
     }
@@ -190,6 +194,11 @@ impl<'c> ChangeDescription<'c> {
     /// The 3D Object it puts components into (see [`ChangeDescription::into_host`]).
     pub(crate) fn receiving_host(&self) -> Option<&str> {
         self.receiving_host
+    }
+
+    /// The 3D Objects it puts into that one or out of theirs.
+    pub(crate) fn moved(&self) -> &[String] {
+        self.moved
     }
 
     /// Its check on the project state `snapshot`: its new IDs and changed records. An `Err`
@@ -578,7 +587,7 @@ impl ProjectChange {
                 ChangeDescription::new(title, failure, move |snapshot| {
                     move_into_block(snapshot, change)
                 })
-                .into_host(change.host_ref.as_deref())
+                .into_host(&change.entity_ids, change.host_ref.as_deref())
                 .blocked_by_new_errors()
             }
             Self::PromotePart(promotion) => ChangeDescription::new(

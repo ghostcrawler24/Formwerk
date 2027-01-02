@@ -717,8 +717,9 @@ fn without_joins(json: &Value, drop: impl Fn(&str) -> bool) -> Value {
     json
 }
 
-/// The hosts of the component `id` in `records`, from its own up to the topmost.
-fn ancestors(id: &str, records: &Records) -> Vec<String> {
+/// The hosts of the component `id` in `records`, from its own up to the topmost, each once; the
+/// last one may be missing there.
+pub(super) fn ancestors(id: &str, records: &Records) -> Vec<String> {
     let mut ancestors = Vec::new();
     let mut current = id;
     while let Some(host) = records.get(current).and_then(Record::host) {

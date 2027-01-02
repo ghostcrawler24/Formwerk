@@ -10,7 +10,7 @@ import {
   type MockChange,
 } from "../MockProject";
 import { findPart, type MockPart } from "../PartDetails";
-import { undrawnAmong } from "../Undrawn";
+import { insideOf, undrawnAmong } from "../Undrawn";
 import { overrideNumber, withoutOverrides } from "../ViewOverrides";
 import { partLockErrors } from "./PartPromotion";
 
@@ -36,22 +36,13 @@ export function deleteObjects(entityIds: string[]): MockChange {
       return invalid(`invalid change: cannot delete ${unknown}: no Project Entity has this ID`);
     }
 
-    const deleted = new Set(entityIds);
     const hosted = [
       ...project.scenes.flatMap((scene) =>
         (scene.openings ?? []).map(({ entityId, hostId }) => ({ id: entityId, hostId })),
       ),
       ...(state.components ?? []),
     ];
-    // Level by level, until none is added.
-    for (let before = 0; before < deleted.size; ) {
-      before = deleted.size;
-      for (const { id, hostId } of hosted) {
-        if (hostId != null && deleted.has(hostId)) {
-          deleted.add(id);
-        }
-      }
-    }
+    const deleted = new Set([...entityIds, ...insideOf(hosted, entityIds).map(({ id }) => id)]);
     // The View Overrides go with their component (#591).
     const changed: MockContent = {
       ...withoutOverrides(

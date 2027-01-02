@@ -5,7 +5,7 @@
 use std::collections::HashSet;
 
 use ai_provider::AiTool;
-use project_kernel::{Object3d, ProjectSnapshot};
+use project_kernel::{Object3d, OpeningDetail, ProjectSnapshot, opening_details};
 use serde_json::{Map, Value, json};
 
 use super::context::{host_chain, key_values, overview};
@@ -151,9 +151,13 @@ fn read_project_file_tool() -> AiTool {
 /// The tool „Nach Kriterien auswählen“ (#229): the operation of *Suchen & Auswählen*. It
 /// only reads; the app selects the hits in the active view when the order ends.
 fn select_by_criteria_tool() -> AiTool {
+    let details: Vec<&str> = opening_details().iter().map(OpeningDetail::name).collect();
+    let (last, others) = details.split_last().expect("windows have details");
+    let details = format!("{} oder {last}", others.join(", "));
     AiTool {
         name: SELECT_BY_CRITERIA.to_string(),
-        description: "Wählt die Bauteile aus, auf die alle Kriterien zutreffen (ohne Kriterien: \
+        description: format!(
+            "Wählt die Bauteile aus, auf die alle Kriterien zutreffen (ohne Kriterien: \
                       alle), in der aktiven View des Nutzers und gibt ihre IDs zurück. Markiert \
                       nur, was es im Projekt gibt; Treffer, die nur vorgeschlagen sind, \
                       nennt die Antwort unter proposed. Bauteile \
@@ -172,8 +176,7 @@ fn select_by_criteria_tool() -> AiTool {
                       ohne Host), block (ID des obersten Blocks: der Block selbst und alles, was \
                       auf irgendeiner Ebene in ihm sitzt), id (ID des Bauteils, die Main ID \
                       oder die Branch ID, die es vorher hatte), part (welches geförderte Detail \
-                      ein part ist: frame, glazing, sill-interior, sill-exterior, door-frame oder \
-                      leaf), connectedTo (ID einer Wand: die \
+                      ein part ist: {details}), connectedTo (ID einer Wand: die \
                       Wände, die mit ihr an einer Ecke oder einem T-Anschluss verbunden sind; \
                       null: ohne Verbindung), insideArea (ganz in einem Bereich des Grundrisses) \
                       und touchesArea (ganz oder teilweise darin, auch nur am Rand berührt). Ein \
@@ -189,7 +192,7 @@ fn select_by_criteria_tool() -> AiTool {
                       insideArea und touchesArea eine Liste von Punkten [x, y] in Metern: zwei \
                       gegenüberliegende Ecken eines Rechtecks, z. B. [[0, 0], [5, 4]], oder die \
                       Ecken eines Polygons der Reihe nach."
-            .to_string(),
+        ),
         input_schema: json!({
             "type": "object",
             "properties": {

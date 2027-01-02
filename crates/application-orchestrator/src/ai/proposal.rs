@@ -276,7 +276,8 @@ pub enum ProposedChange {
     /// into the folder of the topmost Block or into their own. A window or door goes into
     /// another wall with rehostOpening. Blocked when no ID is given, an ID is no freeform or
     /// genericObject, the host is unknown, is the component itself or sits in it, a component
-    /// to take out sits in none, or the host is locked, though its file does not change.
+    /// to take out sits in none, or a host they go into or leave is locked, though its file does
+    /// not change.
     MoveIntoBlock(MoveIntoBlock),
     /// „Saved View anlegen“: a new Saved View `name` of the View `viewId` (the overview names the
     /// Views, one per Storey) at the scale 1:`scale`. `settings` gives it a Pen Set, a

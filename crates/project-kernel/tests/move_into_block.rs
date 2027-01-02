@@ -305,6 +305,22 @@ fn a_freeform_goes_into_a_stair_and_from_then_on_along_with_it() {
         ["freeform-002", "freeform-003", "stair-001"]
     );
 
+    // A stair locked for the AI gives nothing away either.
+    let locked = accept(
+        &fixture,
+        &ProjectChange::ChangeAiAccess {
+            entity_ids: vec!["stair-001".to_string()],
+            access: AiAccess::Locked,
+        },
+    );
+    let ai = ChangeSource::Ai {
+        allowed_once: Default::default(),
+    };
+    let blocked = apply_change_from(fixture.path(), &out(&["freeform-002"]), &ai).unwrap();
+    assert_eq!(blocked.status(), ChangeStatus::Blocked);
+    assert_eq!(blocked.locked_for_ai()[0].entity_id(), "stair-001");
+    accept(&fixture, locked.undo().unwrap());
+
     // Out onto the Storey of the stair, and in again.
     accept(&fixture, &out(&["freeform-002"]));
     assert_eq!(
@@ -548,6 +564,88 @@ fn a_host_locked_for_the_ai_stops_only_the_ai_until_the_user_allows_it_once() {
     assert_eq!(allowed.status(), ChangeStatus::Accepted);
     accept(&fixture, allowed.undo().unwrap());
     accept(&fixture, &change);
+}
+
+/// Taken out or put into another wall, a component leaves its host with less in it, though the
+/// record of the host stays; one that goes along with its host leaves none.
+#[test]
+fn a_host_locked_for_the_ai_gives_nothing_away_until_the_user_allows_it_once() {
+    let ai = |allowed_once: &[&str]| ChangeSource::Ai {
+        allowed_once: allowed_once.iter().map(|id| id.to_string()).collect(),
+    };
+    let locked_of = |outcome: &ChangeOutcome| {
+        outcome
+            .locked_for_ai()
+            .iter()
+            .map(|locked| (locked.entity_id().to_string(), locked.lock()))
+            .collect::<Vec<_>>()
+    };
+    for change in [out(&["generic-001"]), into(&["generic-001"], "wall-001")] {
+        let fixture = project();
+        accept(&fixture, &into(&["generic-001"], "wall-002"));
+        accept(
+            &fixture,
+            &ProjectChange::ChangeAiAccess {
+                entity_ids: vec!["wall-002".to_string()],
+                access: AiAccess::Locked,
+            },
+        );
+        let before = fixture.files();
+
+        let blocked = apply_change_from(fixture.path(), &change, &ai(&[])).unwrap();
+
+        assert_eq!(blocked.status(), ChangeStatus::Blocked);
+        assert_eq!(
+            locked_of(&blocked),
+            [("wall-002".to_string(), AiLock::AiAccess)]
+        );
+        let errors = blocked
+            .report()
+            .diagnostics_of(ValidationSeverity::Error)
+            .map(|error| (error.project_entity_id(), error.message()))
+            .collect::<Vec<_>>();
+        assert_eq!(
+            errors,
+            [(
+                Some("wall-002"),
+                "Die Wand wall-002 ist für die KI gesperrt"
+            )]
+        );
+        assert_eq!(fixture.files(), before);
+
+        let allowed = apply_change_from(fixture.path(), &change, &ai(&["wall-002"])).unwrap();
+        assert_eq!(allowed.status(), ChangeStatus::Accepted);
+        accept(&fixture, allowed.undo().unwrap());
+        accept(&fixture, &change);
+    }
+
+    // A locked Layer locks the host for the AI too; the user still takes out of it.
+    let fixture = project();
+    accept(&fixture, &into(&["generic-001"], "wall-002"));
+    lock_layer_of_wall_002(&fixture);
+    let change = out(&["generic-001"]);
+    let blocked = apply_change_from(fixture.path(), &change, &ai(&[])).unwrap();
+    assert_eq!(
+        locked_of(&blocked),
+        [("wall-002".to_string(), AiLock::Layer)]
+    );
+    accept(&fixture, &change);
+
+    // freeform-003 stays in freeform-002, which only its host freeform-001 loses.
+    let fixture = project();
+    accept(
+        &fixture,
+        &ProjectChange::ChangeAiAccess {
+            entity_ids: vec!["freeform-001".to_string()],
+            access: AiAccess::Locked,
+        },
+    );
+    let both = out(&["freeform-002", "freeform-003"]);
+    let blocked = apply_change_from(fixture.path(), &both, &ai(&[])).unwrap();
+    assert_eq!(
+        locked_of(&blocked),
+        [("freeform-001".to_string(), AiLock::AiAccess)]
+    );
 }
 
 #[test]

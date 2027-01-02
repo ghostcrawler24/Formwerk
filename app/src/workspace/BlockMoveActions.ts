@@ -1,6 +1,7 @@
+import type { BackendClient } from "../backend/BackendClient";
 import { useBackend } from "../backend/BackendContext";
 import { useAction } from "../layout/contract";
-import { doneAtOnce, useChangeAction } from "./ChangeAction";
+import { doneAtOnce, useChangeAction, useSendChange } from "./ChangeAction";
 import type { ChangeHandler } from "./Changes";
 import type { NestableComponents } from "./ComponentListSource";
 import type { ContextMenuItem } from "./ContextMenu";
@@ -132,9 +133,14 @@ function useReleaseFromBlock({ ids, nestable, before, handleChange }: BlockMoveT
     },
     subject: entityIds.length === 0 ? null : entityIds,
     before,
-    send: (hosted) => backend.moveIntoBlock({ entityIds: [...hosted], hostRef: null }),
+    send: (hosted) => releaseFromBlock(backend, hosted),
     handleChange,
   }).run;
+}
+
+/** Takes the components `hosted` out of their hosts. */
+function releaseFromBlock(backend: BackendClient, hosted: readonly string[]) {
+  return backend.moveIntoBlock({ entityIds: [...hosted], hostRef: null });
 }
 
 /** Both actions among the commands of a view without Edit Actions, the tab 3D. */
@@ -153,6 +159,11 @@ export function useBlockMoveMenu(
 ): (ids: ReadonlySet<string>) => readonly ContextMenuItem[] {
   const backend = useBackend();
   const hostPick = useHostPick();
+  const release = useSendChange({
+    before: hostPick.cancel,
+    send: (hosted: readonly string[]) => releaseFromBlock(backend, hosted),
+    handleChange,
+  });
   return (ids) => {
     const entityIds = nestableOf(ids, nestable);
     const hosted = hostedOf(ids, nestable);
@@ -170,10 +181,7 @@ export function useBlockMoveMenu(
             label: RELEASE_FROM_BLOCK_ACTION.name,
             changesProject: true,
             disabled: hosted.length === 0,
-            run: () =>
-              void backend
-                .moveIntoBlock({ entityIds: [...hosted], hostRef: null })
-                .then(handleChange),
+            run: () => release(hosted),
           },
         ];
   };

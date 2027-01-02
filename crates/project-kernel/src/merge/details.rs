@@ -192,11 +192,7 @@ impl Details {
                 position,
             });
         }
-        let field = host
-            .json
-            .get("parameters")
-            .and_then(|parameters| parameters.get(slot.detail.field()))
-            .cloned();
+        let field = slot.detail.written(&host.json).cloned();
         let is_there = !slot.detail.is_switched()
             || match &field {
                 Some(field) => field.is_object(),
@@ -396,7 +392,7 @@ impl Details {
             let mut position = own.position;
             if let Some(theirs_json) = theirs.json() {
                 let values = slot.detail.values(theirs_json).cloned().unwrap_or_default();
-                part.json["parameters"][slot.detail.field()] = Value::Object(values);
+                slot.detail.replace_values(&mut part.json, values);
                 position = theirs.position;
             }
             part.json = with_position(&part.json, position);
@@ -699,8 +695,8 @@ pub(super) fn omit(records: &mut Records, id: &str) {
         .filter_map(|other| Some((slot_of(records, other)?.1, &other.json)))
         .collect();
     let host = &records[&host_id];
-    let twice = siblings.iter().any(|(other, _)| *other == detail)
-        || host.json["parameters"].get(detail.field()).is_some();
+    let twice =
+        siblings.iter().any(|(other, _)| *other == detail) || detail.written(&host.json).is_some();
     let position = take_position(&mut part.json);
     let Some(field) = taken_back(detail, &part.json, position).filter(|_| !twice) else {
         return;

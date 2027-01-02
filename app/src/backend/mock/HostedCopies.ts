@@ -15,7 +15,7 @@ import {
 } from "./MockProject";
 import { openingsOf } from "./Openings";
 import { slabsOf } from "./Slabs";
-import { undrawnAmong, type MockListedComponent } from "./Undrawn";
+import { insideOf, undrawnAmong, type MockListedComponent } from "./Undrawn";
 import type { MockWallParameters } from "./WallParameters";
 
 /** What of a state of the mock is copied: that of the open project, or that of the Zwischenablage. */
@@ -129,14 +129,5 @@ function hostedIn(source: MockCopySource, id: string): { id: string; kind: strin
       hostId,
     })),
   ].sort((a, b) => a.id.localeCompare(b.id));
-  const found: { id: string; kind: string }[] = [];
-  let level = [id];
-  while (level.length > 0) {
-    const inside = hosted.filter(
-      ({ hostId }) => typeof hostId === "string" && level.includes(hostId),
-    );
-    found.push(...inside.map(({ id, kind }) => ({ id, kind })));
-    level = inside.map(({ id }) => id);
-  }
-  return found;
+  return insideOf(hosted, [id]);
 }
