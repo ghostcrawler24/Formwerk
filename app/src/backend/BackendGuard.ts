@@ -10,8 +10,10 @@ import type {
   ProjectState,
   Result,
 } from "./BackendClient";
-import { LastState } from "./DisplayChange";
+import type { ScenePlace } from "./bindings";
+import { LastState, placeName, samePending } from "./DisplayChange";
 import { MeshStore } from "./MeshStore";
+import type { ShownPlans } from "./ShownPlans";
 import { SUBJECTS, subjectsOf, type Subject } from "./Subjects";
 
 /**
@@ -112,6 +114,24 @@ const LONG_ACTIONS: Partial<Record<Method, { action: ProgressAction; locks: Lock
  * so the name of the branch comes with the model (see {@link BackendActivity.branchesOf}).
  */
 const SWITCHES: ReadonlySet<Method> = new Set<Method>(["switchBranch", "createBranchAt"]);
+
+/** The methods with a state of the same model, whose views alone are others: as after a change. */
+const SAME_MODEL: ReadonlySet<Method> = new Set<Method>([
+  "openSavedView",
+  "closeSavedView",
+  "resetSavedView",
+]);
+
+/** What `#drawRest` counts from one step to the next. */
+interface DrawingSteps {
+  /** Whether the state was read anew for the last step. */
+  readAnew: boolean;
+  /** How many steps in a row left exactly the same pending. */
+  without: number;
+}
+
+/** After how many steps in a row that drew nothing the rest waits for the next reason to draw it. */
+const STEPS_WITHOUT = 3;
 
 /** A long action on its way. */
 interface Running {
@@ -347,6 +367,17 @@ export interface BackendActivity {
    * `work` uses the client it gets, whose calls do not wait.
    */
   readonly inOrder: <T>(work: (backend: BackendClient) => Promise<T>) => Promise<T>;
+  /**
+   * Tells the core that a view shows `plans` from now on, so that it draws them before all others
+   * (#667); the result takes it back. Several views may show something at once.
+   */
+  readonly show: (plans: ShownPlans) => () => void;
+  /**
+   * Calls `listener` with the state of the project whenever the core has drawn more of what the
+   * state still lacks (`ProjectState.pending`, #667); the result stops it. As long as somebody
+   * listens, the rest is drawn one piece after the other, beside all the user does.
+   */
+  readonly onDrawn: (listener: (state: ProjectState) => void) => () => void;
 }
 
 /** The activity without a backend: nothing ever runs. */
@@ -360,6 +391,8 @@ export const IDLE: BackendActivity = {
   noteBranches: () => {},
   takeChanged: () => new Set(SUBJECTS),
   inOrder: () => Promise.reject(new Error("inOrder needs a BackendProvider")),
+  show: () => () => {},
+  onDrawn: () => () => {},
 };
 
 type Call = (...input: unknown[]) => unknown;
@@ -376,6 +409,7 @@ type AnyAnswer = Result<unknown, ErrorMessage>;
  * - A change that names a part by its place waits for no other change; it is refused.
  * - An answer never brings back an older state (see {@link #newest}).
  * - An answer with a state comes once the meshes of the state are there (see {@link MeshStore}).
+ * - What a state still lacks is drawn behind and comes as further states ({@link onDrawn}, #667).
  */
 export class BackendGuard implements BackendActivity {
   readonly #backend: CoreClient;
@@ -389,12 +423,28 @@ export class BackendGuard implements BackendActivity {
   /** How many answers with a state came, from the queue of the backend and from beside it. */
   readonly #states = { queue: 0, beside: 0 };
   /** The state that came last, into which a {@link DisplayChange} is put. */
-  readonly #last = new LastState();
+  readonly #last = new LastState((key) => this.meshStore.geometry(key) !== undefined);
   /** The Model Branches that came with a state. */
   readonly #branches = new WeakMap<ProjectState, readonly ModelBranch[]>();
 
   /** What {@link takeChanged} gives next. */
   #outdated = new Set<Subject>();
+
+  /** What the views show, see {@link show}, and whether the core is about to hear of it. */
+  readonly #shownPlans = new Set<ShownPlans>();
+  #tellingPlans = false;
+  /** Who takes what was drawn behind, see {@link onDrawn}. */
+  readonly #drawnListeners = new Set<(state: ProjectState) => void>();
+  /** The state they got last. */
+  #drawn: ProjectState | null = null;
+  /** Whether {@link #drawRest} runs, and whether there was a new reason for it meanwhile. */
+  #drawing = false;
+  #drawAgain = false;
+  /** The state drawn behind that did not reach the listeners yet. */
+  #undelivered: ProjectState | null = null;
+  /** How many answers with a state wait for its meshes, and who waits for them. */
+  #settling = 0;
+  #afterSettling: (() => void)[] = [];
 
   /** The geometry of the meshes of the project. */
   readonly meshStore: MeshStore;
@@ -466,6 +516,156 @@ export class BackendGuard implements BackendActivity {
     return done;
   };
 
+  readonly show = (plans: ShownPlans): (() => void) => {
+    this.#shownPlans.add(plans);
+    this.#tellPlans();
+    return () => {
+      this.#shownPlans.delete(plans);
+      this.#tellPlans();
+    };
+  };
+
+  /** Tells the core what the views show, once for all that changes at the same time (a tab). */
+  #tellPlans(): void {
+    if (this.#tellingPlans) {
+      return;
+    }
+    this.#tellingPlans = true;
+    queueMicrotask(() => {
+      this.#tellingPlans = false;
+      const views = [...this.#shownPlans];
+      const places = new Map<string, ScenePlace>(
+        views.flatMap((view) => view.places.map((place) => [placeName(place), place] as const)),
+      );
+      // Without an open project, e.g. as its views go, there is nobody to tell.
+      const model = views.some((view) => view.model);
+      this.#backend.showPlans([...places.values()], model).catch(() => {});
+      void this.#drawRest();
+    });
+  }
+
+  readonly onDrawn = (listener: (state: ProjectState) => void): (() => void) => {
+    this.#drawnListeners.add(listener);
+    // Something may have been drawn while the one who listens now was still on its way.
+    if (this.#drawn !== null && this.#drawn === this.#last.shown) {
+      listener(this.#drawn);
+    }
+    void this.#drawRest();
+    return () => void this.#drawnListeners.delete(listener);
+  };
+
+  /**
+   * Draws what the last state still lacks, one piece after the other, and hands each on. It locks
+   * nothing and shows no progress. Every answer with a state, every new thing the views show and
+   * every new listener starts it. It ends when nothing is missing, and also with an error, meshes
+   * that cannot be had or an answer without progress, so that it never asks in a circle: then it
+   * tries once more with the next of these reasons.
+   */
+  async #drawRest(): Promise<void> {
+    this.#drawAgain = true;
+    if (this.#drawing) {
+      return;
+    }
+    this.#drawing = true;
+    const steps: DrawingSteps = { readAnew: false, without: 0 };
+    try {
+      while (this.#drawAgain) {
+        this.#drawAgain = false;
+        while (this.#drawnListeners.size > 0 && (await this.#drawNext(steps))) {
+          // The next piece.
+        }
+      }
+    } finally {
+      this.#drawing = false;
+    }
+  }
+
+  /** The next step of {@link #drawRest}; whether another one makes sense. */
+  async #drawNext(steps: DrawingSteps): Promise<boolean> {
+    const isOpen = () =>
+      this.#last.shown !== null &&
+      (this.#last.pending !== null || this.#last.shown === this.#undelivered);
+    if (!isOpen()) {
+      return false;
+    }
+    // What the user sees and does goes first.
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    await this.#settled();
+    const before = this.#last.shown;
+    if (before === null || !isOpen()) {
+      return false;
+    }
+    if (before === this.#undelivered) {
+      return this.#handOn(before);
+    }
+    const missing = this.#last.pending;
+    const answer = await this.#backend.drawPending().catch(() => null);
+    if (answer?.status !== "ok") {
+      return false;
+    }
+    let state = this.#last.after(answer.data);
+    if (state !== null) {
+      steps.readAnew = false;
+      steps.without = samePending(missing, this.#last.pending) ? steps.without + 1 : 0;
+      if (steps.without === STEPS_WITHOUT) {
+        steps.without = 0;
+        return false;
+      }
+      if (state === before) {
+        // Some bodies more, whose scenes come with the last of them.
+        return true;
+      }
+    } else {
+      if (this.#last.shown !== before) {
+        // Made for the state before the one that came meanwhile.
+        steps.readAnew = false;
+        return true;
+      }
+      // The core is ahead: something between the two states got lost or is still on its way.
+      if (steps.readAnew) {
+        steps.readAnew = false;
+        return false;
+      }
+      steps.readAnew = true;
+      state = await this.#stateNow().catch(() => null);
+      if (state === null) {
+        return false;
+      }
+    }
+    this.#undelivered = state;
+    return this.#handOn(state);
+  }
+
+  /**
+   * Hands the state `state`, with more drawn in it, to those who listen once its meshes are there;
+   * `false` if they cannot be had. A newer state that came meanwhile has all of it and goes its own
+   * way.
+   */
+  async #handOn(state: ProjectState): Promise<boolean> {
+    await this.#settled();
+    if (this.#last.shown !== state) {
+      return true;
+    }
+    await this.meshStore.ready(state);
+    if (this.#last.shown !== state || this.#settling > 0) {
+      return true;
+    }
+    if (!this.meshStore.holds(state)) {
+      return false;
+    }
+    this.#undelivered = null;
+    this.#drawn = state;
+    this.#drawnListeners.forEach((listener) => listener(state));
+    return true;
+  }
+
+  /** Waits until no answer with a state waits for its meshes. */
+  async #settled(): Promise<void> {
+    while (this.#settling > 0) {
+      await new Promise<void>((resolve) => this.#afterSettling.push(resolve));
+    }
+  }
+
   /**
    * A client whose methods go to `call`; the method of the backend is looked up with each call. For
    * all of them, `call` has the state of the project in the place of a {@link DisplayChange}.
@@ -506,13 +706,9 @@ export class BackendGuard implements BackendActivity {
       return this.#behind(() => this.#send(name, input) as Promise<unknown>);
     }
     const running = this.#begin(long.action, long.locks);
-    return this.#behind(async () => {
-      const answer = await (this.#send(name, input) as Promise<AnyAnswer>);
-      if (SWITCHES.has(name) && answer.status === "ok") {
-        await this.#readBranches(answer.data as ProjectState);
-      }
-      return answer;
-    }).finally(() => this.#end(running));
+    return this.#behind(() => this.#send(name, input) as Promise<AnyAnswer>).finally(() =>
+      this.#end(running),
+    );
   }
 
   /**
@@ -546,6 +742,8 @@ export class BackendGuard implements BackendActivity {
     if (name === "closeProject") {
       return (send as () => Promise<void>)().then(() => {
         this.#last.forget();
+        this.#drawn = null;
+        this.#undelivered = null;
         this.meshStore.release();
       });
     }
@@ -572,6 +770,7 @@ export class BackendGuard implements BackendActivity {
     const before = this.#states[other];
     const changes = name in CHANGES;
     this.#changing += changes ? 1 : 0;
+    let settling = false;
     try {
       const answer = await send();
       const display = displayIn(answer);
@@ -579,22 +778,36 @@ export class BackendGuard implements BackendActivity {
       if (held === null) {
         return answer;
       }
-      // A change that fits is right whatever came meanwhile.
-      const crossed = display === null && this.#states[other] !== before;
-      if (display === null && !crossed) {
-        this.#last.take(held.state!);
-      }
+      settling = true;
+      this.#settling += 1;
+      // A change that fits is right whatever came meanwhile. A state from before the last one lacks
+      // something, e.g. what was drawn behind since (#667).
+      const crossed =
+        display === null &&
+        (this.#states[other] !== before ||
+          held.state!.sceneRevision < (this.#last.shown?.sceneRevision ?? 0));
+      const continues = name in CHANGES || SAME_MODEL.has(name);
+      const shown =
+        display !== null || crossed ? held.state : this.#last.take(held.state!, continues);
       this.#states[own] += 1;
       // Noted now, not with the state: it may never be shown, and the next one has its changes.
       changedBy(answer).forEach((subject) => this.#outdated.add(subject));
-      const state = (crossed ? null : held.state) ?? (await this.#stateNow());
+      const state = (crossed ? null : shown) ?? (await this.#stateNow());
       if (state === null) {
         return display === null ? answer : NO_STATE;
       }
       const ready = await this.meshStore.ready(state);
+      if (SWITCHES.has(name)) {
+        await this.#readBranches(ready);
+      }
       return ready === held.state && display === null ? answer : held.replacedBy(ready);
     } finally {
       this.#changing -= changes ? 1 : 0;
+      if (settling) {
+        this.#settling -= 1;
+        this.#afterSettling.splice(0).forEach((resolve) => resolve());
+        void this.#drawRest();
+      }
     }
   }
 
@@ -614,9 +827,9 @@ export class BackendGuard implements BackendActivity {
       if (answer.status !== "ok") {
         return null;
       }
-      this.#last.take(answer.data);
+      const state = this.#last.take(answer.data);
       if (this.#states.beside === before) {
-        return answer.data;
+        return state;
       }
     }
   }

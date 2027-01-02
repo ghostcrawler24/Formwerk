@@ -17,6 +17,11 @@ export interface ModelViewportViewProps {
   /** Names the view for screen readers, e.g. „3D“. */
   label: string;
   scene: ModelScene;
+  /**
+   * Whether `scene` lacks bodies that are not built yet (#667): once all are there, it shows all
+   * again if the user has not moved the camera since. Without it, it is complete.
+   */
+  pending?: boolean;
   /** See {@link ModelViewportOptions.geometryOf}. */
   geometryOf: (meshKey: string) => ModelGeometry | undefined;
   /** The IDs of the components to draw highlighted, e.g. the selection; without it, none. */
@@ -69,6 +74,7 @@ const NOTHING_HIGHLIGHTED: ReadonlySet<string> = new Set();
 export function ModelViewportView({
   label,
   scene,
+  pending = false,
   geometryOf,
   highlighted = NOTHING_HIGHLIGHTED,
   displayMode = "shaded",
@@ -85,6 +91,16 @@ export function ModelViewportView({
   const host = useRef<HTMLDivElement>(null);
   const viewport = useRef<ModelViewport | null>(null);
   const showAll = useRef(false);
+  // Whether the user moved the camera, and whether the view itself moves it now.
+  const moved = useRef(false);
+  const moving = useRef(false);
+  const move = (work: (viewport: ModelViewport) => void) => {
+    moving.current = true;
+    if (viewport.current !== null) {
+      work(viewport.current);
+    }
+    moving.current = false;
+  };
   // The latest handlers, so that new functions on every render reach the same viewport.
   const handlers = useRef({ geometryOf, onPick, onOpen, onCamera });
   useLayoutEffect(() => {
@@ -100,7 +116,10 @@ export function ModelViewportView({
       geometryOf: (meshKey) => handlers.current.geometryOf(meshKey),
       onPick: (entityId, modifiers) => handlers.current.onPick?.(entityId, modifiers),
       onOpen: (entityId) => handlers.current.onOpen?.(entityId),
-      onCamera: (moved) => handlers.current.onCamera?.(moved),
+      onCamera: (camera) => {
+        moved.current ||= !moving.current;
+        handlers.current.onCamera?.(camera);
+      },
     });
     viewport.current = created;
     showAll.current = true;
@@ -112,15 +131,29 @@ export function ModelViewportView({
 
   useLayoutEffect(() => {
     viewport.current?.setScene(scene);
-    if (showAll.current) {
-      showAll.current = false;
-      // A coupled view (#379) shows what `camera` says instead, see below.
-      if (camera === null) {
-        viewport.current?.showAll();
-      }
+  }, [scene]);
+
+  // Whether the first scene had to be waited for (#667).
+  const waited = useRef(false);
+  useLayoutEffect(() => {
+    if (!showAll.current) {
+      return;
+    }
+    // A coupled view (#379) shows what `camera` says instead, see below.
+    if (camera === null && !(waited.current && (pending || moved.current))) {
+      move((viewport) => viewport.showAll());
+    }
+    if (pending) {
+      waited.current = true;
+      return;
+    }
+    showAll.current = false;
+    // What was to be seen meanwhile had no body yet.
+    if (waited.current && reveal !== null) {
+      move((viewport) => viewport.reveal(reveal.entityIds));
     }
     // Only the first scene shows all, not a new camera.
-  }, [scene]);
+  }, [scene, pending]);
 
   useLayoutEffect(() => {
     viewport.current?.setHighlighted(highlighted);
@@ -137,7 +170,7 @@ export function ModelViewportView({
   // After the scene and the proposal, whose components it finds.
   useLayoutEffect(() => {
     if (reveal !== null) {
-      viewport.current?.reveal(reveal.entityIds);
+      move((viewport) => viewport.reveal(reveal.entityIds));
     }
   }, [reveal]);
 

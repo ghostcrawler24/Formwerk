@@ -187,6 +187,12 @@ type Commands = typeof commands;
 /** The settings of a view, which answer only with what is drawn otherwise (#666, ADR 0024). */
 type DisplayMethod = "changeSavedView" | "resetSavedView" | "chooseRenovationFilter";
 
+/**
+ * What the `BackendGuard` alone calls (#667): it draws behind what a state still lacks, and tells the
+ * core what the views show (`useShownPlans`).
+ */
+type DrawingMethod = "drawPending" | "showPlans";
+
 /** These methods for the components, which get the whole state of the project. */
 type WithWholeState = {
   [Name in DisplayMethod]: (
@@ -199,7 +205,9 @@ type WithWholeState = {
  * {@link DisplayChange} into the last state, so that every answer that changes what is shown has a
  * whole `ProjectState`.
  */
-export interface BackendClient extends Omit<CoreClient, DisplayMethod>, WithWholeState {}
+export interface BackendClient
+  extends Omit<CoreClient, DisplayMethod | DrawingMethod>,
+    WithWholeState {}
 
 /**
  * The only connection between the UI and the core: every component that reads data or

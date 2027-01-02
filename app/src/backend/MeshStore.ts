@@ -43,7 +43,9 @@ interface Arrival {
 /**
  * The geometry of the display meshes by their Mesh Keys (#620), outside of React. It takes every
  * new state of the project ({@link ready}), fetches in one call the meshes it does not hold yet,
- * and lets the state go on only when all are there, so that no view ever shows half of it.
+ * and lets the state go on only when all are there, so that no view ever shows half of it. What the
+ * core has not drawn yet (`ProjectState.pending`, #667) is not in the state and holds up nothing: it
+ * comes with a later one.
  *
  * - A newer state replaces one whose meshes are still on their way: the older one never goes on.
  * - If the meshes cannot be fetched, {@link onFailure} says so; if the backend does not know one

@@ -12,6 +12,7 @@ import {
   mockWallMesh,
   withMockPlan,
 } from "../src/backend/MockBackendClient";
+import { partsOf } from "../src/backend/mock/Scene";
 import { viewportContent } from "../src/viewport";
 import { ProjectProvider } from "../src/project/ProjectContext";
 import { ProjectStore } from "../src/project/ProjectStore";
@@ -45,12 +46,20 @@ function musterhaus(walls = [WALL_001, WALL_002]): ProjectState {
   project.scenes = [
     withMockPlan({
       storeyId: "storey-ground",
+      parts: partsOf({ meshes: walls }),
       meshes: walls,
       walls: [],
       surfaces: [],
       ...MOCK_EMPTY_PLAN,
     }),
-    { storeyId: "storey-upper", meshes: [], walls: [], surfaces: [], ...MOCK_EMPTY_PLAN },
+    {
+      storeyId: "storey-upper",
+      parts: [],
+      meshes: [],
+      walls: [],
+      surfaces: [],
+      ...MOCK_EMPTY_PLAN,
+    },
   ];
   return project;
 }

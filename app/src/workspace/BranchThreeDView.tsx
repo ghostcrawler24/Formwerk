@@ -128,7 +128,7 @@ export function BranchThreeDView({
 }
 
 /** The 3D view without anything, until the core sent it. */
-const EMPTY_SCENE: AllStoreysScene = { meshes: [], surfaces: [] };
+const EMPTY_SCENE: AllStoreysScene = { parts: [], meshes: [], surfaces: [] };
 
 /** The Mesh Keys of `scene`. */
 function meshKeysOf(scene: AllStoreysScene): ReadonlySet<string> {

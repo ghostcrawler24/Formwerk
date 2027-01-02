@@ -94,7 +94,7 @@ function openSet(entries: AiOpenEntry[]): AiOpenSet {
   return {
     order: "Räum auf",
     entries,
-    preview: { scenes: [], allStoreysScene: { meshes: [], surfaces: [] } },
+    preview: { scenes: [], allStoreysScene: { parts: [], meshes: [], surfaces: [] } },
   };
 }
 

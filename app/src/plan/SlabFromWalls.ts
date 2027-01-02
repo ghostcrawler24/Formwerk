@@ -14,6 +14,7 @@ import {
   enclosesPoint,
   enclosure,
   reversed,
+  ringPolyline,
   signedArea,
   unionAll,
   type Piece,
@@ -93,6 +94,27 @@ export function enclosedArea(
   const hole = smallest(true);
   const area = hole === null ? null : edge === "inside" ? hole : smallest(false);
   return area === null ? none : { kind: "area", outline: fromBottomLeft(area) };
+}
+
+/**
+ * The footprint of `wall` with its L corners joined to the walls of `walls`, its arcs as chords;
+ * `null` for a wall without one.
+ */
+export function joinedFootprint(
+  wall: WandWall,
+  walls: ReadonlyMap<string, WandWall>,
+): [number, number][] | null {
+  const plan = planOf(wall);
+  if (plan === null) {
+    return null;
+  }
+  const { start, end } = wall.connections;
+  const partners = [...start, ...end].flatMap(({ wallId }) => {
+    const partner = walls.get(wallId);
+    return partner === undefined ? [] : (planOf(partner) ?? []);
+  });
+  const ring = footprint(plan, partners);
+  return ring === null ? null : ringPolyline(ring);
 }
 
 /** The ring `vertices` counter-clockwise from its corner at the bottom left, rounded to 1e-9 m. */

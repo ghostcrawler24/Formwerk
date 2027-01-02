@@ -2020,6 +2020,11 @@ export class MockProject {
     return this.#sent.change(this.#shown());
   }
 
+  /** The next piece of what the last answers lack (#667). */
+  drawPending(): DisplayChange {
+    return this.#sent.next(this.#shown());
+  }
+
   #shown(): ProjectState {
     this.viewSessions.settle(this.#state, this.idAliases());
     const state = derivedState(this.#state, this.plans(), this.renovation, {

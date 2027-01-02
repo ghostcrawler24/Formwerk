@@ -48,7 +48,7 @@ function lockedSet(question: AiLockQuestion, message: string): AiOpenSet {
         question,
       },
     ],
-    preview: { scenes: [], allStoreysScene: { meshes: [], surfaces: [] } },
+    preview: { scenes: [], allStoreysScene: { parts: [], meshes: [], surfaces: [] } },
   };
 }
 

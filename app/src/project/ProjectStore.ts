@@ -71,10 +71,15 @@ export class ProjectStore {
 
   /**
    * Shows the new state `state`. One of another project changes nothing, nor does one without all
-   * its meshes (#620): the last picture stays until the next state.
+   * its meshes (#620): the last picture stays until the next state. Nor does one from before the
+   * state shown: what was drawn behind (#667) may have overtaken it, and has all it has.
    */
   take(state: ProjectState): void {
-    if (state.folder !== this.#project.folder || !this.#meshStore.holds(state)) {
+    if (
+      state.folder !== this.#project.folder ||
+      state.sceneRevision < this.#project.sceneRevision ||
+      !this.#meshStore.holds(state)
+    ) {
       return;
     }
     const project = Object.fromEntries(
