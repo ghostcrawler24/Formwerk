@@ -3554,6 +3554,11 @@ cost: number }
  */
 export type AllStoreysScene = { 
 /**
+ * Every component 3D shows (#667), in the order of the project's 3D Objects, as
+ * [`StoreyScene::parts`]: complete also while bodies are missing.
+ */
+parts: ScenePart[]; 
+/**
  * One display mesh per layer of each wall, in the order of the project's 3D Objects
  * and then of the layers; the meshes of the Storeys' scenes, of all of them together. A
  * wall the engine rejects is missing here and stands in the geometry hints instead.
@@ -4742,7 +4747,11 @@ export type ModelDisplay = {
 /**
  * The IDs of the components with meshes, in their order.
  */
-shown: string[]; surfaces: SceneSurface[]; 
+shown: string[]; 
+/**
+ * As [`AllStoreysScene::parts`].
+ */
+parts: ScenePart[]; surfaces: SceneSurface[]; 
 /**
  * The IDs of `planHiddenSlabs`.
  */
