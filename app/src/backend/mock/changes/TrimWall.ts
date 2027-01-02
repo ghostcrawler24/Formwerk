@@ -12,6 +12,7 @@ import { connectionEdits, endPoint, sameEnd } from "../Connections";
 import { changedTo, invalid, nextWall, type MockChange } from "../MockProject";
 import { withOpeningsInParts, withShiftedOpenings } from "../Openings";
 import { rebuiltMesh } from "../Scene";
+import { withOffsetsOf } from "../WallParameters";
 
 /**
  * „Stutzen“ like the kernel (see `trimmedPart`): the part of the wall `wallId` around
@@ -162,7 +163,14 @@ export function trimWall({ wallId, point }: WallTrim): MockChange {
       }),
     };
     return changedTo(
-      { ...state, project: changed },
+      {
+        ...state,
+        project: changed,
+        parameters:
+          added === null
+            ? state.parameters
+            : withOffsetsOf(state.parameters, [[added.entityId, wallId]]),
+      },
       { numbers: wallNumber === null ? {} : { wall: wallNumber } },
     );
   };

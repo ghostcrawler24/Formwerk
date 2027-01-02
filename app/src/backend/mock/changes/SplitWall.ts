@@ -4,6 +4,7 @@ import { sameEnd, unmetConnections } from "../Connections";
 import { blockedBy, changedTo, invalid, nextWall, type MockChange } from "../MockProject";
 import { withOpeningsInParts } from "../Openings";
 import { rebuiltMesh } from "../Scene";
+import { withOffsetsOf } from "../WallParameters";
 
 /**
  * Splits a wall of the scenes like the kernel, without rounding: the wall keeps its ID up to
@@ -84,6 +85,13 @@ export function splitWall({ wallId, distance, target, connections = [] }: WallSp
         };
       }),
     };
-    return changedTo({ ...state, project: changed }, { numbers: { wall: wallNumber } });
+    return changedTo(
+      {
+        ...state,
+        project: changed,
+        parameters: withOffsetsOf(state.parameters, [[newId, wallId]]),
+      },
+      { numbers: { wall: wallNumber } },
+    );
   };
 }

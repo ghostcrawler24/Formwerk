@@ -123,6 +123,8 @@ export type MockFolder =
        * doors and names; left out, the walls of its scenes.
        */
       components?: MockListedComponent[];
+      /** The parameter values of its walls, as {@link MockProjectState} keeps them; left out, none. */
+      parameters?: ReadonlyMap<string, MockWallParameters>;
       /** The stairs of the project (#604), which its scenes draw from here (#609); left out, none. */
       stairs?: readonly MockStair[];
       /**
@@ -504,7 +506,7 @@ export class MockProject {
     this.#idRandom = idRandom;
     this.#state = {
       project: mockContent(contents.project),
-      parameters: new Map(),
+      parameters: new Map(contents.parameters),
       projectInfo: NO_PROJECT_INFO,
       attributes,
       lockedForAi: mockLockedForAi(contents.components),
