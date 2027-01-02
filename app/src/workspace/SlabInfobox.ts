@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 
 import type {
   CadAttributeList,
@@ -9,6 +9,8 @@ import type {
 } from "../backend/BackendClient";
 import { useBackend } from "../backend/BackendContext";
 import { useInfobox, type InfoboxField, type LengthFormat } from "../layout/contract";
+import { useAnswerEffect, useLoad } from "../project/ProjectContext";
+import { parameterListOf } from "../project/questions";
 import { useProjectFields } from "./ReadOnlyField";
 import { appearanceFields } from "./AppearanceInfobox";
 import { attributePreview, useCadAttributeLists } from "./AttributePreviews";
@@ -196,23 +198,26 @@ export function slabFields(
   return fields;
 }
 
-/** The parameter list of the slab and the values of the slab `slabId`, loaded anew with `slabs`. */
+/**
+ * The parameter list of the slab and the values of `slabId`, loaded anew whenever they may have
+ * changed.
+ */
 function useSlabParameters(
   slabId: string | null,
-  slabs: readonly SceneSlab[] | null | undefined,
 ): { parameters: readonly ParameterDefinition[]; values: readonly ObjectParameter[] } | null {
   const backend = useBackend();
+  const load = useLoad();
   const [loaded, setLoaded] = useState<{
     slabId: string;
     parameters: ParameterDefinition[];
     values: ObjectParameter[];
   } | null>(null);
-  useEffect(() => {
+  useAnswerEffect(["components"], (failed) => {
     if (slabId === null) {
       return;
     }
     let current = true;
-    void Promise.all([backend.parameterList("slab"), backend.objectParameters([slabId])]).then(
+    void Promise.all([load(parameterListOf("slab")), backend.objectParameters([slabId])]).then(
       ([parameters, values]) => {
         if (current) {
           setLoaded(
@@ -220,23 +225,26 @@ function useSlabParameters(
               ? { slabId, parameters: parameters.data, values: values.data }
               : null,
           );
+          if (parameters.status === "error" || values.status === "error") {
+            failed();
+          }
         }
       },
     );
     return () => {
       current = false;
     };
-  }, [backend, slabId, slabs]);
+  }, [backend, load, slabId]);
   return loaded !== null && loaded.slabId === slabId ? loaded : null;
 }
 
 /**
  * The fields of the infobox for the selected slab (#305): with exactly one component selected
  * and that one a slab of `slabs`, the fields of {@link slabFields} for it, in the units of the
- * project, loaded anew with every new scene; a change goes to the core as
+ * project, loaded anew whenever they may have changed; a change goes to the core as
  * `changeObjectParameters` (the Undo Step „Einstellungen ändern“), after `onChange`, and the
  * answer to `handleChange`. Otherwise nothing. The fields of the tool *Decke* for the next
- * slab come from the tool itself.
+ * slab come from the tool itself, which offers none over a selected slab.
  */
 export function useSlabInfobox({
   selection,
@@ -254,8 +262,8 @@ export function useSlabInfobox({
   const format = useMemo(() => infoboxLengthFormat(units), [units]);
   const [selectedId] = selection.ids.size === 1 ? selection.ids : [];
   const slab = slabs?.find((candidate) => candidate.entityId === selectedId);
-  const loaded = useSlabParameters(slab === undefined ? null : slab.entityId, slabs);
-  const attributes = useCadAttributeLists(slab !== undefined, slabs);
+  const loaded = useSlabParameters(slab === undefined ? null : slab.entityId);
+  const attributes = useCadAttributeLists(slab !== undefined);
   const fields =
     slab === undefined || loaded === null
       ? []

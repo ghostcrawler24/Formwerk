@@ -1,10 +1,11 @@
-import { useEffect, useState } from "react";
+import { memo, useEffect, useState } from "react";
 
 import { useLockReason } from "../backend/BackendContext";
-import type { ProjectState, SavedViewSetting, ViewRegion } from "../backend/BackendClient";
+import type { SavedViewSetting, ViewRegion } from "../backend/BackendClient";
 import { useLayoutContract } from "../layout/contract";
 import { SymbolButton } from "../layout/SymbolButton";
 import { UnsavedMark } from "../layout/UnsavedMark";
+import { useProject } from "../project/ProjectContext";
 import { currentTabId } from "./BranchViews";
 import { ContextMenu, type ContextMenuItem } from "./ContextMenu";
 import { floorPlanTitle } from "./FloorPlan";
@@ -15,7 +16,13 @@ import { NavigatorViewOverrides, type OverridesOf } from "./NavigatorViewOverrid
 import { useNewSavedViewDialog, type CapturedView } from "./NewSavedViewDialog";
 import { paperScaleText } from "./PaperScales";
 import { SavedViewFields } from "./SavedViewFields";
-import { savedViewOfTab, savedViewStorey, savedViewTabId } from "./SavedViews";
+import {
+  projectViews,
+  savedViewOfTab,
+  savedViewStorey,
+  savedViewTabId,
+  type ProjectViews,
+} from "./SavedViews";
 import { SavedViewHead, type SavedViewAnswers } from "./SavedViewSaving";
 import { floorPlanId, floorPlanViewId } from "./StoreySwitcher";
 import { THREE_D_TITLE, THREE_D_VIEW } from "./ThreeDView";
@@ -31,7 +38,7 @@ export type Capture = CapturedView | { readonly impossible: string };
 /**
  * The panel „Navigator“ (#580) at the left: the section *Views* with the floor plan of each
  * Storey, the highest first as in the Storey switcher, and 3D; and the section *Saved Views* with
- * the Saved Views of `project` by ID, each with its saved scale and a mark while something
+ * the Saved Views of the project by ID, each with its saved scale and a mark while something
  * set in its tab is unsaved (#581). A click selects an entry, a
  * double click or Enter opens its tab in the middle and makes it active; the one shown now
  * (`shownTabId`) is marked, and selected as its tab comes to the front, so that the settings below are
@@ -49,8 +56,7 @@ export type Capture = CapturedView | { readonly impossible: string };
  * The tab of a Saved View is there only while it is open: `onOpenSavedView` opens it and
  * answers with the ID of its tab, `null` if the core refuses; it is shown once it is there.
  */
-export function NavigatorPanel({
-  project,
+export const NavigatorPanel = memo(function NavigatorPanel({
   shownTabId,
   shownBranch,
   capture,
@@ -59,7 +65,6 @@ export function NavigatorPanel({
   shownRegion,
   answers,
 }: {
-  project: ProjectState;
   shownTabId: string | null;
   /** The branch of the view shown if it is only to look at (#385), else `null`. */
   shownBranch: string | null;
@@ -71,6 +76,7 @@ export function NavigatorPanel({
 }) {
   const contract = useLayoutContract();
   const locked = useLockReason();
+  const project = useProject(projectViews);
   // The entry selected, by the ID of its tab.
   const [selected, setSelected] = useState<string | null>(null);
   // The tab of the View whose overrides the section below lists: the entry selected or the tab
@@ -247,7 +253,6 @@ export function NavigatorPanel({
         </NavigatorSection>
       )}
       <NavigatorViewOverrides
-        project={project}
         of={chosenOverrides ?? overridesOf(project, shownTabId) ?? NO_VIEW}
         readOnly={chosenOverrides === null || chosen === shownTabId ? shownBranch : null}
         handleChange={answers.handleChange}
@@ -257,7 +262,7 @@ export function NavigatorPanel({
       )}
     </div>
   );
-}
+});
 
 /** Without a view shown and an entry selected. */
 const NO_VIEW: OverridesOf = { none: "Keine View gewählt." };
@@ -266,7 +271,7 @@ const NO_VIEW: OverridesOf = { none: "Keine View gewählt." };
  * The View the tab `tabId` shows, its own or that of a Saved View, on whichever branch (#592);
  * `null` for a tab that shows none, e.g. of a Saved View deleted meanwhile.
  */
-function overridesOf(project: ProjectState, tabId: string | null): OverridesOf | null {
+function overridesOf(project: ProjectViews, tabId: string | null): OverridesOf | null {
   if (tabId === null) {
     return null;
   }

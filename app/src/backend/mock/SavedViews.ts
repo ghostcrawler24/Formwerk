@@ -771,7 +771,10 @@ function saveSavedView(id: string, settings: readonly SavedViewSetting[]): MockC
 }
 
 /** `project` with `changed` in the place of the Saved View with its ID. */
-function withSavedView(project: ProjectState, changed: ProjectSavedView): ProjectState {
+function withSavedView<Project extends ProjectState>(
+  project: Project,
+  changed: ProjectSavedView,
+): Project {
   const all = savedViews(project).map((other) => (other.id === changed.id ? changed : other));
   return { ...project, savedViews: all };
 }

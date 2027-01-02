@@ -4,7 +4,7 @@
  * change of the other components takes the stairs of a selection along.
  */
 
-import type { ParameterValue, ProjectDiagnostic } from "../BackendClient";
+import type { ParameterValue, ProjectDiagnostic, ProjectState } from "../BackendClient";
 import { PLANE_TOLERANCE } from "../../plan/Plane";
 import {
   NO_WALKING_LINE,
@@ -76,9 +76,14 @@ export function stairRecordPath(id: string): string {
   return `objects/${id}/object.json`;
 }
 
+/** What a stair needs of a state for its layout: the project with its Storeys, also of an answer. */
+interface StairProject {
+  readonly project: ProjectState;
+}
+
 /** The heights at which `stair` begins and ends, `null` without a Storey of the project there. */
 function extentOf(
-  state: Pick<MockProjectState, "project">,
+  state: StairProject,
   { values }: MockStair,
 ): [number, number] | null {
   const height = (storey: string, offset: string) => {
@@ -95,7 +100,7 @@ function extentOf(
  * What decides the layout of `stair` in the project of `state`; `null` without a Storey at its
  * base or its top.
  */
-export function shapeOf(state: Pick<MockProjectState, "project">, stair: MockStair): StairShape | null {
+export function shapeOf(state: StairProject, stair: MockStair): StairShape | null {
   const { walkingLine, values } = stair;
   const extent = extentOf(state, stair);
   if (extent === null) {
@@ -130,7 +135,7 @@ export function shapeOf(state: Pick<MockProjectState, "project">, stair: MockSta
  * at its base or its top.
  */
 export function layoutOf(
-  state: Pick<MockProjectState, "project">,
+  state: StairProject,
   stair: MockStair,
 ): StairLayout | StairLayoutError | null {
   const shape = shapeOf(state, stair);
@@ -144,7 +149,7 @@ export function layoutOf(
  * either the waist with its steps or the stringers, without handrail and column.
  */
 export function stairQuantities(
-  state: Pick<MockProjectState, "project">,
+  state: StairProject,
   stair: MockStair,
 ): Record<string, number> | undefined {
   const layout = layoutOf(state, stair);

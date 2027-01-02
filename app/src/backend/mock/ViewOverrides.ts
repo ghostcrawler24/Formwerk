@@ -40,10 +40,10 @@ export function viewOverrides(project: ProjectState): readonly ProjectViewOverri
 }
 
 /** `project` with the View Overrides `overrides`, by path like the kernel. */
-export function withViewOverrides(
-  project: ProjectState,
+export function withViewOverrides<Project extends ProjectState>(
+  project: Project,
   overrides: readonly ProjectViewOverride[],
-): ProjectState {
+): Project {
   const sorted = [...overrides].sort((left, right) => {
     const [first, second] = [viewOverrideRecordPath(left), viewOverrideRecordPath(right)];
     return first < second ? -1 : first > second ? 1 : 0;
@@ -278,10 +278,10 @@ function sameOverrides(left: ProjectState, right: ProjectState): boolean {
 }
 
 /** `project` without those of its View Overrides whose component or View `isGone` says went. */
-export function withoutOverrides(
-  project: ProjectState,
+export function withoutOverrides<Project extends ProjectState>(
+  project: Project,
   isGone: (override: ProjectViewOverride) => boolean,
-): ProjectState {
+): Project {
   const before = viewOverrides(project);
   const kept = before.filter((override) => !isGone(override));
   return kept.length === before.length ? project : { ...project, viewOverrides: kept };

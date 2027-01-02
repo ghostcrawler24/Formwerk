@@ -3,7 +3,7 @@ import { useImperativeHandle, useLayoutEffect, useRef, type Ref } from "react";
 import { DEFAULT_PAPER_SCALE } from "./PlanGeometry";
 import type { ViewportComparison } from "./Comparison";
 import type { ViewportMarks } from "./Marks";
-import type { ViewportProposal } from "./Proposed";
+import type { ViewportPlanProposal } from "./Proposed";
 import { Viewport } from "./Viewport";
 import type {
   PreviewShape,
@@ -12,14 +12,17 @@ import type {
   ViewportDrag,
   ViewportGrid,
   ViewportHotspot,
+  ViewportKeep,
   ViewportLineWeight,
   ViewportPointer,
   ViewportPointerStyle,
   ViewportPointerTool,
   ViewportOverlay,
+  ViewportPlanTriangles,
   ViewportRegion,
   ViewportReveal,
   ViewportScene,
+  ViewportUnderlay,
 } from "./ViewportTypes";
 import "./Viewport.css";
 
@@ -36,11 +39,15 @@ export interface ViewportViewProps {
   /** Names the view for screen readers, e.g. „Grundriss Erdgeschoss“. */
   label: string;
   scene: ViewportScene;
+  /** See {@link ViewportOptions.planGeometryOf}. */
+  planGeometryOf: (geometryKey: string) => ViewportPlanTriangles | undefined;
+  /** See {@link ViewportOptions.keep}; without it, nothing stays once the view is gone. */
+  keep?: ViewportKeep;
   /**
    * Shown pale under the scene, e.g. the scene of the Storey below, which nothing can hit
    * (see {@link Viewport.setUnderlay}); without it, none.
    */
-  underlay?: Pick<ViewportScene, "meshes" | "outlines"> | null;
+  underlay?: ViewportUnderlay | null;
   /**
    * Model Branches laid over the scene as thin lines in their colours, under the components,
    * which nothing can hit (see {@link Viewport.setOverlays}, #392); without it, none.
@@ -98,7 +105,7 @@ export interface ViewportViewProps {
    * The preview of an open AI Change Set (#223, see {@link Viewport.setProposed}); without
    * it, none.
    */
-  proposed?: ViewportProposal | null;
+  proposed?: ViewportPlanProposal | null;
   /**
    * The marks of the floor plan of a merge (#368, see {@link Viewport.setMarks}); without
    * it, none.
@@ -149,6 +156,8 @@ export function ViewportView({
   ref,
   label,
   scene,
+  planGeometryOf,
+  keep,
   underlay = null,
   overlays = NO_OVERLAYS,
   preview = NO_PREVIEW,
@@ -183,6 +192,8 @@ export function ViewportView({
   const shownAllSignal = useRef(showAllSignal);
   // The latest handlers, so that new functions on every render reach the same viewport.
   const handlers = useRef({
+    planGeometryOf,
+    keep,
     onPick,
     onDoublePick,
     onContextPick,
@@ -195,6 +206,8 @@ export function ViewportView({
   });
   useLayoutEffect(() => {
     handlers.current = {
+      planGeometryOf,
+      keep,
       onPick,
       onDoublePick,
       onContextPick,
@@ -213,6 +226,8 @@ export function ViewportView({
       return;
     }
     const created = new Viewport(element, {
+      planGeometryOf: (geometryKey) => handlers.current.planGeometryOf(geometryKey),
+      keep: () => handlers.current.keep,
       onPick: (entityId, pointer, hotspots, entityIds) =>
         handlers.current.onPick?.(entityId, pointer, hotspots, entityIds),
       onDoublePick: (entityId) => handlers.current.onDoublePick?.(entityId),

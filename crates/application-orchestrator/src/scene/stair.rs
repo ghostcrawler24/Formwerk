@@ -12,13 +12,13 @@ use project_kernel::{
     StairParameters, StairRise, StairShape,
 };
 
+use super::mesh_store::{ComponentMesh, MeshGeometry};
 use super::plan::{HIDDEN_LINE_TYPE, PlanAttributes, SOLID_FILL};
 use super::source::{ComponentSource, PlanPieces};
 use super::stair_plan::StairPlan;
 use super::types::{
-    GeometryHint, LineKind, OutlineKind, SceneCutPolygon, SceneFaceGroup, SceneHatchOrientation,
-    SceneLine, SceneMesh, SceneOutline, SceneStair, SceneStairRise, SceneStairShape,
-    SceneStairSpiral,
+    GeometryHint, LineKind, OutlineKind, SceneCutPolygon, SceneHatchOrientation, SceneLine,
+    SceneOutline, SceneStair, SceneStairRise, SceneStairShape, SceneStairSpiral,
 };
 use crate::AiAccess;
 
@@ -61,11 +61,11 @@ impl ComponentSource for StairSource {
     }
 
     /// The one mesh of the stair.
-    fn bodies(&self, engine: &dyn GeometryEngine) -> Result<Vec<SceneMesh>, GeometryHint> {
+    fn bodies(&self, engine: &dyn GeometryEngine) -> Result<Vec<ComponentMesh>, GeometryHint> {
         StairBody::from(self.stair())
             .display_mesh(engine)
             .map(|mesh| {
-                mesh.map(|mesh| SceneMesh::of_stair(mesh, self.stair()))
+                mesh.map(|mesh| ComponentMesh::of_stair(mesh, self.stair()))
                     .into_iter()
                     .collect()
             })
@@ -158,6 +158,7 @@ impl ComponentSource for StairSource {
                 .collect(),
             lines,
             symbols,
+            areas: Vec::new(),
         }
     }
 
@@ -221,33 +222,15 @@ fn material_of<'s>(stair: &'s StairParameters, name: &str) -> Option<&'s StairMa
     }
 }
 
-impl SceneMesh {
-    /// The scene mesh of the display mesh of `stair`: each group with the Surface of the
+impl ComponentMesh {
+    /// The mesh of the scene of the display mesh of `stair`: each group with the Surface of the
     /// Building Material of its part, none for a part without one; the whole with that of the
     /// treads.
     fn of_stair(mesh: geometry::DisplayMesh, stair: &StairParameters) -> Self {
         let surface_of = |name: &str| material_of(stair, name)?.surface.clone();
         Self {
-            groups: mesh
-                .groups
-                .iter()
-                .map(|group| SceneFaceGroup {
-                    name: group.name.clone(),
-                    start: group.start,
-                    count: group.count,
-                    surface_id: surface_of(&group.name),
-                })
-                .collect(),
-            entity_id: mesh.entity_id,
-            positions: mesh.positions,
-            normals: mesh.normals,
-            indices: mesh.indices,
-            layer_index: 0,
+            geometry: MeshGeometry::of(mesh, surface_of),
             surface_id: surface_of("tread"),
-            wireframe: false,
-            locked: false,
-            ai_access: AiAccess::Free,
-            proposed: None,
         }
     }
 }

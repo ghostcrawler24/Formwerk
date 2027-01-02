@@ -14,8 +14,8 @@ use application_orchestrator::{
 
 mod support;
 use support::{
-    FakeEngine, ProjectFixture, UserDataFolder, assert_accepted, combination,
-    hide_machine_git_configuration, set_test_author, wall_from,
+    FakeEngine, ProjectFixture, UserDataFolder, WholeState, assert_accepted, combination,
+    geometry_of, hide_machine_git_configuration, set_test_author, wall_from,
 };
 
 #[test]
@@ -88,16 +88,14 @@ fn the_plans_of_a_merge_go_by_no_view() {
     let mut orchestrator = variante_deletes_main_adds(&user_data, &folder);
     // „Abbruch und Bestand“ hides the walls, which are new, in the floor plan and in 3D.
     let filter = "renovation-filter-003";
-    orchestrator.choose_renovation_filter(filter).unwrap();
+    orchestrator.show_in_model(filter).unwrap();
     let settings = [
         combination(CadAttributeKind::RenovationFilter, filter),
         SavedViewSetting::Style {
             value: DisplayStyle::Wireframe,
         },
     ];
-    let state = orchestrator
-        .change_saved_view("view-001", &settings)
-        .unwrap();
+    let state = orchestrator.show_view("view-001", &settings).unwrap();
     assert_eq!(state.scenes[0].walls, []);
 
     orchestrator.merge_start("variante").unwrap();
@@ -178,7 +176,7 @@ fn the_3d_scene_of_each_side_marks_each_component_against_the_common_state_and_f
         target.marks,
         [mark("wall-003", MergeMarkChange::Created, true)]
     );
-    assert!((top(&target, "wall-001") - 2.8).abs() < 1e-4);
+    assert!((top(&orchestrator, &target, "wall-001") - 2.8).abs() < 1e-4);
 
     orchestrator.merge_take_all_without_conflict().unwrap();
     let incoming = side(&mut orchestrator, MergeSceneSide::Incoming).unwrap();
@@ -333,13 +331,18 @@ fn deleted_3d(scene: &MergeModelScene) -> Vec<&str> {
     ids
 }
 
-/// The highest point of the meshes of `entity_id` in the 3D scene, in metres.
-fn top(scene: &MergeModelScene, entity_id: &str) -> f64 {
+/// The highest point of the meshes of `entity_id` in the 3D scene, which `orchestrator`
+/// answered, in metres.
+fn top(orchestrator: &Orchestrator, scene: &MergeModelScene, entity_id: &str) -> f64 {
+    let store = orchestrator.mesh_store();
     scene
         .scene
         .meshes
         .iter()
         .filter(|mesh| mesh.entity_id == entity_id)
-        .flat_map(|mesh| mesh.positions.chunks(3).map(|point| f64::from(point[2])))
+        .flat_map(|mesh| geometry_of(&store, mesh).positions.clone())
+        .skip(2)
+        .step_by(3)
+        .map(f64::from)
         .fold(f64::NEG_INFINITY, f64::max)
 }

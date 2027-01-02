@@ -297,8 +297,12 @@ test("„Suchen & Auswählen“ is a switch: it hides and shows the panel and th
 });
 
 /** The texts of the options of the value of `row`. */
-function valueOptions(row: HTMLElement): (string | null)[] {
-  return within(within(row).getByRole("combobox", { name: "Wert" }))
+function valueOptions(rowOrList: HTMLElement): (string | null)[] {
+  const list =
+    rowOrList.getAttribute("role") === "listbox"
+      ? rowOrList
+      : within(rowOrList).getByRole("combobox", { name: "Wert" });
+  return within(list)
     .getAllByRole("option")
     .map((option) => option.textContent);
 }
@@ -381,7 +385,17 @@ test("Fenster-/Türtyp and Wand offer the types and the walls of the project and
   const [row] = within(panel()).getAllByRole("listitem");
 
   chooseField(row, "host");
-  expect(valueOptions(row)).toEqual(["wall-001", "wall-002", "wall-003", "wall-004"]);
+  // The walls are a list of their own that holds only the visible ones (#626).
+  const wall = within(row).getByRole("combobox", { name: "Wert" });
+  expect(wall).toHaveTextContent("wall-001");
+  fireEvent.click(wall);
+  expect(valueOptions(screen.getByRole("listbox", { name: "Wert" }))).toEqual([
+    "wall-001",
+    "wall-002",
+    "wall-003",
+    "wall-004",
+  ]);
+  fireEvent.click(wall);
   fireEvent.click(within(panel()).getByRole("button", { name: "Auswählen" }));
   await waitFor(() =>
     expect(selectByCriteria).toHaveBeenLastCalledWith(
@@ -404,6 +418,80 @@ test("Fenster-/Türtyp and Wand offer the types and the walls of the project and
       null,
     ),
   );
+});
+
+test("of 5000 walls only the visible ones are in the list of „Wand“, which the keyboard and typing go through (#626)", async () => {
+  const project = musterhaus();
+  project.scenes = [
+    mockStoreyScene(
+      "storey-ground",
+      Array.from({ length: 5000 }, (_, index) => ({
+        entityId: `wall-${String(index + 1).padStart(4, "0")}`,
+        start: { x: 0, y: index },
+        end: { x: 4, y: index },
+      })),
+    ),
+  ];
+  const backend = new MockBackendClient({
+    recentProjects: [{ folder: FOLDER, name: "Musterhaus", lastOpened: "2026-10-18T09:30:00Z" }],
+    folders: { [FOLDER]: { project } },
+  });
+  const selectByCriteria = vi.spyOn(backend, "selectByCriteria");
+  await openPlan(backend);
+  const [row] = within(panel()).getAllByRole("listitem");
+  chooseField(row, "host");
+  const wall = within(row).getByRole("combobox", { name: "Wert" });
+
+  expect(screen.queryByRole("option", { name: "wall-0001" })).toBeNull();
+  // As on a list of the browser: the arrows choose on the folded list, Alt+Down folds it out.
+  fireEvent.keyDown(wall, { key: "ArrowDown" });
+  expect(screen.queryByRole("listbox", { name: "Wert" })).toBeNull();
+  expect(wall).toHaveTextContent("wall-0002");
+  fireEvent.keyDown(wall, { key: "ArrowUp" });
+  fireEvent.keyDown(wall, { key: "ArrowDown", altKey: true });
+  const list = screen.getByRole("listbox", { name: "Wert" });
+  expect(list).toHaveFocus();
+  const shown = () => within(list).getAllByRole("option");
+  const active = () => document.getElementById(list.getAttribute("aria-activedescendant") ?? "");
+  expect(shown().length).toBeLessThan(40);
+  expect(active()).toHaveTextContent("wall-0001");
+  expect(active()).toHaveAttribute("aria-posinset", "1");
+  expect(active()).toHaveAttribute("aria-setsize", "5000");
+  expect(active()).toHaveAttribute("aria-selected", "true");
+
+  fireEvent.keyDown(list, { key: "End" });
+  expect(active()).toHaveTextContent("wall-5000");
+  expect(shown().length).toBeLessThan(40);
+  fireEvent.keyDown(list, { key: "ArrowUp" });
+  expect(active()).toHaveTextContent("wall-4999");
+  fireEvent.keyDown(list, { key: "Home" });
+  fireEvent.keyDown(list, { key: "PageDown" });
+  expect(active()).not.toHaveTextContent("wall-0001");
+
+  for (const key of "wall-4321") {
+    fireEvent.keyDown(list, { key });
+  }
+  expect(active()).toHaveTextContent("wall-4321");
+  fireEvent.keyDown(list, { key: "Enter" });
+
+  expect(screen.queryByRole("listbox", { name: "Wert" })).toBeNull();
+  expect(wall).toHaveFocus();
+  expect(wall).toHaveTextContent("wall-4321");
+  fireEvent.click(within(panel()).getByRole("button", { name: "Auswählen" }));
+  await waitFor(() =>
+    expect(selectByCriteria).toHaveBeenLastCalledWith(
+      [{ field: "host", operator: "is", value: "wall-4321" }],
+      "storey-ground",
+      null,
+    ),
+  );
+
+  // Escape folds the list in without a choice; typing on the folded list chooses, as in a list of the browser.
+  fireEvent.keyDown(wall, { key: "Enter" });
+  fireEvent.keyDown(screen.getByRole("listbox", { name: "Wert" }), { key: "ArrowDown" });
+  fireEvent.keyDown(screen.getByRole("listbox", { name: "Wert" }), { key: "Escape" });
+  expect(screen.queryByRole("listbox", { name: "Wert" })).toBeNull();
+  expect(wall).toHaveTextContent("wall-4321");
 });
 
 test("„Typ ist Freiform“ finds the Freiform, and no imported Objekt (#554)", async () => {

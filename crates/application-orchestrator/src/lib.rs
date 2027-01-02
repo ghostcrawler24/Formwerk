@@ -64,7 +64,7 @@ use crate::profile::Profiler;
 use crate::progress::{Progress, ProgressListener};
 use crate::saved_views::ViewSessions;
 use crate::scene::{ComponentSources, MeshCache, ProjectScenes, RenovationDisplay};
-use crate::state_scene::StatePainter;
+use crate::state_scene::SceneTools;
 
 mod agent_guide;
 pub mod ai;
@@ -82,6 +82,7 @@ mod comment_threads;
 mod compare;
 mod components;
 mod criteria;
+mod display_change;
 mod door_creation;
 mod error;
 mod freeform_migration;
@@ -158,6 +159,7 @@ pub use compare::{CompareBase, CompareMark, CompareMarkChange, CompareModelScene
 pub use components::ComponentEntry;
 use components::ListedQuantities;
 pub use criteria::Criterion;
+pub use display_change::DisplayChange;
 pub use door_creation::NewDoor;
 pub use error::{ErrorMessage, OrchestratorError};
 pub use github::{
@@ -211,10 +213,12 @@ pub use scene::ViewScene;
 pub use scene::{
     AllStoreysScene, GeometryHint, HatchKind, HatchScale, OutlineKind, SceneAppearance,
     SceneCutPolygon, SceneEmission, SceneHatchLine, SceneHatchPattern, SceneMesh, SceneOutline,
-    ScenePen, SceneSlab, SceneSlope, SceneSlopeDivider, SceneStair, SceneSurface, SceneWall,
-    StoreyScene, WallConnections, WallEnd, WallEndRef,
+    ScenePen, ScenePlanKey, SceneSlab, SceneSlope, SceneSlopeDivider, SceneStair, SceneSurface,
+    SceneWall, StoreyScene, WallConnections, WallEnd, WallEndRef,
 };
-pub use scene::{ComponentSource, PlanAttributes, PlanPieces};
+pub use scene::{ComponentMesh, ComponentSource, PlanAttributes, PlanPieces};
+pub use scene::{ComponentPieces, ComponentRecord, ModelDisplay, SceneDisplay, ScenePlace};
+pub use scene::{FoundMeshes, MeshBytesError, MeshGeometry, MeshStore, PlanGeometry, PlanPolygon};
 pub use scene::{LineKind, SceneLine};
 pub use scene::{LineTypeKind, LineTypeScale, SceneDash, SceneLineType};
 pub use scene::{OpeningKind, Protrusion, SceneCorner, SceneOpening, SceneReveal};
@@ -244,15 +248,18 @@ pub use working_changes::{
 ///
 /// It is `Send`, so the app can keep it behind a mutex.
 pub struct Orchestrator {
-    geometry_engine: Box<dyn GeometryEngine + Send>,
+    /// The geometry engine, the Component Kinds and the Mesh-Store (`state_scene.rs`).
+    scene_tools: SceneTools,
     /// Shared, so that Push and Fetch use it outside the lock (#405, `remote.rs`).
     version_control: Arc<dyn VersionControl + Send + Sync>,
     user_data_folder: PathBuf,
     open_project: Option<OpenProject>,
     /// Display meshes of the open project's components under their cache key.
     mesh_cache: MeshCache,
-    /// The Component Kinds beside the wall that the scene builds (#266).
-    component_sources: ComponentSources,
+    /// What the UI knows of the components drawn since the last whole state that went out, for the
+    /// answers that only have what is drawn otherwise (#666, `display_change.rs`); `None` right
+    /// after a whole state. Behind a cell, because giving the state only reads the orchestrator.
+    known_components: RefCell<Option<scene::KnownComponents>>,
     /// Undo Steps of the open project. Kept here, not in [`OpenProject`], which every
     /// change replaces.
     history: History,
@@ -278,7 +285,8 @@ pub struct Orchestrator {
     /// The state of the last commit the Working Changes compare with (#500,
     /// `working_changes.rs`). Behind a cell, because the Working Changes only read the project.
     last_commit: RefCell<Option<working_changes::LastCommit>>,
-    /// Tells whether the project folder still holds the open state (#500); behind a cell for
+    /// What is known of the files of the project folder without reading them again: whether it
+    /// still holds the open state (#500) and which files changed since (#630); behind a cell for
     /// the same reason.
     record_files: RefCell<RecordFiles>,
     /// The account at GitHub with the sign-in that runs (#409, `github.rs`).
@@ -370,12 +378,16 @@ impl Orchestrator {
         user_data_folder: impl Into<PathBuf>,
     ) -> Self {
         Self {
-            geometry_engine,
+            scene_tools: SceneTools {
+                engine: geometry_engine,
+                sources: ComponentSources::default(),
+                mesh_store: MeshStore::default(),
+            },
             version_control: Arc::from(version_control),
             user_data_folder: user_data_folder.into(),
             open_project: None,
             mesh_cache: MeshCache::default(),
-            component_sources: ComponentSources::default(),
+            known_components: RefCell::default(),
             history: History::default(),
             renovation_filter: None,
             view_sessions: ViewSessions::default(),
@@ -407,7 +419,14 @@ impl Orchestrator {
         &mut self,
         sources: impl Fn(&ProjectSnapshot) -> Vec<Box<dyn ComponentSource>> + Send + 'static,
     ) {
-        self.component_sources.add(sources);
+        self.scene_tools.sources.add(sources);
+    }
+
+    /// The Mesh-Store (#618): the geometry of the meshes of the scenes that went out, by their
+    /// Mesh Key. The same store for as long as the orchestrator lives, to be read also while it
+    /// is locked.
+    pub fn mesh_store(&self) -> MeshStore {
+        self.scene_tools.mesh_store.clone()
     }
 
     /// The open project, or [`OrchestratorError::NoOpenProject`] for an operation that
@@ -454,7 +473,8 @@ impl Orchestrator {
         let agent_guide_failure = same.and_then(|open| open.agent_guide_failure.clone());
         let id_migration_pending = same.and_then(|open| open.id_migration_pending.clone());
         let arrival = same.map(|open| open.arrival.clone()).unwrap_or_default();
-        let derived = self.profiler.derived(&snapshot);
+        let before = same.map(|open| (&open.snapshot, open.derived.as_ref()));
+        let derived = self.profiler.derived(&snapshot, before);
         let renovation = RenovationDisplay::of(&snapshot, self.renovation_filter.as_deref());
         let views = self.view_sessions.plans(&snapshot, &id_aliases);
         OpenProject {
@@ -466,14 +486,7 @@ impl Orchestrator {
             report,
             rechecked: RefCell::default(),
             scenes: self.mesh_cache.scenes(
-                &StatePainter {
-                    engine: self.geometry_engine.as_ref(),
-                    sources: &self.component_sources,
-                    views,
-                    renovation,
-                    view: None,
-                    profiler: &self.profiler,
-                },
+                &self.scene_tools.painter(&self.profiler, views, renovation),
                 &snapshot,
                 &derived,
                 Progress::of(self.progress_listener.as_ref(), action),

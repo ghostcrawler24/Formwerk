@@ -10,3 +10,8 @@ serde = { version = "1", features = ["derive"] }
 # preserve_order: rewritten Project Records keep the order of their fields. Cargo unifies
 # features across the workspace, so every `serde_json::Value` map keeps insertion order.
 serde_json = { version = "1", features = ["preserve_order"] }
+
+# The time of change and the identity of a file, which `std` does not tell on Windows
+# (`file_stamp.rs`).
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Storage_FileSystem"] }

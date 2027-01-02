@@ -229,6 +229,18 @@ export function varianteHigherWithoutWall002(backend: MockBackendClient): Promis
 }
 
 /**
+ * Musterhaus opened, with the branch `variante`, where wall-001 is moved 1 m down, so that its
+ * floor plan has other triangles than on `main`, and wall-002 is deleted, committed
+ * („Verschoben“); `main` is current again. Returns its floor plan.
+ */
+export function varianteMovedWithoutWall002(backend: MockBackendClient): Promise<HTMLElement> {
+  return withVariante(backend, "Verschoben", async () => {
+    expect((await backend.moveObjects(["wall-001"], [0, -1])).status).toBe("ok");
+    expect((await backend.deleteObjects(["wall-002"])).status).toBe("ok");
+  });
+}
+
+/**
  * Musterhaus opened, with the branch `variante`, where wall-002 is deleted and a comment „Höhe
  * prüfen“ sits at wall-001, committed; `main` is current again, without a comment. Returns its
  * floor plan.

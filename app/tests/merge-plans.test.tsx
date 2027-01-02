@@ -4,7 +4,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import { App } from "../src/App";
 import type { ProjectState } from "../src/backend/BackendClient";
 import { MockBackendClient, mockProject, mockStoreyScene } from "../src/backend/MockBackendClient";
-import { modelViewportContent, viewportContent } from "../src/viewport";
+import { modelViewportContent, viewportContent, viewportDrawCount } from "../src/viewport";
 import { DEFAULT_COMPARE_COLORS } from "../src/workspace/CompareMode";
 import { clientPoint, type Metres } from "./planSupport";
 import {
@@ -336,6 +336,23 @@ test("each view chooses at its top left a Storey or 3D, switching one leaves the
   chooseView("variante (hereinkommend)", "3D");
   await findModel("variante (hereinkommend)");
   expect(model).toHaveBeenCalledTimes(1);
+});
+
+test("a Storey chosen again in a view is drawn with the buffers it had (#665)", async () => {
+  await mergeOfTwoBranches(musterhausBackend());
+  await waitFor(() => expect(marks(plan("main (Ziel)"))).toEqual(["wall-001 deleted"]));
+  viewportDrawCount(plan("main (Ziel)")!)!.reset();
+
+  chooseView("main (Ziel)", "Obergeschoss");
+  await waitFor(() =>
+    expect(viewportContent(plan("main (Ziel)")!)?.objectIds).toEqual(["wall-003"]),
+  );
+  chooseView("main (Ziel)", "Erdgeschoss");
+
+  expect(marks(plan("main (Ziel)"))).toEqual(["wall-001 deleted"]);
+  const { storey, marks: marked } = viewportDrawCount(plan("main (Ziel)")!)!.read().sources;
+  expect(storey).toMatchObject({ built: 0, written: 0 });
+  expect(marked).toMatchObject({ built: 0, written: 0 });
 });
 
 test("in 3D each view is coloured like its plan and follows the answers, a click on a component marks its row, the cameras move together", async () => {

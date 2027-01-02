@@ -1,7 +1,8 @@
 import { useLayoutEffect, useRef } from "react";
 
 import type { ViewportModelComparison } from "./Comparison";
-import type { ViewportMarks } from "./Marks";
+import type { ViewportModelMarks } from "./Marks";
+import type { ModelGeometry } from "./MeshTable";
 import {
   ModelViewport,
   type ModelCamera,
@@ -16,6 +17,8 @@ export interface ModelViewportViewProps {
   /** Names the view for screen readers, e.g. „3D“. */
   label: string;
   scene: ModelScene;
+  /** See {@link ModelViewportOptions.geometryOf}. */
+  geometryOf: (meshKey: string) => ModelGeometry | undefined;
   /** The IDs of the components to draw highlighted, e.g. the selection; without it, none. */
   highlighted?: ReadonlySet<string>;
   /** See {@link ModelViewport.setDisplayMode}; without it, simply shaded. */
@@ -35,7 +38,7 @@ export interface ModelViewportViewProps {
    * The marks of a state of a merge (#379, see {@link ModelViewport.setMarks}); without them,
    * none.
    */
-  marks?: ViewportMarks | null;
+  marks?: ViewportModelMarks | null;
   /**
    * The Compare Mode of the 3D view (#390, see {@link ModelViewport.setComparison}); without
    * it, none.
@@ -66,6 +69,7 @@ const NOTHING_HIGHLIGHTED: ReadonlySet<string> = new Set();
 export function ModelViewportView({
   label,
   scene,
+  geometryOf,
   highlighted = NOTHING_HIGHLIGHTED,
   displayMode = "shaded",
   onPick,
@@ -82,9 +86,9 @@ export function ModelViewportView({
   const viewport = useRef<ModelViewport | null>(null);
   const showAll = useRef(false);
   // The latest handlers, so that new functions on every render reach the same viewport.
-  const handlers = useRef({ onPick, onOpen, onCamera });
+  const handlers = useRef({ geometryOf, onPick, onOpen, onCamera });
   useLayoutEffect(() => {
-    handlers.current = { onPick, onOpen, onCamera };
+    handlers.current = { geometryOf, onPick, onOpen, onCamera };
   });
 
   useLayoutEffect(() => {
@@ -93,6 +97,7 @@ export function ModelViewportView({
       return;
     }
     const created = new ModelViewport(element, {
+      geometryOf: (meshKey) => handlers.current.geometryOf(meshKey),
       onPick: (entityId, modifiers) => handlers.current.onPick?.(entityId, modifiers),
       onOpen: (entityId) => handlers.current.onOpen?.(entityId),
       onCamera: (moved) => handlers.current.onCamera?.(moved),

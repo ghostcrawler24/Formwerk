@@ -3,14 +3,16 @@
 //! its layer's Building Material, and the table of the Surfaces holds it. At Seam B (ADR
 //! 0001), with the fake geometry engine, which gives every face name of a solid a triangle.
 
+use std::sync::Arc;
+
 use application_orchestrator::{
-    ChangeResult, ChangeStatus, NewSlab, NewWall, Orchestrator, ParameterSetting, ParameterValue,
-    ProjectState, SceneSurface,
+    ChangeResult, ChangeStatus, MeshGeometry, NewSlab, NewWall, Orchestrator, ParameterSetting,
+    ParameterValue, ProjectState, SceneSurface,
 };
 use serde_json::{Value, json};
 
 mod support;
-use support::{FakeEngine, ProjectFixture, UserDataFolder, orchestrator_with};
+use support::{FakeEngine, ProjectFixture, UserDataFolder, geometry_of, orchestrator_with};
 
 /// The Surfaces of `valid-thickness-rules` and `surface-wood`, which no Building Material
 /// uses.
@@ -31,20 +33,30 @@ fn set(key: &str, surface: &str) -> ParameterSetting {
     }
 }
 
-/// The groups of the mesh of layer `layer` of `wall-assembly-001` (see [`groups_of`]).
-fn groups(state: &ProjectState, layer: u32) -> Vec<(&str, Option<&str>)> {
-    groups_of(state, "wall-assembly-001", layer)
+/// The geometry of layer `layer` of `wall-assembly-001` (see [`layer_of`]).
+fn wall_layer(orchestrator: &Orchestrator, state: &ProjectState, layer: u32) -> Arc<MeshGeometry> {
+    layer_of(orchestrator, state, "wall-assembly-001", layer)
 }
 
-/// The groups of the mesh of layer `layer` of the component `id` in the scene of all Storeys,
-/// as name and Surface, sorted by name.
-fn groups_of<'a>(state: &'a ProjectState, id: &str, layer: u32) -> Vec<(&'a str, Option<&'a str>)> {
+/// The geometry of layer `layer` of the component `id` in the scene of all Storeys of `state`,
+/// which `orchestrator` answered.
+fn layer_of(
+    orchestrator: &Orchestrator,
+    state: &ProjectState,
+    id: &str,
+    layer: u32,
+) -> Arc<MeshGeometry> {
     let mesh = state
         .all_storeys_scene
         .meshes
         .iter()
         .find(|mesh| mesh.entity_id == id && mesh.layer_index == layer)
         .expect("the component should have a mesh per layer");
+    geometry_of(&orchestrator.mesh_store(), mesh)
+}
+
+/// The groups of a mesh as name and Surface, sorted by name.
+fn groups(mesh: &MeshGeometry) -> Vec<(&str, Option<&str>)> {
     let mut groups: Vec<(&str, Option<&str>)> = mesh
         .groups
         .iter()
@@ -62,7 +74,7 @@ fn every_group_of_faces_shows_the_surface_of_its_side_or_else_that_of_its_layer(
     let mut orchestrator = orchestrator_with(FakeEngine::new(), &user_data);
     let opened = orchestrator.open_project(project.path()).unwrap();
     assert_eq!(
-        groups(&opened, 0),
+        groups(&wall_layer(&orchestrator, &opened, 0)),
         [
             ("bottom", Some("surface-plaster")),
             ("boundary-1", Some("surface-plaster")),
@@ -88,7 +100,7 @@ fn every_group_of_faces_shows_the_surface_of_its_side_or_else_that_of_its_layer(
     let state = &changed.state;
     // The exterior wall: plaster, concrete, plaster from the left face.
     assert_eq!(
-        groups(state, 0),
+        groups(&wall_layer(&orchestrator, state, 0)),
         [
             ("bottom", Some("surface-plaster")),
             ("boundary-1", Some("surface-plaster")),
@@ -100,7 +112,7 @@ fn every_group_of_faces_shows_the_surface_of_its_side_or_else_that_of_its_layer(
         "the left face of the first layer"
     );
     assert_eq!(
-        groups(state, 1),
+        groups(&wall_layer(&orchestrator, state, 1)),
         [
             ("bottom", Some("surface-concrete")),
             ("boundary-1", Some("surface-concrete")),
@@ -111,7 +123,7 @@ fn every_group_of_faces_shows_the_surface_of_its_side_or_else_that_of_its_layer(
         ]
     );
     assert_eq!(
-        groups(state, 2),
+        groups(&wall_layer(&orchestrator, state, 2)),
         [
             ("bottom", Some("surface-plaster")),
             ("boundary-2", Some("surface-plaster")),
@@ -144,7 +156,8 @@ fn every_group_of_faces_shows_the_surface_of_its_side_or_else_that_of_its_layer(
         "the mesh keeps the Surface of its layer"
     );
     assert_eq!(
-        mesh.groups
+        geometry_of(&orchestrator.mesh_store(), mesh)
+            .groups
             .iter()
             .map(|group| (group.start, group.count))
             .collect::<Vec<_>>(),
@@ -184,9 +197,10 @@ fn an_override_stays_when_the_wall_is_built_again() {
         "the new height builds the wall again"
     );
     assert!(
-        groups(&moved.state, 0).contains(&("left", Some("surface-wood"))),
+        groups(&wall_layer(&orchestrator, &moved.state, 0))
+            .contains(&("left", Some("surface-wood"))),
         "{:?}",
-        groups(&moved.state, 0)
+        groups(&wall_layer(&orchestrator, &moved.state, 0))
     );
 }
 
@@ -258,7 +272,7 @@ fn a_surface_for_all_sides_shows_on_every_side_and_a_side_goes_before_it() {
 
     assert_eq!(changed.status, ChangeStatus::Accepted);
     assert_eq!(
-        groups(&changed.state, 0),
+        groups(&wall_layer(&orchestrator, &changed.state, 0)),
         [
             ("bottom", Some("surface-wood")),
             ("boundary-1", Some("surface-plaster")),
@@ -270,7 +284,7 @@ fn a_surface_for_all_sides_shows_on_every_side_and_a_side_goes_before_it() {
         "Oberfläche für alle Seiten (#196): every side, the inside keeps its material"
     );
     assert_eq!(
-        groups(&changed.state, 2),
+        groups(&wall_layer(&orchestrator, &changed.state, 2)),
         [
             ("bottom", Some("surface-wood")),
             ("boundary-2", Some("surface-plaster")),
@@ -292,7 +306,8 @@ fn a_surface_for_all_sides_shows_on_every_side_and_a_side_goes_before_it() {
     );
     let reopened = orchestrator.open_project(project.path()).unwrap();
 
-    let layer = groups(&reopened, 0);
+    let geometry = wall_layer(&orchestrator, &reopened, 0);
+    let layer = groups(&geometry);
     assert!(
         layer.contains(&("top", Some("surface-concrete"))),
         "{layer:?}"
@@ -362,7 +377,7 @@ fn a_slab_shows_the_surface_of_its_top_its_bottom_and_all_its_edges() {
         faces
     };
     assert_eq!(
-        groups_of(&opened, id, 0),
+        groups(&layer_of(&orchestrator, &opened, id, 0)),
         layer(
             &[("top", PLASTER), ("boundary-1", PLASTER)],
             PLASTER,
@@ -378,11 +393,11 @@ fn a_slab_shows_the_surface_of_its_top_its_bottom_and_all_its_edges() {
     support::assert_accepted(&all_sides);
     let state = &all_sides.state;
     assert_eq!(
-        groups_of(state, id, 0),
+        groups(&layer_of(&orchestrator, state, id, 0)),
         layer(&[("top", WOOD), ("boundary-1", PLASTER)], WOOD, PLASTER)
     );
     assert_eq!(
-        groups_of(state, id, 1),
+        groups(&layer_of(&orchestrator, state, id, 1)),
         layer(
             &[("boundary-1", CONCRETE), ("boundary-2", CONCRETE)],
             WOOD,
@@ -408,7 +423,7 @@ fn a_slab_shows_the_surface_of_its_top_its_bottom_and_all_its_edges() {
     support::assert_accepted(&separate);
     let state = &separate.state;
     assert_eq!(
-        groups_of(state, id, 0),
+        groups(&layer_of(&orchestrator, state, id, 0)),
         layer(
             &[("top", PLASTER), ("boundary-1", PLASTER)],
             CONCRETE,
@@ -417,7 +432,7 @@ fn a_slab_shows_the_surface_of_its_top_its_bottom_and_all_its_edges() {
         "the top without a Surface of its own shows its layer"
     );
     assert_eq!(
-        groups_of(state, id, 2),
+        groups(&layer_of(&orchestrator, state, id, 2)),
         layer(
             &[("bottom", WOOD), ("boundary-2", PLASTER)],
             CONCRETE,

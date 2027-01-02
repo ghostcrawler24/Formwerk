@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 
 import type {
   BackendClient,
@@ -6,12 +6,12 @@ import type {
   CompareModelScene,
   CompareScene,
   ErrorMessage,
-  ProjectState,
   Result,
 } from "../backend/BackendClient";
-import { useBackend } from "../backend/BackendContext";
+import { useBackend, useWithMeshes } from "../backend/BackendContext";
+import { keysOfMeshes, keysOfPlans } from "../backend/MeshStore";
+import { useProjectEffect } from "../project/ProjectContext";
 import type { ViewportCompareColours } from "../viewport";
-import { useModelCommits } from "./BranchFollow";
 import { DEFAULT_WORK_ENVIRONMENT } from "./WorkEnvironment";
 
 /**
@@ -117,10 +117,9 @@ export interface CompareRequest extends Compared {
  * compare, e.g. of a Storey just deleted, is missing.
  */
 export function useComparisons(
-  project: ProjectState,
   requests: readonly CompareRequest[],
 ): ReadonlyMap<string, CompareScene & Compared> {
-  return useCompared(project, requests, compareFloorPlan);
+  return useCompared(requests, compareFloorPlan, floorPlanKeys);
 }
 
 function compareFloorPlan(
@@ -143,10 +142,9 @@ export interface ModelCompareRequest extends Compared {
  * base (#394) for all Storeys, by the key of its request; see {@link useCompared}.
  */
 export function useModelComparisons(
-  project: ProjectState,
   requests: readonly ModelCompareRequest[],
 ): ReadonlyMap<string, CompareModelScene & Compared> {
-  return useCompared(project, requests, compareModel);
+  return useCompared(requests, compareModel, modelKeys);
 }
 
 function compareModel(
@@ -158,22 +156,21 @@ function compareModel(
 
 /**
  * The answers of the core to `requests`, each asked with `compare` (the same function on every
- * render), by the key of its request: anew with every new `project` (every change, Rückgängig
- * and Wiederholen) and after every Model Commit, which changes the base but no project state.
+ * render, like `keysOf`), by the key of its request: anew with every new state (every change,
+ * Rückgängig and Wiederholen) and after every Model Commit, which changes the base but no project state.
  * Without a request it asks the core nothing; a request the core refuses is missing, and until
- * it answers, so is every one.
+ * it answers and what `keysOf` names of the bases is there (#622), so is every one.
  */
-function useCompared<Request extends Compared & { readonly key: string }, Scene>(
-  project: ProjectState,
+function useCompared<Request extends Compared & { readonly key: string }, Scene extends object>(
   requests: readonly Request[],
   compare: (backend: BackendClient, request: Request) => Promise<Result<Scene, ErrorMessage>>,
+  keysOf: (comparisons: ReadonlyMap<string, Scene>) => Iterable<string>,
 ): ReadonlyMap<string, Scene & Compared> {
   const backend = useBackend();
   const [comparisons, setComparisons] = useState<ReadonlyMap<string, Scene & Compared>>(
     () => new Map(),
   );
-  const commits = useModelCommits();
-  useEffect(() => {
+  useProjectEffect(() => {
     if (requests.length === 0) {
       setComparisons((was) => (was.size === 0 ? was : new Map()));
       return;
@@ -197,6 +194,19 @@ function useCompared<Request extends Compared & { readonly key: string }, Scene>
     return () => {
       current = false;
     };
-  }, [backend, project, requests, commits, compare]);
-  return comparisons;
+  }, [backend, requests, compare]);
+  return useWithMeshes(comparisons, keysOf, NO_COMPARISONS);
+}
+
+/** Before the first answer: the same map for every view. */
+const NO_COMPARISONS: ReadonlyMap<string, never> = new Map<string, never>();
+
+/** The keys of the triangles `comparisons` draw from the floor plans of their bases. */
+function floorPlanKeys(comparisons: ReadonlyMap<string, CompareScene>): Iterable<string> {
+  return keysOfPlans(...[...comparisons.values()].map(({ basePlanKeys }) => basePlanKeys));
+}
+
+/** The keys of the meshes `comparisons` draw from their bases. */
+function modelKeys(comparisons: ReadonlyMap<string, CompareModelScene>): Iterable<string> {
+  return keysOfMeshes(...[...comparisons.values()].map(({ baseMeshes }) => baseMeshes));
 }

@@ -1,19 +1,10 @@
 import {
-  BufferGeometry,
-  Color,
-  DoubleSide,
-  EdgesGeometry,
-  Float32BufferAttribute,
-  Group,
-  LineBasicMaterial,
-  LineSegments,
-  Mesh,
-  MeshBasicMaterial,
-  Uint32BufferAttribute,
-  Vector3,
-} from "three";
-
-import { edges } from "./PlanGeometry";
+  type ComponentOutline,
+  type DrawnOutlines,
+  outlinedComponents,
+  type PlanOutlines,
+} from "./PlanOutlines";
+import type { ViewportMesh, ViewportPlanKey } from "./ViewportTypes";
 
 /** What the state compared did to a component since the base of the Compare Mode (#386). */
 export type ViewportCompareChange = "added" | "deleted" | "changed";
@@ -40,7 +31,7 @@ export interface ViewportCompareColours {
  * The Compare Mode of a floor plan (#386) as a view draws it: the plan in `colours` instead of
  * its pens, unchanged components in `unchanged`, added ones and the new state of changed ones
  * in `added`; what was deleted and the old state of what was changed come from the base,
- * `baseMeshes` and `baseOutlines`, drawn in `deleted` over the plan. Without
+ * `baseOutlines` with their `basePlanKeys`, drawn in `deleted` over the plan. Without
  * `changedAsOverlay` (#394) a changed component is drawn only in its new state, in `changed`.
  */
 export interface ViewportComparison {
@@ -48,17 +39,10 @@ export interface ViewportComparison {
   /** Whether a changed component shows its old state over the new one (#394). */
   readonly changedAsOverlay: boolean;
   readonly marks: readonly ViewportCompareMark[];
-  readonly baseMeshes: readonly {
-    readonly entityId: string;
-    readonly positions: readonly number[];
-    readonly normals: readonly number[];
-    readonly indices: readonly number[];
-  }[];
-  /** The outlines of the base, drawn instead of the edges of the meshes where there are some. */
-  readonly baseOutlines: readonly {
-    readonly entityId: string;
-    readonly points: readonly (readonly [number, number])[];
-  }[];
+  /** The outlines of these components in the base. */
+  readonly baseOutlines: readonly ComponentOutline[];
+  /** Their Plan Keys (#624) there, which name the triangles of the outlines (#662). */
+  readonly basePlanKeys?: readonly ViewportPlanKey[] | null;
 }
 
 /**
@@ -72,7 +56,24 @@ export interface ViewportModelComparison {
   readonly colours: ViewportCompareColours;
   readonly changedAsOverlay: boolean;
   readonly marks: readonly ViewportCompareMark[];
-  readonly baseMeshes: ViewportComparison["baseMeshes"];
+  readonly baseMeshes: readonly ViewportMesh[];
+}
+
+/** What a view keeps of a comparison: how it colours, without what the base has. */
+export type ComparisonColouring = Pick<
+  ViewportModelComparison,
+  "colours" | "changedAsOverlay" | "marks"
+>;
+
+/** The {@link ComparisonColouring} of `comparison`, a copy; `null` without one. */
+export function comparisonColouring(
+  comparison: ComparisonColouring | null,
+): ComparisonColouring | null {
+  if (comparison === null) {
+    return null;
+  }
+  const { colours, changedAsOverlay, marks } = comparison;
+  return structuredClone({ colours, changedAsOverlay, marks });
 }
 
 /** What a view draws of a comparison, as plain data, for tests. */
@@ -85,96 +86,28 @@ export interface ViewportComparisonContent {
   readonly baseColour: string;
 }
 
-/** Draws over the scene, like the marks of a merge; never hit by a click or a highlight. */
-const COMPARISON_ORDER = 2;
-
 /** How opaque the fill of a deleted component is: pale, so the plan under it shows. */
 const DELETED_OPACITY = 0.25;
 
 /**
- * What the Compare Mode draws from its base in a view (#386), apart from the scene: the outlines
- * of what was deleted, filled pale, and of the old state of what was changed, in the colour of
- * deleted components. Nothing of it can be clicked, so a deleted component cannot be selected
- * or changed.
+ * What the Compare Mode draws from its base in a floor plan (#386), apart from the scene: the
+ * outlines of what was deleted, filled pale, and of the old state of what was changed, in the
+ * colour of deleted components. Nothing of it can be clicked, so a deleted component cannot be
+ * selected or changed.
  */
 export class ComparisonShapes {
-  /** Add it to the scene of the view. */
-  readonly group = new Group();
-  #comparison: ViewportComparison | null = null;
-  #line: LineBasicMaterial | null = null;
-  #fill: MeshBasicMaterial | null = null;
+  readonly #outlines: PlanOutlines;
+  #comparison: ComparisonColouring | null = null;
 
-  constructor() {
-    this.group.renderOrder = COMPARISON_ORDER;
+  /** Draws into `outlines`. */
+  constructor(outlines: PlanOutlines) {
+    this.#outlines = outlines;
   }
 
   /** Draws `comparison` instead of the previous one; `null`: none. */
   set(comparison: ViewportComparison | null): void {
-    this.clear();
-    this.#comparison = comparison === null ? null : structuredClone(comparison);
-    if (comparison === null) {
-      return;
-    }
-    const colour = new Color(comparison.colours.deleted);
-    this.#line = new LineBasicMaterial({ color: colour, depthTest: false, transparent: true });
-    this.#fill = new MeshBasicMaterial({
-      color: colour,
-      side: DoubleSide,
-      transparent: true,
-      opacity: DELETED_OPACITY,
-      depthWrite: false,
-    });
-    // Only overlaid has a changed component its old state from the base (#394).
-    const changes = new Map(
-      comparison.marks
-        .filter(({ change }) => change !== "changed" || comparison.changedAsOverlay)
-        .map((mark) => [mark.entityId, mark.change]),
-    );
-    const objectOf = (entityId: string): Group => {
-      let object = this.group.children.find((child) => child.name === entityId);
-      if (object === undefined) {
-        object = new Group();
-        object.name = entityId;
-        this.group.add(object);
-      }
-      return object as Group;
-    };
-    const lineOf = (geometry: BufferGeometry) => {
-      const segments = new LineSegments(geometry, this.#line!);
-      segments.renderOrder = COMPARISON_ORDER;
-      return segments;
-    };
-    const outlined = new Set(comparison.baseOutlines.map(({ entityId }) => entityId));
-    for (const outline of comparison.baseOutlines) {
-      if (changes.get(outline.entityId) === undefined) {
-        continue;
-      }
-      const geometry = new BufferGeometry().setFromPoints(
-        edges(outline.points).flatMap((segment) => segment.map(([x, y]) => new Vector3(x, y, 0))),
-      );
-      objectOf(outline.entityId).add(lineOf(geometry));
-    }
-    for (const mesh of comparison.baseMeshes) {
-      const change = changes.get(mesh.entityId);
-      if (change === undefined) {
-        continue;
-      }
-      const geometry = new BufferGeometry();
-      geometry.setAttribute("position", new Float32BufferAttribute(mesh.positions, 3));
-      geometry.setAttribute("normal", new Float32BufferAttribute(mesh.normals, 3));
-      geometry.setIndex(new Uint32BufferAttribute(mesh.indices, 1));
-      const object = objectOf(mesh.entityId);
-      // Only what was deleted is filled; the old state of a changed one leaves its new one seen.
-      if (change === "deleted") {
-        const fill = new Mesh(geometry, this.#fill);
-        fill.renderOrder = COMPARISON_ORDER;
-        object.add(fill);
-      }
-      if (!outlined.has(mesh.entityId)) {
-        object.add(lineOf(new EdgesGeometry(geometry)));
-      }
-    }
-    this.group.updateMatrixWorld();
+    this.#comparison = comparisonColouring(comparison);
+    this.#outlines.show(comparison === null ? [] : baseOf(comparison));
   }
 
   /** What it draws, as plain data; `null` without a comparison. */
@@ -184,29 +117,35 @@ export class ComparisonShapes {
       ? null
       : {
           marks: comparison.marks.map((mark) => ({ ...mark })),
-          fromBase: this.group.children.map((object) => object.name),
+          fromBase: this.#outlines.components.map(({ entityId }) => entityId),
           baseColour: comparison.colours.deleted,
         };
   }
+}
 
-  /** Removes what it draws. */
-  clear(): void {
-    for (const object of this.group.children) {
-      for (const part of object.children) {
-        if (part instanceof Mesh || part instanceof LineSegments) {
-          part.geometry.dispose();
-        }
-      }
+/** The components `comparison` draws from its base. */
+function baseOf({
+  colours,
+  changedAsOverlay,
+  marks,
+  baseOutlines,
+  basePlanKeys,
+}: ViewportComparison): DrawnOutlines[] {
+  const changes = new Map(marks.map(({ entityId, change }) => [entityId, change]));
+  return outlinedComponents(baseOutlines, basePlanKeys).flatMap((component) => {
+    const change = changes.get(component.entityId);
+    // Only overlaid has a changed component its old state from the base (#394).
+    if (change === undefined || (change === "changed" && !changedAsOverlay)) {
+      return [];
     }
-    this.group.clear();
-    this.#line?.dispose();
-    this.#fill?.dispose();
-    this.#line = null;
-    this.#fill = null;
-  }
-
-  /** Frees the resources of three.js. */
-  dispose(): void {
-    this.clear();
-  }
+    const color = colours.deleted;
+    return [
+      {
+        ...component,
+        line: { color, opacity: 1, dashed: false },
+        // The old state of a changed one leaves its new one seen.
+        fill: change === "deleted" ? { color, opacity: DELETED_OPACITY } : null,
+      },
+    ];
+  });
 }

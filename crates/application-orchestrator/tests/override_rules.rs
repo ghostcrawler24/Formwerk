@@ -15,8 +15,8 @@ use serde_json::{Value, json};
 
 mod support;
 use support::{
-    FakeEngine, ProjectFixture, UserDataFolder, assert_accepted, combination, folder_contents,
-    orchestrator_with, wall_from,
+    FakeEngine, ProjectFixture, UserDataFolder, WholeState, assert_accepted, combination,
+    folder_contents, orchestrator_with, wall_from,
 };
 
 /// The supplied Umbau-Filter „Abbruch und Bestand“, which hides what is new.
@@ -107,9 +107,7 @@ fn choose(orchestrator: &mut Orchestrator, rules: &[&String]) -> ProjectState {
 
 /// Shows the floor plan of the ground Storey with `setting`.
 fn show(orchestrator: &mut Orchestrator, setting: SavedViewSetting) -> ProjectState {
-    orchestrator
-        .change_saved_view("view-001", &[setting])
-        .unwrap()
+    orchestrator.show_view("view-001", &[setting]).unwrap()
 }
 
 /// The rules the floor plan of the ground Storey is set to.
@@ -331,7 +329,7 @@ fn a_rule_shows_in_the_plan_what_the_filter_hides_but_nothing_on_a_hidden_layer(
         &bearing,
         &[text("visibility", "visible")],
     );
-    orchestrator.choose_renovation_filter(WITHOUT_NEW).unwrap();
+    orchestrator.show_in_model(WITHOUT_NEW).unwrap();
     let filtered = show(
         &mut orchestrator,
         combination(CadAttributeKind::RenovationFilter, WITHOUT_NEW),
@@ -429,9 +427,7 @@ fn the_choice_holds_through_a_change_and_ends_with_the_project() {
     let unknown = SavedViewSetting::OverrideRules {
         ids: vec![rule.clone(), "override-rule-099".to_string()],
     };
-    let error = orchestrator
-        .change_saved_view("view-001", &[unknown])
-        .unwrap_err();
+    let error = orchestrator.show_view("view-001", &[unknown]).unwrap_err();
     assert_eq!(
         error.to_string(),
         "invalid change: override-rule-099 is no Override Rule"
@@ -461,5 +457,5 @@ fn the_choice_holds_through_a_change_and_ends_with_the_project() {
     assert!(looks(&reopened).iter().all(|(_, _, fill)| fill.is_none()));
 
     orchestrator.close_project();
-    assert!(orchestrator.change_saved_view("view-001", &[]).is_err());
+    assert!(orchestrator.show_view("view-001", &[]).is_err());
 }

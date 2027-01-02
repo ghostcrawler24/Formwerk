@@ -7,13 +7,15 @@
 //! owns record classification, reference interpretation, record attribution,
 //! and the intentionally distinct first- and last-match identity lookups used
 //! by consumers. Where they stand in the collections, the positions of
-//! `snapshot_index.rs` tell (#495).
+//! `snapshot_index.rs` tell (#495). Every method that answers from the lists of a
+//! snapshot notes what it is asked for (`snapshot_reads.rs`, #632).
 //!
 //! Validation still owns rules, diagnostics, and report construction. Change
 //! summarization still owns comparison and diagnostic attachment by path, and
 //! derivation still owns input selection, mathematics, and cache policy.
 
 use std::borrow::Cow;
+use std::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::error::Error;
 use std::ffi::OsStr;
@@ -36,7 +38,8 @@ use crate::numerical_interpretation::round_coordinate;
 use crate::plane::Point;
 use crate::provenance::{self, InvalidProvenanceLine, ProvenanceEntry};
 use crate::saved_view::{SavedView, parse_saved_views};
-use crate::snapshot_index::SnapshotIndex;
+use crate::snapshot_index::{Kept, SnapshotIndex};
+use crate::snapshot_reads::{LookUp, note};
 use crate::{ChangedRecord, format_project_record_path};
 
 pub fn load_project(source: impl AsRef<Path>) -> Result<ProjectSnapshot, ProjectKernelError> {
@@ -44,7 +47,7 @@ pub fn load_project(source: impl AsRef<Path>) -> Result<ProjectSnapshot, Project
     require_directory(&root)?;
 
     let mut records = Vec::new();
-    visit_record_files(&root, &root, &mut |path, _| {
+    visit_record_files(&root, &mut |path| {
         let text = fs::read_to_string(path).map_err(read_path_error(&root, path))?;
         records.push(ProjectRecord::new(project_relative_path(&root, path), text));
         Ok(())
@@ -53,29 +56,204 @@ pub fn load_project(source: impl AsRef<Path>) -> Result<ProjectSnapshot, Project
     Ok(ProjectSnapshot::from_records(root, records))
 }
 
+/// A state of a project: its Project Records and what is read from them. The lists are shared,
+/// so that a clone costs nothing, and a state made from another one ([`Self::with_changes`],
+/// [`Self::as_loaded_from`]) shares every list the changed records leave as it was (#631).
 #[derive(Debug, Clone)]
 pub struct ProjectSnapshot {
     root: PathBuf,
-    records: Vec<ProjectRecord>,
-    project_metadata: Option<ProjectMetadata>,
-    storeys: Vec<Storey>,
-    assets: Vec<Asset>,
-    objects: Vec<Object3d>,
-    views: Vec<View>,
-    annotation_objects: Vec<AnnotationObject>,
-    view_overrides: Vec<ViewOverride>,
-    provenance_logs: Vec<ProvenanceLog>,
-    cad_attributes: Vec<CadAttribute>,
-    comment_threads: Vec<CommentThread>,
-    notes: Vec<Note>,
-    saved_views: Vec<SavedView>,
-    index: ProjectIndex,
-    /// Positions in the lists above by path and ID (#495). They change only together, in
-    /// [`Self::from_records`]; shared, so that a clone of the snapshot does not copy it.
-    positions: Arc<SnapshotIndex>,
+    /// By path.
+    records: Arc<Vec<ProjectRecord>>,
+    projections: Projections,
+    index: Arc<ProjectIndex>,
+    /// Positions in the lists by path and ID (#495). They change only together with them.
+    positions: SnapshotIndex,
     /// How changes on this state give out new IDs (ADR 0019); `None` after loading, which
     /// gives out IDs like *Main* but does not make a Branch ID an error (#457).
     id_scheme: Option<IdScheme>,
+}
+
+/// The lists read from the Project Records, each in the order of the records.
+#[derive(Debug, Clone)]
+pub(crate) struct Projections {
+    project_metadata: Arc<Option<ProjectMetadata>>,
+    pub(crate) storeys: Arc<Vec<Storey>>,
+    assets: Arc<Vec<Asset>>,
+    pub(crate) objects: Arc<Vec<Object3d>>,
+    pub(crate) views: Arc<Vec<View>>,
+    annotation_objects: Arc<Vec<AnnotationObject>>,
+    pub(crate) view_overrides: Arc<Vec<ViewOverride>>,
+    provenance_logs: Arc<Vec<ProvenanceLog>>,
+    pub(crate) cad_attributes: Arc<Vec<CadAttribute>>,
+    comment_threads: Arc<Vec<CommentThread>>,
+    notes: Arc<Vec<Note>>,
+    pub(crate) saved_views: Arc<Vec<SavedView>>,
+}
+
+impl Projections {
+    /// Of `records`, which are in the order of their paths.
+    fn of(records: &[ProjectRecord]) -> Self {
+        Self {
+            project_metadata: Arc::new(parse_project_metadata(records)),
+            storeys: Arc::new(parse_storeys(records)),
+            assets: Arc::new(parse_assets(records)),
+            objects: Arc::new(parse_objects(records)),
+            views: Arc::new(parse_views(records)),
+            annotation_objects: Arc::new(parse_annotation_objects(records)),
+            view_overrides: Arc::new(parse_view_overrides(records)),
+            provenance_logs: Arc::new(parse_provenance_logs(records)),
+            cad_attributes: Arc::new(parse_cad_attributes(records)),
+            comment_threads: Arc::new(parse_comment_threads(records)),
+            notes: Arc::new(parse_notes(records)),
+            saved_views: Arc::new(parse_saved_views(records)),
+        }
+    }
+
+    /// Those of `records`, which differ from the records of these only at the paths `changed`
+    /// and hold `written` there (both in their order): only `written` is read again, and a list
+    /// it does not change is shared.
+    fn after(
+        &self,
+        changed: &[&Path],
+        written: &[ProjectRecord],
+        records: &[ProjectRecord],
+    ) -> Self {
+        let is_changed = |path: &str| changed.binary_search(&Path::new(path)).is_ok();
+        let cad_files = CadAttributeKind::ALL.map(CadAttributeKind::record_path);
+        Self {
+            project_metadata: if is_changed(PROJECT_RECORD) {
+                or_shared(&self.project_metadata, parse_project_metadata(records))
+            } else {
+                self.project_metadata.clone()
+            },
+            storeys: if is_changed(STOREYS_RECORD) {
+                or_shared(&self.storeys, parse_storeys(records))
+            } else {
+                self.storeys.clone()
+            },
+            cad_attributes: if cad_files.into_iter().any(is_changed) {
+                or_shared(&self.cad_attributes, parse_cad_attributes(records))
+            } else {
+                self.cad_attributes.clone()
+            },
+            assets: list_after(
+                &self.assets,
+                Asset::record_path,
+                changed,
+                parse_assets(written),
+            ),
+            objects: list_after(
+                &self.objects,
+                Object3d::record_path,
+                changed,
+                parse_objects(written),
+            ),
+            views: list_after(
+                &self.views,
+                View::record_path,
+                changed,
+                parse_views(written),
+            ),
+            annotation_objects: list_after(
+                &self.annotation_objects,
+                AnnotationObject::record_path,
+                changed,
+                parse_annotation_objects(written),
+            ),
+            view_overrides: list_after(
+                &self.view_overrides,
+                ViewOverride::record_path,
+                changed,
+                parse_view_overrides(written),
+            ),
+            provenance_logs: list_after(
+                &self.provenance_logs,
+                ProvenanceLog::record_path,
+                changed,
+                parse_provenance_logs(written),
+            ),
+            comment_threads: list_after(
+                &self.comment_threads,
+                CommentThread::record_path,
+                changed,
+                parse_comment_threads(written),
+            ),
+            notes: list_after(
+                &self.notes,
+                Note::record_path,
+                changed,
+                parse_notes(written),
+            ),
+            saved_views: list_after(
+                &self.saved_views,
+                SavedView::record_path,
+                changed,
+                parse_saved_views(written),
+            ),
+        }
+    }
+
+    /// Whether the Project Index of these and of `other` is the same, because they share every
+    /// list it is made of: all but the Provenance Logs, which are no Project Entities.
+    fn share_entities_with(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.project_metadata, &other.project_metadata)
+            && Arc::ptr_eq(&self.storeys, &other.storeys)
+            && Arc::ptr_eq(&self.assets, &other.assets)
+            && Arc::ptr_eq(&self.objects, &other.objects)
+            && Arc::ptr_eq(&self.views, &other.views)
+            && Arc::ptr_eq(&self.annotation_objects, &other.annotation_objects)
+            && Arc::ptr_eq(&self.view_overrides, &other.view_overrides)
+            && Arc::ptr_eq(&self.cad_attributes, &other.cad_attributes)
+            && Arc::ptr_eq(&self.comment_threads, &other.comment_threads)
+            && Arc::ptr_eq(&self.notes, &other.notes)
+            && Arc::ptr_eq(&self.saved_views, &other.saved_views)
+    }
+}
+
+/// `after`, but shared with `before` if both are the same.
+fn or_shared<T: PartialEq>(before: &Arc<T>, after: T) -> Arc<T> {
+    if **before == after {
+        before.clone()
+    } else {
+        Arc::new(after)
+    }
+}
+
+/// The list `before`, whose entries are in the order of their paths `path_of`, with the entries
+/// `written` in place of those at the paths `changed`; shared if they are the same.
+fn list_after<T: Clone + PartialEq>(
+    before: &Arc<Vec<T>>,
+    path_of: impl Fn(&T) -> &Path,
+    changed: &[&Path],
+    written: Vec<T>,
+) -> Arc<Vec<T>> {
+    let replaced = |path: &Path| {
+        let start = before.partition_point(|entry| path_of(entry) < path);
+        let length = before[start..]
+            .iter()
+            .take_while(|entry| path_of(entry) == path)
+            .count();
+        start..start + length
+    };
+    let replaced: Vec<_> = changed.iter().map(|path| replaced(path)).collect();
+    if written
+        .iter()
+        .eq(replaced.iter().flat_map(|range| &before[range.clone()]))
+    {
+        return before.clone();
+    }
+    let mut after = Vec::with_capacity(before.len() + written.len());
+    let mut written = written.into_iter().peekable();
+    let mut taken = 0;
+    for (path, range) in changed.iter().zip(replaced) {
+        after.extend_from_slice(&before[taken..range.start]);
+        after.extend(std::iter::from_fn(|| {
+            written.next_if(|entry| path_of(entry) == *path)
+        }));
+        taken = range.end;
+    }
+    after.extend_from_slice(&before[taken..]);
+    Arc::new(after)
 }
 
 impl ProjectSnapshot {
@@ -86,62 +264,20 @@ impl ProjectSnapshot {
     }
 
     /// Builds projections, Project Index and the positions of the lookups from `records`, in
-    /// any order. Every snapshot comes from here, loaded, after a change or of a merge.
+    /// any order. Every snapshot comes from here or, made from another one, from
+    /// [`Self::with_texts`], which gives the same.
     fn from_records(root: PathBuf, mut records: Vec<ProjectRecord>) -> Self {
-        records.sort_by(|left, right| left.relative_path.cmp(&right.relative_path));
+        records.sort_by(|left, right| left.relative_path().cmp(right.relative_path()));
 
-        let project_metadata = parse_project_metadata(&records);
-        let storeys = parse_storeys(&records);
-        let assets = parse_assets(&records);
-        let objects = parse_objects(&records);
-        let views = parse_views(&records);
-        let annotation_objects = parse_annotation_objects(&records);
-        let view_overrides = parse_view_overrides(&records);
-        let provenance_logs = parse_provenance_logs(&records);
-        let cad_attributes = parse_cad_attributes(&records);
-        let comment_threads = parse_comment_threads(&records);
-        let notes = parse_notes(&records);
-        let saved_views = parse_saved_views(&records);
-        let index = ProjectIndex::build(
-            project_metadata.as_ref(),
-            &storeys,
-            &assets,
-            &objects,
-            &views,
-            &annotation_objects,
-            &view_overrides,
-            &cad_attributes,
-            &comment_threads,
-            &notes,
-            &saved_views,
-        );
-        let positions = Arc::new(SnapshotIndex::build(
-            &records,
-            &storeys,
-            &objects,
-            &views,
-            &view_overrides,
-            &saved_views,
-            &cad_attributes,
-            &index,
-        ));
+        let projections = Projections::of(&records);
+        let index = ProjectIndex::build(&projections);
+        let positions = SnapshotIndex::build(&records, &projections, &index);
 
         Self {
             root,
-            records,
-            project_metadata,
-            storeys,
-            assets,
-            objects,
-            views,
-            annotation_objects,
-            view_overrides,
-            provenance_logs,
-            cad_attributes,
-            comment_threads,
-            notes,
-            saved_views,
-            index,
+            records: Arc::new(records),
+            projections,
+            index: Arc::new(index),
             positions,
             id_scheme: None,
         }
@@ -160,18 +296,74 @@ impl ProjectSnapshot {
     }
 
     /// The state with the records of this one, except for `texts`: by path the text of a record,
-    /// or `None` for one that is gone; without an ID-Schema.
+    /// or `None` for one that is gone; without an ID-Schema. Exactly what
+    /// [`Self::from_records`] makes of all records, but only `texts` are read, and what they
+    /// leave as it was is shared (#631).
     fn with_texts(&self, texts: HashMap<&Path, Option<&str>>) -> Self {
-        let mut records: Vec<ProjectRecord> = self
-            .records
+        note(LookUp::Lists);
+        let mut changed: Vec<&Path> = texts.keys().copied().collect();
+        changed.sort_unstable();
+        let written: Vec<ProjectRecord> = changed
             .iter()
-            .filter(|record| !texts.contains_key(record.relative_path()))
-            .cloned()
+            .filter_map(|path| {
+                let text = texts[path]?.to_string();
+                Some(ProjectRecord::new(path.to_path_buf(), text))
+            })
             .collect();
-        records.extend(texts.into_iter().filter_map(|(path, text)| {
-            Some(ProjectRecord::new(path.to_path_buf(), text?.to_string()))
-        }));
-        Self::from_records(self.root.clone(), records)
+        if self.records.is_empty() {
+            return Self::from_records(self.root.clone(), written);
+        }
+
+        let mut records = Vec::with_capacity(self.records.len() + written.len());
+        let mut same_paths = true;
+        let mut taken = 0;
+        let mut next_written = written.iter().peekable();
+        for path in &changed {
+            let start = self
+                .records
+                .partition_point(|record| record.relative_path() < *path);
+            let was_there = self
+                .records
+                .get(start)
+                .is_some_and(|record| record.relative_path() == *path);
+            let is_there = next_written.next_if(|record| record.relative_path() == *path);
+            records.extend_from_slice(&self.records[taken..start]);
+            records.extend(is_there.cloned());
+            same_paths &= was_there == is_there.is_some();
+            taken = start + usize::from(was_there);
+        }
+        records.extend_from_slice(&self.records[taken..]);
+
+        let projections = self.projections.after(&changed, &written, &records);
+        let same_entities = projections.share_entities_with(&self.projections);
+        let index = if same_entities {
+            self.index.clone()
+        } else {
+            Arc::new(ProjectIndex::build(&projections))
+        };
+        let same_slabs = same_entities
+            && !projections.objects.iter().any(|object| {
+                object.kind == ComponentKind::Slab
+                    && changed.binary_search(&object.record_path()).is_ok()
+            });
+        let positions = self.positions.after(
+            Kept {
+                paths: same_paths,
+                entities: same_entities,
+                slabs: same_slabs,
+            },
+            &records,
+            &projections,
+            &index,
+        );
+        Self {
+            root: self.root.clone(),
+            records: Arc::new(records),
+            projections,
+            index,
+            positions,
+            id_scheme: None,
+        }
     }
 
     /// [`Self::with_changes`], but the state itself if `changes` is empty, so that looking at
@@ -197,8 +389,7 @@ impl ProjectSnapshot {
             .iter()
             .map(|(path, text)| (path.as_path(), text.as_deref()))
             .collect();
-        let same_records = texts.is_empty();
-        let mut state = if same_records {
+        let mut state = if texts.is_empty() {
             self.clone()
         } else {
             self.with_texts(texts)
@@ -214,7 +405,7 @@ impl ProjectSnapshot {
         let records = self
             .records
             .iter()
-            .filter(|record| keeps(&record.relative_path))
+            .filter(|record| keeps(record.relative_path()))
             .cloned()
             .collect();
         Self::from_records(self.root.clone(), records)
@@ -238,6 +429,7 @@ impl ProjectSnapshot {
     /// [`with_id_scheme`](Self::with_id_scheme) set another.
     pub fn id_scheme(&self) -> &IdScheme {
         static MAIN: IdScheme = IdScheme::Main;
+        note(LookUp::IdScheme);
         self.id_scheme.as_ref().unwrap_or(&MAIN)
     }
 
@@ -245,113 +437,160 @@ impl ProjectSnapshot {
     /// Application Orchestrator does for the open state on `main`; only then is a Branch ID an
     /// error (`branchIdOnMain`). A loaded state, e.g. a merge result, has no scheme.
     pub fn is_explicitly_main(&self) -> bool {
+        note(LookUp::IsMain);
         matches!(self.id_scheme, Some(IdScheme::Main))
     }
 
     pub fn root(&self) -> &Path {
+        note(LookUp::Root);
         &self.root
     }
 
     pub fn records(&self) -> &[ProjectRecord] {
+        note(LookUp::Lists);
         &self.records
     }
 
     /// Whether this state has the same Project Records as `other`, by path and text: then
     /// both are the same state of the project, up to their ID-Schema.
     pub fn has_records_of(&self, other: &Self) -> bool {
+        note(LookUp::Lists);
         self.records.len() == other.records.len()
-            && self.records.iter().zip(&other.records).all(|(own, other)| {
-                own.relative_path == other.relative_path && own.text == other.text
-            })
+            && self
+                .records
+                .iter()
+                .zip(other.records.iter())
+                .all(|(own, other)| own.is_same(other))
+    }
+
+    /// The positions in [`Self::records`] of the records that are not the same here and in
+    /// `after`, by path and text, each with that of its record there: `None` where one has none.
+    pub(crate) fn records_changed_to(&self, after: &Self) -> Vec<(Option<usize>, Option<usize>)> {
+        let (mut own, mut other) = (0, 0);
+        let mut changed = Vec::new();
+        while own < self.records.len() || other < after.records.len() {
+            let records = (self.records.get(own), after.records.get(other));
+            let order = match records {
+                (Some(record), Some(next)) if record.is_same(next) => {
+                    own += 1;
+                    other += 1;
+                    continue;
+                }
+                (Some(record), Some(next)) => record.relative_path().cmp(next.relative_path()),
+                (Some(_), None) => Ordering::Less,
+                (None, _) => Ordering::Greater,
+            };
+            changed.push((order.is_le().then_some(own), order.is_ge().then_some(other)));
+            own += usize::from(order.is_le());
+            other += usize::from(order.is_ge());
+        }
+        changed
     }
 
     pub fn record_count(&self) -> usize {
+        note(LookUp::Lists);
         self.records.len()
     }
 
     pub fn record(&self, relative_path: impl AsRef<Path>) -> Option<&ProjectRecord> {
+        note(LookUp::Record(relative_path.as_ref()));
         let position = self.positions.records(relative_path.as_ref()).first()?;
         Some(&self.records[*position])
     }
 
     pub fn project_metadata(&self) -> Option<&ProjectMetadata> {
-        self.project_metadata.as_ref()
+        note(LookUp::Record(Path::new(PROJECT_RECORD)));
+        (*self.projections.project_metadata).as_ref()
     }
 
     pub fn storeys(&self) -> &[Storey] {
-        &self.storeys
+        note(LookUp::Lists);
+        &self.projections.storeys
     }
 
     pub fn assets(&self) -> &[Asset] {
-        &self.assets
+        note(LookUp::Assets);
+        &self.projections.assets
     }
 
     pub fn objects(&self) -> &[Object3d] {
-        &self.objects
+        note(LookUp::Lists);
+        &self.projections.objects
     }
 
     pub fn views(&self) -> &[View] {
-        &self.views
+        note(LookUp::Lists);
+        &self.projections.views
     }
 
     pub fn annotation_objects(&self) -> &[AnnotationObject] {
-        &self.annotation_objects
+        note(LookUp::Lists);
+        &self.projections.annotation_objects
     }
 
     pub fn view_overrides(&self) -> &[ViewOverride] {
-        &self.view_overrides
+        note(LookUp::Lists);
+        &self.projections.view_overrides
     }
 
     /// The View Overrides of the View `view_id`, by path.
     pub fn view_overrides_of(&self, view_id: &str) -> impl Iterator<Item = &ViewOverride> {
+        note(LookUp::Lists);
         self.positions
             .view_overrides(view_id)
             .iter()
-            .map(|position| &self.view_overrides[*position])
+            .map(|position| &self.projections.view_overrides[*position])
     }
 
     pub fn provenance_logs(&self) -> &[ProvenanceLog] {
-        &self.provenance_logs
+        note(LookUp::Lists);
+        &self.projections.provenance_logs
     }
 
     /// The entries of the CAD Attribute files under `cad/`, file by file in the order of
     /// [`CadAttributeKind::ALL`] and in file order within a file. Entries without an `id`
     /// are left out.
     pub fn cad_attributes(&self) -> &[CadAttribute] {
-        &self.cad_attributes
+        note(LookUp::Lists);
+        &self.projections.cad_attributes
     }
 
     /// The Comment Threads under `comments/` (#383), by path. Records without an `id` are
     /// left out.
     pub fn comment_threads(&self) -> &[CommentThread] {
-        &self.comment_threads
+        note(LookUp::Lists);
+        &self.projections.comment_threads
     }
 
     /// The Notes under `notes/` (#384), by path. Records without an `id` are left out.
     pub fn notes(&self) -> &[Note] {
-        &self.notes
+        note(LookUp::Lists);
+        &self.projections.notes
     }
 
     /// The Saved Views under `saved-views/` (#578), by path. Records without an `id` are left
     /// out.
     pub fn saved_views(&self) -> &[SavedView] {
-        &self.saved_views
+        note(LookUp::Lists);
+        &self.projections.saved_views
     }
 
     /// The Saved Views of the View `view_id`, by path.
     pub fn saved_views_of(&self, view_id: &str) -> impl Iterator<Item = &SavedView> {
+        note(LookUp::Lists);
         self.positions
             .saved_views(view_id)
             .iter()
-            .map(|position| &self.saved_views[*position])
+            .map(|position| &self.projections.saved_views[*position])
     }
 
     pub fn index(&self) -> &ProjectIndex {
+        note(LookUp::Lists);
         &self.index
     }
 
     pub(crate) fn json_records(&self) -> impl Iterator<Item = &ProjectRecord> {
-        self.records
+        self.records()
             .iter()
             .filter(|record| record.classification().is_json())
     }
@@ -377,15 +616,16 @@ impl ProjectSnapshot {
     }
 
     fn records_of_kind(&self, kind: ProjectRecordKind) -> impl Iterator<Item = &ProjectRecord> {
-        self.records
+        self.records()
             .iter()
             .filter(move |record| record.classification().kind == kind)
     }
 
     /// Resolves the first matching Storey projection, preserving collection order.
     pub fn first_storey(&self, id: &str) -> Option<&Storey> {
+        note(LookUp::Storey(id));
         let position = self.positions.storeys(id).first()?;
-        Some(&self.storeys[*position])
+        Some(&self.projections.storeys[*position])
     }
 
     /// The floor plan View of the Storey `storey_id` (#577), the first by path if several name
@@ -397,10 +637,11 @@ impl ProjectSnapshot {
 
     /// Every floor plan View that names the Storey `storey_id`, by path.
     pub(crate) fn floor_plan_views(&self, storey_id: &str) -> impl Iterator<Item = &View> {
+        note(LookUp::Lists);
         self.positions
             .floor_plan_views(storey_id)
             .iter()
-            .map(|position| &self.views[*position])
+            .map(|position| &self.projections.views[*position])
     }
 
     /// Resolves the first matching CAD Attribute projection of any kind, preserving
@@ -417,10 +658,11 @@ impl ProjectSnapshot {
     }
 
     fn cad_attributes_with_id(&self, id: &str) -> impl Iterator<Item = &CadAttribute> {
+        note(LookUp::CadAttribute(id));
         self.positions
             .cad_attributes(id)
             .iter()
-            .map(|position| &self.cad_attributes[*position])
+            .map(|position| &self.projections.cad_attributes[*position])
     }
 
     /// Resolves the first matching 3D Object projection, preserving collection order.
@@ -433,13 +675,33 @@ impl ProjectSnapshot {
         self.objects_with_id(id).next_back()
     }
 
+    /// The Project Record of the 3D Object `object` with its JSON, which it was read from.
+    pub(crate) fn object_record(&self, object: &Object3d) -> Option<(&ProjectRecord, &Value)> {
+        let record = self.record(object.record_path())?;
+        Some((record, record.json()?))
+    }
+
+    /// Whether every 3D Object has an ID of its own; two with the same are a Validation Error.
+    pub(crate) fn object_ids_are_unique(&self) -> bool {
+        note(LookUp::Lists);
+        self.positions.object_ids_are_unique()
+    }
+
+    /// The position in [`Self::objects`] of the 3D Object of the record at `path`.
+    pub(crate) fn object_position_at(&self, path: &Path) -> Option<usize> {
+        let objects = self.objects();
+        let position = objects.partition_point(|object| object.record_path() < path);
+        (objects.get(position)?.record_path() == path).then_some(position)
+    }
+
     /// Every 3D Object projection with the ID `id`, in collection order; more than one only
     /// with a duplicate ID, which is a Validation Error.
     pub fn objects_with_id(&self, id: &str) -> impl DoubleEndedIterator<Item = &Object3d> {
+        note(LookUp::Objects(id));
         self.positions
             .objects(id)
             .iter()
-            .map(|position| &self.objects[*position])
+            .map(|position| &self.projections.objects[*position])
     }
 
     /// The 3D Objects that sit in one of `hosts` through `references.hostRef`, e.g. the
@@ -450,12 +712,13 @@ impl ProjectSnapshot {
     ) -> impl Iterator<Item = &Object3d> {
         let positions: BTreeSet<usize> = hosts
             .into_iter()
+            .inspect(|host| note(LookUp::HostedBy(host)))
             .flat_map(|host| self.positions.hosted_objects(host))
             .copied()
             .collect();
         positions
             .into_iter()
-            .map(|position| &self.objects[position])
+            .map(|position| &self.projections.objects[position])
     }
 
     /// The slabs with the Base Storey `storey_id` that may hold `point` in plan, in collection
@@ -465,14 +728,16 @@ impl ProjectSnapshot {
         storey_id: &str,
         point: Point,
     ) -> impl Iterator<Item = &Object3d> {
+        note(LookUp::Slabs(storey_id));
         self.positions
             .slabs_near(storey_id, point)
-            .map(|position| &self.objects[position])
+            .map(|position| &self.projections.objects[position])
     }
 
     /// Attributes a record only when its indexed entity is unique at that path.
     /// Ambiguous paths then fall back to the raw record's top-level ID, if present.
     pub(crate) fn project_entity_id_for_record_path(&self, path: &Path) -> Option<String> {
+        note(LookUp::Lists);
         if let Some(id) = self.positions.only_entity(path) {
             return Some(id.to_string());
         }
@@ -484,8 +749,14 @@ impl ProjectSnapshot {
     }
 }
 
+/// A Project Record as it was read. Its content never changes, so a clone shares it: a state
+/// made from another one holds the same content of every record that did not change (#631).
 #[derive(Debug, Clone)]
-pub struct ProjectRecord {
+pub struct ProjectRecord(Arc<RecordContent>);
+
+#[derive(Debug)]
+struct RecordContent {
+    classification: ProjectRecordClassification,
     relative_path: PathBuf,
     text: String,
     json: Option<Value>,
@@ -505,23 +776,35 @@ impl ProjectRecord {
             None
         };
 
-        Self {
+        Self(Arc::new(RecordContent {
+            classification: ProjectRecordClassification::for_path(&relative_path),
             relative_path,
             text,
             json,
-        }
+        }))
     }
 
     pub fn relative_path(&self) -> &Path {
-        &self.relative_path
+        &self.0.relative_path
     }
 
     pub fn text(&self) -> &str {
-        &self.text
+        &self.0.text
     }
 
     pub fn json(&self) -> Option<&Value> {
-        self.json.as_ref()
+        self.0.json.as_ref()
+    }
+
+    /// Whether this is the same record as `other`, by path and text.
+    pub(crate) fn is_same(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.0, &other.0)
+            || (self.0.text == other.0.text && self.0.relative_path == other.0.relative_path)
+    }
+
+    /// Whether it is the record of a 3D Object, as those of [`ProjectSnapshot::object_records`].
+    pub(crate) fn is_object_record(&self) -> bool {
+        self.classification().kind == ProjectRecordKind::Object
     }
 
     pub(crate) fn is_main_object_record(&self) -> bool {
@@ -529,7 +812,7 @@ impl ProjectRecord {
     }
 
     fn classification(&self) -> ProjectRecordClassification {
-        ProjectRecordClassification::for_path(&self.relative_path)
+        self.0.classification
     }
 }
 
@@ -898,24 +1181,24 @@ pub struct ProjectIndex {
 }
 
 impl ProjectIndex {
-    // One slice per projection; a struct of them would only rename the arguments.
-    #[allow(clippy::too_many_arguments)]
-    fn build(
-        project_metadata: Option<&ProjectMetadata>,
-        storeys: &[Storey],
-        assets: &[Asset],
-        objects: &[Object3d],
-        views: &[View],
-        annotation_objects: &[AnnotationObject],
-        view_overrides: &[ViewOverride],
-        cad_attributes: &[CadAttribute],
-        comment_threads: &[CommentThread],
-        notes: &[Note],
-        saved_views: &[SavedView],
-    ) -> Self {
+    fn build(projections: &Projections) -> Self {
+        let Projections {
+            project_metadata,
+            storeys,
+            assets,
+            objects,
+            views,
+            annotation_objects,
+            view_overrides,
+            provenance_logs: _,
+            cad_attributes,
+            comment_threads,
+            notes,
+            saved_views,
+        } = projections;
         let mut entities = BTreeMap::new();
 
-        if let Some(project_metadata) = project_metadata {
+        if let Some(project_metadata) = &**project_metadata {
             entities.insert(
                 project_metadata.id.clone(),
                 ProjectIndexEntry {
@@ -931,7 +1214,7 @@ impl ProjectIndex {
             );
         }
 
-        for storey in storeys {
+        for storey in storeys.iter() {
             entities.insert(
                 storey.id.clone(),
                 ProjectIndexEntry {
@@ -947,7 +1230,7 @@ impl ProjectIndex {
             );
         }
 
-        for asset in assets {
+        for asset in assets.iter() {
             entities.insert(
                 asset.id.clone(),
                 ProjectIndexEntry {
@@ -963,7 +1246,7 @@ impl ProjectIndex {
             );
         }
 
-        for object in objects {
+        for object in objects.iter() {
             entities.insert(
                 object.id.clone(),
                 ProjectIndexEntry {
@@ -979,7 +1262,7 @@ impl ProjectIndex {
             );
         }
 
-        for view in views {
+        for view in views.iter() {
             entities.insert(
                 view.id.clone(),
                 ProjectIndexEntry {
@@ -995,7 +1278,7 @@ impl ProjectIndex {
             );
         }
 
-        for annotation_object in annotation_objects {
+        for annotation_object in annotation_objects.iter() {
             entities.insert(
                 annotation_object.id.clone(),
                 ProjectIndexEntry {
@@ -1015,7 +1298,7 @@ impl ProjectIndex {
             );
         }
 
-        for view_override in view_overrides {
+        for view_override in view_overrides.iter() {
             entities.insert(
                 view_override.id.clone(),
                 ProjectIndexEntry {
@@ -1035,7 +1318,7 @@ impl ProjectIndex {
             );
         }
 
-        for cad_attribute in cad_attributes {
+        for cad_attribute in cad_attributes.iter() {
             entities.insert(
                 cad_attribute.id.clone(),
                 ProjectIndexEntry {
@@ -1051,7 +1334,7 @@ impl ProjectIndex {
             );
         }
 
-        for thread in comment_threads {
+        for thread in comment_threads.iter() {
             entities.insert(
                 thread.id().to_string(),
                 ProjectIndexEntry {
@@ -1067,7 +1350,7 @@ impl ProjectIndex {
             );
         }
 
-        for note in notes {
+        for note in notes.iter() {
             entities.insert(
                 note.id().to_string(),
                 ProjectIndexEntry {
@@ -1083,7 +1366,7 @@ impl ProjectIndex {
             );
         }
 
-        for saved_view in saved_views {
+        for saved_view in saved_views.iter() {
             entities.insert(
                 saved_view.id().to_string(),
                 ProjectIndexEntry {
@@ -1308,6 +1591,9 @@ pub(crate) fn require_directory(path: &Path) -> Result<(), ProjectKernelError> {
     }
 }
 
+/// Path of the record of the project with its Project Settings, relative to the project folder.
+pub(crate) const PROJECT_RECORD: &str = "project.json";
+
 /// Path of the Storey collection, relative to the project folder.
 pub(crate) const STOREYS_RECORD: &str = "storeys.json";
 
@@ -1351,32 +1637,54 @@ fn is_skipped_directory(name: &OsStr, in_project_folder: bool) -> bool {
         || SKIPPED_DIRECTORIES.iter().any(|skipped| name == *skipped)
 }
 
-/// Hands every file in the folder `current` of the project folder `root` that is a Project
-/// Record to `visit`, in no particular order, with its path and what its folder says of it:
-/// the files [`load_project`] reads.
-pub(crate) fn visit_record_files(
+/// Hands every file in the project folder `root` that is a Project Record to `visit`, in no
+/// particular order: the files [`load_project`] reads.
+fn visit_record_files(
     root: &Path,
-    current: &Path,
-    visit: &mut dyn FnMut(&Path, &fs::DirEntry) -> Result<(), ProjectKernelError>,
+    visit: &mut dyn FnMut(&Path) -> Result<(), ProjectKernelError>,
 ) -> Result<(), ProjectKernelError> {
-    for entry in fs::read_dir(current).map_err(read_path_error(root, current))? {
-        let entry = entry.map_err(read_path_error(root, current))?;
+    let mut folders = vec![root.to_path_buf()];
+    while let Some(folder) = folders.pop() {
+        let found = record_files_in(root, &folder)?;
+        for file in &found.files {
+            visit(&file.path())?;
+        }
+        folders.extend(found.folders);
+    }
+    Ok(())
+}
+
+/// What is in one folder of a project folder.
+pub(crate) struct FolderContent {
+    /// The files that are Project Records.
+    pub(crate) files: Vec<fs::DirEntry>,
+    /// The folders in it that may have Project Records.
+    pub(crate) folders: Vec<PathBuf>,
+}
+
+/// The Project Records in the folder `folder` of the project folder `root`, without those in
+/// the folders below it.
+pub(crate) fn record_files_in(
+    root: &Path,
+    folder: &Path,
+) -> Result<FolderContent, ProjectKernelError> {
+    let mut content = FolderContent {
+        files: Vec::new(),
+        folders: Vec::new(),
+    };
+    for entry in fs::read_dir(folder).map_err(read_path_error(root, folder))? {
+        let entry = entry.map_err(read_path_error(root, folder))?;
         let path = entry.path();
         let file_type = entry.file_type().map_err(read_path_error(root, &path))?;
-
         if file_type.is_dir() {
-            if !is_skipped_directory(&entry.file_name(), current == root) {
-                visit_record_files(root, &path, visit)?;
+            if !is_skipped_directory(&entry.file_name(), folder == root) {
+                content.folders.push(path);
             }
-            continue;
-        }
-
-        if is_project_record_path(&path) {
-            visit(&path, &entry)?;
+        } else if is_project_record_path(&path) {
+            content.files.push(entry);
         }
     }
-
-    Ok(())
+    Ok(content)
 }
 
 /// The Agent-Doku in the project folder (#288), no Project Record and not merged: it stays
@@ -1443,7 +1751,10 @@ fn displayed_project_path(root: &Path, path: &Path) -> PathBuf {
 
 /// `map_err` adapter for a failed read inside the project: the `ReadPath` error
 /// names the path as [`displayed_project_path`] shows it.
-fn read_path_error(root: &Path, path: &Path) -> impl FnOnce(io::Error) -> ProjectKernelError {
+pub(crate) fn read_path_error(
+    root: &Path,
+    path: &Path,
+) -> impl FnOnce(io::Error) -> ProjectKernelError {
     move |source| ProjectKernelError::ReadPath {
         path: displayed_project_path(root, path),
         source,
@@ -1458,13 +1769,13 @@ fn is_project_record_path(path: &Path) -> bool {
 }
 
 fn parse_project_metadata(records: &[ProjectRecord]) -> Option<ProjectMetadata> {
-    let record = record_by_path(records, "project.json")?;
-    let json = record.json.as_ref()?;
+    let record = record_by_path(records, PROJECT_RECORD)?;
+    let json = record.json()?;
 
     Some(ProjectMetadata {
         id: string_field(json, "id")?.to_string(),
         name: string_field(json, "name").unwrap_or("").to_string(),
-        record_path: record.relative_path.clone(),
+        record_path: record.relative_path().to_path_buf(),
     })
 }
 
@@ -1473,8 +1784,7 @@ fn parse_storeys(records: &[ProjectRecord]) -> Vec<Storey> {
         return Vec::new();
     };
     let Some(storeys) = record
-        .json
-        .as_ref()
+        .json()
         .and_then(|json| json.get("storeys"))
         .and_then(Value::as_array)
     else {
@@ -1507,7 +1817,7 @@ fn parse_storeys(records: &[ProjectRecord]) -> Vec<Storey> {
                 name: string_field(storey, "name").unwrap_or("").to_string(),
                 elevation,
                 height,
-                record_path: record.relative_path.clone(),
+                record_path: record.relative_path().to_path_buf(),
             })
         })
         .collect()
@@ -1518,11 +1828,11 @@ fn parse_assets(records: &[ProjectRecord]) -> Vec<Asset> {
         .iter()
         .filter(|record| is_asset_record_path(record.relative_path()))
         .filter_map(|record| {
-            let json = record.json.as_ref()?;
+            let json = record.json()?;
             Some(Asset {
                 id: string_field(json, "id")?.to_string(),
                 name: string_field(json, "name").map(str::to_string),
-                record_path: record.relative_path.clone(),
+                record_path: record.relative_path().to_path_buf(),
             })
         })
         .collect()
@@ -1533,13 +1843,13 @@ fn parse_objects(records: &[ProjectRecord]) -> Vec<Object3d> {
         .iter()
         .filter(|record| is_object_record_path(record.relative_path()))
         .filter_map(|record| {
-            let json = record.json.as_ref()?;
+            let json = record.json()?;
             let kind = ComponentKind::of_record(json);
             Some(Object3d {
                 id: string_field(json, "id")?.to_string(),
                 role: string_field(json, "role").unwrap_or("").to_string(),
                 name: string_field(json, "name").map(str::to_string),
-                record_path: record.relative_path.clone(),
+                record_path: record.relative_path().to_path_buf(),
                 storey_references: storey_references(json),
                 host_reference: object_host_reference(json).map(str::to_string),
                 asset_references: component_module(&kind)
@@ -1556,12 +1866,12 @@ fn parse_views(records: &[ProjectRecord]) -> Vec<View> {
         .iter()
         .filter(|record| is_view_record_path(record.relative_path()))
         .filter_map(|record| {
-            let json = record.json.as_ref()?;
+            let json = record.json()?;
             Some(View {
                 id: string_field(json, "id")?.to_string(),
                 view_type: string_field(json, "viewType").unwrap_or("").to_string(),
                 name: string_field(json, "name").map(str::to_string),
-                record_path: record.relative_path.clone(),
+                record_path: record.relative_path().to_path_buf(),
                 storey_reference: string_field(json, "storeyRef").map(str::to_string),
                 dependency_references: view_dependency_references(json),
             })
@@ -1574,13 +1884,13 @@ fn parse_annotation_objects(records: &[ProjectRecord]) -> Vec<AnnotationObject> 
         .iter()
         .filter(|record| is_annotation_object_record_path(record.relative_path()))
         .filter_map(|record| {
-            let json = record.json.as_ref()?;
+            let json = record.json()?;
             Some(AnnotationObject {
                 id: string_field(json, "id")?.to_string(),
                 annotation_type: string_field(json, "annotationType")
                     .unwrap_or("")
                     .to_string(),
-                record_path: record.relative_path.clone(),
+                record_path: record.relative_path().to_path_buf(),
                 view_reference: view_reference(json).map(str::to_string),
                 related_object_reference: documentation_object_reference(json).map(str::to_string),
             })
@@ -1593,11 +1903,11 @@ fn parse_view_overrides(records: &[ProjectRecord]) -> Vec<ViewOverride> {
         .iter()
         .filter(|record| is_view_override_record_path(record.relative_path()))
         .filter_map(|record| {
-            let json = record.json.as_ref()?;
+            let json = record.json()?;
             Some(ViewOverride {
                 id: string_field(json, "id")?.to_string(),
                 override_type: string_field(json, "overrideType").unwrap_or("").to_string(),
-                record_path: record.relative_path.clone(),
+                record_path: record.relative_path().to_path_buf(),
                 view_reference: view_reference(json).map(str::to_string),
                 related_object_reference: documentation_object_reference(json).map(str::to_string),
                 appearance: json
@@ -1615,14 +1925,14 @@ fn parse_provenance_logs(records: &[ProjectRecord]) -> Vec<ProvenanceLog> {
         .filter(|record| is_provenance_log_record_path(record.relative_path()))
         .map(|record| {
             let (entries, invalid_lines) = if provenance::is_ai_log_path(record.relative_path()) {
-                provenance::read_lines(&record.text)
+                provenance::read_lines(record.text())
             } else {
                 (Vec::new(), Vec::new())
             };
             ProvenanceLog {
-                record_path: record.relative_path.clone(),
+                record_path: record.relative_path().to_path_buf(),
                 entry_count: record
-                    .text
+                    .text()
                     .lines()
                     .filter(|line| !line.trim().is_empty())
                     .count(),
@@ -1641,7 +1951,7 @@ fn parse_cad_attributes(records: &[ProjectRecord]) -> Vec<CadAttribute> {
             cad_entries(record)
                 .iter()
                 .filter_map(move |entry| {
-                    CadAttribute::of(kind, record.relative_path.clone(), entry.clone())
+                    CadAttribute::of(kind, record.relative_path().to_path_buf(), entry.clone())
                 })
                 .collect::<Vec<_>>()
         })
@@ -1651,21 +1961,22 @@ fn parse_cad_attributes(records: &[ProjectRecord]) -> Vec<CadAttribute> {
 /// The `entries` of a CAD Attribute file; none if it has no such array.
 pub(crate) fn cad_entries(record: &ProjectRecord) -> &[Value] {
     record
-        .json
-        .as_ref()
+        .json()
         .and_then(|json| json.get("entries"))
         .and_then(Value::as_array)
         .map_or(&[], Vec::as_slice)
 }
 
+/// The record at `relative_path` of `records`, which are in the order of their paths.
 fn record_by_path<'a>(
     records: &'a [ProjectRecord],
     relative_path: &str,
 ) -> Option<&'a ProjectRecord> {
     let relative_path = Path::new(relative_path);
+    let position = records.partition_point(|record| record.relative_path() < relative_path);
     records
-        .iter()
-        .find(|record| record.relative_path == relative_path)
+        .get(position)
+        .filter(|record| record.relative_path() == relative_path)
 }
 
 pub(crate) fn string_field<'a>(json: &'a Value, field_name: &str) -> Option<&'a str> {

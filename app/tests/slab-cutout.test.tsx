@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 
 import { App } from "../src/App";
@@ -99,6 +99,22 @@ test("over a selected slab the tool „Decke“ makes a cut-out in it and no new
   await waitFor(() => expect(linesOf(plan, "slab-001")).toHaveLength(2));
   expect(viewportContent(plan)?.objectIds).toEqual(["slab-001"]);
   expect(viewportContent(plan)?.highlightedIds).toEqual(["slab-001"]);
+});
+
+test("over a selected slab the infobox shows the values of that slab, each once", async () => {
+  const errors = vi.spyOn(console, "error");
+  const plan = await openPlan(backendOf(musterhaus()));
+  click(plan, { x: 4.5, y: 2.5 });
+  const infobox = within(screen.getByRole("banner")).getByRole("group", { name: "Infobox" });
+  await within(infobox).findByRole("textbox", { name: "Dicke" });
+
+  fireEvent.click(await findToolButton("Decke"));
+  await chooseMethod("Rechteck");
+
+  // „Oberkante“ is a value only of a slab that is there, not of the Werkzeug-Voreinstellungen.
+  expect(within(infobox).getByRole("textbox", { name: "Oberkante" })).toBeInTheDocument();
+  expect(within(infobox).getAllByRole("textbox", { name: "Dicke" })).toHaveLength(1);
+  expect(errors.mock.calls.filter(([text]) => String(text).includes("same key"))).toEqual([]);
 });
 
 test("without a selected slab the tool „Decke“ makes a new slab", async () => {

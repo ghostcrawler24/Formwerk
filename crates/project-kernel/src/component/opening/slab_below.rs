@@ -60,17 +60,32 @@ pub(super) fn slab_below_inputs(snapshot: &ProjectSnapshot, json: &Value) -> Vec
     if HeightReference::of(json) != Some(HeightReference::SlabTop) {
         return Vec::new();
     }
-    let Some(slab) = object_host_reference(json)
-        .and_then(|host| snapshot.first_object(host))
-        .and_then(|host| snapshot.record(host.record_path())?.json())
-        .and_then(|host_json| slab_below(snapshot, host_json, json))
-    else {
+    let Some(slab) = slab_below_in_host(snapshot, json) else {
         return Vec::new();
     };
     let below = CacheInput::new(&slab.id, "\n# below ".to_string());
     std::iter::once(below)
         .chain(met_inputs(snapshot, std::slice::from_ref(&slab.id)))
         .collect()
+}
+
+/// The slab below the opening `json` in the wall it names as its host.
+fn slab_below_in_host(snapshot: &ProjectSnapshot, json: &Value) -> Option<SlabBelow> {
+    let host = snapshot.first_object(object_host_reference(json)?)?;
+    slab_below(snapshot, snapshot.record(host.record_path())?.json()?, json)
+}
+
+/// The ID of the slab the opening `json`, its values resolved with its type, measures its
+/// height from, none where no slab is below; `None` with another reference than `slabTop`,
+/// which searches for none. The second leg of a corner window searches for none of its own: its
+/// height is that of the first (`corner.rs`).
+pub(super) fn searched_slab(snapshot: &ProjectSnapshot, json: &Value) -> Option<Vec<String>> {
+    (HeightReference::of(json) == Some(HeightReference::SlabTop)).then(|| {
+        slab_below_in_host(snapshot, json)
+            .map(|slab| slab.id)
+            .into_iter()
+            .collect()
+    })
 }
 
 /// The point `center_distance` along the axis of the wall `host_json` in plan, on the arc of

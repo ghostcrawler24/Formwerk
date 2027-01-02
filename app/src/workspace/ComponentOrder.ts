@@ -9,7 +9,7 @@ export const NO_STOREY_GROUP_TITLE = "Ohne Geschoss";
 /** A component of the list with the Subblocks it hosts (windows, doors), in project order. */
 export interface ComponentRow {
   readonly entry: ComponentEntry;
-  readonly subblocks: readonly ComponentEntry[];
+  readonly subblocks: readonly ComponentRow[];
 }
 
 /** A part of the list under one heading. */
@@ -46,10 +46,13 @@ export function groupComponents(
   }
   const rowOf = (entry: ComponentEntry): ComponentRow => ({
     entry,
-    subblocks: subblocksOf.get(entry.id) ?? [],
+    subblocks: (subblocksOf.get(entry.id) ?? []).map((subblock) => ({
+      entry: subblock,
+      subblocks: [],
+    })),
   });
   const isSelected = ({ entry, subblocks }: ComponentRow) =>
-    selected.has(entry.id) || subblocks.some((subblock) => selected.has(subblock.id));
+    selected.has(entry.id) || subblocks.some((subblock) => selected.has(subblock.entry.id));
 
   const rows = blocks.map(rowOf);
   const groups: ComponentGroup[] = [];

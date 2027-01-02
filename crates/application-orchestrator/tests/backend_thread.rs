@@ -208,6 +208,38 @@ fn work_beside_the_queue_that_panics_with_the_orchestrator_is_aborted_and_the_qu
 }
 
 #[test]
+fn the_mesh_store_answers_at_once_while_a_job_holds_the_orchestrator() {
+    let user_data = UserDataFolder::new();
+    let project = fixture_project("valid-two-storeys");
+    let backend = BackendThread::start(orchestrator(&user_data));
+    let folder = project.path().to_path_buf();
+    let opened = send(&backend, move |orchestrator| {
+        orchestrator.open_project(&folder)
+    });
+    let state = opened.recv_timeout(LIMIT).unwrap().unwrap().unwrap();
+    let keys: Vec<String> = state
+        .all_storeys_scene
+        .meshes
+        .into_iter()
+        .map(|mesh| mesh.mesh_key)
+        .collect();
+
+    let release = hold(&backend);
+    let (answer, answered) = channel();
+    let store = backend.mesh_store().clone();
+    let asked = keys.clone();
+    thread::spawn(move || answer.send(store.meshes(&asked)));
+    let found = answered.recv_timeout(LIMIT / 2);
+    drop(release);
+
+    let found = found.expect("the store does not wait for the job");
+    assert!(found.missing.is_empty());
+    let given: Vec<String> = found.meshes.into_iter().map(|(key, _)| key).collect();
+    assert_eq!(given.len(), 3);
+    assert_eq!(given, keys);
+}
+
+#[test]
 fn finishing_waits_for_every_job_sent_before_and_takes_no_other() {
     let user_data = UserDataFolder::new();
     let project = fixture_project("valid-two-storeys");

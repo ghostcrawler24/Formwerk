@@ -9,7 +9,8 @@ use application_orchestrator::{
 
 mod support;
 use support::{
-    FakeEngine, ProjectFixture, UserDataFolder, assert_accepted, orchestrator_with, wall_from,
+    FakeEngine, ProjectFixture, UserDataFolder, assert_accepted, geometry_of, orchestrator_with,
+    wall_from,
 };
 
 fn set(key: &str, value: Option<ParameterValue>) -> ParameterSetting {
@@ -172,8 +173,9 @@ fn the_window_is_built_again_after_a_change_to_its_type() {
         .create_window(&window(vec![set("typeRef", text("window-type-004"))]))
         .unwrap();
     assert_accepted(&result);
+    let store = orchestrator.mesh_store();
     let groups = |state: &ProjectState| -> Vec<String> {
-        meshes_of(state, "window-001")[0]
+        geometry_of(&store, meshes_of(state, "window-001")[0])
             .groups
             .iter()
             .map(|group| group.name.clone())

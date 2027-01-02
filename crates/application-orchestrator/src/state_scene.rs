@@ -14,9 +14,10 @@ use project_kernel::{DerivedModel, MergeSide, ProjectSnapshot};
 use crate::plan_views::PlanViews;
 use crate::profile::Profiler;
 use crate::progress::Progress;
-use crate::scene::{ComponentSources, MeshCache, ProjectScenes, RenovationDisplay};
+use crate::scene::{ComponentSources, MeshCache, MeshStore, ProjectScenes, RenovationDisplay};
 use crate::{
-    AllStoreysScene, Orchestrator, OrchestratorError, SceneMesh, SceneOutline, StoreyScene,
+    AllStoreysScene, Orchestrator, OrchestratorError, SceneMesh, SceneOutline, ScenePlanKey,
+    StoreyScene,
 };
 
 /// How many states stay in memory; the one drawn longest ago is forgotten first.
@@ -99,12 +100,46 @@ pub(crate) struct StatePainter<'a> {
     /// The Umbau-Filter of 3D, that of the session (#593).
     pub(crate) renovation: RenovationDisplay,
     pub(crate) view: Option<&'a ProjectSnapshot>,
+    /// Where the meshes of the scenes that go out are kept for the views (#618).
+    pub(crate) mesh_store: &'a MeshStore,
     /// Measures what it draws (`profile.rs`).
     pub(crate) profiler: &'a Profiler,
 }
 
+/// What the scenes of every state are made with, whatever a view shows of them.
+pub(crate) struct SceneTools {
+    pub(crate) engine: Box<dyn GeometryEngine + Send>,
+    /// The Component Kinds beside the wall that the scene builds (#266).
+    pub(crate) sources: ComponentSources,
+    /// The geometry of every scene that went out, by Mesh Key, whichever mesh cache built it
+    /// (#618, `scene/mesh_store.rs`).
+    pub(crate) mesh_store: MeshStore,
+}
+
+impl SceneTools {
+    /// The painter that draws each floor plan as `views` say and 3D with the Umbau-Filter
+    /// `renovation`, measured by `profiler`; what is hidden is that of the state it draws.
+    pub(crate) fn painter<'a>(
+        &'a self,
+        profiler: &'a Profiler,
+        views: PlanViews,
+        renovation: RenovationDisplay,
+    ) -> StatePainter<'a> {
+        StatePainter {
+            engine: self.engine.as_ref(),
+            sources: &self.sources,
+            views,
+            renovation,
+            view: None,
+            mesh_store: &self.mesh_store,
+            profiler,
+        }
+    }
+}
+
 impl StatePainter<'_> {
-    /// The scenes of the state `snapshot`, its display meshes from `states` under `key`.
+    /// The scenes of the state `snapshot`, its display meshes from `states` under `key`, from
+    /// now on in the Mesh-Store.
     fn scenes(
         &self,
         states: &mut KeptStates,
@@ -112,17 +147,19 @@ impl StatePainter<'_> {
         snapshot: &ProjectSnapshot,
     ) -> ProjectScenes {
         let of_commit = matches!(key, StateKey::Commit(_) | StateKey::MigratedCommit(_));
-        let state = states.of(key);
+        let state = states.of(key.clone());
         let derived = match &state.derived {
             Some(derived) => Arc::clone(derived),
-            None => self.profiler.derived(snapshot),
+            None => self.profiler.derived(snapshot, None),
         };
         if of_commit {
             state.derived = Some(Arc::clone(&derived));
         }
-        state
+        let scenes = state
             .meshes
-            .scenes(self, snapshot, &derived, Progress::none())
+            .scenes(self, snapshot, &derived, Progress::none());
+        self.mesh_store.state_goes_out(&key, &scenes.geometry);
+        scenes
     }
 
     /// The floor plan of the Storey `storey_id` in the state `snapshot`, its display meshes
@@ -170,6 +207,8 @@ pub(crate) struct StatePlan<M> {
     pub(crate) base_meshes: Vec<SceneMesh>,
     /// Their outlines in the floor plan, as the base has them.
     pub(crate) base_outlines: Vec<SceneOutline>,
+    /// Their keys in the floor plan, as the base has them (#662).
+    pub(crate) base_plan_keys: Vec<ScenePlanKey>,
     /// The marks of the components on the Storey in either state.
     pub(crate) marks: Vec<M>,
 }
@@ -204,6 +243,13 @@ impl<M: SceneMark> StatePlan<M> {
                 .outlines
                 .iter()
                 .filter(|outline| drawn_from_base(&outline.entity_id))
+                .cloned()
+                .collect(),
+            base_plan_keys: base
+                .plan_keys
+                .iter()
+                .flatten()
+                .filter(|key| drawn_from_base(&key.entity_id))
                 .cloned()
                 .collect(),
             scene,
@@ -315,14 +361,7 @@ impl Orchestrator {
         views: PlanViews,
     ) -> (StatePainter<'_>, &mut KeptStates) {
         let renovation = self.renovation_display();
-        let painter = StatePainter {
-            engine: self.geometry_engine.as_ref(),
-            sources: &self.component_sources,
-            views,
-            renovation,
-            view: None,
-            profiler: &self.profiler,
-        };
+        let painter = self.scene_tools.painter(&self.profiler, views, renovation);
         (painter, &mut self.kept_states)
     }
 
@@ -337,12 +376,8 @@ impl Orchestrator {
     ) -> (StatePainter<'a>, &'a mut KeptStates) {
         let renovation = self.renovation_display();
         let painter = StatePainter {
-            engine: self.geometry_engine.as_ref(),
-            sources: &self.component_sources,
-            views,
-            renovation,
             view: view.or_else(|| self.open_project.as_ref().map(|open| &open.snapshot)),
-            profiler: &self.profiler,
+            ..self.scene_tools.painter(&self.profiler, views, renovation)
         };
         (painter, &mut self.kept_states)
     }

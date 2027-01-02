@@ -3,12 +3,14 @@ import { afterEach, expect, test, vi } from "vitest";
 
 import { App } from "../src/App";
 import type { CadAttributeEdit, ParameterSetting, ProjectState } from "../src/backend/BackendClient";
+import { BackendGuard } from "../src/backend/BackendGuard";
 import { MockBackendClient, mockProject, mockStoreyScene } from "../src/backend/MockBackendClient";
 import type { MockAttributeEntry } from "../src/backend/mock/Attributes";
 import { viewportContent } from "../src/viewport";
 import { projectSource } from "../src/workspace/SettingsSource";
 import { openViewDisplay } from "./planSupport";
 import { chooseFromMenu } from "./shellButtons";
+import { showInModel, showView } from "./displaySupport";
 
 /*
  * Die Override-Regeln (#590) at Seam C: the menu „Attribute“ edits them, each a Criteria Set with
@@ -94,7 +96,7 @@ async function changed(
 }
 
 async function chosen(backend: MockBackendClient, ruleIds: string[]): Promise<ProjectState> {
-  const result = await backend.changeSavedView("view-001", [
+  const result = await showView(backend, "view-001", [
     { setting: "overrideRules", ids: ruleIds },
   ]);
   if (result.status !== "ok") {
@@ -322,7 +324,7 @@ test("a rule hides in the plan only, and shows what the Umbau-Filter hides", asy
   await backend.changeSavedView("view-001", [
     { setting: "combination", kind: "renovationFilter", id: keepsNew },
   ]);
-  const filtered = await backend.chooseRenovationFilter(keepsNew);
+  const filtered = await showInModel(backend, keepsNew);
   const state = filtered.status === "ok" ? filtered.data : hidden;
   expect(walls(state)).toEqual(["wall-001", "wall-002"]);
   expect(inModel(state)).toEqual(["wall-002"]);
@@ -380,7 +382,8 @@ test("the settings of a slab that a rule hides in the plan still have its edges"
   const state = await chosen(backend, ["override-rule-002"]);
 
   expect(state.scenes[0].slabs).toEqual([]);
-  const source = projectSource(backend, () => backend.componentList());
+  const { client } = new BackendGuard(backend);
+  const source = projectSource(client, () => client.componentList());
   const slabs = (await source.scenes()).flatMap((scene) => scene.slabs ?? []);
   expect(slabs.map(({ entityId }) => entityId)).toEqual(["slab-001"]);
 });

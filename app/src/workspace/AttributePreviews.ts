@@ -1,5 +1,3 @@
-import { useEffect, useState } from "react";
-
 import type {
   CadAttributeEntry,
   CadAttributeKind,
@@ -8,37 +6,43 @@ import type {
   ParameterValue,
 } from "../backend/BackendClient";
 import { useBackend } from "../backend/BackendContext";
+import { useAnswerEffect, useLoad } from "../project/ProjectContext";
+import { CAD_ATTRIBUTES } from "../project/questions";
+import { useKeptState } from "../project/useKeptState";
 import type { AttributePreview, PreviewHatch, PreviewOption } from "../preview";
 
 /**
  * The CAD Attributes of the open project for the previews (#186), loaded with
- * `cadAttributes` while `active` and anew whenever `reload` is another value (e.g. a new
- * scene); `null` until loaded and while not `active`. With `branch` those of that Model Branch
- * instead (`branchCadAttributes`, #472).
+ * `cadAttributes` while `active` and anew whenever they may have changed;
+ * `null` until loaded and while not `active`. With `branch` those of that Model Branch
+ * instead (`branchCadAttributes`, #472), as its last commit has them.
  */
 export function useCadAttributeLists(
   active: boolean,
-  reload?: unknown,
   branch?: string,
 ): readonly CadAttributeList[] | null {
   const backend = useBackend();
-  const [loaded, setLoaded] = useState<readonly CadAttributeList[] | null>(null);
-  useEffect(() => {
+  const load = useLoad();
+  const [loaded, setLoaded] = useKeptState<readonly CadAttributeList[] | null>(null);
+  useAnswerEffect([branch === undefined ? "attributes" : "repository"], (failed) => {
     if (!active) {
       return;
     }
     let current = true;
     const loading =
-      branch === undefined ? backend.cadAttributes() : backend.branchCadAttributes(branch);
+      branch === undefined ? load(CAD_ATTRIBUTES) : backend.branchCadAttributes(branch);
     void loading.then((attributes) => {
       if (current) {
         setLoaded(attributes.status === "ok" ? attributes.data : null);
+        if (attributes.status === "error") {
+          failed();
+        }
       }
     });
     return () => {
       current = false;
     };
-  }, [backend, active, reload, branch]);
+  }, [backend, load, active, branch]);
   return active ? loaded : null;
 }
 

@@ -837,7 +837,11 @@ export function inRecordOrder(openings: readonly SceneOpening[]): SceneOpening[]
  * „Anpassen“): their centre shrinks by `by`, rounded to 1e-9 m. Their ends and warnings follow
  * from the wall (see {@link withOpenings}).
  */
-export function withShiftedOpenings(scene: StoreyScene, wallId: string, by: number): StoreyScene {
+export function withShiftedOpenings<Scene extends StoreyScene>(
+  scene: Scene,
+  wallId: string,
+  by: number,
+): Scene {
   if (!openingsOf(scene).some((opening) => opening.hostId === wallId)) {
     return scene;
   }
@@ -859,11 +863,11 @@ export function withShiftedOpenings(scene: StoreyScene, wallId: string, by: numb
  * part or beyond, up to the next one, goes into it with its centre from where the part begins,
  * rounded to 1e-9 m; one before the first part stays.
  */
-export function withOpeningsInParts(
-  scene: StoreyScene,
+export function withOpeningsInParts<Scene extends StoreyScene>(
+  scene: Scene,
   wallId: string,
   parts: readonly (readonly [number, string])[],
-): StoreyScene {
+): Scene {
   if (!openingsOf(scene).some((opening) => opening.hostId === wallId)) {
     return scene;
   }
@@ -1055,10 +1059,10 @@ export function overlapErrors(
  * whole in it, with the pocket of a pocket door where `pocketOf` gives it (#443). An opening
  * without its wall stays as it is.
  */
-export function withOpenings(
-  scene: StoreyScene,
+export function withOpenings<Scene extends StoreyScene>(
+  scene: Scene,
   pocketOf: (opening: SceneOpening) => [number, number] | undefined = () => undefined,
-): StoreyScene {
+): Scene {
   if (scene.openings === undefined || scene.openings === null) {
     return scene;
   }

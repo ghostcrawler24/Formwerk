@@ -12,8 +12,9 @@
 //! [`change_cad_attributes`], the orders to the AI and *Prüfen* in [`crate::ai_commands`],
 //! „Mit Remote verbinden“, Fetch, Push and Pull in [`crate::remote_commands`], the GitHub account in
 //! [`crate::github_commands`]; [`app_version`] and [`check_for_update`] need no orchestrator,
-//! [`install_update`] waits for the network beside the queue.
-//! [`all`] lists every command, in the order of the bindings. The jobs of the commands here run
+//! [`install_update`] waits for the network beside the queue. [`meshes`] answers raw bytes and so
+//! stands outside of the bindings; [`with_meshes`] adds it to the others.
+//! [`all`] lists every command of the bindings, in their order. The jobs of the commands here run
 //! as an action with a profile ([`crate::profile_log`], #491).
 
 use std::collections::BTreeMap;
@@ -22,6 +23,7 @@ use std::path::PathBuf;
 use application_orchestrator::AllStoreysScene;
 use application_orchestrator::CommentThread;
 use application_orchestrator::ComponentIssue;
+use application_orchestrator::DisplayChange;
 use application_orchestrator::GithubIssue;
 use application_orchestrator::NewStair;
 use application_orchestrator::Note;
@@ -47,11 +49,14 @@ use application_orchestrator::{CadAttributeKind, NewSavedView, SavedViewSetting}
 use application_orchestrator::{CompareBase, CompareModelScene, CompareScene};
 use application_orchestrator::{OpeningTypeSave, OpeningTypeValue};
 use tauri::async_runtime::block_on;
+use tauri::ipc::{Invoke, Response};
 use tauri::{AppHandle, Runtime, State, Window};
 
 use crate::answer::{Answer, reply_of_result, reply_of_value};
 use crate::updates::{self, AvailableUpdate, UpdateSource};
-use crate::{Build, TestOverrides, ai_commands, folder_dialog, github_commands, remote_commands};
+use crate::{
+    Build, TestOverrides, ai_commands, folder_dialog, github_commands, profile_log, remote_commands,
+};
 
 /// Defines the commands of `BackendClient` that only forward to the orchestrator, and
 /// [`all`], the list of every command for tauri-specta. One entry per command, its doc
@@ -86,7 +91,7 @@ macro_rules! backend_commands {
             }
         )?)*
 
-        /// Every command of `BackendClient`, for the app and for the bindings.
+        /// Every command of `BackendClient` but [`meshes`], for the app and for the bindings.
         pub fn all() -> tauri_specta::Commands<tauri::Wry> {
             tauri_specta::collect_commands![$($($($segment)::+ $(::<$runtime>)?)? $($name)?),*]
         }
@@ -673,9 +678,10 @@ backend_commands! {
     /// plan View (#583), or a Storey that has none yet (#579), which takes every setting but the
     /// scale and the region, e.g. the Pen Set or the Umbau-Filter (#593), until the project is
     /// closed; `ProjectState.views` and `storeys` name what is shown. Own values (#594) are
-    /// edited only where a Saved View has some of the kind.
+    /// edited only where a Saved View has some of the kind. The answer is not the state of the
+    /// project but what is drawn otherwise (#666): the tables, the colours and what is shown.
     fn change_saved_view(id: String, settings: Vec<SavedViewSetting>)
-        -> Result<ProjectState, ErrorMessage>
+        -> Result<DisplayChange, ErrorMessage>
         => change_saved_view(&id, &settings);
 
     /// „Saved View speichern“ (#581): writes everything set of the Saved View `id` as one Undo
@@ -710,8 +716,9 @@ backend_commands! {
         => save_as_combination(&id, kind, &names);
 
     /// „Zurücksetzen“ (#581): shows the Saved View `id` as it is
-    /// saved. An ID with nothing unsaved changes nothing. An error without an open project.
-    fn reset_saved_view(id: String) -> Result<ProjectState, ErrorMessage>
+    /// saved. An ID with nothing unsaved changes nothing. The answer is as with
+    /// `change_saved_view`. An error without an open project.
+    fn reset_saved_view(id: String) -> Result<DisplayChange, ErrorMessage>
         => reset_saved_view(&id);
 
     /// Opens the Saved View `id` (#583): `ProjectState.viewScenes` has a scene of its own for
@@ -1122,12 +1129,13 @@ backend_commands! {
 
     /// The Umbau-Filter of 3D (#326): chooses the Umbau-Filter `filter_id` of the project (#586; an
     /// ID it does not have stands for its first entry), which hides components by their
-    /// `renovationStatus` (a component without it is new). The state of the project, whose 3D scene
-    /// lacks the hidden components, which no selection there takes; a floor plan has the one of its
-    /// view (`change_saved_view`, #593). The choice holds for the session through every change, until
-    /// the project is opened or closed; nothing is written, so there is neither a Working Change nor
-    /// an Undo Step. An error without an open project.
-    fn choose_renovation_filter(filter_id: String) -> Result<ProjectState, ErrorMessage>
+    /// `renovationStatus` (a component without it is new). The 3D scene lacks the hidden
+    /// components, which no selection there takes; a floor plan has the one of its view
+    /// (`change_saved_view`, #593). The answer is what 3D shows otherwise, as with
+    /// `change_saved_view`. The choice holds for the session through every change, until the
+    /// project is opened or closed; nothing is written, so there is neither a Working Change nor an
+    /// Undo Step. An error without an open project.
+    fn choose_renovation_filter(filter_id: String) -> Result<DisplayChange, ErrorMessage>
         => choose_renovation_filter(&filter_id);
 
     /// Whether presets of the tool `tool` are saved in the user-local folder, e.g. by an earlier
@@ -1536,4 +1544,37 @@ pub fn install_update(
         },
         reply_of_result,
     )
+}
+
+/// The geometry of the display meshes `keys` (Mesh Keys of `SceneMesh`) in the binary format of
+/// [`FoundMeshes::to_bytes`](application_orchestrator::FoundMeshes::to_bytes) (#619); a key the
+/// Mesh-Store does not hold any more is no error, the answer names it as missing.
+///
+/// By hand and not in [`all`]: tauri-specta has no type for raw bytes, so `BackendClient` writes
+/// the method out and `TauriBackendClient.ts` reads the bytes. It is no job of the queue either:
+/// the Mesh-Store is read at once, on a thread of the async runtime, also while a long command
+/// runs. So it answers with [`Response`] instead of an [`Answer`], and its order among the other
+/// commands does not matter, for the store holds the meshes of every state that was answered.
+#[tauri::command(async)]
+pub fn meshes(backend: State<'_, BackendThread>, keys: Vec<String>) -> Response {
+    let store = backend.mesh_store();
+    Response::new(profile_log::beside(
+        "meshes",
+        || store.meshes(&keys),
+        |found| found.to_bytes(),
+    ))
+}
+
+/// The invoke handler of the app: [`meshes`], and `others` for every other command.
+pub fn with_meshes<R: Runtime>(
+    others: impl Fn(Invoke<R>) -> bool + Send + Sync + 'static,
+) -> impl Fn(Invoke<R>) -> bool + Send + Sync + 'static {
+    let raw: fn(Invoke<R>) -> bool = tauri::generate_handler![meshes];
+    move |invoke| {
+        if invoke.message.command() == "meshes" {
+            raw(invoke)
+        } else {
+            others(invoke)
+        }
+    }
 }

@@ -41,10 +41,10 @@ impl Orchestrator {
         // and the ID-Schema of the current branch is still that of the open state is its
         // validation the one of the folder, else the kernel checks again: a Branch ID on `main`
         // is an error (#544).
-        let on_disk = self.is_on_disk_read_anew(&project.snapshot);
-        let other = self.state_in_folder(project, on_disk)?;
+        let folder_state = self.folder_state_read_anew(&project.snapshot);
+        let other = self.state_in_folder(project, folder_state)?;
         let (snapshot, report) = project.state_or(other.as_deref());
-        if let Some(blocked) = commit_blocked(&self.report_for_commit(snapshot, report)?) {
+        if let Some(blocked) = commit_blocked(&self.report_for_commit(project, snapshot, report)) {
             return Err(blocked);
         }
         if !self

@@ -8,7 +8,6 @@ import {
   mockProject,
   mockSceneWall,
   mockStoreyScene,
-  mockWallMesh,
 } from "../src/backend/MockBackendClient";
 import { Viewport, viewportContent, type ViewportScene } from "../src/viewport";
 import { clientPoint } from "./planSupport";
@@ -207,7 +206,6 @@ test("the floor plan draws a boundary dashed in its pen and the end lines of its
   // wall-001 along x from 0 to 4 with two layers 0.12 m thick: its boundary at y = 0 in
   // „Gestrichelt“ (3 mm dash, 1.5 mm gap on paper) and pen 3, its ends per layer solid.
   const scene: ViewportScene = {
-    meshes: [mockWallMesh("wall-001", { x: 0, y: 0 }, { x: 4, y: 0 })],
     walls: [mockSceneWall("wall-001", { x: 0, y: 0 }, { x: 4, y: 0 })],
     cutPolygons: [],
     outlines: [

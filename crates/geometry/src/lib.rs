@@ -22,6 +22,9 @@
 //! its triangles by them (ADR 0007): the faces of a wall's layers are named after the
 //! wall's Element Sides (`left`, `right`, `start`, `end`, `top`, `bottom`).
 //!
+//! The polygons of the floor plan become triangles here too ([`triangulated`], #662), without an
+//! engine.
+//!
 //! The walls come from the Project Kernel's typed wall parameters ([`WallParameters`]), the
 //! slabs from its typed slab parameters ([`SlabBody`], one extrusion per layer of the
 //! outline); this crate reads no Project Records (ADR 0004).
@@ -42,6 +45,7 @@ mod slab_joint;
 mod solid;
 mod stair_body;
 mod stair_handrail;
+mod triangulation;
 mod wall_body;
 mod wall_opening;
 mod wall_pocket;
@@ -52,6 +56,7 @@ pub use plan_lines::{PlanLine, PlanLineKind};
 pub use slab_body::{SLOPE_DIVIDER, SlabBody, SlabSlope};
 pub use solid::{FaceNames, Placement, Plane, Profile, Segment, Solid, circle_through};
 pub use stair_body::StairBody;
+pub use triangulation::triangulated;
 pub use wall_body::{LayerKind, WallBody, WallCorner, WallEnd, WallTee};
 pub use wall_opening::{OpeningInWall, Reveal, WallOpening};
 pub use wall_pocket::OpeningPocket;
@@ -110,6 +115,12 @@ pub struct DisplayMesh {
     /// they hold every triangle once. A name whose faces the solid lost (cut away by a
     /// difference) has no group.
     pub groups: Vec<FaceGroup>,
+    /// The model edges of the solid as line segments in project coordinates (metres): x, y, z
+    /// of both ends, six numbers per segment. An edge between two faces that meet at less than
+    /// [`contract::CREASE_ANGLE`] is left out (the seam a union leaves in a plane, an arc
+    /// running on into its tangent); a curved edge is split into chords as fine as the
+    /// triangles, so every end of a segment lies on the mesh.
+    pub edges: Vec<f32>,
 }
 
 /// The triangles of a [`DisplayMesh`] on the faces of one name: a range of its `indices`.
@@ -220,6 +231,11 @@ pub trait GeometryEngine {
     /// Builds the display mesh of `solid` and gives it the ID `entity_id` of the
     /// 3D Object it belongs to.
     fn tessellate(&self, solid: &Solid, entity_id: &str) -> Result<DisplayMesh, GeometryError>;
+
+    /// Version of what the engine makes of a solid, a constant of the engine. It rises whenever
+    /// the engine triangulates the same solid differently or gives it other edges, so a display
+    /// mesh kept under a key with this number is never taken for one of the engine as it is now.
+    fn geometry_version(&self) -> u32;
 }
 
 /// Builds every wall of `derived`, the derived model of a snapshot, and returns the

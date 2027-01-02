@@ -6,7 +6,7 @@
 
 import type { StairShape } from "../plan/StairLayout";
 import type { PlanWall, WallEnd } from "../plan/WallPlan";
-import type { HatchOrientation, PlanGrid, PlanSegment } from "./PlanGeometry";
+import type { HatchOrientation, PlanGrid } from "./PlanGeometry";
 import type { ViewportComparisonContent } from "./Comparison";
 import type { ViewportDrawnMark } from "./Marks";
 import type { ViewportProposedComponent } from "./Proposed";
@@ -19,19 +19,15 @@ export interface ProjectPoint {
 }
 
 /**
- * The display mesh of one component, as the backend sends it: number sequences in project
- * coordinates (metres, Z up) with the ID of the component. A `SceneMesh` of
- * `BackendClient` is one.
+ * The display mesh of one component, as the backend sends it (#623): the ID of the component
+ * and the Mesh Key that names its geometry, which {@link ViewportOptions.geometryOf} gives. A
+ * `SceneMesh` of `BackendClient` is one.
  */
 export interface ViewportMesh {
   /** ID of the component (a Project Entity ID). */
   readonly entityId: string;
-  /** Vertex positions as consecutive x, y, z. */
-  readonly positions: readonly number[];
-  /** Unit normal per vertex as consecutive x, y, z. */
-  readonly normals: readonly number[];
-  /** Every three indices into the vertices form one triangle. */
-  readonly indices: readonly number[];
+  /** The Mesh Key: the same key is the same geometry. */
+  readonly meshKey: string;
 }
 
 /**
@@ -218,15 +214,11 @@ export interface ViewportPlanArea {
   readonly opacity: number;
   /** The spacing of each line family in the model at the current zoom, in metres. */
   readonly spacings: readonly number[];
-  /** How many line pieces lie in the area at the current zoom. */
-  readonly segments: number;
   /**
    * Width of its lines in the model at the current zoom, in metres, like that of a
    * {@link ViewportPlanLine}; `null` for a solid fill.
    */
   readonly width: number | null;
-  /** The pieces of its lines as drawn, each from one edge of the area to another, in metres. */
-  readonly hatchLines: readonly PlanSegment[];
 }
 
 /**
@@ -263,16 +255,13 @@ export interface ViewportPlanLine {
 }
 
 /**
- * What the viewport shows: display meshes, e.g. those of one Storey, and the walls among
- * them in plan, whose hotspots a click reports, as far as they are shown; without `walls`,
- * a click reports bodies only. With `outlines`, the floor plan's cut, it draws the plan
- * instead of the meshes: the cut polygons with their hatch patterns and pens, and the
- * outlines in their pens; a component shows (and a click hits it) within its outlines, so
- * one with meshes but without outlines, e.g. above the cut plane, does not show. A
- * `StoreyScene` of `BackendClient` is one.
+ * What the viewport shows: the floor plan's cut, e.g. that of one Storey, with the cut polygons
+ * in their hatch patterns and pens and the outlines in their pens, and the walls among the
+ * components, whose hotspots a click reports, as far as they are shown; without `walls`, a click
+ * reports bodies only. A component shows (and a click hits it) within its outlines, so one
+ * without any, e.g. above the cut plane, does not show. A `StoreyScene` of `BackendClient` is one.
  */
 export interface ViewportScene {
-  readonly meshes: readonly ViewportMesh[];
   readonly walls?: readonly ViewportWall[];
   /**
    * The slabs in plan, whose points and edges (#309) and slope arrows (#314) a click hits while
@@ -282,7 +271,7 @@ export interface ViewportScene {
   /** The stairs in plan, whose Walking Line and edges (#610) a click hits while they are shown. */
   readonly stairs?: readonly ViewportStair[] | null;
   readonly cutPolygons?: readonly ViewportCutPolygon[];
-  readonly outlines?: readonly ViewportOutline[];
+  readonly outlines: readonly ViewportOutline[];
   /** The hatch patterns the cut polygons name. */
   readonly hatchPatterns?: readonly ViewportHatchPattern[];
   /** The pens the cut polygons and outlines name; a missing one draws in `--text`, 1 px. */
@@ -302,6 +291,52 @@ export interface ViewportScene {
    * fill takes the place of the hatch and its background.
    */
   readonly appearances?: readonly ViewportAppearance[] | null;
+  /**
+   * The Plan Key of each component (#624): the same key is the same floor plan of it, with the
+   * entries of the tables above it names, so the viewport keeps what it drew of it (#625). It
+   * draws a component without one anew with every scene.
+   */
+  readonly planKeys?: readonly ViewportPlanKey[] | null;
+}
+
+/** The Plan Key of a component (#624). A `ScenePlanKey` of `BackendClient` is one. */
+export interface ViewportPlanKey {
+  /** ID of the component (a Project Entity ID). */
+  readonly entityId: string;
+  readonly planKey: string;
+  /**
+   * The Plan-Geometrie-Schlüssel (#662), under which {@link ViewportOptions.planGeometryOf} gives
+   * the triangles of its cut areas and outlines; without one the viewport cuts them itself.
+   */
+  readonly geometryKey?: string | null;
+}
+
+/** Where the corners and triangles of a polygon lie in {@link ViewportPlanTriangles}. */
+export interface ViewportPlanPolygon {
+  /** Its first corner; the others follow in the order of its points. */
+  readonly firstVertex: number;
+  readonly vertexCount: number;
+  /** Position of its first index, and how many it has, three per triangle. */
+  readonly start: number;
+  readonly count: number;
+}
+
+/**
+ * The triangles of a component in the floor plan (#662), as the mesh store of the UI holds them
+ * under its Plan-Geometrie-Schlüssel. A `PlanGeometry` of `BackendClient` is one.
+ */
+export interface ViewportPlanTriangles {
+  /** Where the corners count from, in project coordinates. */
+  readonly anchor: readonly [x: number, y: number];
+  /** The corners as consecutive x, y, from the anchor on. */
+  readonly positions: Float32Array;
+  readonly indices: Uint32Array;
+  /** Of all its {@link ViewportScene.cutPolygons}, in their order. */
+  readonly fills: readonly ViewportPlanPolygon[];
+  /** Of all its {@link ViewportScene.outlines}, in their order. */
+  readonly outlines: readonly ViewportPlanPolygon[];
+  /** The same outlines without the cut-outs in them. */
+  readonly areas: readonly ViewportPlanPolygon[];
 }
 
 /** A component with how it is drawn instead of in its pens (#587) and hatches (#590). */
@@ -314,11 +349,11 @@ export interface ViewportAppearance {
 }
 
 /**
- * A place of a component that a click can hit, by `kind`: its body (`"body"`, the display
- * mesh, its long edges included, beside every mesh also within {@link EDGE_PIXELS} outside
- * a long edge of a wall that is not its reference line); an end point of the axis of a wall
- * (`"endpoint"`, `end` `"start"` or `"end"`); the reference line of a wall between its ends
- * (`"referenceLine"`, with `point`, the click projected onto the line); a point of a ring of a
+ * A place of a component that a click can hit, by `kind`: its body (`"body"`, the area
+ * inside its outlines, its long edges included, beside every body also within
+ * {@link EDGE_PIXELS} outside a long edge of a wall that is not its reference line); an end
+ * point of the axis of a wall (`"endpoint"`, `end` `"start"` or `"end"`); the reference line of a
+ * wall between its ends (`"referenceLine"`, with `point`, the click projected onto the line); a point of a ring of a
  * slab (`"vertex"`, the point `index` of `ring`, from 0, at `point`) and an edge of it between
  * its points (`"edge"`, the edge `edge` from point `edge` to the next, with `point`, the click
  * projected onto it), #309; the shaft of a slope arrow of a slab (`"slopeArrow"`, #314, with
@@ -591,18 +626,36 @@ export interface ViewportDrag {
   /** Whether Shift was held. */
   readonly shift: boolean;
   /**
-   * With `"end"`, the IDs of the components whose display mesh the rectangle touches in the
+   * With `"end"`, the IDs of the components whose outlines the rectangle touches in the
    * plan, in the order of the scene; otherwise none.
    */
   readonly entityIds: readonly string[];
   /**
-   * With `"end"`, the IDs of the components whose display mesh the rectangle contains
+   * With `"end"`, the IDs of the components whose outlines the rectangle contains
    * completely in the plan, in the order of the scene, a part of `entityIds`; otherwise none.
    */
   readonly containedEntityIds: readonly string[];
 }
 
+/** What the drawing of a view is kept for, see {@link ViewportOptions.keep}. */
+export interface ViewportKeep {
+  /**
+   * The open view, e.g. its tab: once aborted, i.e. closed, the buffers are freed. `null`: there
+   * is none, nothing is kept.
+   */
+  readonly until: AbortSignal | null;
+  /** Names the drawing among several of the same view. */
+  readonly as?: string;
+}
+
 export interface ViewportOptions {
+  /**
+   * What keeps the buffers of the plan while no viewport shows it (#665), asked for when the
+   * viewport is made and when it goes: the next one with the same answer draws with them and
+   * writes only what changed. Zoom, selection and all else start as in any new viewport. Without
+   * it they go with the viewport.
+   */
+  readonly keep?: () => ViewportKeep | undefined;
   /**
    * `"webgl"` draws with three.js on WebGL 2. `"none"` switches the renderer off: the
    * viewport builds its scene, picks and converts coordinates just the same, but draws
@@ -611,13 +664,19 @@ export interface ViewportOptions {
    */
   readonly renderer?: "webgl" | "none";
   /**
+   * The triangles of the floor plan of a component under its Plan-Geometrie-Schlüssel
+   * ({@link ViewportPlanKey.geometryKey}). Where it gives none under a key, that is an error; only
+   * components without a key the viewport cuts itself.
+   */
+  readonly planGeometryOf?: (geometryKey: string) => ViewportPlanTriangles | undefined;
+  /**
    * A click with the primary button: the ID of the component whose body it hits (the first
    * body among the hotspots), `null` beside every component, the click as `onPointer` got it
    * just before, and the hotspots under the pointer. These are, in this order, the end points
    * of the axes of walls within {@link HOTSPOT_PIXELS} on the screen, the nearest first, the
    * reference lines between their ends within {@link REFERENCE_LINE_PIXELS}, the nearest
-   * first, and then the bodies under the pointer, the topmost first, or, beside every display
-   * mesh, those of the walls with a long edge within {@link EDGE_PIXELS}, the nearest first;
+   * first, and then the bodies under the pointer, the topmost first, or, beside every
+   * body, those of the walls with a long edge within {@link EDGE_PIXELS}, the nearest first;
    * none beside all of them. Last, the IDs of all components under the pointer, each once,
    * e.g. to step through them: the bodies under the pointer, the topmost first (so the hit one
    * comes first), then the walls with a long edge within {@link EDGE_PIXELS} beside them, the
@@ -709,10 +768,16 @@ export interface ViewportReferenceLine {
 }
 
 /**
- * A Model Branch laid over a floor plan (#392): its scene, drawn as thin lines in `colour` (a
+ * What a floor plan shows pale under its scene (see {@link Viewport.setUnderlay}): the outlines of
+ * another one, with the Plan Keys by which it knows those that stay.
+ */
+export type ViewportUnderlay = Pick<ViewportScene, "outlines" | "planKeys">;
+
+/**
+ * A Model Branch laid over a floor plan (#392): its outlines, drawn as thin lines in `colour` (a
  * colour of the page, e.g. `var(--branch-1)`); `id` is the name of the branch.
  */
-export interface ViewportOverlay extends Pick<ViewportScene, "meshes" | "outlines"> {
+export interface ViewportOverlay extends ViewportUnderlay {
   readonly id: string;
   readonly colour: string;
 }
@@ -765,24 +830,24 @@ export interface ViewportContent {
    */
   readonly comparison: ViewportComparisonContent | null;
   /**
-   * The reference lines with their handles, one per highlighted wall of the scene that has
-   * a display mesh, in the order of its walls.
+   * The reference lines with their handles, one per highlighted wall of the scene that is
+   * shown, in the order of its walls.
    */
   readonly referenceLines: readonly ViewportReferenceLine[];
   /**
-   * The handles at the points of the highlighted slabs that have a display mesh (#309), one
+   * The handles at the points of the highlighted slabs that are shown (#309), one
    * entry per slab with the points of its outline and then of its cut-outs, in the order of
    * its slabs.
    */
   readonly slabHandles: readonly { readonly entityId: string; readonly points: readonly ProjectPoint[] }[];
   /**
-   * The handles at the points of the Walking Lines of the highlighted stairs that have a display
-   * mesh (#610), one entry per stair, in the order of its stairs.
+   * The handles at the points of the Walking Lines of the highlighted stairs that are shown
+   * (#610), one entry per stair, in the order of its stairs.
    */
   readonly stairHandles: readonly { readonly entityId: string; readonly points: readonly ProjectPoint[] }[];
   /**
    * The floor plan's cut as drawn at the current zoom, in the order of the scene: the cut
-   * areas with a known pattern and the outlines; `null` for a scene without it.
+   * areas with a known pattern and the outlines; `null` before the first scene.
    */
   readonly plan: {
     readonly areas: readonly ViewportPlanArea[];

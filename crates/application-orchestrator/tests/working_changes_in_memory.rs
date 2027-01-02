@@ -99,6 +99,19 @@ fn assert_after_head_moved<const N: usize>(
     assert_from_memory(orchestrator, entities);
 }
 
+/// The Working Changes name `entities` after `HEAD` moved to a commit with other records than
+/// the project folder and a state of the project since then, which has them (#629) and made the
+/// state of the commit for it.
+#[track_caller]
+fn assert_known_from_the_state<const N: usize>(
+    orchestrator: &mut Orchestrator,
+    folder: &ProjectFixture,
+    entities: [&str; N],
+) {
+    assert_from_memory(orchestrator, entities);
+    assert_no_commit_written(folder);
+}
+
 /// There are no Working Changes after `HEAD` moved to a commit with the records of the project
 /// folder: the open state is the one of the commit, nothing is loaded.
 #[track_caller]
@@ -182,7 +195,7 @@ fn before_the_first_commit_everything_is_created_without_loading_anything() {
 }
 
 /// The check of a deleted component is the one it had in the commit, which is validated for
-/// the first one deleted and not again.
+/// the first one deleted, with the state after the change (#629), and not again.
 #[test]
 fn the_last_commit_is_validated_once_for_all_deletions() {
     let user_data = UserDataFolder::new();
@@ -198,7 +211,7 @@ fn the_last_commit_is_validated_once_for_all_deletions() {
     let (changes, counts) = counted(&mut orchestrator);
 
     assert_eq!(ids(&changes), ["wall-001"]);
-    assert_eq!(counts, [0, 1]);
+    assert_eq!(counts, [0, 0]);
     assert_from_memory(&mut orchestrator, ["wall-001"]);
     draw_wall(&mut orchestrator, 3.0);
     assert_from_memory(&mut orchestrator, ["wall-002", "wall-001"]);
@@ -233,7 +246,7 @@ fn a_commit_a_switch_a_discard_and_a_merge_give_the_working_changes_since_the_ne
         .switch_branch("variante", Some(commit))
         .unwrap();
     set_height(&mut orchestrator, 3.2);
-    assert_after_head_moved(&mut orchestrator, &folder, ["wall-001"]);
+    assert_known_from_the_state(&mut orchestrator, &folder, ["wall-001"]);
     orchestrator.model_commit("Noch höher", "").unwrap();
 
     orchestrator.switch_branch("main", None).unwrap();
@@ -257,7 +270,7 @@ fn a_commit_made_outside_formwerk_counts_at_once() {
     let folder = ProjectFixture::empty_folder("Musterhaus");
     let mut orchestrator = committed_project(&user_data, &folder);
     set_height(&mut orchestrator, 3.0);
-    assert_after_head_moved(&mut orchestrator, &folder, ["wall-001"]);
+    assert_known_from_the_state(&mut orchestrator, &folder, ["wall-001"]);
 
     commit_outside(&folder, WALL_001);
 
@@ -305,7 +318,7 @@ fn another_project_opened_has_the_working_changes_of_its_own() {
     let folder = ProjectFixture::empty_folder("Musterhaus");
     let mut orchestrator = committed_project(&user_data, &folder);
     set_height(&mut orchestrator, 3.0);
-    assert_after_head_moved(&mut orchestrator, &folder, ["wall-001"]);
+    assert_known_from_the_state(&mut orchestrator, &folder, ["wall-001"]);
     let other = ProjectFixture::empty_folder("Anbau");
 
     orchestrator.create_project(other.path()).unwrap();
@@ -314,7 +327,7 @@ fn another_project_opened_has_the_working_changes_of_its_own() {
     assert_eq!(counts, [0, 0]);
 
     orchestrator.open_project(folder.path()).unwrap();
-    assert_after_head_moved(&mut orchestrator, &folder, ["wall-001"]);
+    assert_known_from_the_state(&mut orchestrator, &folder, ["wall-001"]);
 }
 
 /// As before #500: what was edited in the folder shows at the next look, also straight after a
@@ -325,7 +338,7 @@ fn edits_by_hand_show_in_the_working_changes_and_load_the_folder_until_the_next_
     let folder = ProjectFixture::empty_folder("Musterhaus");
     let mut orchestrator = committed_project(&user_data, &folder);
     set_height(&mut orchestrator, 3.0);
-    assert_after_head_moved(&mut orchestrator, &folder, ["wall-001"]);
+    assert_known_from_the_state(&mut orchestrator, &folder, ["wall-001"]);
     let ids_after_an_edit = |orchestrator: &mut Orchestrator| {
         let (changes, counts) = counted(orchestrator);
         assert_eq!(counts, [1, 1], "the folder is loaded and validated");
@@ -374,7 +387,7 @@ fn a_model_commit_notices_an_error_written_by_hand_that_left_size_and_time_of_th
         file.set_modified(time).unwrap();
     };
     set_time();
-    assert_after_head_moved(&mut orchestrator, &folder, ["wall-001"]);
+    assert_known_from_the_state(&mut orchestrator, &folder, ["wall-001"]);
     let head = orchestrator.history(0, 1).unwrap()[0].id.clone();
 
     edit_by_hand(&folder, WALL_001, "\"height\"", "\"heigth\"");
@@ -428,7 +441,7 @@ fn a_branch_id_on_main_blocks_the_model_commit() {
 
     let (changes, counts) = counted(&mut orchestrator);
 
-    assert_eq!(counts, [1, 0]);
+    assert_eq!(counts, [0, 0]);
     assert_eq!(ids(&changes), ["wall~VA-m23ynw"]);
     assert_eq!(changes.entries[0].validation, ChangeValidation::Error);
     assert_eq!(

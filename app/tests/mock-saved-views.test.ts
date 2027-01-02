@@ -13,6 +13,7 @@ import { MOCK_ATTRIBUTES, MOCK_NEW_PROJECT_PEN_SETS } from "../src/backend/mock/
 import type { MockProjectState } from "../src/backend/mock/MockProject";
 import { floorPlanView } from "../src/backend/mock/Views";
 import { MockViewSessions, mockSavedView } from "../src/backend/mock/SavedViews";
+import { showView } from "./displaySupport";
 
 // Die Saved Views des Mocks (#580) im Merge, wie im Kern (`project-kernel/tests/saved_views.rs`):
 // je Feld wie eine Notiz, eine neue aus dem Branch bekommt in `main` ihre Main ID. Dazu
@@ -293,7 +294,7 @@ test("until a Storey has its View, its ID takes the Pen Set, which goes to the V
   });
   await ok(backend.openProject(FOLDER));
 
-  const waiting = await ok(backend.changeSavedView("storey-ground", [penSet]));
+  const waiting = await ok(showView(backend, "storey-ground", [penSet]));
 
   expect(waiting.scenes[0].penSetId).toBe("pen-set-003");
 

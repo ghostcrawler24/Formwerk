@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { memo, useCallback } from "react";
 
 import type {
   CommentThread,
@@ -9,49 +9,61 @@ import type {
   SceneWall,
   StoreyScene,
 } from "../backend/BackendClient";
-import { useBackend } from "../backend/BackendContext";
 import { middleOf } from "../plan/WalkingLine";
+import { useAnswerEffect, useLoad, useProject } from "../project/ProjectContext";
+import { COMMENT_THREADS } from "../project/questions";
+import { useKeptState } from "../project/useKeptState";
 import type { ProjectPoint, ViewportCamera } from "../viewport";
+import { planSceneOf } from "./StoreyScenes";
 import "./CommentBubbles.css";
 
 /**
- * The speech bubbles of the open Comment Threads in the floor plan of `storey` (#388): one
+ * The speech bubbles of the open Comment Threads in the floor plan of the Storey `storeyId` (#388): one
  * at the middle of the first component of a thread that the project still has, if that
  * stands on this Storey; a resolved thread has none. `camera` is what the plan shows, so the
- * bubbles follow every zoom and move; a new `project` loads the threads anew and the bubble
- * follows its component to the new scene. A click goes to `onShow` with the ID of the thread.
+ * bubbles follow every zoom and move; a change of the comments loads the threads anew and the
+ * bubble follows its component to the new scene. A click goes to `onShow` with the ID of the thread.
  * The layer lets every click through but the bubbles'.
  */
-export function CommentBubbles({
-  project,
-  scene,
+export const CommentBubbles = memo(function CommentBubbles({
+  storeyId,
+  savedViewId = null,
   camera,
   onShow,
 }: {
-  project: ProjectState;
-  /** The scene the plan shows, in a Saved View that of its own (#599). */
-  scene: StoreyScene;
+  storeyId: string;
+  /** The Saved View the plan shows, whose scene is one of its own (#599); `null` without one. */
+  savedViewId?: string | null;
   /** What the plan shows now; `null` before it has reported. */
   camera: ViewportCamera | null;
   onShow: (threadId: string) => void;
 }) {
-  const backend = useBackend();
-  const [threads, setThreads] = useState<readonly CommentThread[]>([]);
-  useEffect(() => {
+  const load = useLoad();
+  const [threads, setThreads] = useKeptState<readonly CommentThread[]>([]);
+  useAnswerEffect(["comments"], (failed) => {
     let current = true;
-    void backend.commentThreads().then((result) => {
-      if (current && result.status === "ok") {
+    void load(COMMENT_THREADS).then((result) => {
+      if (!current) {
+        return;
+      }
+      if (result.status === "ok") {
         setThreads(result.data);
+      } else {
+        failed();
       }
     });
     return () => {
       current = false;
     };
-  }, [backend, project]);
+  }, [load]);
 
-  const bubbles = useMemo(
-    () => bubblesOf(threads, project.scenes, scene),
-    [threads, project.scenes, scene],
+  // Only where they stand, so that no other component moves them.
+  const bubbles = useProject(
+    useCallback(
+      (project: ProjectState) =>
+        bubblesOf(threads, project.scenes, planSceneOf(project, storeyId, savedViewId)),
+      [threads, storeyId, savedViewId],
+    ),
   );
   if (camera === null) {
     return null;
@@ -84,7 +96,7 @@ export function CommentBubbles({
       ))}
     </div>
   );
-}
+});
 
 /**
  * The bubbles on the plan `here`: of each open thread the first component in `objectRefs` that it
@@ -117,8 +129,8 @@ export interface PlacingScene {
 
 /**
  * Where the component `entityId` stands in `scene`, in project coordinates: the middle of
- * the ends of a window or door, of the axis of a wall, the centre of the area of a slab, halfway along the Walking Line of a
- * stair; `null` for another component or one the scene lacks.
+ * the ends of a window or door, of the axis of a wall, the centre of the area of a slab, halfway
+ * along the Walking Line of a stair; `null` for another component or one the scene lacks.
  */
 export function placeOf(scene: PlacingScene, entityId: string): ProjectPoint | null {
   const opening = scene.openings?.find((candidate) => candidate.entityId === entityId);

@@ -39,6 +39,11 @@ export interface MockShownComponents {
   /** Whether the floor plan shows the component. */
   inPlan(entityId: string): boolean;
   /**
+   * Whether the 3D view shows the wall whole where the window or door is: the Umbau-Filter hides it,
+   * whatever its Layer (#655).
+   */
+  closesHoleInModel(entityId: string): boolean;
+  /**
    * Whether the floor plan shows the wall whole where the window or door is: the Umbau-Filter hides
    * it, whatever its Layer (#587). What anything else hides leaves its hole.
    */
@@ -83,6 +88,7 @@ export function shownComponents(
     inModel: (entityId) => !onHiddenLayers.has(entityId) && kept(entityId, false) === "shown",
     inPlan: (entityId) =>
       !onHiddenLayers.has(entityId) && (byView(entityId) ?? kept(entityId, true) === "shown"),
+    closesHoleInModel: (entityId) => kept(entityId, false) === "byFilter",
     closesHole: (entityId) =>
       byView(entityId) === undefined && kept(entityId, true) === "byFilter",
   };

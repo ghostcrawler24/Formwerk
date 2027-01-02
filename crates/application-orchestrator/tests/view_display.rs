@@ -20,7 +20,7 @@ use serde_json::{Value, json};
 
 mod support;
 use support::{
-    FakeEngine, ProjectFixture, UserDataFolder, assert_accepted, combination,
+    FakeEngine, ProjectFixture, UserDataFolder, WholeState, assert_accepted, combination,
     hide_machine_git_configuration, orchestrator_with, pen_set, set_test_author, wall_from,
 };
 
@@ -46,7 +46,7 @@ fn umbau_1_50_looks_the_same_after_opening_the_project_again_and_only_its_file_c
         rules(&[GREY, BLACK]),
         style(DisplayStyle::Wireframe),
     ];
-    let set = orchestrator.change_saved_view(UMBAU, &settings).unwrap();
+    let set = orchestrator.show_view(UMBAU, &settings).unwrap();
     assert!(set.saved_views[0].unsaved);
     assert_eq!(changed_files(folder.path()), NONE);
 
@@ -96,7 +96,7 @@ fn a_wireframe_has_the_lines_but_no_areas_and_hidden_line_is_the_standard() {
     assert!(!hidden_line.cut_polygons.is_empty());
 
     let state = orchestrator
-        .change_saved_view(UMBAU, &[style(DisplayStyle::Wireframe)])
+        .show_view(UMBAU, &[style(DisplayStyle::Wireframe)])
         .unwrap();
 
     let wireframe = &state.view_scenes[0].scene;
@@ -109,7 +109,7 @@ fn a_wireframe_has_the_lines_but_no_areas_and_hidden_line_is_the_standard() {
     assert_eq!(state.all_storeys_scene, standard.all_storeys_scene);
 
     let back = orchestrator
-        .change_saved_view(UMBAU, &[style(DisplayStyle::HiddenLine)])
+        .show_view(UMBAU, &[style(DisplayStyle::HiddenLine)])
         .unwrap();
     assert!(!back.saved_views[0].unsaved);
     assert_eq!(back.view_scenes, standard.view_scenes);
@@ -186,7 +186,7 @@ fn a_changed_combination_changes_every_view_that_refers_to_it() {
     for id in [UMBAU, OVERVIEW] {
         orchestrator.open_saved_view(id).unwrap();
         orchestrator
-            .change_saved_view(id, &[filter(NEW_AND_EXISTING), rules(&[GREY])])
+            .show_view(id, &[filter(NEW_AND_EXISTING), rules(&[GREY])])
             .unwrap();
     }
     let set = |key: &str, value: ParameterValue| ParameterSetting {
@@ -258,7 +258,7 @@ fn own_values_change_only_their_saved_view_until_they_become_a_combination() {
     let demolished = own(vec![switch("demolish.visible", true)]);
     assert!(
         orchestrator
-            .change_saved_view(UMBAU, std::slice::from_ref(&demolished))
+            .show_view(UMBAU, std::slice::from_ref(&demolished))
             .is_err()
     );
     assert!(orchestrator.use_own_settings("view-001", kind).is_err());
@@ -351,12 +351,12 @@ fn settings_of_one_call_build_on_each_other() {
     };
 
     let hidden = orchestrator
-        .change_saved_view(UMBAU, &[hide("existing.visible"), hide("new.visible")])
+        .show_view(UMBAU, &[hide("existing.visible"), hide("new.visible")])
         .unwrap();
 
     assert_eq!(walls(&hidden.view_scenes[0].scene), NONE);
     // The filter takes the place of the own values, so there are none to edit after it.
-    let refused = orchestrator.change_saved_view(
+    let refused = orchestrator.show_view(
         UMBAU,
         &[filter(DEMOLITION_AND_EXISTING), hide("demolish.visible")],
     );
@@ -374,9 +374,7 @@ fn the_preview_of_the_ai_goes_by_the_view_it_is_seen_in() {
     orchestrator.open_saved_view(UMBAU).unwrap();
     change(&mut orchestrator, UMBAU, filter(NEW_AND_EXISTING));
     // The Umbau-Filter of the session, which only 3D goes by.
-    orchestrator
-        .choose_renovation_filter(DEMOLITION_AND_EXISTING)
-        .unwrap();
+    orchestrator.show_in_model(DEMOLITION_AND_EXISTING).unwrap();
     let mut orchestrator = propose(
         orchestrator,
         &["wall-001", "wall-003"],
@@ -580,7 +578,7 @@ fn style(value: DisplayStyle) -> SavedViewSetting {
 }
 
 fn change(orchestrator: &mut Orchestrator, id: &str, setting: SavedViewSetting) -> ProjectState {
-    orchestrator.change_saved_view(id, &[setting]).unwrap()
+    orchestrator.show_view(id, &[setting]).unwrap()
 }
 
 fn walls(scene: &StoreyScene) -> Vec<&str> {

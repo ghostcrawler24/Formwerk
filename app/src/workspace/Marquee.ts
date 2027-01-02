@@ -1,6 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 
-import type { SceneMesh, SceneOutline, SceneWall } from "../backend/BackendClient";
+import type {
+  MeshGeometry,
+  SceneMesh,
+  SceneOutline,
+  SceneWall,
+} from "../backend/BackendClient";
 import {
   AREA_TOLERANCE,
   PLANE_TOLERANCE,
@@ -13,6 +18,7 @@ import { useShortcuts } from "../shortcuts/useShortcuts";
 import type { PreviewShape, ProjectPoint, ViewportDrag, ViewportPointer } from "../viewport";
 import { drawingAid, snapRadiusAt } from "./DrawingAid";
 import type { InputAids } from "./InputAids";
+import { meshCoordinate, type GeometryOf } from "./MeshNumbers";
 import type { Selection } from "./Selection";
 import { sessionSetting, useSessionSetting } from "./SessionSettings";
 import type { ToolContext, ToolDescription, ToolInstance } from "./ToolRegistry";
@@ -427,17 +433,24 @@ export interface TouchableScene {
  * The IDs of the components of a scene that touch the area through `points` in the plan, the
  * whole component even if only a part of it does: a triangle of its display mesh, seen from
  * above, overlaps it or meets its edge. A component without a mesh, e.g. an empty window
- * without sills, counts by its outline in the floor plan instead, the area a click hits.
+ * without sills, counts by its outline in the floor plan instead, the area a click hits, and so
+ * does one whose geometry `geometryOf` does not have.
  */
 export function touchedBy(
   points: readonly ProjectPoint[],
   { meshes, outlines }: TouchableScene,
+  geometryOf: GeometryOf,
 ): ReadonlySet<string> {
   const touched = new Set<string>();
-  const withMesh = new Set(meshes.map((mesh) => mesh.entityId));
-  for (const mesh of meshes) {
-    if (!touched.has(mesh.entityId) && meshTouches(mesh, points)) {
-      touched.add(mesh.entityId);
+  const withMesh = new Set<string>();
+  for (const { entityId, meshKey } of meshes) {
+    const geometry = geometryOf(meshKey);
+    if (geometry === undefined) {
+      continue;
+    }
+    withMesh.add(entityId);
+    if (!touched.has(entityId) && meshTouches(geometry, points)) {
+      touched.add(entityId);
     }
   }
   for (const outline of outlines) {
@@ -451,18 +464,17 @@ export function touchedBy(
   return touched;
 }
 
-/** Whether a triangle of `mesh`, seen from above, overlaps `area` or meets its edge. */
-function meshTouches(mesh: SceneMesh, area: readonly ProjectPoint[]): boolean {
-  const vertex = (index: number): ProjectPoint => ({
-    x: mesh.positions[index * 3],
-    y: mesh.positions[index * 3 + 1],
-  });
-  for (let i = 0; i + 2 < mesh.indices.length; i += 3) {
-    const triangle = [
-      vertex(mesh.indices[i]),
-      vertex(mesh.indices[i + 1]),
-      vertex(mesh.indices[i + 2]),
-    ];
+/** Whether a triangle of a mesh, seen from above, overlaps `area` or meets its edge. */
+function meshTouches(
+  { positions, indices }: MeshGeometry,
+  area: readonly ProjectPoint[],
+): boolean {
+  const vertices: ProjectPoint[] = [];
+  for (let i = 0; i + 1 < positions.length; i += 3) {
+    vertices.push({ x: meshCoordinate(positions[i]), y: meshCoordinate(positions[i + 1]) });
+  }
+  for (let i = 0; i + 2 < indices.length; i += 3) {
+    const triangle = [vertices[indices[i]], vertices[indices[i + 1]], vertices[indices[i + 2]]];
     if (overlap(triangle, area)) {
       return true;
     }

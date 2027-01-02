@@ -14,6 +14,7 @@ import type {
   CompareBase,
   CompareModelScene,
   CompareScene,
+  DisplayChange,
   Note,
   ErrorMessage,
   HistoryCommit,
@@ -55,6 +56,7 @@ import {
 import { commentRecordPath, commentThreads } from "./Comments";
 import { branchCodeProblem, suggestBranchCode } from "./BranchCodes";
 import { compareModelScene, compareScene } from "./Compare";
+import { MockSentState } from "./DisplayChange";
 import { noteRecordPath, notes } from "./Notes";
 import {
   MockViewSessions,
@@ -76,6 +78,7 @@ import {
   withTakenOver,
   takeOver,
 } from "./Merge";
+import { MockMeshes, mockContent, type MockContent } from "./Meshes";
 import { NO_PROJECT_INFO, type MockProjectInfo } from "./ProjectSettings";
 import { mockRenovationFilter } from "./RenovationFilter";
 import { detachedErrors } from "./Openings";
@@ -147,7 +150,7 @@ export type MockFolder =
  * what the mock keeps of the project that the project state does not hold.
  */
 export interface MockProjectState {
-  readonly project: ProjectState;
+  readonly project: MockContent;
   /**
    * The parameter values the changes gave the walls, by wall ID, besides those the scenes
    * hold (see `wallParameters`).
@@ -159,6 +162,8 @@ export interface MockProjectState {
   readonly attributes: MockAttributes;
   /** The components locked for the AI (#225), by „AI Access ändern“. */
   readonly lockedForAi: ReadonlySet<string>;
+  /** The geometry of every mesh a scene of the open project named (#620). */
+  readonly meshes: MockMeshes;
   /** The Bauteil-Liste the folder gives (see {@link MockFolder}), without what was deleted. */
   readonly components?: readonly MockListedComponent[];
   /** The Comment Threads (#383), by ID; left out, none. */
@@ -261,13 +266,18 @@ export type MockChange = (state: MockProjectState, numbers: MockIdNumbers) => Mo
 
 /** The change made the project `state`, with the IDs up to `numbers` and `notice`. */
 export function changedTo(
-  state: MockProjectState,
+  state: Omit<MockProjectState, "project"> & { readonly project: ProjectState },
   {
     numbers = {},
     notice = null,
   }: { numbers?: Partial<MockIdNumbers>; notice?: string | null } = {},
 ): MockOutcome {
-  return { status: "changed", state, numbers, notice };
+  return {
+    status: "changed",
+    state: { ...state, project: mockContent(state.project) },
+    numbers,
+    notice,
+  };
 }
 
 /** The change changed nothing, with `notice`. */
@@ -463,6 +473,8 @@ export class MockProject {
   #renovationFilter: string | null = null;
   /** The open Saved Views and what was set of a view and is not saved, for the session (#581, #583). */
   readonly viewSessions = new MockViewSessions();
+  /** What of it the UI has. */
+  readonly #sent: MockSentState;
   /** What has another ID since the merge that gave the state `state` (#463, #579). */
   #moved: { readonly state: MockProjectState; readonly ids: MovedId[] } | null = null;
 
@@ -473,8 +485,15 @@ export class MockProject {
       attributes = MOCK_ATTRIBUTES,
       counters = { walls: new Map(), storeys: new Map(), attributes: new Map() },
       idRandom = MockIdRandom.seeded(1),
-    }: { attributes?: MockAttributes; counters?: MockIdCounters; idRandom?: MockIdRandom } = {},
+      sent = new MockSentState(),
+    }: {
+      attributes?: MockAttributes;
+      counters?: MockIdCounters;
+      idRandom?: MockIdRandom;
+      sent?: MockSentState;
+    } = {},
   ) {
+    this.#sent = sent;
     const contents = folders.get(folder);
     if (contents === undefined || !("project" in contents)) {
       throw new Error(`„${folder}“ holds no project of the mock.`);
@@ -484,11 +503,12 @@ export class MockProject {
     this.#counters = counters;
     this.#idRandom = idRandom;
     this.#state = {
-      project: contents.project,
+      project: mockContent(contents.project),
       parameters: new Map(),
       projectInfo: NO_PROJECT_INFO,
       attributes,
       lockedForAi: mockLockedForAi(contents.components),
+      meshes: new MockMeshes(),
       ...(contents.components === undefined ? {} : { components: contents.components }),
       ...(contents.stairs === undefined ? {} : { stairs: contents.stairs }),
     };
@@ -550,14 +570,16 @@ export class MockProject {
 
   /** The Working Changes since the last Model Commit, see {@link workingChanges}. */
   workingChanges(): WorkingChanges {
-    return workingChanges(this.#committed, { ...this.#state, project: this.checked });
+    const current = { ...this.#state, project: this.checked };
+    // Nothing to compare: every state has them (#629), also of a project with many components.
+    return workingChanges(this.#state === this.#committed ? current : this.#committed, current);
   }
 
   /**
    * The project state now with every diagnostic the core checks it for: on `main` the Validation
    * Errors `branchIdOnMain` too, which block a Model Commit like every other (#544).
    */
-  get checked(): ProjectState {
+  get checked(): MockContent {
     const { project } = this.#state;
     return this.#currentBranch === "main"
       ? { ...project, diagnostics: [...project.diagnostics, ...branchIdsOnMain(this.#state)] }
@@ -1986,10 +2008,19 @@ export class MockProject {
   }
 
   /**
-   * The state of the project for an answer: a copy with the names of its next Undo Steps and
-   * the scenes derived from it (see `derivedState`).
+   * The state of the project for an answer: a copy with the names of its next Undo Steps, the
+   * scenes derived from it (see `derivedState`) and its Working Changes (#629).
    */
   answer(): ProjectState {
+    return this.#sent.whole(this.#shown());
+  }
+
+  /** The answer to another setting of a view: what is drawn otherwise since the last one (#666). */
+  displayChange(): DisplayChange {
+    return this.#sent.change(this.#shown());
+  }
+
+  #shown(): ProjectState {
     this.viewSessions.settle(this.#state, this.idAliases());
     const state = derivedState(this.#state, this.plans(), this.renovation, {
       undo: this.#undoSteps.at(-1)?.name ?? null,
@@ -2012,6 +2043,7 @@ export class MockProject {
     if (idAliases.length > 0) {
       state.idAliases = idAliases;
     }
+    state.workingChanges = this.workingChanges();
     if (this.movedIds.length > 0) {
       state.movedIds = [...this.movedIds];
     }
@@ -2153,9 +2185,7 @@ export function highestNumber(ids: readonly string[], prefix: string, counter: n
  * orchestrator sets *Main* there (#456): walls, slabs and their openings with a Branch ID, until
  * the merge gives them Main IDs (#458).
  */
-function branchIdsOnMain(
-  state: Pick<MockProjectState, "project" | "stairs">,
-): ProjectDiagnostic[] {
+function branchIdsOnMain(state: ObjectState): ProjectDiagnostic[] {
   const { project } = state;
   const hosts = new Map(
     project.scenes.flatMap((scene) =>
@@ -2260,8 +2290,11 @@ export function entityIdsOf(project: ProjectState): string[] {
   ];
 }
 
+/** What names the 3D Objects of a state, also of an answer: its project and the stairs beside it. */
+type ObjectState = Pick<MockProjectState, "stairs"> & { readonly project: ProjectState };
+
 /** The IDs of the 3D Objects of `state` the mock knows: those of {@link entityIdsOf} and its stairs. */
-export function objectIdsOf(state: Pick<MockProjectState, "project" | "stairs">): string[] {
+export function objectIdsOf(state: ObjectState): string[] {
   return [...entityIdsOf(state.project), ...stairsOf(state).map(({ id }) => id)];
 }
 

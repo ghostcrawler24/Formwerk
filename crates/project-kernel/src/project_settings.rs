@@ -17,11 +17,10 @@ use crate::object_parameters::{
     ParameterSetting, ParameterValue,
 };
 use crate::parameter_schema::{EmptyObjects, ParameterSchema, SchemaField};
+use crate::representation::PROJECT_RECORD;
 use crate::validation::ValidationDiagnostic;
 use crate::writing::format_project_record;
 use crate::{ChangedRecord, ProjectKernelError, ProjectRecord, ProjectSnapshot};
-
-const PROJECT_RECORD: &str = "project.json";
 
 /// The most decimals a unit may be shown with.
 const MAX_DECIMALS: u32 = 6;

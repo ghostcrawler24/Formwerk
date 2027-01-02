@@ -3,19 +3,19 @@
 //! its part, and the areas of its runs and landings in the floor plan, which a click hits. What the
 //! floor plan draws of it: `stair_plan.rs`.
 
-use application_orchestrator::{OutlineKind, ProjectState, SceneMesh, StoreyScene};
+use application_orchestrator::{MeshStore, OutlineKind, ProjectState, StoreyScene};
 use serde_json::{Value, json};
 
 mod support;
-use support::{FakeEngine, UserDataFolder, fixture_project, orchestrator_with};
+use support::{FakeEngine, UserDataFolder, fixture_project, geometry_of, orchestrator_with};
 
 const STAIR: &str = include_str!("../../../fixtures/valid-stair/objects/stair-001/object.json");
 
 /// The project `valid-stair` as the scene shows it with `engine`, its stair along
 /// `walking_line`: its treads of `material-001` with `surface-001`, its waist of `material-002`
 /// with `surface-002`, its landings of `material-003` with `surface-003`, and the parameters
-/// `more` besides.
-fn state_with(engine: FakeEngine, walking_line: Value, more: Value) -> ProjectState {
+/// `more` besides; with the Mesh-Store that has its geometry.
+fn state_with(engine: FakeEngine, walking_line: Value, more: Value) -> (ProjectState, MeshStore) {
     let project = fixture_project("valid-stair");
     let entries =
         |entries: Vec<Value>| json!({ "recordSchemaVersion": 1, "entries": entries }).to_string();
@@ -50,10 +50,11 @@ fn state_with(engine: FakeEngine, walking_line: Value, more: Value) -> ProjectSt
     project.write("objects/stair-001/object.json", stair.to_string());
     let user_data = UserDataFolder::new();
     let mut orchestrator = orchestrator_with(engine, &user_data);
-    orchestrator.open_project(project.path()).unwrap()
+    let state = orchestrator.open_project(project.path()).unwrap();
+    (state, orchestrator.mesh_store())
 }
 
-fn state(walking_line: Value, more: Value) -> ProjectState {
+fn state(walking_line: Value, more: Value) -> (ProjectState, MeshStore) {
     state_with(FakeEngine::new(), walking_line, more)
 }
 
@@ -69,63 +70,78 @@ fn scene<'s>(state: &'s ProjectState, storey_id: &str) -> &'s StoreyScene {
         .expect("the Storey has a scene")
 }
 
-/// The names of the groups of `mesh` with the number of their Surface.
-fn surfaces(mesh: &SceneMesh) -> Vec<(&str, Option<&str>)> {
-    mesh.groups
+/// The names of the groups of the one mesh of `stair-001` in `state`, whose geometry is in
+/// `store`, each with its Surface.
+fn surfaces((state, store): &(ProjectState, MeshStore)) -> Vec<(String, Option<String>)> {
+    let [mesh] = scene(state, "storey-ground").meshes.as_slice() else {
+        panic!("one mesh of the stair: {:?}", state.scenes);
+    };
+    assert_eq!(mesh.entity_id, "stair-001");
+    geometry_of(store, mesh)
+        .groups
         .iter()
-        .map(|group| (group.name.as_str(), group.surface_id.as_deref()))
+        .map(|group| (group.name.clone(), group.surface_id.clone()))
+        .collect()
+}
+
+/// The groups `groups` as [`surfaces`] gives them.
+fn named(groups: &[(&str, &str)]) -> Vec<(String, Option<String>)> {
+    groups
+        .iter()
+        .map(|(name, surface)| (name.to_string(), Some(surface.to_string())))
         .collect()
 }
 
 #[test]
 fn a_stair_is_one_mesh_on_its_base_storey_with_the_surface_of_each_part() {
-    let state = state(l_shape(), json!({}));
+    let shown = state(l_shape(), json!({}));
 
-    assert_eq!(state.geometry_hints, []);
-    let ground = scene(&state, "storey-ground");
-    let [mesh] = ground.meshes.as_slice() else {
-        panic!("one mesh of the stair: {:?}", ground.meshes);
-    };
-    assert_eq!(mesh.entity_id, "stair-001");
     // The boards of closed risers are of the Building Material of the treads.
     assert_eq!(
-        surfaces(mesh),
-        [
-            ("riser", Some("surface-001")),
-            ("tread", Some("surface-001")),
-            ("landing-edge", Some("surface-003")),
-            ("landing-bottom", Some("surface-003")),
-            ("landing-top", Some("surface-003")),
-            ("waist", Some("surface-002")),
-            ("soffit", Some("surface-002")),
-        ]
+        surfaces(&shown),
+        named(&[
+            ("riser", "surface-001"),
+            ("tread", "surface-001"),
+            ("landing-edge", "surface-003"),
+            ("landing-bottom", "surface-003"),
+            ("landing-top", "surface-003"),
+            ("waist", "surface-002"),
+            ("soffit", "surface-002"),
+        ])
     );
+    let (state, store) = shown;
+    assert_eq!(state.geometry_hints, []);
+    let ground = scene(&state, "storey-ground");
     assert_eq!(ground.surfaces.len(), 3, "the table names all three");
+    // The model edges of its body (#617).
+    let geometry = geometry_of(&store, &ground.meshes[0]);
+    assert!(!geometry.edges.is_empty());
+    assert_eq!(geometry.edges.len() % 6, 0, "two ends per edge");
     assert!(scene(&state, "storey-upper").meshes.is_empty());
     assert_eq!(state.all_storeys_scene.meshes.len(), 1);
 }
 
 #[test]
 fn between_the_treads_of_open_risers_the_waist_shows() {
-    let state = state(
+    let shown = state(
         json!([[1.0, 2.0], [5.2, 2.0]]),
         json!({ "riser": { "closed": false } }),
     );
 
     assert_eq!(
-        surfaces(&scene(&state, "storey-ground").meshes[0]),
-        [
-            ("tread", Some("surface-001")),
-            ("riser", Some("surface-002")),
-            ("waist", Some("surface-002")),
-            ("soffit", Some("surface-002")),
-        ]
+        surfaces(&shown),
+        named(&[
+            ("tread", "surface-001"),
+            ("riser", "surface-002"),
+            ("waist", "surface-002"),
+            ("soffit", "surface-002"),
+        ])
     );
 }
 
 #[test]
 fn stringers_show_the_surface_of_their_own_building_material() {
-    let state = state(
+    let shown = state(
         l_shape(),
         json!({
             "construction": "stringer",
@@ -133,38 +149,38 @@ fn stringers_show_the_surface_of_their_own_building_material() {
         }),
     );
 
-    assert_eq!(state.geometry_hints, []);
+    assert_eq!(shown.0.geometry_hints, []);
     assert_eq!(
-        surfaces(&scene(&state, "storey-ground").meshes[0]),
-        [
-            ("riser", Some("surface-001")),
-            ("tread", Some("surface-001")),
-            ("landing-edge", Some("surface-003")),
-            ("landing-bottom", Some("surface-003")),
-            ("landing-top", Some("surface-003")),
-            ("stringer-left", Some("surface-002")),
-            ("stringer-right", Some("surface-002")),
-        ]
+        surfaces(&shown),
+        named(&[
+            ("riser", "surface-001"),
+            ("tread", "surface-001"),
+            ("landing-edge", "surface-003"),
+            ("landing-bottom", "surface-003"),
+            ("landing-top", "surface-003"),
+            ("stringer-left", "surface-002"),
+            ("stringer-right", "surface-002"),
+        ])
     );
 }
 
 #[test]
 fn the_handrail_shows_the_surface_of_its_own_building_material() {
-    let state = state(
+    let shown = state(
         l_shape(),
         json!({ "handrail": { "enabled": true, "materialRef": "material-002" } }),
     );
 
-    assert_eq!(state.geometry_hints, []);
+    assert_eq!(shown.0.geometry_hints, []);
     assert_eq!(
-        surfaces(&scene(&state, "storey-ground").meshes[0]).last(),
-        Some(&("handrail", Some("surface-002")))
+        surfaces(&shown).last(),
+        named(&[("handrail", "surface-002")]).last()
     );
 }
 
 #[test]
 fn in_the_floor_plan_a_click_hits_runs_and_landings_on_the_base_storey() {
-    let state = state(l_shape(), json!({}));
+    let (state, _) = state(l_shape(), json!({}));
 
     let ground = scene(&state, "storey-ground");
     let outlines: Vec<(Vec<[f64; 2]>, OutlineKind)> = ground
@@ -186,7 +202,7 @@ fn in_the_floor_plan_a_click_hits_runs_and_landings_on_the_base_storey() {
 
 #[test]
 fn a_stair_the_engine_cannot_build_is_a_hint_and_has_no_mesh() {
-    let state = state_with(FakeEngine::rejecting("stair-001"), l_shape(), json!({}));
+    let (state, _) = state_with(FakeEngine::rejecting("stair-001"), l_shape(), json!({}));
 
     let hinted: Vec<&str> = state
         .geometry_hints
@@ -205,17 +221,13 @@ fn a_spiral_stair_shows_its_column_with_the_surface_of_what_carries_its_steps() 
         for (key, value) in more.as_object().unwrap() {
             parameters[key] = value.clone();
         }
-        let state = state(line.clone(), parameters);
-        assert_eq!(state.geometry_hints, []);
-        let ground = scene(&state, "storey-ground");
-        let groups = surfaces(&ground.meshes[0]);
-        let groups = groups
-            .into_iter()
-            .map(|(name, surface)| (name.to_string(), surface.map(str::to_string)));
+        let shown = state(line.clone(), parameters);
+        assert_eq!(shown.0.geometry_hints, []);
+        let ground = scene(&shown.0, "storey-ground");
         // 15 steps and the column, which a click hits as well.
         assert_eq!(ground.outlines.len(), 16);
         assert_eq!(ground.outlines[15].points.len(), 24);
-        groups.collect::<Vec<_>>()
+        surfaces(&shown)
     };
     let of = |name: &str, surface: &str| (name.to_string(), Some(surface.to_string()));
 

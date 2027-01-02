@@ -14,10 +14,12 @@ import type {
   ModelBranch,
   ProjectState,
   ProjectStorey,
-  StoreyScene,
+  SavedViewSetting,
   ViewRegion,
 } from "../backend/BackendClient";
-import { useLayoutContract, useStatusChoice } from "../layout/contract";
+import { useMeshStore } from "../backend/BackendContext";
+import { useLayoutContract, useStatusChoice, useTabLifetime } from "../layout/contract";
+import { useProject } from "../project/ProjectContext";
 import { useShortcuts } from "../shortcuts/useShortcuts";
 import {
   ViewportView,
@@ -36,20 +38,23 @@ import { CompareHead } from "./CompareHead";
 import { useViewportComparison, type Compared, type ViewCompare } from "./CompareMode";
 import { ContextMenu } from "./ContextMenu";
 import type { InputAids } from "./InputAids";
+import { useCancelInputSignal, type InputCancelling } from "./InputCancelling";
 import { marqueeOutline, useMarquee } from "./Marquee";
 import { OverlayChoice, overlayBranches, useOverlays } from "./Overlays";
 import { paperScaleOptions } from "./PaperScales";
 import { PetPalette } from "./PetPalette";
 import { PointerInput } from "./PointerInput";
 import { usePointerState } from "./PointerState";
+import { projectViews } from "./SavedViews";
 import { SegmentPalette } from "./SegmentPalette";
 import { useReveal, useSelectionTarget, type SelectionTargets } from "./SelectionTarget";
 import { branchColour } from "./BranchViews";
 import { useShownRegion, viewportRegion, type ShownRegion } from "./ShownRegion";
+import { planSceneOf, sceneBelow } from "./StoreyScenes";
 import { floorPlanViewId, StoreySwitcher } from "./StoreySwitcher";
 import { useTools } from "./Tools";
 import { useOpenViewAppearance } from "./ViewAppearanceDialog";
-import { ViewDisplay, type ViewDisplayProps } from "./ViewDisplay";
+import { ViewDisplay, viewDisplayOf } from "./ViewDisplay";
 import { ViewHead } from "./ViewHead";
 import "./FloorPlan.css";
 
@@ -59,13 +64,13 @@ export function floorPlanTitle(storey: ProjectStorey): string {
 }
 
 /**
- * The floor plan of a Storey: its walls from above, as the display meshes of `scene`,
- * which comes with the project state from the backend, over the floor plan of the Storey
- * below in pale (`sceneBelow`, „Durchscheinen“), which nothing can select or snap to. It
+ * The floor plan of a Storey: its walls from above, as the plan of its scene cuts them,
+ * which it reads from the project store (#627), over the floor plan of the Storey
+ * below in pale („Durchscheinen“), which nothing can select or snap to. It
  * is no Project Record. It holds
  * the tools for its Storey (see {@link useTools}): „Auswahl“, whose selection it shows
  * highlighted, „Wand“ and the changes on the selection, whose answers from the backend go
- * to `handleChange`. Each new value of `cancelInputSignal` (with each Rückgängig and
+ * to `handleChange`. Each signal of `inputCancelling` (with each Rückgängig and
  * Wiederholen) drops what the tools have begun. The status bar shows the pointer in
  * project coordinates from the user origin of `aids` (Benutzerursprung, the project zero
  * point without one), in the length unit of the project; the user origin shows in the plan
@@ -77,8 +82,9 @@ export function floorPlanTitle(storey: ProjectStorey): string {
  * lines in `lineWeight`; the switch „Dünne Linien“ beside „Alles zeigen“ hands the other one
  * to `onLineWeightChange`. The line weight belongs to the tab, not to the project, so the caller
  * keeps it while the tab is not shown and nothing goes to the backend. Beside it the button
- * „Darstellung“ folds out `display`, what the view shown is drawn with, a Saved View or the floor
- * plan of the Storey (see {@link ViewDisplay}, #593). Its tools hand the
+ * „Darstellung“ folds out what the view shown is drawn with, a Saved View or the floor plan of the
+ * Storey (see {@link ViewDisplay}, #593); another setting goes to `onSettingChange`, and the scene
+ * drawn with it comes with the state. Its tools hand the
  * input aids `aids` (Eingabehilfen, e.g. the switch „Fang“, which the caller holds for every
  * tab) on unchanged to the drawing aid; it draws the construction grid of their working
  * environment while it is visible. The Eingabefeld
@@ -116,9 +122,7 @@ export function FloorPlan({
   storey,
   savedViewId = null,
   storeys,
-  scene,
-  sceneBelow = null,
-  cancelInputSignal,
+  inputCancelling,
   aids,
   onUserOriginChange,
   handleChange,
@@ -126,13 +130,12 @@ export function FloorPlan({
   lineWeight,
   onLineWeightChange,
   selectionTargets,
-  display,
+  onSettingChange,
   paperScale,
   onPaperScaleChange,
   region = null,
   shownRegion,
   compare,
-  project,
   onShowThread,
   branches,
   overlaid,
@@ -146,10 +149,7 @@ export function FloorPlan({
   /** The Saved View the plan shows, by which searches, overlays and new walls go (#599, #593). */
   savedViewId?: string | null;
   storeys: readonly ProjectStorey[];
-  scene: StoreyScene;
-  /** The scene of the Storey below, shown pale under `scene`; `null` or left out: none. */
-  sceneBelow?: StoreyScene | null;
-  cancelInputSignal: number;
+  inputCancelling: InputCancelling;
   aids: InputAids;
   onUserOriginChange: (userOrigin: ProjectPoint | null) => void;
   handleChange: ChangeHandler;
@@ -157,8 +157,11 @@ export function FloorPlan({
   lineWeight: ViewportLineWeight;
   onLineWeightChange: (lineWeight: ViewportLineWeight) => void;
   selectionTargets: SelectionTargets;
-  /** What the plan is drawn with, and who takes another; the scene drawn with it comes back. */
-  display: ViewDisplayProps;
+  /**
+   * Takes what the plan is drawn with from now on, for the Saved View or the floor plan View with
+   * the ID given (#581, #583); the scene drawn with it comes with the state.
+   */
+  onSettingChange: (viewId: string, setting: SavedViewSetting) => Promise<void>;
   /** The paper scale of the tab, 1:`paperScale`, which the caller keeps while it is open (#193). */
   paperScale: number;
   onPaperScaleChange: (paperScale: number) => void;
@@ -168,8 +171,6 @@ export function FloorPlan({
   shownRegion: ShownRegion;
   /** The Compare Mode of the plan (#386), which the caller keeps for the tab. */
   compare: ViewCompare<CompareScene & Compared>;
-  /** The open project, whose Comment Threads the plan shows as bubbles (#388). */
-  project: ProjectState;
   /** Takes the ID of the thread whose bubble was clicked; the panel Kommentare is shown. */
   onShowThread: (threadId: string) => void;
   /** The Model Branches of the project, to overlay (#392) and compare with (#394). */
@@ -187,6 +188,13 @@ export function FloorPlan({
   headPart?: ReactNode;
 }) {
   const contract = useLayoutContract();
+  const meshStore = useMeshStore();
+  const openUntil = useTabLifetime();
+  const scene = useProject((project) => planSceneOf(project, storey.id, savedViewId));
+  const underlay = useProject((project) => sceneBelow(project, storey, savedViewId));
+  const project = useProject(projectViews);
+  const display = viewDisplayOf(project, storey.id, savedViewId, scene.penSetId, onSettingChange);
+  const cancelInputSignal = useCancelInputSignal(inputCancelling);
   const [marquee, setMarquee] = useMarquee(storey.id);
   // The View of this Storey, whose View Overrides „Darstellung in dieser View…“ sets (#592).
   const view = project.views?.find(({ id }) => id === floorPlanViewId(project.views, storey.id));
@@ -304,13 +312,19 @@ export function FloorPlan({
     savedViewId,
     overlaid,
     seen: seenBranches,
-    reload: scene,
   });
   // Where the last right click was on the screen, and where the context menu is open.
   const rightClick = useRef({ x: 0, y: 0 });
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
   // What the plan shows, for the bubbles of the Comment Threads (#388).
   const [camera, setCamera] = useState<ViewportCamera | null>(null);
+  const showThread = useCallback(
+    (threadId: string) => {
+      onShowThread(threadId);
+      contract.showPanel(COMMENTS_PANEL);
+    },
+    [onShowThread, contract],
+  );
 
   return (
     <div className="floor-plan">
@@ -338,7 +352,9 @@ export function FloorPlan({
           ref={viewport}
           label={label ?? floorPlanTitle(storey)}
           scene={scene}
-          underlay={sceneBelow}
+          planGeometryOf={meshStore.planGeometry}
+          keep={{ until: openUntil }}
+          underlay={underlay}
           overlays={overlays}
           preview={preview}
           keptPoints={tools.keptPoints}
@@ -369,13 +385,10 @@ export function FloorPlan({
           onView={setCamera}
         />
         <CommentBubbles
-          project={project}
-          scene={scene}
+          storeyId={storey.id}
+          savedViewId={savedViewId}
           camera={camera}
-          onShow={(threadId) => {
-            onShowThread(threadId);
-            contract.showPanel(COMMENTS_PANEL);
-          }}
+          onShow={showThread}
         />
         <div className="floor-plan-navigation">
           <button type="button" className="btn" title="Alles zeigen (Pos1)" onClick={showAll}>

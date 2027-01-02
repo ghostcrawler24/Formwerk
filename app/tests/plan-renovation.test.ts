@@ -1,6 +1,6 @@
 import { afterEach, expect, test } from "vitest";
 
-import { mockSceneWall, mockWallMesh } from "../src/backend/MockBackendClient";
+import { mockSceneWall } from "../src/backend/MockBackendClient";
 import {
   Viewport,
   viewportContent,
@@ -47,9 +47,6 @@ function strip(bottom: number, top: number): [number, number][] {
 
 /** Three walls, each cut with lines on a white background and outlined in pen 3 (0.25 mm). */
 const scene: ViewportScene = {
-  meshes: [0, 1, 2].map((index) =>
-    mockWallMesh(`wall-00${index + 1}`, { x: 0, y: index }, { x: 4, y: index }),
-  ),
   walls: [0, 1, 2].map((index) =>
     mockSceneWall(`wall-00${index + 1}`, { x: 0, y: index }, { x: 4, y: index }),
   ),
@@ -152,11 +149,11 @@ test("a fill takes the place of the hatch and its background, also where the pat
   viewport.setScene({ ...scene, appearances: filled });
 
   const areasOf = () =>
-    viewportContent(host)!.plan!.areas.map(({ entityId, foreground, background, segments, width }) => [
+    viewportContent(host)!.plan!.areas.map(({ entityId, foreground, background, spacings, width }) => [
       entityId,
       foreground,
       background,
-      segments > 0,
+      spacings.length > 0,
       width === null,
     ]);
   expect(areasOf()).toEqual([

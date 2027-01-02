@@ -80,7 +80,6 @@ export function ParameterList({
     parameters.some(
       (parameter) => hasPreviews(parameter) || parameter.columns.some(hasPreviews),
     ),
-    undefined,
     branch,
   );
   return (

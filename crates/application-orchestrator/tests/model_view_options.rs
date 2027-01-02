@@ -12,7 +12,9 @@ use application_orchestrator::{
 };
 
 mod support;
-use support::{FakeEngine, ProjectFixture, UserDataFolder, combination, orchestrator_with};
+use support::{
+    FakeEngine, ProjectFixture, UserDataFolder, WholeState, combination, orchestrator_with,
+};
 
 /// The supplied options „Detailliert“.
 const DETAILED: &str = "model-view-options-001";
@@ -76,9 +78,7 @@ fn chosen(orchestrator: &mut Orchestrator, id: &str) -> StoreyScene {
 /// Draws the floor plan of the ground Storey with the options `id`.
 fn choose(orchestrator: &mut Orchestrator, id: &str) -> ProjectState {
     let options = combination(CadAttributeKind::ModelViewOptions, id);
-    orchestrator
-        .change_saved_view("view-001", &[options])
-        .unwrap()
+    orchestrator.show_view("view-001", &[options]).unwrap()
 }
 
 /// The options the floor plan of the ground Storey is set to; `None` for the standard.

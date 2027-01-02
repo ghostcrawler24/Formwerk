@@ -1,4 +1,4 @@
-import type { ProjectState } from "../../BackendClient";
+import type { MockContent } from "../Meshes";
 import { invalid, objectIdsOf, type MockChange, type MockProjectState } from "../MockProject";
 import { stairsOf, together, type MockStair } from "../Stairs";
 import { pasteStairs } from "./EditStairs";
@@ -10,7 +10,7 @@ import { copiesOnStoreys } from "./MoveToStoreys";
  * (#604).
  */
 export interface MockClipboard {
-  readonly project: ProjectState;
+  readonly project: MockContent;
   readonly entityIds: readonly string[];
   readonly stairs: readonly MockStair[];
 }

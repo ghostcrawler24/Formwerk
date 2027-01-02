@@ -4,17 +4,18 @@
 
 use serde_json::Value;
 
-use super::corner::{corner_partner, legs_in};
+use super::corner::{corner_inputs, corner_partner, legs_in};
 use super::slab_below::slab_below_inputs;
 use crate::ProjectSnapshot;
+use crate::ai_access::text_without_ai_access;
 use crate::component::cache_inputs::{
-    CacheInput, cad_inputs, material_inputs, met_inputs, storey_inputs,
+    CacheInput, cad_inputs, material_inputs, storey_inputs, wall_inputs,
 };
-use crate::component::component_module;
 use crate::component::door::pocket;
 use crate::component::types::type_input;
+use crate::component::{ComponentModule, component_module};
 use crate::component_kind::ComponentRole;
-use crate::representation::object_host_reference;
+use crate::representation::{Object3d, object_host_reference};
 
 /// What the hole of the opening `json` depends on beside its record and its wall: its type
 /// (#344), the slab below one measured from its top (#348) and the clearance of the pocket of
@@ -28,19 +29,20 @@ pub(in crate::component) fn shape_inputs(
     inputs
 }
 
-/// The inputs of the typed parameters of the opening `json`: its type, its host wall, the
-/// Building Materials `materials` of its parts, then the rest of [`shape_inputs`].
+/// The inputs of the typed parameters of the opening `json`: its type, the values of its host
+/// wall ([`wall_inputs`]) and of a corner window its corner ([`corner_inputs`]), the Building
+/// Materials `materials` of its parts, then the rest of [`shape_inputs`]. The other joints of
+/// its wall shape the wall, not what stands in it (#633).
 pub(in crate::component) fn cache_inputs(
     snapshot: &ProjectSnapshot,
     json: &Value,
     materials: Vec<String>,
 ) -> Vec<CacheInput> {
-    let host: Vec<String> = object_host_reference(json)
-        .map(str::to_string)
-        .into_iter()
-        .collect();
     let mut inputs: Vec<CacheInput> = type_input(snapshot, json).into_iter().collect();
-    inputs.extend(met_inputs(snapshot, &host));
+    if let Some(host) = object_host_reference(json) {
+        inputs.extend(wall_inputs(snapshot, "host", host));
+    }
+    inputs.extend(corner_inputs(snapshot, json));
     inputs.extend(material_inputs(snapshot, materials));
     inputs.extend(position_inputs(snapshot, json));
     inputs
@@ -89,19 +91,14 @@ fn position_inputs(snapshot: &ProjectSnapshot, json: &Value) -> Vec<CacheInput> 
 /// of each Project Record of a Subblock whose `references.hostRef` names the wall, readable or
 /// not, with its [`ComponentModule::shape_inputs`](crate::component::ComponentModule::shape_inputs);
 /// then each corner window whose second leg the wall cuts out of itself, being its partner
-/// wall (#440), with its type. Nothing for a wall without openings, so that its cache key
-/// stays as it was.
+/// wall (#440), with the same: the leg lies as high as the window, also over a slab below it.
+/// Nothing for a wall without openings, so that its cache key stays as it was.
 pub(in crate::component) fn hosted_inputs(
     snapshot: &ProjectSnapshot,
     wall_id: &str,
 ) -> Vec<CacheInput> {
     let mut inputs = Vec::new();
-    for object in snapshot.objects_hosted_by([wall_id]) {
-        let Some(module) = component_module(object.kind())
-            .filter(|module| module.role() == ComponentRole::Subblock)
-        else {
-            continue;
-        };
+    for (object, module) in hosted_by(snapshot, wall_id) {
         let Some((record, json)) = snapshot
             .record(object.record_path())
             .and_then(|record| Some((record, record.json()?)))
@@ -110,7 +107,11 @@ pub(in crate::component) fn hosted_inputs(
         };
         inputs.push(CacheInput::new(
             object.id(),
-            format!("\n# hosts {}\n{}", object.id(), record.text()),
+            format!(
+                "\n# hosts {}\n{}",
+                object.id(),
+                text_without_ai_access(record)
+            ),
         ));
         inputs.extend(module.shape_inputs(snapshot, json));
     }
@@ -123,9 +124,35 @@ pub(in crate::component) fn hosted_inputs(
         };
         inputs.push(CacheInput::new(
             object.id(),
-            format!("\n# leg of {}\n{}", object.id(), record.text()),
+            format!(
+                "\n# leg of {}\n{}",
+                object.id(),
+                text_without_ai_access(record)
+            ),
         ));
-        inputs.extend(type_input(snapshot, json));
+        inputs.extend(shape_inputs(snapshot, json));
     }
     inputs
+}
+
+/// The Subblocks of a known kind the wall `wall_id` hosts, each with the module of its kind.
+fn hosted_by<'s>(
+    snapshot: &'s ProjectSnapshot,
+    wall_id: &str,
+) -> impl Iterator<Item = (&'s Object3d, &'static dyn ComponentModule)> {
+    snapshot.objects_hosted_by([wall_id]).filter_map(|object| {
+        let module = component_module(object.kind())?;
+        (module.role() == ComponentRole::Subblock).then_some((object, module))
+    })
+}
+
+/// The IDs of the components [`hosted_inputs`] finds, in their order: those the wall `wall_id`
+/// hosts, an empty one between the two searches
+/// ([`ComponentModule::searched_components`](crate::component::ComponentModule::searched_components)),
+/// and the corner windows whose second leg lies in it.
+pub(in crate::component) fn hosted_ids(snapshot: &ProjectSnapshot, wall_id: &str) -> Vec<String> {
+    let hosted = hosted_by(snapshot, wall_id).map(|(object, _)| object.id().to_string());
+    let legs = legs_in(snapshot, wall_id);
+    let legs = legs.iter().map(|(object, _)| object.id().to_string());
+    hosted.chain([String::new()]).chain(legs).collect()
 }

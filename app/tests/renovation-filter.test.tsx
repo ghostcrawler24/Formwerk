@@ -126,6 +126,67 @@ test("the plan and 3D each hide the components by their own filter, and nothing 
   );
 });
 
+test("3D fetches and draws another body of the wall in which its filter hides a window, and nothing else", async () => {
+  const backend = new MockBackendClient({
+    recentProjects: [{ folder: FOLDER, name: "Musterhaus", lastOpened: "2026-10-18T09:30:00Z" }],
+    folders: { [FOLDER]: { project: musterhaus() } },
+  });
+  await openPlan(backend);
+  // Without the field it is new; with a sill it has a body of its own.
+  const created = await backend.createWindow({
+    hostRef: "wall-002",
+    distance: 2,
+    anchor: "center",
+    exteriorSide: "right",
+    parameters: [
+      { key: "width", value: 1 },
+      { key: "sillExterior", value: true },
+    ],
+  });
+  expect(created).toMatchObject({ status: "ok", data: { status: "accepted" } });
+  fireEvent.click(screen.getByRole("tab", { name: /^3D/ }));
+  const model = await screen.findByRole("img", { name: "3D" });
+  // The window came past the app, which gets it with the next answer.
+  for (const filter of ["renovation-filter-002", "renovation-filter-001"]) {
+    fireEvent.change(choiceIn3d(), { target: { value: filter } });
+    await waitFor(() => expect(choiceIn3d()).toHaveValue(filter));
+  }
+  await waitFor(() =>
+    expect(modelViewportContent(model)?.objectIds).toEqual([
+      "wall-001",
+      "wall-002",
+      "wall-003",
+      "window-001",
+    ]),
+  );
+  const drawn = () => modelViewportContent(model)!.resources.geometries.map((of) => of.meshKey);
+  const keys = async () => {
+    const state = await backend.projectState();
+    if (state.status !== "ok") {
+      throw new Error(state.error.message);
+    }
+    const { meshes } = state.data.allStoreysScene;
+    return Object.fromEntries(meshes.map(({ entityId, meshKey }) => [entityId, meshKey]));
+  };
+  const before = await keys();
+  const meshes = vi.spyOn(backend, "meshes");
+
+  fireEvent.change(choiceIn3d(), { target: { value: "renovation-filter-003" } });
+  await waitFor(() =>
+    expect(modelViewportContent(model)?.objectIds).toEqual(["wall-002", "wall-003"]),
+  );
+  const after = await keys();
+  expect(after["wall-002"]).not.toBe(before["wall-002"]);
+  expect(after["wall-003"]).toBe(before["wall-003"]);
+  expect(meshes.mock.calls).toEqual([[[after["wall-002"]]]]);
+  expect(drawn().sort()).toEqual([after["wall-002"], after["wall-003"]].sort());
+
+  // Back again it is the body from before, which the store still has.
+  fireEvent.change(choiceIn3d(), { target: { value: "renovation-filter-001" } });
+  await waitFor(() => expect(drawn().sort()).toEqual(Object.values(before).sort()));
+  expect(meshes).toHaveBeenCalledTimes(1);
+});
+
 test("after „Projekt schließen“ and opening it again, the filter is „Alle“ and shows every component", async () => {
   const backend = new MockBackendClient({
     recentProjects: [{ folder: FOLDER, name: "Musterhaus", lastOpened: "2026-10-18T09:30:00Z" }],

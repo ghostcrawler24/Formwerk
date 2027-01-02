@@ -21,6 +21,7 @@ export { useAction, useActions, useLayoutContract, useStatus } from "./LayoutCon
 export { useDialog, useDialogFor, useOpenDialog } from "./LayoutContractProvider";
 export { useInfobox, useInfoboxFields } from "./LayoutContractProvider";
 export { useStatusChoice, useStatusChoices } from "./LayoutContractProvider";
+export { useTabLifetime } from "./TabLifetime";
 
 /**
  * The places of the layout: the bar at the top, the panels on the left and on the right,

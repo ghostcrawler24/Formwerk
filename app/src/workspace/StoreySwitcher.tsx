@@ -1,7 +1,8 @@
 import { useEffect } from "react";
 
-import type { ProjectStorey, ProjectView, StoreyScene } from "../backend/BackendClient";
+import type { ProjectState, ProjectStorey, ProjectView } from "../backend/BackendClient";
 import { useLayoutContract } from "../layout/contract";
+import { useProject } from "../project/ProjectContext";
 import { useAiPreview } from "./AiOpenSet";
 import { placeOf } from "./CommentBubbles";
 import { useUndrawnComponents } from "./ComponentListSource";
@@ -63,20 +64,14 @@ export function StoreySwitcher({
 /**
  * Lets `targets` show a component of another Storey than the floor plan shown on the floor
  * plan of its Storey (Story 42, {@link SelectionTargets.show}): its Storey is the one whose
- * scene of `scenes` has it, or for one no view draws (#554) that of the Bauteil-Liste, or else
+ * scene has it, or for one no view draws (#554) that of the Bauteil-Liste, or else
  * that of the preview of an open AI Change Set, which alone has a component a proposal would
  * create (#522), and its floor plan opens like a click in the {@link StoreySwitcher}. It shows
  * nothing itself.
  */
-export function StoreySwitching({
-  targets,
-  scenes,
-  views,
-}: {
-  targets: SelectionTargets;
-  scenes: readonly StoreyScene[];
-  views: readonly ProjectView[] | undefined;
-}): null {
+export function StoreySwitching({ targets }: { targets: SelectionTargets }): null {
+  const scenes = useProject(scenesOf);
+  const views = useProject(viewsOf);
   const { openTab } = useLayoutContract();
   const undrawn = useUndrawnComponents();
   const preview = useAiPreview();
@@ -95,3 +90,6 @@ export function StoreySwitching({
   );
   return null;
 }
+
+const scenesOf = (project: ProjectState) => project.scenes;
+const viewsOf = (project: ProjectState) => project.views;

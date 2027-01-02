@@ -19,6 +19,7 @@
 //! `references.connections`: the AI may delete a wall connected to a locked one. Reading a
 //! locked 3D Object, and a warning at it, stay possible.
 
+use std::borrow::Cow;
 use std::collections::BTreeSet;
 
 use serde_json::Value;
@@ -31,6 +32,7 @@ use crate::layer_lock::{
 use crate::representation::{EntityKind, string_field};
 use crate::validation::ValidationDiagnostic;
 use crate::view_override::target_of;
+use crate::writing::format_project_record;
 use crate::{ChangeEntry, ChangedRecord, ProjectKernelError, ProjectRecord, ProjectSnapshot};
 
 /// The field of AI Access in the record of a 3D Object.
@@ -89,6 +91,25 @@ pub fn objects_locked_for_ai(snapshot: &ProjectSnapshot) -> BTreeSet<String> {
         .filter(|json| is_locked(json))
         .filter_map(|json| string_field(json, "id").map(str::to_string))
         .collect()
+}
+
+/// The text of `record` as an input of a wall, a slab, a stair or an opening (their cache keys):
+/// without the AI Access, which shapes no component, as „AI Access ändern“ writes the record when
+/// it frees it. So neither locking nor freeing a component the kernel wrote builds it anew (#618).
+pub(crate) fn text_without_ai_access(record: &ProjectRecord) -> Cow<'_, str> {
+    match record.json() {
+        Some(json) if json.get(FIELD).is_some() => Cow::Owned(without_ai_access(json)),
+        _ => Cow::Borrowed(record.text()),
+    }
+}
+
+/// The text of the record `json` without the AI Access, as the kernel writes it.
+pub(crate) fn without_ai_access(json: &Value) -> String {
+    let mut json = json.clone();
+    if let Some(json) = json.as_object_mut() {
+        json.shift_remove(FIELD);
+    }
+    format_project_record(&json)
 }
 
 /// „AI Access ändern“: the records of the 3D Objects `entity_ids` with `access`, a 3D Object
