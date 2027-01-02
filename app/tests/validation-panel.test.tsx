@@ -116,6 +116,8 @@ test("a new project state after a change replaces the list and the counters", as
   };
   const after: ProjectState = {
     ...mockProject(FOLDER, "Musterhaus"),
+    // As the core counts: higher than in every state before.
+    sceneRevision: 100,
     diagnostics: [
       {
         severity: "warning",
