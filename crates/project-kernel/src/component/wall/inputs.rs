@@ -5,26 +5,26 @@ use std::collections::BTreeSet;
 
 use serde_json::Value;
 
-use super::super::cache_inputs::{CacheInput, record_inputs};
+use super::super::cache_inputs::{CacheInput, wall_inputs};
 use super::super::thickness::object_thickness;
 use crate::ProjectSnapshot;
-use crate::ai_access::text_without_ai_access;
-use crate::connection::{WallEnd, wall_connections};
+use crate::connection::{WallConnections, WallEnd, wall_connections};
 use crate::numerical_interpretation::{wall_arc_angle, wall_axis};
 use crate::plane::{cross, distance, sub};
 use crate::representation::string_field;
 
 /// The walls the wall `json` is connected to (L and T), each once in the order of its ID: its
-/// Project Record's text and what that refers to ([`record_inputs`]), since the shape of a
-/// corner depends on both walls, and since #173 on the Layers of both, which decide whether
-/// the corner is cut. Then the same of the walls it may cross in a wall it butts into
-/// ([`crossing_ids`]). A partner that does not exist adds nothing, and so do connections that
-/// cannot be read.
+/// own values and what they refer to ([`wall_inputs`]), since the shape of a corner depends on
+/// both walls, and since #173 on the Layers of both, which decide whether the corner is cut.
+/// Then the same of the walls it may cross in a wall it butts into ([`crossing_ids`]), and with
+/// which end these stand in which wall. What its partners are joined to besides shapes it not
+/// (#633): moving a wall would else build the walls around a whole house again. A partner that
+/// does not exist adds nothing, and so do connections that cannot be read.
 pub(super) fn connected_inputs(snapshot: &ProjectSnapshot, json: &Value) -> Vec<CacheInput> {
     let connections = wall_connections(json).unwrap_or_default();
     let partners: BTreeSet<&str> = connections.partner_ids().collect();
-    let crossing = crossing_ids(snapshot, json);
-    let crossing = crossing
+    let all_crossing = crossing_ids(snapshot, json);
+    let crossing = all_crossing
         .iter()
         .map(String::as_str)
         .filter(|id| !partners.contains(id))
@@ -33,16 +33,30 @@ pub(super) fn connected_inputs(snapshot: &ProjectSnapshot, json: &Value) -> Vec<
         .iter()
         .map(|&id| ("partner", id))
         .chain(crossing)
-        .filter_map(|(role, id)| {
-            let object = snapshot.first_object(id)?;
-            let record = snapshot.record(object.record_path())?;
-            let partner = CacheInput::new(
-                id,
-                format!("\n# {role} {id}\n{}", text_without_ai_access(record)),
-            );
-            Some(std::iter::once(partner).chain(record_inputs(snapshot, record.json()?)))
+        .flat_map(|(role, id)| wall_inputs(snapshot, role, id))
+        .chain(crossing_ends(snapshot, &connections, &all_crossing))
+        .collect()
+}
+
+/// Which ends of the walls `crossing` stand in each wall `connections` butt into, in the order
+/// that wall names them, since a wall crosses only what stands in it.
+fn crossing_ends(
+    snapshot: &ProjectSnapshot,
+    connections: &WallConnections,
+    crossing: &BTreeSet<String>,
+) -> Vec<CacheInput> {
+    connections
+        .on_bodies()
+        .filter_map(|(_, through)| {
+            let body = wall_connections(wall_json(snapshot, through)?).ok()?.body;
+            let ends: String = body
+                .iter()
+                .filter(|other| crossing.contains(&other.wall_id))
+                .map(|other| format!(" {} {}", other.wall_id, other.end.key()))
+                .collect();
+            (!ends.is_empty())
+                .then(|| CacheInput::new(through, format!("\n# crossed in {through} by{ends}")))
         })
-        .flatten()
         .collect()
 }
 
